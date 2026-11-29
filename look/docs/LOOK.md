@@ -53,6 +53,8 @@ Typeface and type scale are Shoelace's theme's.
 - The chrome is a band across the top and a rail down the left. The band is
   about the whole of the system the UI is about. The rail carries what the
   current view offers, and exists wherever a UI has commands.
+- The work pane shows the view. Information goes on the band, and presses go
+  on the rail. No message is drawn across or over the work pane.
 - The band's left starts with the mark, then the UI name, then what the UI
   is about: the box or the loaded railroad. It may be pressed to change
   which. What the UI is about is left out where it would repeat the UI name
