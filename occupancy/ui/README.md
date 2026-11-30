@@ -65,7 +65,8 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-viewer               ← SAME component, video source instead of img
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
 │   │   ├── carMarker.ts        ← renderDetection: the dashed L0 box
-│   │   └── trackMarker.ts      ← centerlines, while Details is open in service mode
+│   │   ├── trackMarker.ts      ← centerlines, while Details is open in service mode
+│   │   └── calibrationMarker.ts ← calibration points, while Details is open in service mode
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
 │   └── rr-service-details      ← service mode's Details panel: a service's fields and patches
@@ -518,7 +519,7 @@ image pixel coordinates.
 | `src` | `string \| null` | Image URL (editor mode) |
 | `stream` | `MediaStream \| null` | Video stream (live mode) |
 | `videoSrc` | `string \| null` | A video file to play, as an object URL (live mode, [#286]). Muted and autoplaying, with no native `controls` — the overlay takes every pointer, so the transport is the live view's. At most one of `src`, `stream` and this is ever set |
-| `calibrationPoints` | `readonly ReferencePoint[]` | Crosshairs to draw; empty in the live view |
+| `calibrationPoints` | `readonly ReferencePoint[]` | Crosshairs to draw. The live view passes the service's points while Details is open ([#409]), and none otherwise |
 | `sensors` | `readonly Sensor[]` | Diamonds to draw. Per **layout**, so the same list draws over every image; the live view passes the same list |
 | `sensorStates` | `ReadonlyMap<string, SensorState> \| null` | L1 per sensor, keyed by `id`. **`null` is the editor** — nothing is reading these sensors, which is not the same as reading them and finding nothing |
 | `detections` | `readonly Detection[]` | L0 for this frame: dashed oriented boxes at the model's **own** predicted width. Empty in the editor |
@@ -1557,7 +1558,7 @@ against it would be this page second-guessing the judgement it is only relaying.
 * **Details** ([#332]): in service mode a Details button stands where the recorder does in local
   mode. It is closed each time the view opens. While it is open, `rr-service-details` sits below the
   viewer with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as
-  centerlines, and the result source is told `setPatches(true)`; closing it sends
+  centerlines and its calibration points ([#409]), and the result source is told `setPatches(true)`; closing it sends
   `setPatches(false)`.
 * **A divider sets the panel's height** ([#398]): while the panel shows, a `look-gap` sits between
   the viewer and the panel. A drag sets the panel's height through `detailsHeight.ts`, which holds
@@ -1790,13 +1791,14 @@ What an occupancy service sent beyond L1, below the live view's viewer while Det
 
 ### `alignment.ts`
 
-Where a service's alignment puts its sensors, tracks and L0 boxes in the live frame ([#409]).
+Where a service's alignment puts its sensors, tracks, calibration points and L0 boxes in the live
+frame ([#409]).
 `rr-live-view` draws them through it where an answer's `drift` carries one.
 
 | Export | Description |
 |---|---|
 | `Homography` | Nine numbers, row by row, the last 1: reference pixels to frame pixels |
-| `Overlay` | `sensors`, `tracks` and `detections` (or `null`), in reference pixels |
+| `Overlay` | `sensors`, `tracks`, `calibrationPoints` and `detections` (or `null`), in reference pixels |
 | `alignOverlay(h, overlay)` | The overlay in frame pixels. A position goes through `h`; a track's heading and a box's angle through `h`'s local linear part there. A box keeps its length and width |
 
 ### `detailsHeight.ts`
@@ -1907,7 +1909,7 @@ withhold, and drift in service mode is [#336].
 **Details** ([#332]). `setPatches(on)` asks for `patches=1` from the next request on. Each result
 carries `details`, the answer's optional fields with each patch as an object URL, and a failed
 answer carries none. The patch URLs are released when the next answer arrives and on leaving. The
-layout also holds the manifest's `tracks`.
+layout also holds the manifest's `tracks` and calibration points.
 
 ---
 

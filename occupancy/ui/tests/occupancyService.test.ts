@@ -230,6 +230,7 @@ describe('occupancyService', () => {
         resolution: { width: 640, height: 480 },
         dpt: DPT,
         tracks: [],
+        calibrationPoints: manifest().layout.calibration.points,
       });
 
       const frame = (await source.next())!;

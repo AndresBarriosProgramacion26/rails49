@@ -18,7 +18,7 @@
  */
 
 import type { Detection, Frame } from '@rails49/detector';
-import type { Sensor, Track } from '@rails49/r49';
+import type { ReferencePoint, Sensor, Track } from '@rails49/r49';
 import type { LiveDetails } from './liveContract.js';
 import type { SensorState } from './occupancy.js';
 
@@ -319,6 +319,8 @@ export interface SourceLayout {
   readonly dpt: number | null;
   /** The layout's tracks, which the view draws while Details is open (#332). */
   readonly tracks: readonly Track[];
+  /** The layout's calibration points, which the view draws while Details is open (#409). */
+  readonly calibrationPoints: readonly ReferencePoint[];
 }
 
 /**

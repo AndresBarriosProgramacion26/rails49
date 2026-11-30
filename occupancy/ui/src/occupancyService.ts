@@ -143,6 +143,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       resolution: manifest.camera.resolution,
       dpt: getDPT(manifest),
       tracks: manifest.layout.tracks ?? [],
+      calibrationPoints: manifest.layout.calibration.points,
     };
   }
 

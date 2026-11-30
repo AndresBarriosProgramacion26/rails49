@@ -1,5 +1,5 @@
 import type { Detection } from '@rails49/detector';
-import type { Point, Sensor, Track } from '@rails49/r49';
+import type { Point, ReferencePoint, Sensor, Track } from '@rails49/r49';
 
 /**
  * An alignment's homography from reference pixels to frame pixels: nine
@@ -8,10 +8,11 @@ import type { Point, Sensor, Track } from '@rails49/r49';
  */
 export type Homography = readonly number[];
 
-/** What the live view draws from the layout and L0, all in reference pixels. */
+/** What the live view draws from the layout and L0, all in reference pixels. A calibration point's `world` is not a pixel. */
 export interface Overlay {
   readonly sensors: readonly Sensor[];
   readonly tracks: readonly Track[];
+  readonly calibrationPoints: readonly ReferencePoint[];
   readonly detections: readonly Detection[] | null;
 }
 
@@ -32,6 +33,7 @@ export function alignOverlay(h: Homography, overlay: Overlay): Overlay {
       }),
       ...(track.clicks === undefined ? {} : { clicks: track.clicks.map(move) }),
     })),
+    calibrationPoints: overlay.calibrationPoints.map(point => ({ ...point, px: mapPoint(h, point.px) })),
     detections:
       overlay.detections?.map(box => {
         const centre = mapPoint(h, box.centre);

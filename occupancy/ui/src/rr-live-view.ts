@@ -1096,6 +1096,7 @@ export class RRLiveView extends LitElement {
     const unaligned = {
       sensors,
       tracks: showDetails ? layout?.tracks ?? [] : [],
+      calibrationPoints: showDetails ? layout?.calibrationPoints ?? [] : [],
       detections: this._detections,
     };
     const drawn = drift && 'alignment' in drift ? alignOverlay(drift.alignment, unaligned) : unaligned;
@@ -1141,6 +1142,7 @@ export class RRLiveView extends LitElement {
         .dpt=${this._dpt}
         .resolution=${resolution}
         .tracks=${drawn.tracks}
+        .calibrationPoints=${drawn.calibrationPoints}
         @rr-video-pause=${() => this.requestUpdate()}
       ></rr-viewer>
 

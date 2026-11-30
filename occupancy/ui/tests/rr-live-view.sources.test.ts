@@ -356,6 +356,7 @@ describe('rr-live-view with sources of its own', () => {
       resolution: { width: 640, height: 480 },
       dpt: 20,
       tracks: TRACKS,
+      calibrationPoints: [{ px: { x: 30, y: 40 }, world: { x: 0, y: 0, z: 0 } }],
     };
 
     /**
@@ -852,21 +853,24 @@ describe('rr-live-view with sources of its own', () => {
         expect(panel(el)).to.be.null;
       });
 
-      it('draws the tracks only while the panel is open', async () => {
+      it('draws the tracks and calibration points only while the panel is open', async () => {
         const source = fakeService([{ src: 'blob:one' }]);
 
         const el = await mount(source);
         const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
         await waitFor(el, () => source.asked > 0);
         expect(viewer.tracks).toEqual([]);
+        expect(viewer.calibrationPoints).toEqual([]);
 
         detailsButton(el)!.click();
         await el.updateComplete;
         expect(viewer.tracks).toEqual(TRACKS);
+        expect(viewer.calibrationPoints).toEqual(LAYOUT.calibrationPoints);
 
         detailsButton(el)!.click();
         await el.updateComplete;
         expect(viewer.tracks).toEqual([]);
+        expect(viewer.calibrationPoints).toEqual([]);
       });
 
       it('is closed each time the view opens', async () => {
@@ -1129,6 +1133,7 @@ describe('rr-live-view with sources of its own', () => {
         await waitFor(el, () => viewer.detections.length > 0 && viewer.tracks.length > 0);
         return viewer;
       };
+      const POINTS = MANIFEST.layout.calibration.points;
 
       it('draws sensors, tracks and L0 boxes where the alignment puts them', async () => {
         extra = { l0, drift: { px: 5.8, alignment: SHIFT, error_px: 0.4, tolerance_px: 9.75, past: false } };
@@ -1142,6 +1147,10 @@ describe('rr-live-view with sources of its own', () => {
           { nodes: [{ x: 5, y: 17, heading: 0 }, { x: 105, y: 17, heading: 0 }] },
         ]);
         expect(viewer.detections).toEqual([{ ...BOX, centre: { x: 35, y: 17 } }]);
+        expect(viewer.calibrationPoints).toEqual([
+          { ...POINTS[0], px: { x: 5, y: -3 } },
+          { ...POINTS[1], px: { x: 105, y: -3 } },
+        ]);
       });
 
       it('draws them through a tilted alignment', async () => {
@@ -1174,6 +1183,7 @@ describe('rr-live-view with sources of its own', () => {
 
           expect(viewer.sensors).toEqual(MANIFEST.layout.sensors);
           expect(viewer.tracks).toEqual([TRACK]);
+          expect(viewer.calibrationPoints).toEqual(POINTS);
           expect(viewer.detections).toEqual([BOX]);
         });
       }
@@ -1201,12 +1211,13 @@ describe('rr-live-view with sources of its own', () => {
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     expect(viewer.stream).to.not.be.null;
     // Details is a service's (#332), and so is Freeze (#334): no bar, no
-    // panel, no tracks. Freeze with the camera is out of scope — the editor's
-    // Capture from Camera is that path.
+    // panel, no tracks and no calibration points. Freeze with the camera is
+    // out of scope — the editor's Capture from Camera is that path.
     expect(el.shadowRoot!.querySelector('.details-bar')).to.be.null;
     expect([...el.shadowRoot!.querySelectorAll('button')].map(b => b.textContent!.trim())).to.not
       .contain('Freeze');
     expect(el.shadowRoot!.querySelector('rr-service-details')).to.be.null;
     expect(viewer.tracks).toEqual([]);
+    expect(viewer.calibrationPoints).toEqual([]);
   });
 });

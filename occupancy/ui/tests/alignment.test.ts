@@ -10,14 +10,16 @@ const TRACK = {
   clicks: [{ x: 100, y: 50 }, { x: 200, y: 50, straight: true }],
 };
 const DETECTION = { centre: { x: 100, y: 50 }, length: 40, width: 19, angle: 0, class: 'car', confidence: 0.9 };
-const OVERLAY = { sensors: [SENSOR], tracks: [TRACK], detections: [DETECTION] };
+const POINT = { px: { x: 100, y: 50 }, world: { x: 3, y: 4, z: 0 } };
+const OVERLAY = { sensors: [SENSOR], tracks: [TRACK], calibrationPoints: [POINT], detections: [DETECTION] };
 
 describe('alignOverlay', () => {
   it('moves everything by a shift and turns nothing', () => {
     const shift: Homography = [1, 0, 5, 0, 1, -3, 0, 0, 1];
-    const { sensors, tracks, detections } = alignOverlay(shift, OVERLAY);
+    const { sensors, tracks, calibrationPoints, detections } = alignOverlay(shift, OVERLAY);
 
     expect(sensors).toEqual([{ id: 'S1', x: 105, y: 47, name: 'Siding' }]);
+    expect(calibrationPoints).toEqual([{ px: { x: 105, y: 47 }, world: { x: 3, y: 4, z: 0 } }]);
     expect(tracks).toEqual([
       {
         nodes: [
@@ -35,10 +37,11 @@ describe('alignOverlay', () => {
     // Along x there, the frame moves 0.909/1.1 across and −0.0455/1.1 down:
     // a heading of 0 turns to −atan(0.05).
     const tilt: Homography = [1, 0, 0, 0, 1, 0, 0.001, 0, 1];
-    const { sensors, tracks, detections } = alignOverlay(tilt, OVERLAY);
+    const { sensors, tracks, calibrationPoints, detections } = alignOverlay(tilt, OVERLAY);
 
     expect(sensors[0].x).toBeCloseTo(90.909, 3);
     expect(sensors[0].y).toBeCloseTo(45.455, 3);
+    expect(calibrationPoints[0].px).toEqual({ x: sensors[0].x, y: sensors[0].y });
     const [near, far] = tracks[0].nodes;
     expect(near.heading).toBeCloseTo(-0.049958, 5);
     // (200, 50) has w = 1.2: (166.667, 41.667). A line stays a line, so its
