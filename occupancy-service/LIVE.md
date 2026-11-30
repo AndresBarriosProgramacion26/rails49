@@ -21,6 +21,7 @@ Nothing here is a safety interlock.
 | `<base>/archive/` | yes | The archive |
 | `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive |
 | `PUT <base>/archive.r49` | no | [Creating an archive](#creating-an-archive) where there is none |
+| `POST <base>/align` | no | A frame [in the reference image's pose](#post-basealign) |
 
 MQTT is not in the contract. The [README](README.md#mqtt) documents the profiles.
 
@@ -261,6 +262,23 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` answe
 `railroad` is there when the archive's path depends on the loaded railroad. It is the railroad's name, or `null` when none is loaded. With a path that does not depend on it, the answer has no `railroad`. Every other file under `<base>/archive/` is 404, and `PUT` and `DELETE` under it answer 405. A page may [create an archive](#creating-an-archive).
 
 `latest` answers with an empty `l1`, and still carries each frame, so a page can make the railroad's first archive from it. With no `camera.resolution`, a frame is at the camera's own size. `events` sends no event.
+
+## `POST <base>/align`
+
+Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`.
+
+The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the same size. Each of its pixels is the point of the frame that the alignment takes it to, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no first image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
+
+It changes nothing on the service, so a service that does not offer [saving](#saving) answers it too.
+
+Checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 411 | There is no `Content-Length`. |
+| 422 | The body does not decode as a JPEG: `{"error": "frame/jpeg"}`. |
+| 422 | The body is not at `camera.resolution`: `{"error": "frame/size"}`. Not checked with no archive. |
+| 422 | The fit failed, or its alignment error is past the drift tolerance: `{"error": "drift", "reason": <non-empty string>}`. A failed fit's `reason` is as in `drift`'s `failed`. |
 
 ## Saving
 

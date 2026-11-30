@@ -517,6 +517,18 @@ class L1Loop:
         if self._camera is not None:
             self._camera(None if archive is None else archive.manifest.camera.resolution)
 
+    @property
+    def resolution(self) -> tuple[int, int] | None:
+        """The archive's ``camera.resolution`` as width and height. None with no archive."""
+        with self._lock:
+            return self._geometry.size
+
+    def fit(self, frame: Gray) -> DriftReading | None:
+        """A fit of ``frame`` against the archive's first image, of its own: the drift check's
+        newest reading stays as it is. None with nothing to measure against, the check turned off
+        among them."""
+        return None if self._drift is None else self._drift.fit(frame)
+
     def stats(self) -> L1Stats:
         return self.read()[1]
 

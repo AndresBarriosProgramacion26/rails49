@@ -58,9 +58,31 @@ _TOO_FEW_BLOCKS = "too few usable blocks"
 def gray_of(image: bytes) -> Gray:
     """An encoded image in Rec. 601 luma. Raises what Pillow raises when it does not decode."""
     with Image.open(io.BytesIO(image)) as opened:
-        rgb = np.asarray(opened.convert("RGB"), np.float64)
+        return luma_of(opened.convert("RGB"))
+
+
+def luma_of(image: Image.Image) -> Gray:
+    """An RGB image in Rec. 601 luma."""
+    rgb = np.asarray(image, np.float64)
     luma = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
     return (luma / 255).astype(np.float32)
+
+
+def warped(image: Image.Image, homography: Sequence[float]) -> Image.Image:
+    """``image``, a frame, in the reference image's pose, at the frame's size: each pixel is the
+    point of the frame that ``homography``, an ``Alignment``'s, takes it to, read bilinearly.
+    Pixels with nothing there are black."""
+    # Pillow puts pixel edges at whole numbers, and the homography pixel centres.
+    to_edges = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]])
+    matrix = to_edges @ np.array(homography, np.float64).reshape(3, 3) @ np.linalg.inv(to_edges)
+    data = tuple(float(n) for n in (matrix / matrix[2, 2]).ravel()[:8])
+    return image.transform(
+        image.size,
+        Image.Transform.PERSPECTIVE,
+        data,
+        Image.Resampling.BILINEAR,
+        fillcolor=(0, 0, 0),
+    )
 
 
 def _resampled(plane: Gray, width: int, height: int) -> Gray:
@@ -378,6 +400,19 @@ class DriftMonitor:
     def reading(self) -> DriftReading | DriftUnmeasured:
         with self._lock:
             return self._reading
+
+    def fit(self, frame: Gray) -> DriftReading | None:
+        """A fit of ``frame`` of its own, on the caller's thread, which changes nothing here. None
+        with nothing to measure against. Raises what building or reading the check raises."""
+        with self._lock:
+            reference = self._reference
+        if reference is None:
+            return None
+        image = reference.archive.image(reference.filename)
+        if image is None:
+            return None
+        check = self._make_check(gray_of(image), ())
+        return DriftReading(check.read(frame), reference.tolerance_px)
 
     def start(self) -> None:
         self._stopping.clear()

@@ -31,7 +31,7 @@ from occupancy_service.archive_writer import (
     etag_of,
 )
 from occupancy_service.capture import CaptureStatus, Frame
-from occupancy_service.drift import DriftReading, DriftUnmeasured, FailedFit
+from occupancy_service.drift import DriftReading, DriftUnmeasured, FailedFit, luma_of, warped
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
@@ -44,6 +44,7 @@ _LATEST = f"{_BASE}/latest"
 _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
 _CREATE = f"{_BASE}/archive.r49"
+_ALIGN = f"{_BASE}/align"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -51,6 +52,11 @@ _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop
 _IDLE_TIMEOUT = 30.0  # Seconds an idle connection stays open, and any one write may take.
 _BODY_CHUNK = 1 << 16  # Bytes of a request's body read at a time.
 _NO_ARCHIVE = "archive/none"
+_NOT_JPEG = "frame/jpeg"
+_WRONG_SIZE = "frame/size"
+_DRIFT = "drift"
+_PAST_TOLERANCE = "alignment error past the drift tolerance"
+_JPEG_QUALITY = 95
 
 
 @dataclass(frozen=True)
@@ -176,6 +182,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         self._write(self._delete)
+
+    def do_POST(self) -> None:
+        if self.path.partition("?")[0] == _ALIGN:
+            self._align()
+        else:
+            self._unread = _body_length(self.headers)
+            self._refuse(404)
 
     def log_message(self, format: str, *args: Any) -> None:
         _log.debug(format, *args)
@@ -334,6 +347,36 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
+    def _align(self) -> None:
+        """Make the checks of an align, in the order LIVE.md lists them, and answer the frame in
+        the body in the reference image's pose. It changes nothing on the service."""
+        self._unread = _body_length(self.headers)
+        try:
+            try:
+                if self._unread is None or "Content-Length" not in self.headers:
+                    raise Refused(411)
+                body = b"".join(self._body())
+                frame = _frame_of(body, self.live.loop.resolution)
+                try:
+                    reading = self.live.loop.fit(luma_of(frame))
+                except Exception:  # A failed fit is reported, whatever an image or archive raises.
+                    _log.exception("fitting an alignment for %s failed", _ALIGN)
+                    self._refuse(500)
+                    return
+                if reading is None:
+                    self._reply(body, "image/jpeg", no_store=True)
+                elif isinstance(reading.fit, FailedFit):
+                    self._refuse(422, _DRIFT, reason=reading.fit.reason)
+                elif reading.past:
+                    self._refuse(422, _DRIFT, reason=_PAST_TOLERANCE)
+                else:
+                    image = warped(frame, reading.fit.homography)
+                    self._reply(_jpeg(image), "image/jpeg", no_store=True)
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
     def _put(self, name: str, if_match: str) -> None:
         if self._unread is None or "Content-Length" not in self.headers:
             raise Refused(411)
@@ -368,8 +411,18 @@ class _Handler(BaseHTTPRequestHandler):
         if self._unread is None:
             self.send_header("Connection", "close")
 
-    def _refuse(self, status: int, rule: str | None = None, allow: str | None = None) -> None:
-        body = b"" if rule is None else _json({"error": rule})
+    def _refuse(
+        self,
+        status: int,
+        rule: str | None = None,
+        allow: str | None = None,
+        reason: str | None = None,
+    ) -> None:
+        """Refuse with ``rule`` in a JSON ``error`` field, and ``reason`` beside it."""
+        refusal = {} if rule is None else {"error": rule}
+        if reason is not None:
+            refusal["reason"] = reason
+        body = _json(refusal) if refusal else b""
         self.send_response(status)
         if allow is not None:
             self.send_header("Allow", allow)
@@ -533,6 +586,26 @@ def _event(sensor: str, entry: L1Entry) -> bytes:
 
 def _json(value: Any) -> bytes:
     return json.dumps(value, allow_nan=False).encode()
+
+
+def _frame_of(body: bytes, resolution: tuple[int, int] | None) -> Image.Image:
+    """The JPEG in ``body`` in RGB. Refused when it does not decode as a JPEG, or is not at
+    ``resolution`` when there is one."""
+    try:
+        with Image.open(io.BytesIO(body)) as opened:
+            if opened.format != "JPEG":
+                raise Refused(422, _NOT_JPEG)
+            if resolution is not None and opened.size != resolution:
+                raise Refused(422, _WRONG_SIZE)
+            return opened.convert("RGB")
+    except (OSError, ValueError, Image.DecompressionBombError) as error:
+        raise Refused(422, _NOT_JPEG) from error
+
+
+def _jpeg(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=_JPEG_QUALITY)
+    return out.getvalue()
 
 
 def _png(patch: npt.NDArray[np.uint8]) -> bytes:
