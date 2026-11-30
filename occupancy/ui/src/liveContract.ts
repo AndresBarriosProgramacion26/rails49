@@ -11,6 +11,7 @@
  */
 
 import type { Detection } from '@rails49/detector';
+import type { Homography } from './alignment.js';
 
 /** Where a service answers, on the page's own origin (ADR 0006). One constant, not a setting. */
 export const LIVE_BASE = '/live';
@@ -82,9 +83,19 @@ export interface LiveCamera {
   readonly frame_age_ms?: number;
 }
 
-/** `drift`: a reading against its tolerance, or why there is none. `px` is in the reference image's pixels. */
+/**
+ * `drift`: an alignment, a failed fit with its reason, or why there is no
+ * reading. Every pixel value is in the reference image's pixels.
+ */
 export type LiveDrift =
-  | { readonly px: number; readonly tolerance_px: number; readonly past: boolean }
+  | {
+      readonly px: number;
+      readonly alignment: Homography;
+      readonly error_px: number;
+      readonly tolerance_px: number;
+      readonly past: boolean;
+    }
+  | { readonly failed: string; readonly tolerance_px: number; readonly past: true }
   | { readonly unmeasured: string };
 
 /** One message a profile last published for a sensor. `time` is the service's clock. */
@@ -512,10 +523,24 @@ function parseDrift(value: unknown): LiveDrift | undefined {
       ? { unmeasured: value.unmeasured }
       : undefined;
   }
-  // `past` is whether `px` is above `tolerance_px`; one that disagrees is the wrong shape.
-  const { px, tolerance_px: tolerance, past } = value;
-  if (!nonNegative(px) || !nonNegative(tolerance) || past !== px > tolerance) return undefined;
-  return { px, tolerance_px: tolerance, past };
+  const { tolerance_px: tolerance } = value;
+  if (!nonNegative(tolerance)) return undefined;
+  if (value.failed !== undefined) {
+    const { failed, past } = value;
+    if (typeof failed !== 'string' || failed === '' || past !== true) return undefined;
+    if (['px', 'alignment', 'error_px'].some(key => key in value)) return undefined;
+    return { failed, tolerance_px: tolerance, past };
+  }
+  // `past` is whether `error_px` is above `tolerance_px`; one that disagrees is the wrong shape.
+  const { px, alignment, error_px: error, past } = value;
+  if (!nonNegative(px) || !isHomography(alignment)) return undefined;
+  if (!nonNegative(error) || past !== error > tolerance) return undefined;
+  return { px, alignment, error_px: error, tolerance_px: tolerance, past };
+}
+
+/** Nine finite numbers, the last 1. */
+function isHomography(value: unknown): value is Homography {
+  return Array.isArray(value) && value.length === 9 && value.every(finite) && value[8] === 1;
 }
 
 function parseMessage(value: unknown): LiveMessage | undefined {

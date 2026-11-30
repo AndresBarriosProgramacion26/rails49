@@ -31,6 +31,7 @@ import type { DriftSession } from './driftSession.js';
 import { downloadDriftCsv, driftCsvName, driftRow } from './driftRecording.js';
 import type { DriftRow } from './driftRecording.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
+import { alignOverlay } from './alignment.js';
 import './rr-viewer.js';
 import './rr-stats-bar.js';
 import './rr-service-details.js';
@@ -1089,6 +1090,15 @@ export class RRLiveView extends LitElement {
     const resolution = layout?.resolution ?? manifest?.camera.resolution ?? DEFAULT_RESOLUTION;
     const showDetails = this._detailsOpen && !this._judging;
     const height = this._detailsHeight;
+    // A service's sensors, tracks and L0 are in reference pixels, and its
+    // alignment puts them in the frame (#409).
+    const drift = this._details?.drift;
+    const unaligned = {
+      sensors,
+      tracks: showDetails ? layout?.tracks ?? [] : [],
+      detections: this._detections,
+    };
+    const drawn = drift && 'alignment' in drift ? alignOverlay(drift.alignment, unaligned) : unaligned;
 
     return html`
       <rr-stats-bar
@@ -1125,12 +1135,12 @@ export class RRLiveView extends LitElement {
         .src=${this._src}
         .stream=${this._stream}
         .videoSrc=${this._videoSrc}
-        .detections=${this._detections ?? []}
-        .sensors=${sensors}
+        .detections=${drawn.detections ?? []}
+        .sensors=${drawn.sensors}
         .sensorStates=${this._sensorStates}
         .dpt=${this._dpt}
         .resolution=${resolution}
-        .tracks=${showDetails ? layout?.tracks ?? [] : []}
+        .tracks=${drawn.tracks}
         @rr-video-pause=${() => this.requestUpdate()}
       ></rr-viewer>
 

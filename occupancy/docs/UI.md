@@ -980,6 +980,15 @@ an object URL that the next answer releases. A field the service did not send, o
 shape, has no line or column. An answer with no frame carries no patches and keeps what it sent,
 such as `camera`; a failed answer carries no details at all.
 
+**The overlay is drawn through the service's alignment** (#409). The service's sensors, tracks and
+L0 are in reference pixels, the pixels of the archive's `images[0]`. Where an answer's `drift`
+carries an `alignment`, `rr-live-view` draws them through it with `alignment.ts`'s `alignOverlay`:
+a position through the homography, a track's heading and a box's angle through its local linear
+part, a box's length and width kept. An alignment whose error is past the tolerance is drawn through
+as well. A failed fit, an unmeasured drift and an answer with no `drift` draw them as the manifest
+has them. Reference and frame pixels are both taken as `camera.resolution` pixels. `drift` comes
+with every answer, so this holds with Details closed.
+
 **A divider sets the Details panel's height** (#398). While the panel shows, look's `look-gap` sits
 between the picture and the panel, on `--sl-color-neutral-200`. A drag sets the panel's height,
 measured from the view's bottom edge. It is held to a least of 96px and to what leaves the rest of

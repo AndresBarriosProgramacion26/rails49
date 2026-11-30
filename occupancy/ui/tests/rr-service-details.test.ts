@@ -33,7 +33,7 @@ const FULL: ServiceDetails = {
   ]),
   timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: 14.5, detect_ms: 80 },
   camera: { state: 'ok', rate_fps: 15, frame_age_ms: 20 },
-  drift: { px: 2, tolerance_px: 9.75, past: false },
+  drift: { px: 2, alignment: [1, 0, 2, 0, 1, 0, 0, 0, 1], error_px: 0.4, tolerance_px: 9.75, past: false },
   last_messages: new Map([
     ['C3.A', new Map([['occupancy', { message: { state: 'occupied' }, time: SENT_AT }]])],
   ]),
@@ -102,7 +102,7 @@ describe('rr-service-details', () => {
       'Time per stage': 'capture 2.5 ms · decode 11.0 ms · cut 1.3 ms · classify 30.0 ms · detect 80.0 ms',
       'Frame age': '20 ms',
       Threshold: '0.50',
-      Drift: '2.0 px, within 9.8 px',
+      Drift: 'moved 2.0 px, error 0.4 px within 9.8 px',
     });
   });
 
@@ -129,9 +129,13 @@ describe('rr-service-details', () => {
     expect(lines(el)).toEqual({ Rate: 'page 4.0 fps · detector 3.0 fps', 'L0 age': '250 ms' });
   });
 
-  it('shows a reading past the tolerance, and an unmeasured drift with its reason', async () => {
-    const past = await mount({ drift: { px: 12, tolerance_px: 9.75, past: true } });
-    expect(lines(past).Drift).toBe('12.0 px, past 9.8 px');
+  it('shows an error past the tolerance, a failed fit and an unmeasured drift, each with its reason', async () => {
+    const alignment = [1, 0, 12, 0, 1, 0, 0, 0, 1];
+    const past = await mount({ drift: { px: 12, alignment, error_px: 11, tolerance_px: 9.75, past: true } });
+    expect(lines(past).Drift).toBe('moved 12.0 px, error 11.0 px past 9.8 px');
+
+    const failed = await mount({ drift: { failed: 'too few usable blocks', tolerance_px: 9.75, past: true } });
+    expect(lines(failed).Drift).toBe('no fit: too few usable blocks');
 
     const unmeasured = await mount({ drift: { unmeasured: 'no reference image' } });
     expect(lines(unmeasured).Drift).toBe('not measured: no reference image');

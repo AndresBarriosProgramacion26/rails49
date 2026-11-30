@@ -282,7 +282,7 @@ if (CHURN) {
   }, 20_000);
 }
 
-/** The car as one detection, in `camera.resolution` pixels. */
+/** The car as one detection, in reference pixels: `camera.resolution` pixels before the alignment. */
 function car() {
   return {
     centre: { x: carX, y: TRACK_Y },
@@ -337,7 +337,9 @@ function payload(patchIds) {
   const optional = {
     last_messages: lastMessages,
     camera: NO_FRAMES ? { state: 'lost' } : { state: 'ok', rate_fps: FPS, frame_age_ms: 12 },
-    drift: NO_FRAMES ? { unmeasured: 'no frames' } : { px: 1.5, tolerance_px: 9.75, past: false },
+    drift: NO_FRAMES
+      ? { unmeasured: 'no frames' }
+      : { px: 1.5, alignment: [1, 0, 1.5, 0, 1, 0, 0, 0, 1], error_px: 0.4, tolerance_px: 5, past: false },
   };
   if (NO_FRAMES) {
     return { version: 1, frame_id: null, captured_at: null, l1: l1(), ...optional };

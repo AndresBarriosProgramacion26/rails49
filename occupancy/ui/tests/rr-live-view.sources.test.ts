@@ -1051,7 +1051,7 @@ describe('rr-live-view with sources of its own', () => {
             changes: { [ID]: 7 },
             timings: { classify_ms: 31, rate_fps: 14.5 },
             camera: { state: 'ok', frame_age_ms: 20 },
-            drift: { px: 2, tolerance_px: 9.75, past: false },
+            drift: { px: 0, alignment: [1, 0, 0, 0, 1, 0, 0, 0, 1], error_px: 0.4, tolerance_px: 9.75, past: false },
             last_messages: { [ID]: { occupancy: { message: 'ON', time: '2026-11-05T10:15:30Z' } } },
             // `C3.B` names a part the answer lacks, so its cell is empty.
             ...(patches ? { patches: { [ID]: 'patch-0', 'C3.B': 'patch-9' } } : {}),
@@ -1101,7 +1101,7 @@ describe('rr-live-view with sources of its own', () => {
         'service 14.5 fps',
         'ok', // camera
         '20 ms', // frame age
-        '2.0 px, within 9.8 px',
+        'moved 0.0 px, error 0.4 px within 9.8 px',
         'occupancy: ON',
       ]) {
         expect(text).to.contain(sent);
@@ -1114,6 +1114,56 @@ describe('rr-live-view with sources of its own', () => {
       await waitFor(el, () => latest().length > closedAt + 1);
       // One request may have left before the click; none after it asks.
       expect(latest().slice(closedAt + 1).some(url => url.includes('patches=1'))).toBe(false);
+    });
+
+    describe('drawn through `drift.alignment` (#409)', () => {
+      const SHIFT = [1, 0, 5, 0, 1, -3, 0, 0, 1];
+      const BOX = { centre: { x: 30, y: 20 }, length: 40, width: 19, angle: 0, class: 'boxcar', confidence: 0.9 };
+      const l0 = { frame_id: 'f-0', captured_at: '2026-11-05T10:00:01.400Z', detections: [BOX] };
+
+      /** The view with Details open, once the viewer has a box to draw. */
+      const opened = async () => {
+        const el = await mountService();
+        const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.details-bar button')!.click();
+        await waitFor(el, () => viewer.detections.length > 0 && viewer.tracks.length > 0);
+        return viewer;
+      };
+
+      it('draws sensors, tracks and L0 boxes where the alignment puts them', async () => {
+        extra = { l0, drift: { px: 5.8, alignment: SHIFT, error_px: 0.4, tolerance_px: 9.75, past: false } };
+        const viewer = await opened();
+
+        expect(viewer.sensors).toEqual([
+          { id: ID, x: 15, y: 17 },
+          { id: 'C3.B', x: 65, y: 17 },
+        ]);
+        expect(viewer.tracks).toEqual([
+          { nodes: [{ x: 5, y: 17, heading: 0 }, { x: 105, y: 17, heading: 0 }] },
+        ]);
+        expect(viewer.detections).toEqual([{ ...BOX, centre: { x: 35, y: 17 } }]);
+      });
+
+      it('draws them through an alignment past the tolerance too', async () => {
+        extra = { l0, drift: { px: 5.8, alignment: SHIFT, error_px: 11, tolerance_px: 9.75, past: true } };
+        const viewer = await opened();
+        expect(viewer.sensors[0]).toEqual({ id: ID, x: 15, y: 17 });
+      });
+
+      for (const [name, drift] of [
+        ['a failed fit', { failed: 'too few usable blocks', tolerance_px: 9.75, past: true }],
+        ['an unmeasured drift', { unmeasured: 'no reference image' }],
+        ['no drift', undefined],
+      ] as const) {
+        it(`draws them as the manifest has them with ${name}`, async () => {
+          extra = { l0, drift };
+          const viewer = await opened();
+
+          expect(viewer.sensors).toEqual(MANIFEST.layout.sensors);
+          expect(viewer.tracks).toEqual([TRACK]);
+          expect(viewer.detections).toEqual([BOX]);
+        });
+      }
     });
 
     it('keeps L1 on the viewer when an optional field has the wrong shape', async () => {

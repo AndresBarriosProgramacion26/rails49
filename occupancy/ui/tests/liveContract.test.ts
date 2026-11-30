@@ -371,7 +371,13 @@ describe('the optional fields (#332)', () => {
     changes: { Soccupied01: 4, Sclear00001: 0 },
     timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: 14.5 },
     camera: { state: 'ok', rate_fps: 15, frame_age_ms: 20 },
-    drift: { px: 2, tolerance_px: 9.75, past: false },
+    drift: {
+      px: 2.1,
+      alignment: [1.0003, -0.0012, 1.8, 0.0009, 1.0002, -0.6, 0, 0, 1],
+      error_px: 0.4,
+      tolerance_px: 4.875,
+      past: false,
+    },
     last_messages: {
       Soccupied01: {
         occupancy: { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' },
@@ -440,7 +446,14 @@ describe('the optional fields (#332)', () => {
     expect(details.drift).toEqual({ unmeasured: 'no reference' });
   });
 
+  it('reads a failed fit, with its reason', async () => {
+    const failed = { failed: 'too few usable blocks', tolerance_px: 4.875, past: true };
+    const { details } = await readLatest(multipartAnswer({ ...BARE, drift: failed }));
+    expect(details.drift).toEqual(failed);
+  });
+
   it('counts a field of the wrong shape as absent, logs it, and keeps L1 and the frame', async () => {
+    const ALIGNED = DETAILED.drift;
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wrong: [string, unknown][] = [
       ['scores', { Soccupied01: 1.5 }],
@@ -452,8 +465,16 @@ describe('the optional fields (#332)', () => {
       ['drift', { px: 2 }],
       ['drift', { unmeasured: '' }],
       // `past` disagrees with the numbers: `LIVE.md`'s `optional/drift`.
-      ['drift', { px: 12, tolerance_px: 9.75, past: false }],
-      ['drift', { px: 9.75, tolerance_px: 9.75, past: true }],
+      ['drift', { ...ALIGNED, error_px: 5, past: false }],
+      ['drift', { ...ALIGNED, error_px: 4.875, past: true }],
+      // An alignment is nine finite numbers, the last 1.
+      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, 0, 0, 0] }],
+      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, 0, 0, 0, 2] }],
+      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, '0', 0, 0, 1] }],
+      // A failed fit is past, and carries no alignment.
+      ['drift', { failed: 'too few usable blocks', tolerance_px: 4.875, past: false }],
+      ['drift', { failed: 'too few usable blocks', tolerance_px: 4.875, past: true, px: 2 }],
+      ['drift', { failed: '', tolerance_px: 4.875, past: true }],
       ['last_messages', { Soccupied01: { occupancy: { message: 7, time: 'now' } } }],
       ['last_messages', { Soccupied01: [] }],
     ];

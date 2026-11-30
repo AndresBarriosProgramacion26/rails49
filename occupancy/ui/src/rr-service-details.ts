@@ -174,10 +174,12 @@ export class RRServiceDetails extends LitElement {
   }
 }
 
-/** Drift as a line: the reading against its tolerance, or why there is none. */
+/** Drift as a line: how far the alignment moved a sensor and its error against the tolerance, or why there is none. */
 function driftText(drift: LiveDrift): string {
   if ('unmeasured' in drift) return `not measured: ${drift.unmeasured}`;
-  return `${unit(drift.px, 'px')}, ${drift.past ? 'past' : 'within'} ${unit(drift.tolerance_px, 'px')}`;
+  if ('failed' in drift) return `no fit: ${drift.failed}`;
+  const against = `${drift.past ? 'past' : 'within'} ${unit(drift.tolerance_px, 'px')}`;
+  return `moved ${unit(drift.px, 'px')}, error ${unit(drift.error_px, 'px')} ${against}`;
 }
 
 /** One sensor's last message per profile, each with its time. */
