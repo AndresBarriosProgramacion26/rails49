@@ -77,8 +77,15 @@ The first image in an archive, whose pose drift is measured against. See [ADR 00
 How far the camera has moved from the pose, measured in pixels of the reference image. See [SPEC § Image Alignment](SPEC.md#image-alignment).
 _Avoid_: misalignment
 
+**Alignment**:
+The homography that takes a point of the reference image to the same point of the layout in a frame.
+_Avoid_: correction, registration, warp
+
+**Alignment error**:
+How far the measured shifts across a frame disagree with the alignment, in track widths.
+
 **Drift tolerance**:
-The largest drift accepted, as a fraction of a track width. See [ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md).
+The largest alignment error accepted, as a fraction of a track width.
 
 ### Cars and labels
 
