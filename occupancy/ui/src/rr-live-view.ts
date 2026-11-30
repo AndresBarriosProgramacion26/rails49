@@ -126,8 +126,8 @@ export interface FrameAddDetail {
  * archive may be bound at the same time — the service's own, since #333 — and
  * it changes none of that. See `_judging`. In its
  * place a Details button opens `rr-service-details` below the viewer, and
- * while it is open the viewer draws the layout's tracks and the service is
- * asked for patches (#332). **Freeze** stands beside it: one press sends the
+ * while it is open the viewer draws the layout's tracks and calibration points
+ * (#409) and the service is asked for patches (#332). **Freeze** stands beside it: one press sends the
  * frame on screen up as `rr-frame-add` for `rr-app` to add to the archive
  * (#334), and the feed goes on running.
  *

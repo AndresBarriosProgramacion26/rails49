@@ -984,9 +984,9 @@ such as `camera`; a failed answer carries no details at all.
 calibration points and L0 are in reference pixels, the pixels of the archive's `images[0]`. Where an
 answer's `drift` carries an `alignment`, `rr-live-view` draws them through it with `alignment.ts`'s
 `alignOverlay`: a position through the homography, a track's heading and a box's angle through its
-local linear part, a box's length and width kept. An alignment whose error is past the tolerance is drawn through
-as well. A failed fit, an unmeasured drift and an answer with no `drift` draw them as the manifest
-has them. Reference and frame pixels are both taken as `camera.resolution` pixels. `drift` comes
+local linear part, a box's length and width kept. An alignment whose error is past the tolerance
+is drawn through as well. A failed fit, an unmeasured drift and an answer with no `drift` draw them
+as the manifest has them. Reference and frame pixels are both taken as `camera.resolution` pixels. `drift` comes
 with every answer, so this holds with Details closed.
 
 **A divider sets the Details panel's height** (#398). While the panel shows, look's `look-gap` sits

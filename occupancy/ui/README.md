@@ -1558,8 +1558,8 @@ against it would be this page second-guessing the judgement it is only relaying.
 * **Details** ([#332]): in service mode a Details button stands where the recorder does in local
   mode. It is closed each time the view opens. While it is open, `rr-service-details` sits below the
   viewer with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as
-  centerlines and its calibration points ([#409]), and the result source is told `setPatches(true)`; closing it sends
-  `setPatches(false)`.
+  centerlines and its calibration points ([#409]), and the result source is told
+  `setPatches(true)`; closing it sends `setPatches(false)`.
 * **A divider sets the panel's height** ([#398]): while the panel shows, a `look-gap` sits between
   the viewer and the panel. A drag sets the panel's height through `detailsHeight.ts`, which holds
   it to its limits and keeps it in the browser. The view hands it to its stylesheet as
@@ -1798,7 +1798,7 @@ frame ([#409]).
 | Export | Description |
 |---|---|
 | `Homography` | Nine numbers, row by row, the last 1: reference pixels to frame pixels |
-| `Overlay` | `sensors`, `tracks`, `calibrationPoints` and `detections` (or `null`), in reference pixels |
+| `Overlay` | `sensors`, `tracks`, `calibrationPoints` and `detections` (or `null`), in reference pixels. A calibration point's `world` is not a pixel |
 | `alignOverlay(h, overlay)` | The overlay in frame pixels. A position goes through `h`; a track's heading and a box's angle through `h`'s local linear part there. A box keeps its length and width |
 
 ### `detailsHeight.ts`

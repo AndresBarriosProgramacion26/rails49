@@ -1135,7 +1135,7 @@ describe('rr-live-view with sources of its own', () => {
       };
       const POINTS = MANIFEST.layout.calibration.points;
 
-      it('draws sensors, tracks and L0 boxes where the alignment puts them', async () => {
+      it('draws sensors, tracks, calibration points and L0 boxes where the alignment puts them', async () => {
         extra = { l0, drift: { px: 5.8, alignment: SHIFT, error_px: 0.4, tolerance_px: 9.75, past: false } };
         const viewer = await opened();
 

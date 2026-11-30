@@ -33,7 +33,7 @@ export function alignOverlay(h: Homography, overlay: Overlay): Overlay {
       }),
       ...(track.clicks === undefined ? {} : { clicks: track.clicks.map(move) }),
     })),
-    calibrationPoints: overlay.calibrationPoints.map(point => ({ ...point, px: mapPoint(h, point.px) })),
+    calibrationPoints: overlay.calibrationPoints.map(point => ({ ...point, px: move(point.px) })),
     detections:
       overlay.detections?.map(box => {
         const centre = mapPoint(h, box.centre);
