@@ -47,8 +47,11 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.pytest.ini_options]
+pythonpath = ["."]  # The bench's helpers are tested from bench/.
+
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "bench"]
 venvPath = "."
 venv = ".venv"
 
