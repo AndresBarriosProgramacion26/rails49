@@ -29,6 +29,7 @@ from occupancy_service.drift import (
     BLOCK_SIZE,
     MIN_BLOCKS,
     WORKING_WIDTH,
+    Alignment,
     Check,
     DriftCheck,
     DriftMonitor,
@@ -36,6 +37,7 @@ from occupancy_service.drift import (
     DriftUnmeasured,
     Gray,
     Point,
+    mapped,
 )
 from occupancy_service.engine_choice import Choice, ClassifierEngine
 from occupancy_service.l0 import (
@@ -312,6 +314,22 @@ def combine(entry: L1Entry, detector: DetectorSays | None) -> L1Entry:
     return L1Entry("clear") if detector is not None else entry
 
 
+def _homography(drift: DriftReading | DriftUnmeasured | None) -> tuple[float, ...] | None:
+    """The newest alignment's homography, None with no alignment."""
+    if isinstance(drift, DriftReading) and isinstance(drift.fit, Alignment):
+        return drift.fit.homography
+    return None
+
+
+def _moved(
+    sensors: Sequence[classifier.Sensor], homography: tuple[float, ...] | None
+) -> Sequence[classifier.Sensor]:
+    """``sensors`` where ``homography`` puts them in the frame, unmoved with none."""
+    if homography is None:
+        return sensors
+    return [classifier.Sensor(s.id, *mapped(homography, s.x, s.y, s.heading)) for s in sensors]
+
+
 def _entry(p_occupied: float | None, threshold: float) -> L1Entry:
     if p_occupied is None:
         return L1Entry("unknown", reason=_OUTSIDE_THE_FRAME)
@@ -584,9 +602,10 @@ class L1Loop:
             )
         self._l0_loop.start()
 
-    def _l0_view(self) -> tuple[float | None, tuple[int, int]]:
+    def _l0_view(self) -> tuple[float | None, tuple[int, int], tuple[float, ...] | None]:
         with self._lock:  # With no archive there is no DPT, so the size is not used.
-            return self._geometry.dpt, self._geometry.size or (0, 0)
+            drift = self._drift.reading() if self._drift is not None else None
+            return self._geometry.dpt, self._geometry.size or (0, 0), _homography(drift)
 
     def _fresh_l0(self) -> L0 | None:
         if self._l0_loop is None:
@@ -594,8 +613,11 @@ class L1Loop:
         l0 = self._l0_loop.newest()[0]
         return l0 if l0 is not None and is_fresh(l0, self._settings.l0_limit) else None
 
-    def _combined(self, scored: _Scored, l0: L0 | None) -> Mapping[str, L1Entry]:
-        """The classifier's L1 of ``scored`` with what ``l0`` says, under that result's manifest."""
+    def _combined(
+        self, scored: _Scored, l0: L0 | None, homography: tuple[float, ...] | None
+    ) -> Mapping[str, L1Entry]:
+        """The classifier's L1 of ``scored`` with what ``l0`` says, under that result's manifest,
+        with the sensors in the frame where ``homography`` puts them."""
         geometry = scored.geometry
         if l0 is None or geometry.dpt is None or geometry.size is None:
             says: Mapping[str, DetectorSays] = {}
@@ -606,6 +628,7 @@ class L1Loop:
                 geometry.size,
                 car_width(geometry.dpt),
                 self._settings.margin_g * geometry.dpt,
+                homography,
             )
         return {id: combine(entry, says.get(id)) for id, entry in scored.l1.items()}
 
@@ -633,7 +656,8 @@ class L1Loop:
     def _handle(self, frame: Frame) -> None:
         with self._lock:
             geometry = self._geometry
-        scored = self._score(frame, geometry)
+            homography = _homography(self._drift.reading() if self._drift is not None else None)
+        scored = self._score(frame, geometry, homography)
         if scored is not None:
             now = time.monotonic()
             with self._lock:
@@ -649,8 +673,11 @@ class L1Loop:
             with self._lock:
                 self._advance()
 
-    def _score(self, frame: Frame, geometry: _Geometry) -> _Scored | None:
-        """The result of ``frame``. None when it is dropped."""
+    def _score(
+        self, frame: Frame, geometry: _Geometry, homography: tuple[float, ...] | None
+    ) -> _Scored | None:
+        """The result of ``frame``, with each sensor where ``homography`` puts it. None when it is
+        dropped."""
         capture_ms = frame.age_ms()
         start = time.perf_counter()
         image = decode(frame.jpeg)
@@ -667,7 +694,7 @@ class L1Loop:
         if self._scorer is None or geometry.dpt is None or not geometry.to_score:
             return _Scored(frame, geometry, l1, capture_ms, decode_ms)
         try:
-            scoring = self._scorer.score(image, geometry.to_score, geometry.dpt)
+            scoring = self._scorer.score(image, _moved(geometry.to_score, homography), geometry.dpt)
         except Exception:  # As with a hang, the camera is fine and the results stop.
             _log.exception("scoring a frame failed")
             return None
@@ -724,14 +751,14 @@ class L1Loop:
             live_reason = None
         geometry = scored.geometry if scored is not None else self._geometry
         l0 = None if self._manifest is None else self._fresh_l0()
+        drift = self._drift.reading() if self._drift is not None else None
         if live_reason is None and scored is not None:
-            l1 = self._combined(scored, None if scored.wrong_frame_size else l0)
+            l1 = self._combined(scored, None if scored.wrong_frame_size else l0, _homography(drift))
         else:
             l1 = {
                 id: L1Entry("unknown", reason=geometry.unknown.get(id, live_reason))
                 for id in geometry.sensor_ids
             }
-        drift = self._drift.reading() if self._drift is not None else None
         if drift is not None and drift.past:
             l1 = {id: L1Entry("unknown", reason=_DRIFT) for id in geometry.sensor_ids}
         if scored is None:

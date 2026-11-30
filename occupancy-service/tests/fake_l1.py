@@ -127,8 +127,9 @@ def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
 
 
 class FakeScorer:
-    """Scores each sensor from ``scores``, with None for a sensor it holds no number for, and logs
-    the frames and sensors it is asked about. With ``gate`` it waits there before it answers."""
+    """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
+    outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
+    pixels from the sensor's position. With ``gate`` it waits there before it answers."""
 
     threshold = 0.5
 
@@ -137,6 +138,7 @@ class FakeScorer:
         self.gate = gate
         self.started = threading.Semaphore(0)
         self.sensors: list[Sequence[classifier.Sensor]] = []
+        self.dpts: list[float] = []
         self.calls = 0
 
     def score(
@@ -144,18 +146,19 @@ class FakeScorer:
     ) -> Scoring:
         self.calls += 1
         self.sensors.append(sensors)
+        self.dpts.append(dpt)
         self.started.release()
         if self.gate is not None:
             self.gate.wait()
-        patch = np.zeros((2, 2, 3), np.uint8)
-        results = {
-            s.id: (
-                classifier.Result(self.scores[s.id], patch)
-                if s.id in self.scores
-                else classifier.Result(None, None)
-            )
-            for s in sensors
-        }
+        height, width = frame.shape[:2]
+        results = {}
+        for s in sensors:
+            x, y = int(s.x), int(s.y)
+            if s.id in self.scores and 0 <= s.x < width and 0 <= s.y < height:
+                patch = np.ascontiguousarray(frame[y : y + 2, x : x + 2])
+                results[s.id] = classifier.Result(self.scores[s.id], patch)
+            else:
+                results[s.id] = classifier.Result(None, None)
         return Scoring(results, cut_ms=1.0, classify_ms=2.0)
 
 

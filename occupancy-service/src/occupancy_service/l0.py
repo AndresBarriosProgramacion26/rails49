@@ -1,5 +1,6 @@
 """L0, and what its boxes say about each sensor. The README's L0 section documents the rules."""
 
+import dataclasses
 import logging
 import math
 import threading
@@ -13,6 +14,7 @@ import numpy.typing as npt
 from r49.data import STANDARD_GAUGE
 
 from occupancy_service.capture import Frame, FrameSource, Rate, decode, each_new_frame
+from occupancy_service.drift import inverse, mapped
 
 _log = logging.getLogger(__name__)
 
@@ -64,15 +66,18 @@ class Detector(Protocol):
 
 class L0Loop:
     """Runs the detector on its own thread: it takes the newest frame, runs the detector, and
-    waits ``every`` seconds. ``view`` gives the DPT and ``camera.resolution`` to use, and with no
-    DPT, or a frame of another size, there is no run. A run that raises leaves the newest L0 as it
-    was, and one that hangs holds up only this thread."""
+    waits ``every`` seconds. ``view`` gives the DPT and ``camera.resolution`` to use, and the
+    homography from reference pixels to the frame's, None for none. With no DPT, or a frame of
+    another size, there is no run. Each detection is kept in reference pixels: its centre goes
+    through the homography's inverse, its angle through the inverse's local linear part, and its
+    length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
+    holds up only this thread."""
 
     def __init__(
         self,
         detector: Detector,
         source: FrameSource,
-        view: Callable[[], tuple[float | None, tuple[int, int]]],
+        view: Callable[[], tuple[float | None, tuple[int, int], Sequence[float] | None]],
         every: float,
     ) -> None:
         self._detector = detector
@@ -111,7 +116,7 @@ class L0Loop:
             return l0, L0Stats(self._detect_ms, rate, age_ms)
 
     def _detect(self, frame: Frame) -> None:
-        dpt, size = self._view()
+        dpt, size, homography = self._view()
         if dpt is None:
             return
         image = decode(frame.jpeg)
@@ -124,10 +129,18 @@ class L0Loop:
             _log.exception("the detector failed on a frame")
             return
         detect_ms = (time.perf_counter() - start) * 1000
+        if homography is not None:
+            back = inverse(homography)
+            detections = tuple(_in_reference(d, back) for d in detections)
         with self._lock:
             self._l0 = L0(frame, detections)
             self._detect_ms = detect_ms
             self._runs.add(time.monotonic())
+
+
+def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:
+    x, y, angle = mapped(back, detection.x, detection.y, detection.angle)
+    return dataclasses.replace(detection, x=x, y=y, angle=angle)
 
 
 def is_fresh(l0: L0, limit: float) -> bool:
@@ -154,14 +167,19 @@ def detector_says(
     size: tuple[int, int],
     width: float,
     margin: float,
+    homography: Sequence[float] | None = None,
 ) -> dict[str, DetectorSays]:
     """What the detections say about each sensor in the frame of ``size``. A sensor outside the
     frame has no entry. A box keeps a detection's centre and angle, takes ``width`` in place of
     the detection's own, and is ``margin`` pixels longer at both ends. A sensor strictly inside a
-    box is occupied, with the highest confidence of the boxes it is in."""
+    box is occupied, with the highest confidence of the boxes it is in.
+
+    With ``homography``, the sensors and the detections are in reference pixels, and a sensor is
+    in the frame when the homography puts it there."""
     says: dict[str, DetectorSays] = {}
     for id, (x, y) in sensors.items():
-        if not (0 <= x < size[0] and 0 <= y < size[1]):
+        fx, fy = (x, y) if homography is None else mapped(homography, x, y, 0.0)[:2]
+        if not (0 <= fx < size[0] and 0 <= fy < size[1]):
             continue
         confidences = [d.confidence for d in detections if _inside(d, x, y, width, margin)]
         says[id] = DetectorSays(True, max(confidences)) if confidences else DetectorSays(False)

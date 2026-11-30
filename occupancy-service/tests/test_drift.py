@@ -10,9 +10,11 @@ import numpy as np
 import pytest
 from fake_l1 import (
     FakeChecks,
+    FakeDetector,
     FakeScorer,
     FakeSource,
     aligned,
+    detection,
     jpeg,
     picture,
     png,
@@ -150,6 +152,160 @@ def test_each_new_fit_replaces_the_last(tmp_path: Path) -> None:
         _alignment_where(loop, lambda fit: fit == aligned(dx=5))
         checks.fit = aligned(dx=-3)
         _alignment_where(loop, lambda fit: fit == aligned(dx=-3))
+
+
+def test_the_classifier_judges_each_sensor_where_the_alignment_puts_it(tmp_path: Path) -> None:
+    # Tilted away along x, and moved 10 pixels right and 5 up.
+    tilted = Alignment((1.0, 0.0, 10.0, 0.0, 1.0, -5.0, 0.001, 0.0, 1.0), 0.0, 0.0)
+    source = FakeSource()
+    scorer = FakeScorer(SCORES)
+    settings = L1Settings(_archive(tmp_path), drift_every=0.01, stalled_after=60.0)
+    with running(L1Loop(settings, source, scorer, make_drift_check=FakeChecks(tilted))) as loop:
+        source.show()
+        _alignment_where(loop, lambda fit: fit == tilted)
+        _served(loop, source.show())
+    s1, s2 = scorer.sensors[-1]
+    assert (s1.id, s1.x, s1.y) == ("s1", pytest.approx(146.5517), pytest.approx(99.1379))
+    assert (s2.id, s2.x, s2.y) == ("s2", pytest.approx(153.8462), pytest.approx(98.2906))
+    assert (s1.heading, s2.heading) == (pytest.approx(-0.1156433), pytest.approx(-0.1156433))
+
+
+def test_a_sensor_the_alignment_puts_outside_the_frame_is_outside_the_frame(
+    tmp_path: Path,
+) -> None:
+    source = FakeSource()
+    checks = FakeChecks(aligned(dx=155))  # s1 to x = 315, and s2 to 325, past the frame's 320.
+    with running(_loop(_archive(tmp_path), source, checks)) as loop:
+        source.show()
+        _alignment_where(loop, lambda fit: fit == aligned(dx=155))
+        result = _served(loop, source.show())
+    assert result.l1 == {
+        "s1": L1Entry("occupied", confidence=0.9),
+        "s2": L1Entry("unknown", reason="outside the frame"),
+    }
+
+
+# A quarter turn: x' = 280 - y and y' = x - 40. It leaves s1 at (160, 120), and puts s2 at
+# (160, 130).
+TURNED = Alignment((0.0, -1.0, 280.0, 1.0, 0.0, -40.0, 0.0, 0.0, 1.0), 0.0, 10.0)
+
+
+def _l0_after_alignment(loop: L1Loop, source: FakeSource, alignment: Alignment) -> L1Result:
+    """The result of a frame shown once ``alignment`` is in, with that frame's L0."""
+    _alignment_where(loop, lambda fit: fit == alignment)
+    frame = source.show()
+    return _result_where(
+        loop, lambda r: r.frame == frame and r.l0 is not None and r.l0.frame == frame
+    )
+
+
+def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path) -> None:
+    # Across the track in the frame at (160, 140): along it at (180, 120) in the reference. The
+    # box covers s2 only, there. Unmapped, or mapped with its angle kept, it covers s1.
+    found = detection(160, 140, length=10, angle=0.0)
+    source = FakeSource()
+    settings = L1Settings(
+        _archive(tmp_path), drift_every=0.01, stalled_after=60.0, detect_every=0.01
+    )
+    loop = L1Loop(
+        settings,
+        source,
+        FakeScorer({"s1": 0.1, "s2": 0.1}),
+        make_drift_check=FakeChecks(TURNED),
+        detector=FakeDetector([found]),
+    )
+    with running(loop):
+        source.show()
+        result = _l0_after_alignment(loop, source, TURNED)
+    assert result.l0 is not None
+    (mapped,) = result.l0.detections
+    assert (mapped.x, mapped.y) == (pytest.approx(180), pytest.approx(120))
+    assert mapped.angle == pytest.approx(-np.pi / 2)
+    assert (mapped.length, mapped.width, mapped.confidence) == (10, 30, 0.8)
+    assert result.l1 == {"s1": L1Entry("clear"), "s2": L1Entry("occupied", confidence=0.8)}
+
+
+def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
+    tmp_path: Path,
+) -> None:
+    larger = Alignment((1.5, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0), 0.0, 100.0)
+    source = FakeSource()
+    scorer = FakeScorer(SCORES)
+    detector = FakeDetector()
+    settings = L1Settings(
+        _archive(tmp_path), drift_every=0.01, stalled_after=60.0, detect_every=0.01
+    )
+    loop = L1Loop(settings, source, scorer, make_drift_check=FakeChecks(larger), detector=detector)
+    with running(loop):
+        source.show()
+        _l0_after_alignment(loop, source, larger)
+    assert scorer.sensors[-1][0].x == pytest.approx(240)
+    dpt: Any = pytest.approx(16.494, abs=1e-3)
+    assert (scorer.dpts[-1], detector.dpts[-1]) == (dpt, dpt)
+
+
+@pytest.mark.parametrize(
+    ("settings", "fit", "drift"),
+    [
+        ({"drift_tolerance_g": None}, aligned(dx=30), None),
+        ({}, RuntimeError("the check failed"), DriftUnmeasured("check failed")),
+        ({"images": []}, aligned(dx=30), DriftUnmeasured("no first image")),
+    ],
+    ids=["check off", "unmeasured", "nothing to measure against"],
+)
+def test_with_no_alignment_frames_are_used_as_if_the_camera_had_not_moved(
+    tmp_path: Path,
+    settings: dict[str, Any],
+    fit: Alignment | Exception,
+    drift: DriftUnmeasured | None,
+) -> None:
+    images = settings.pop("images", [{"filename": "first.png"}])
+    source = FakeSource()
+    scorer = FakeScorer(SCORES)
+    detector = FakeDetector([detection(160, 120)])
+    l1 = L1Settings(
+        _archive(tmp_path, images=images),
+        drift_every=0.01,
+        stalled_after=60.0,
+        detect_every=0.01,
+        **settings,
+    )
+    loop = L1Loop(l1, source, scorer, make_drift_check=FakeChecks(fit), detector=detector)
+    with running(loop):
+        source.show()
+        _result_where(loop, lambda r: r.drift == drift)
+        frame = source.show()
+        result = _result_where(
+            loop, lambda r: r.frame == frame and r.l0 is not None and r.l0.frame == frame
+        )
+    assert [(s.x, s.y) for s in scorer.sensors[-1]] == list(SENSORS.values())
+    assert result.l0 is not None and result.l0.detections == (detection(160, 120),)
+
+
+def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_frame(
+    tmp_path: Path,
+) -> None:
+    # "far" has no track. Moved 30 pixels right it is at x = 330, past the frame's 320, where a
+    # car is found.
+    archive = write_archive(
+        tmp_path / "archive",
+        {"s1": (160.0, 120.0), "far": (300.0, 20.0)},
+        images=[{"filename": "first.png"}],
+    )
+    (archive / "first.png").write_bytes(picture())
+    source = FakeSource()
+    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    loop = L1Loop(
+        settings,
+        source,
+        FakeScorer({"s1": 0.1}),
+        make_drift_check=FakeChecks(aligned(dx=30)),
+        detector=FakeDetector([detection(330, 20)]),
+    )
+    with running(loop):
+        source.show()
+        result = _l0_after_alignment(loop, source, aligned(dx=30))
+    assert result.l1 == {"s1": L1Entry("clear"), "far": L1Entry("unknown", reason="no track")}
 
 
 def test_models_and_sampling_keep_running_while_refused(tmp_path: Path) -> None:

@@ -103,7 +103,7 @@ Everything except `l0`, `detector`, `classifier`, `drift`, `last_messages` and t
 | `class` | non-empty string | What the detector says the car is. |
 | `confidence` | number from 0 to 1 | How sure the detector is. |
 
-Positions and sizes are `camera.resolution` pixels, as the detector's SPEC states. An absent `l0` means there is no fresh L0: no detector, none yet, or the newest older than the service's limit.
+Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no fresh L0: no detector, none yet, or the newest older than the service's limit.
 
 #### L1 cases
 

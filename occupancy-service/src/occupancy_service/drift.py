@@ -196,6 +196,27 @@ class Alignment:
     px: float
 
 
+def mapped(
+    homography: Sequence[float], x: float, y: float, angle: float
+) -> tuple[float, float, float]:
+    """A point through ``homography``, nine numbers row by row, and a direction at that point
+    through the homography's local linear part. ``angle`` is in radians."""
+    h = homography
+    w = h[6] * x + h[7] * y + h[8]
+    u = (h[0] * x + h[1] * y + h[2]) / w
+    v = (h[3] * x + h[4] * y + h[5]) / w
+    dx, dy = math.cos(angle), math.sin(angle)
+    du = (h[0] - u * h[6]) * dx + (h[1] - u * h[7]) * dy
+    dv = (h[3] - v * h[6]) * dx + (h[4] - v * h[7]) * dy
+    return u, v, math.atan2(dv, du)
+
+
+def inverse(homography: Sequence[float]) -> tuple[float, ...]:
+    """The homography that undoes ``homography``, nine numbers row by row, the last 1."""
+    undone = np.linalg.inv(np.array(homography, np.float64).reshape(3, 3))
+    return tuple(float(n) for n in (undone / undone[2, 2]).ravel())
+
+
 @dataclass(frozen=True)
 class FailedFit:
     """No alignment, and why."""

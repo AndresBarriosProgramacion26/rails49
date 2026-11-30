@@ -79,6 +79,8 @@ uv run live-check --save http://localhost:8000/live    # also rewrites manifest.
 
 The `openvino` engine needs the `openvino` extra (`uv sync --extra openvino`). The dev group holds it too, so the tests run it on the CPU. onnxruntime runs only on the CPU, and any other device reads `no model`.
 
+Each frame is judged through the newest [alignment](#drift). A sensor's position goes through the homography, its track direction through the homography's local linear part, and the classifier cuts its patch there, so `latest?patches=1` serves the patch it judged. No frame is warped. DPT, and with it the patch's scale, stays the reference image's. With no alignment, as with the check off or `unmeasured`, frames are used as if the camera had not moved.
+
 At or above the model's threshold a sensor is `occupied`, and below it `clear`. There is no smoothing across frames. With the detector, [L0](#l0) is combined with this, and can make a sensor `occupied`, or answer `no track` and `no model`. A sensor is `unknown`, with one of these reasons, the first that applies:
 
 | Reason | When |
@@ -91,7 +93,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 | `track power off` | Scoring is [paused](#track-power), or has resumed and no result has come yet. |
 | `scoring stalled` | The camera is fine, and for about 1 s no result has come. |
 | `wrong frame size` | The frame does not match `camera.resolution`. |
-| `outside the frame` | The classifier returned `None` for the sensor. |
+| `outside the frame` | The classifier returned `None` for the sensor, where the alignment puts it. |
 
 **The turnout limit:** a sensor near a turnout is scored like any other, but the training data leaves such positions out, so the classifier's accuracy there is not known. The service does not detect these sensors, and reports nothing special for them.
 
@@ -105,7 +107,9 @@ The detector runs on its own thread, so it never holds up the classifier: it tak
 
 Each classifier result is combined with the newest L0 no older than `l0_limit` (5 s), when the result is read, so a reload takes effect with no new run. Past the limit the detector says nothing, and `latest` has no `l0`. Results that are not the classifier's, such as `no frames` or `drift`, are not combined.
 
-The detector says a sensor is occupied when the sensor lies strictly inside a box. A box keeps a detection's centre and angle, takes the car width, `DPT × 3000 / 1435`, in place of the predicted width, and is `margin_g` (2 G) longer at both ends. Where several boxes cover it, the highest confidence wins. A sensor in the frame and in no box is clear, and the detector says nothing of a sensor outside the frame. [`conformance/l1.json`](LIVE.md#l1-cases) holds these cases, for rails49/occupancy#337 to share.
+L0 is kept in reference pixels. Each detection's centre goes through the inverse of the newest [alignment](#drift), its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels.
+
+The detector says a sensor is occupied when the sensor's position in the reference image lies strictly inside a box. A box keeps a detection's centre and angle, takes the car width, `DPT × 3000 / 1435`, in place of the predicted width, and is `margin_g` (2 G) longer at both ends, with the reference image's DPT. Where several boxes cover it, the highest confidence wins. A sensor in the frame and in no box is clear, and the detector says nothing of a sensor outside the frame. A sensor is in the frame when the alignment puts it there. [`conformance/l1.json`](LIVE.md#l1-cases) holds these cases, for rails49/occupancy#337 to share.
 
 | Classifier | Detector | L1 |
 | :--- | :--- | :--- |
@@ -128,7 +132,7 @@ While paused, no frame is decoded, scored, given to the detector or checked for 
 
 ## Drift
 
-`occupancy_service.drift` fits an alignment of each sampled frame to the archive's `images[0]`, the reference image: the homography that takes a point of the reference image to the same point of the layout in the frame. Sensors are still judged at their positions in the reference image.
+`occupancy_service.drift` fits an alignment of each sampled frame to the archive's `images[0]`, the reference image: the homography that takes a point of the reference image to the same point of the layout in the frame. [L1](#l1) and [L0](#l0) judge each sensor through the newest alignment.
 
 The fit:
 

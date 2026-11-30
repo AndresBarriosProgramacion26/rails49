@@ -17,16 +17,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fake_l1 import (
     HEIGHT,
     WIDTH,
+    FakeChecks,
     FakeDetector,
     FakeScorer,
     FakeSource,
+    aligned,
     detection,
     jpeg,
     picture,
+    png,
     running,
     wait_for,
     write_archive,
@@ -88,13 +92,15 @@ def live(
     detector: FakeDetector | None = None,
     railroad: Callable[[], str | None] | None = None,
     pattern: str | None = None,
+    checks: FakeChecks | None = None,
     **settings: Any,
 ) -> Iterator[Live]:
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
     server_settings = ServerSettings(address="127.0.0.1", port=0, **settings)
     l1 = L1Settings(archive, **(l1_settings or {}))
-    with running(L1Loop(l1, source, scorer, detector=detector)) as loop:
+    loop = L1Loop(l1, source, scorer, make_drift_check=checks, detector=detector)
+    with running(loop):
         server = LiveServer(server_settings, loop, last_messages, railroad, pattern)
         server.start()
         try:
@@ -602,6 +608,25 @@ def test_patches_are_one_png_part_per_sensor_with_a_patch(
         with Image.open(io.BytesIO(part.body)) as image:
             assert image.format == "PNG"
             assert image.size == (2, 2)
+
+
+def test_a_patch_is_cut_where_the_alignment_puts_its_sensor(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path)
+    (archive / "first.png").write_bytes(picture())
+    write_archive(archive, ONE_SENSOR, images=[{"filename": "first.png"}])
+    view = np.zeros((HEIGHT, WIDTH, 3), np.uint8)
+    view[110:130, 250:270] = 255  # White around (260, 120), where the alignment puts s1.
+    checks = FakeChecks(aligned(dx=100))
+    with live(archive, l1_settings={"drift_every": 0.01}, checks=checks) as service:
+        service.source.show(png(view))
+        # The next frame is scored through the alignment.
+        wait_for(lambda: getattr(service.loop.latest().drift, "fit", None) == checks.fit)
+        wait_until_served(service, service.source.show(png(view)))
+        answer = read_latest(service, "?patches=1")
+
+    assert answer.fields["drift"]["px"] == 100
+    with Image.open(io.BytesIO(answer.parts[answer.fields["patches"]["s1"]].body)) as patch:
+        assert np.all(np.asarray(patch) == 255)
 
 
 def test_without_the_option_no_patch_is_encoded(
