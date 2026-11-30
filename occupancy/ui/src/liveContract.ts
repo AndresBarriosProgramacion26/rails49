@@ -3,7 +3,8 @@
  * `LIVE.md` states (#331). It is the only file here that names a path, a part,
  * a field, a method or a header of the contract. `occupancyService.ts` runs the
  * loop over it, `serviceArchive.ts` opens and saves the archive over it (#333),
- * and `rr-app` runs {@link findService}.
+ * `serviceAlign.ts` aligns a frame over it (#410), and `rr-app` runs
+ * {@link findService}.
  *
  * {@link readLatest} throws a {@link LiveError} naming what was wrong with an
  * answer, and the caller turns that into `unknown` for every sensor.
@@ -303,6 +304,39 @@ export async function saveRefusalRule(response: Response): Promise<string | null
   }
   if (!isRecord(data)) return null;
   return typeof data.error === 'string' && data.error !== '' ? data.error : null;
+}
+
+/**
+ * `POST <base>/align` (#410): the service answers the frame in the reference
+ * image's pose, or unchanged where it has nothing to measure against. The body
+ * is a `Blob`, so the request carries a `Content-Length`.
+ */
+export function postAlign(base: string, frame: Blob): Promise<Response> {
+  return fetch(`${base}/align`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: frame,
+  });
+}
+
+/** The `error` an align refuses with when the fit failed or is past the drift tolerance. */
+export const ALIGN_DRIFT = 'drift';
+
+/**
+ * What a refused align names: the rule in `error`, and in `reason` why a fit
+ * was refused. Each is `null` where the body is not JSON or does not carry it.
+ */
+export async function alignRefusal(
+  response: Response
+): Promise<{ error: string | null; reason: string | null }> {
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return { error: null, reason: null };
+  }
+  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
+  return isRecord(data) ? { error: text(data.error), reason: text(data.reason) } : { error: null, reason: null };
 }
 
 /**

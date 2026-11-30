@@ -12,7 +12,8 @@
  * contract it follows is that project's `LIVE.md`. This answers the same three
  * paths with made-up data so that a person can see frames, sensor states, L0
  * boxes and a frame rate on a device, and every optional field of `LIVE.md`
- * with real PNG patches for the Details panel (#332).
+ * with real PNG patches for the Details panel (#332). `POST /live/align`
+ * answers the frame unchanged (#410).
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
@@ -654,6 +655,24 @@ async function archiveRequest(req, res, pathname) {
   res.end();
 }
 
+/**
+ * `POST /live/align` (#410): the frame back unchanged, as the service answers
+ * with nothing to measure against. The stand-in fits no alignment.
+ */
+async function align(req, res) {
+  if (req.headers['content-length'] === undefined) {
+    writeJson(res, { error: 'a frame needs a Content-Length' }, 411);
+    return;
+  }
+  const body = await readBody(req);
+  res.writeHead(200, {
+    'content-type': 'image/jpeg',
+    'content-length': String(body.length),
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+}
+
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   if (ARCHIVE !== null && url.pathname.startsWith(ARCHIVE_PREFIX)) {
@@ -679,9 +698,18 @@ const server = createServer((req, res) => {
     case '/live/events':
       events(res);
       return;
-    default:
-      void serveStatic(req, res, url.pathname);
+    case '/live/align':
+      if (req.method === 'POST') {
+        align(req, res).catch(err => {
+          console.error('live-stub: POST /live/align failed', err);
+          if (!res.headersSent) writeJson(res, { error: String(err) }, 500);
+          else res.end();
+        });
+        return;
+      }
+      break;
   }
+  void serveStatic(req, res, url.pathname);
 });
 
 server.listen(PORT, '0.0.0.0', () => {

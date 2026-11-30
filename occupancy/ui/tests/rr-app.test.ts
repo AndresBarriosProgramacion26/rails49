@@ -8,6 +8,7 @@ import type { EditHistory } from '../src/history.js';
 import type { FileBinding } from '../src/persistence.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
+import { jpeg } from './jpegFixture.js';
 import type { LookCommand } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
 import { AUTOSAVE_MS, LOST_EDIT_MESSAGE, NO_FRAME_MESSAGE, NO_RAILROAD_MESSAGE } from '../src/rr-app.js';
@@ -560,6 +561,16 @@ describe('rr-app', () => {
     let seen: string[];
 
     /**
+     * How the stand-in answers `POST /live/align`, given the body it was sent.
+     * By default it sends the body back, as a service with nothing to measure
+     * against does (#410).
+     */
+    let align: (body: Blob) => Response;
+    beforeEach(() => {
+      align = body => new Response(body, { headers: { 'content-type': 'image/jpeg' } });
+    });
+
+    /**
      * Answer the manifest path with `manifest` and hold every `latest` open.
      *
      * Holding rather than answering keeps the loop parked on its first request:
@@ -578,6 +589,7 @@ describe('rr-app', () => {
       global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
         const key = `${init?.method ?? 'GET'} ${new URL(String(url), window.location.href).pathname}`;
         seen.push(key);
+        if (key === 'POST /live/align') return align(init!.body as Blob);
         if (init?.method !== undefined) return await write(key);
         if (String(url).includes('manifest.json')) {
           const answer = manifest();
@@ -998,6 +1010,7 @@ describe('rr-app', () => {
             }
             return answer;
           }
+          if (key === 'POST /live/align') return align(init!.body as Blob);
           if (init?.method !== undefined) {
             return new Response(null, { status: 204, headers: { etag: '"v2"' } });
           }
@@ -1584,6 +1597,35 @@ describe('rr-app', () => {
           interval: 5,
         });
 
+      /** A JPEG other than `FRAME_BYTES`: the frame as the service warps it (#410). */
+      const ALIGNED_BYTES = jpeg([0xff, 0xfe, 0x00, 0x04, 0x41, 0x4c]);
+
+      /** The stand-in's align answers `ALIGNED_BYTES`, and keeps what it was sent. */
+      function aligning(): Blob[] {
+        const sent: Blob[] = [];
+        align = body => {
+          sent.push(body);
+          return new Response(ALIGNED_BYTES as BodyInit, { headers: { 'content-type': 'image/jpeg' } });
+        };
+        return sent;
+      }
+
+      /** The stand-in's align refuses the frame, as a service whose fit failed does. */
+      function refusing() {
+        align = () =>
+          new Response(JSON.stringify({ error: 'drift', reason: 'too few usable blocks' }), {
+            status: 422,
+            headers: { 'content-type': 'application/json' },
+          });
+      }
+
+      /** The toast a refused align shows. */
+      const ALIGN_REFUSAL =
+        'The occupancy service could not line the frame up with the first image ' +
+        '(too few usable blocks), so it was not added.';
+
+      // The stand-in's archive has no first image, and its align answers the
+      // frame unchanged, so the frame becomes the reference image (#410).
       it('stores the frame the service sent, under a capture_ name, and says so', async () => {
         serveFrames();
         const { el, notify } = await mounted();
@@ -1592,6 +1634,7 @@ describe('rr-app', () => {
         freeze(view)!.click();
         await idle(el);
 
+        expect(seen).toContain('POST /live/align');
         expect(images(el)).toHaveLength(1);
         const { filename } = images(el)[0];
         expect(filename).to.match(/^capture_[^.]+\.jpg$/);
@@ -1601,6 +1644,39 @@ describe('rr-app', () => {
         // One entry, and the archive is dirty until autosave writes it (#381).
         expect(session(el)!.history.isDirty).toBe(true);
         expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+      });
+
+      it('stores the frame on screen as POST /live/align answers it, as one history entry', async () => {
+        serveFrames();
+        const sent = aligning();
+        const { el, notify } = await mounted();
+        const view = await live(el);
+        const before = session(el)!.history.size;
+
+        freeze(view)!.click();
+        await idle(el);
+
+        expect(sent).toHaveLength(1);
+        expect(new Uint8Array(await sent[0].arrayBuffer())).toEqual(FRAME_BYTES);
+        expect(images(el)).toHaveLength(1);
+        const { filename } = images(el)[0];
+        expect(await archiveOf(el).getImage(filename)).toEqual(ALIGNED_BYTES);
+        expect(session(el)!.history.size).toBe(before + 1);
+        expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+      });
+
+      it('adds nothing when POST /live/align refuses the frame, and says why', async () => {
+        serveFrames();
+        refusing();
+        const { el, notify } = await mounted();
+        const view = await live(el);
+
+        freeze(view)!.click();
+        await idle(el);
+
+        expect(images(el)).toHaveLength(0);
+        expect(session(el)!.history.isDirty).toBe(false);
+        expect(notify).toHaveBeenCalledWith(ALIGN_REFUSAL, 'warning', 'exclamation-triangle', Infinity);
       });
 
       it('keeps the feed running, and the live view drawing the service', async () => {
@@ -1706,6 +1782,39 @@ describe('rr-app', () => {
           expect(second).not.toBe(first);
           expect(await archiveOf(el).getImage(first)).toEqual(FRAME_BYTES);
           expect(notify).toHaveBeenCalledWith(`Added ${first}`, 'success', 'file-earmark-plus');
+        });
+
+        it('stores the next frame as POST /live/align answers it, as one history entry', async () => {
+          serveFrames();
+          const sent = aligning();
+          const { el, notify } = await mounted();
+          await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
+          const before = session(el)!.history.size;
+
+          capture(el);
+          await idle(el);
+
+          expect(sent).toHaveLength(1);
+          expect(new Uint8Array(await sent[0].arrayBuffer())).toEqual(FRAME_BYTES);
+          expect(images(el)).toHaveLength(1);
+          const { filename } = images(el)[0];
+          expect(await archiveOf(el).getImage(filename)).toEqual(ALIGNED_BYTES);
+          expect(session(el)!.history.size).toBe(before + 1);
+          expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+        });
+
+        it('adds nothing when POST /live/align refuses the frame, and says why', async () => {
+          serveFrames();
+          refusing();
+          const { el, notify } = await mounted();
+          await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
+
+          capture(el);
+          await idle(el);
+
+          expect(images(el)).toHaveLength(0);
+          expect(session(el)!.history.isDirty).toBe(false);
+          expect(notify).toHaveBeenCalledWith(ALIGN_REFUSAL, 'warning', 'exclamation-triangle', Infinity);
         });
 
         it('is disabled while the service sends no frame', async () => {

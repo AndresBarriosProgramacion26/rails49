@@ -183,6 +183,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#382]: https://github.com/rails49/occupancy/issues/382
 > [#398]: https://github.com/rails49/occupancy/issues/398
 > [#400]: https://github.com/rails49/occupancy/issues/400
+> [#410]: https://github.com/rails49/occupancy/issues/410
 
 ## State and data flow
 
@@ -338,6 +339,9 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   A press with no session — a service whose manifest would not load — says so rather than nothing,
   and so does a press on a read-only service. `rr-frame-capture` from the editor's camera button
   takes the same path with the service's next frame ([#381]).
+* **Both store the frame as the service's `POST /live/align` answers it** ([#410]): the frame in
+  the reference image's pose, through `serviceAlign.ts`, before `addPrepared`. A refusal adds
+  nothing and is a warning toast naming the service's reason.
 * At page start, with nothing open, it looks for an occupancy service and **opens the archive it
   serves** ([#333]): the check's `ETag` first, then `R49Archive.load` on the service's `archive/`
   base URL. An archive the person
@@ -1810,6 +1814,7 @@ a field, a method or a header of it.
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
 | `putArchiveFile`, `deleteArchiveFile` | `PUT` and `DELETE` one file, with `If-Match` ([#333]) |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
+| `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
 | `findService(base?)` | The service check: the manifest `Response` where this origin serves a service, else `null` |
 | `readLatest(response)` | One answer: `{ payload, frame, details }`, with `frame` `null` for an answer with only the `json` part. Throws `LiveError` |
 | `parsePayload(data)`, `l0AgeMs(payload)` | The JSON part validated field by field, and the L0 age in the service's own clock |
@@ -1927,6 +1932,20 @@ thing the format cannot state: how *this* page reaches a service.
 
 `docs/UI.md` § An image is read when it is needed has what each caller does with a rejected
 `getImage`, and § Saving is three routes has where a save goes.
+
+---
+
+### `serviceAlign.ts`
+
+A frame from the occupancy service, in the reference image's pose, before Freeze or the camera
+button adds it ([#410]).
+
+| Export | Description |
+|---|---|
+| `alignFrame(frame, base?)` | `{ kind: 'aligned', bytes }` with the JPEG `POST <base>/align` answers, or `{ kind: 'refused', message }` with the toast's words |
+
+A drift refusal names the service's `reason`, another refusal its `error`, and an answer with neither
+its status.
 
 ---
 

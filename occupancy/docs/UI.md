@@ -931,7 +931,8 @@ the page to be wrong about what it is watching.
 
 **`liveContract.ts` is the only file that names the wire.** The paths, the part names (`json` and
 `frame`), the field names, the version, the five-second timeout, and the methods, headers and
-refusal statuses an archive is written back with (#333) are there, and `readLatest` is one
+refusal statuses an archive is written back with (#333), and the align's request and refusal
+fields (#410) are there, and `readLatest` is one
 function over `response.formData()` — the browser already has a multipart parser, and the hand-rolled
 one in rails49/control#950 exists only because WebKit refused that type there. If `formData()` turns
 out to fail on a real iPhone (#331's human step) that function is the one place that changes. It
@@ -1031,6 +1032,16 @@ second read of a frame the page already has. `rr-live-view` renders Freeze besid
 `rr-frame-add`; it owns no session, so it neither judges nor records the add. `rr-app` does both,
 through `imageAdd.ts` under a `capture_<id>.jpg` name, which is Capture from Camera's path exactly.
 
+**A frame from the service is stored in the reference image's pose** (#410). Before the add,
+`rr-app` sends the frame through `serviceAlign.ts` to the service's `POST /live/align`, and stores
+the JPEG it answers, so a picture from a camera that has moved lines up with the sensors and tracks
+drawn in the first image's pixels. The answer is the frame's size, so the size rule still holds.
+With nothing to measure against, as in an archive with no first image, the service answers the frame
+unchanged, and it becomes the reference image. The service aligns against its own copy of the
+archive, so until autosave writes, a frame added after an unsaved first image, or after deleting
+`images[0]`, is aligned against what the service holds. A refusal adds nothing and is a warning toast naming
+the service's reason. The align makes no history entry, so one press is still one.
+
 Three things follow from that split, and all three are deliberate. The button is **disabled while
 the current answer carried no frame** — before the first, on a `json`-only answer, on a failed
 request — because the last picture stays on screen in all three and is out of date. The add is
@@ -1041,7 +1052,7 @@ because it is what knows an add is in flight. A read-only service adds nothing a
 
 **The editor's camera button adds the service's next frame** (#381). On a service page
 `rr-editor-view` sends `rr-frame-capture` for it instead of opening the device camera, and
-`rr-app` takes the frame from `serviceCamera.ts` and adds it the way it adds a Freeze.
+`rr-app` takes the frame from `serviceCamera.ts` and adds it the way it adds a Freeze, align included.
 `serviceCamera.next()` asks `latest` with `after` set to the last `frame_id` it saw, and asks again
 on an answer repeating that id, so the frame is newer than any the page has seen. Its `watch` asks
 every `WATCH_INTERVAL_MS` whether the answer carries a frame, which is what disables the button; it

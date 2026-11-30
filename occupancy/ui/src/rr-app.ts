@@ -25,6 +25,7 @@ import { LIVE_BASE, archiveBase, findService, readEtag } from './liveContract.js
 import { occupancyService } from './occupancyService.js';
 import type { LiveSources } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
+import { alignFrame } from './serviceAlign.js';
 import './rr-editor-view.js';
 import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
 import './rr-live-view.js';
@@ -785,6 +786,10 @@ export class RRApp extends LitElement {
   /**
    * Freeze: the frame the live view had on screen, added to the archive (#334).
    *
+   * The frame goes through the service's align first, so the stored picture is
+   * in the reference image's pose, and an align the service refuses adds
+   * nothing and says why (#410, `serviceAlign.ts`).
+   *
    * It takes the editor's path exactly — `imageAdd.ts`'s `addPrepared`, so the
    * orientation tag, the two refusals and the single history entry are the
    * ones a picked file gets — and it is **one history entry**, which autosave
@@ -852,13 +857,13 @@ export class RRApp extends LitElement {
     this._freezing = true;
     this._frozenId = frameId;
     try {
+      const aligned = await alignFrame(bytes);
+      if (aligned.kind === 'refused') {
+        this._notify(aligned.message, 'warning', 'exclamation-triangle', Infinity);
+        return;
+      }
       const filename = captureFilename();
-      const refusal = await addPrepared(
-        session,
-        filename,
-        filename,
-        new Uint8Array(await bytes.arrayBuffer())
-      );
+      const refusal = await addPrepared(session, filename, filename, aligned.bytes);
       if (refusal) {
         this._notify(refusal, 'warning', 'exclamation-triangle', Infinity);
         return;
