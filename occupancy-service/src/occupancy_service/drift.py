@@ -397,7 +397,8 @@ class DriftMonitor:
 
     ``reading()`` only takes that answer, so a slow check holds up nothing that asks for it. Each
     answer replaces the last, with no smoothing. An answer lasts through a reload until the next
-    reading, unless the reload leaves nothing to measure against.
+    reading, under the reload's drift tolerance, unless the reload leaves nothing to measure
+    against.
     """
 
     def __init__(
@@ -433,6 +434,8 @@ class DriftMonitor:
             self._reference = reference
             if isinstance(self._reading, DriftUnmeasured):
                 self._reading = DriftUnmeasured(_NO_READING_YET)
+            else:
+                self._reading = DriftReading(self._reading.fit, reference.tolerance_px)
 
     def reading(self) -> DriftReading | DriftUnmeasured:
         with self._lock:

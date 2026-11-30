@@ -520,6 +520,27 @@ def test_a_fit_lasts_through_a_reload_until_the_next_reading(
     assert reading == DriftReading(fit, TOLERANCE_PX)
 
 
+def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> None:
+    # The reload halves the DPT, and so the tolerance, to 2.06 pixels.
+    archive = _archive(tmp_path)
+    half_dpt = {
+        "points": [
+            {"px": {"x": 10, "y": 10}, "world": {"x": 0, "y": 0, "z": 0}},
+            {"px": {"x": 60, "y": 10}, "world": {"x": 100, "y": 0, "z": 0}},
+        ]
+    }
+    source = FakeSource()
+    checks = FakeChecks(aligned(error_px=3.0))
+    with running(_loop(archive, source, checks, drift_every=60)) as loop:
+        source.show()
+        _alignment_where(loop, lambda _: True)
+        write_archive(archive, SENSORS, images=[{"filename": "first.png"}], calibration=half_dpt)
+        loop.reload()
+        reading = loop.latest().drift
+    assert reading == DriftReading(aligned(error_px=3.0), pytest.approx(2.0617, abs=1e-3))
+    assert reading.past
+
+
 def test_a_reading_begun_before_a_reload_is_not_taken(tmp_path: Path) -> None:
     archive = _archive(tmp_path)
     source = FakeSource()
