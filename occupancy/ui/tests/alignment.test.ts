@@ -54,7 +54,7 @@ describe('alignOverlay', () => {
     expect(detections![0].width).toBe(19);
   });
 
-  it('keeps no L0 as none', () => {
+  it('leaves a null L0 null', () => {
     const shift: Homography = [1, 0, 5, 0, 1, -3, 0, 0, 1];
     expect(alignOverlay(shift, { ...OVERLAY, detections: null }).detections).toBeNull();
   });

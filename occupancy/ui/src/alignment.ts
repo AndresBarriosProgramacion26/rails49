@@ -26,15 +26,17 @@ export function alignOverlay(h: Homography, overlay: Overlay): Overlay {
     sensors: overlay.sensors.map(move),
     tracks: overlay.tracks.map(track => ({
       ...track,
-      nodes: track.nodes.map(node => ({ ...move(node), heading: mapDirection(h, node, node.heading) })),
+      nodes: track.nodes.map(node => {
+        const moved = move(node);
+        return { ...moved, heading: mapDirection(h, moved, node.heading) };
+      }),
       ...(track.clicks === undefined ? {} : { clicks: track.clicks.map(move) }),
     })),
     detections:
-      overlay.detections?.map(box => ({
-        ...box,
-        centre: mapPoint(h, box.centre),
-        angle: mapDirection(h, box.centre, box.angle),
-      })) ?? null,
+      overlay.detections?.map(box => {
+        const centre = mapPoint(h, box.centre);
+        return { ...box, centre, angle: mapDirection(h, centre, box.angle) };
+      }) ?? null,
   };
 }
 
@@ -43,9 +45,8 @@ function mapPoint(h: Homography, { x, y }: Point): Point {
   return { x: (h[0] * x + h[1] * y + h[2]) / w, y: (h[3] * x + h[4] * y + h[5]) / w };
 }
 
-/** `angle` at `p`, turned by `h`'s derivative there. */
-function mapDirection(h: Homography, p: Point, angle: number): number {
-  const { x, y } = mapPoint(h, p);
+/** `angle`, turned by `h`'s derivative at the point `h` takes to `{ x, y }`. */
+function mapDirection(h: Homography, { x, y }: Point, angle: number): number {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   return Math.atan2(

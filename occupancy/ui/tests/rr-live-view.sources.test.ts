@@ -1144,6 +1144,19 @@ describe('rr-live-view with sources of its own', () => {
         expect(viewer.detections).toEqual([{ ...BOX, centre: { x: 35, y: 17 } }]);
       });
 
+      it('draws them through a tilted alignment', async () => {
+        // w = 0.001·x + 1: (10, 20) has w = 1.01, and the box's centre (30, 20)
+        // has w = 1.03, where a heading of 0 turns to −atan(0.02).
+        const tilt = [1, 0, 0, 0, 1, 0, 0.001, 0, 1];
+        extra = { l0, drift: { px: 0.6, alignment: tilt, error_px: 0.4, tolerance_px: 9.75, past: false } };
+        const viewer = await opened();
+
+        expect(viewer.sensors[0].x).toBeCloseTo(9.901, 3);
+        expect(viewer.sensors[0].y).toBeCloseTo(19.802, 3);
+        expect(viewer.detections[0].centre.x).toBeCloseTo(29.126, 3);
+        expect(viewer.detections[0].angle).toBeCloseTo(-0.019997, 5);
+      });
+
       it('draws them through an alignment past the tolerance too', async () => {
         extra = { l0, drift: { px: 5.8, alignment: SHIFT, error_px: 11, tolerance_px: 9.75, past: true } };
         const viewer = await opened();

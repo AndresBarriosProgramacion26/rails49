@@ -66,6 +66,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
 │   │   ├── carMarker.ts        ← renderDetection: the dashed L0 box
 │   │   └── trackMarker.ts      ← centerlines, while Details is open in service mode
+│   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
 │   └── rr-service-details      ← service mode's Details panel: a service's fields and patches
 └── rr-diagnostics-view         ← diagnostics mode; sweeps the archive, owns the results
@@ -183,6 +184,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#382]: https://github.com/rails49/occupancy/issues/382
 > [#398]: https://github.com/rails49/occupancy/issues/398
 > [#400]: https://github.com/rails49/occupancy/issues/400
+> [#409]: https://github.com/rails49/occupancy/issues/409
 > [#410]: https://github.com/rails49/occupancy/issues/410
 
 ## State and data flow
@@ -1771,8 +1773,9 @@ What an occupancy service sent beyond L1, below the live view's viewer while Det
 **Emits:** nothing.
 
 * Above the table, as far as the service sent them: camera state, the page's rate and the
-  service's, time per stage, frame age, L0 age, threshold and drift (the reading against its
-  tolerance, or why it is unmeasured). The page's rate is always shown.
+  service's, time per stage, frame age, L0 age, threshold and drift (how far the alignment moved
+  a sensor and its error against the tolerance, a failed fit's reason, or why it is unmeasured).
+  The page's rate is always shown.
 * Columns: Sensor (id, and the name when it has one) and State always; Patch, Score, Changes and
   Last messages only when the service sent `patches`, `scores`, `changes` and `last_messages`. A
   sensor with no entry has an empty cell.
@@ -1784,6 +1787,17 @@ What an occupancy service sent beyond L1, below the live view's viewer while Det
   widen the view.
 
 ---
+
+### `alignment.ts`
+
+Where a service's alignment puts its sensors, tracks and L0 boxes in the live frame ([#409]).
+`rr-live-view` draws them through it where an answer's `drift` carries one.
+
+| Export | Description |
+|---|---|
+| `Homography` | Nine numbers, row by row, the last 1: reference pixels to frame pixels |
+| `Overlay` | `sensors`, `tracks` and `detections` (or `null`), in reference pixels |
+| `alignOverlay(h, overlay)` | The overlay in frame pixels. A position goes through `h`; a track's heading and a box's angle through `h`'s local linear part there. A box keeps its length and width |
 
 ### `detailsHeight.ts`
 
