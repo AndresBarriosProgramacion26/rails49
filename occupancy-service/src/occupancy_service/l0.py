@@ -14,7 +14,7 @@ import numpy.typing as npt
 from r49.data import STANDARD_GAUGE
 
 from occupancy_service.capture import Frame, FrameSource, Rate, decode, each_new_frame
-from occupancy_service.drift import inverse, mapped
+from occupancy_service.drift import inverse, point_and_angle_through
 
 _log = logging.getLogger(__name__)
 
@@ -139,7 +139,7 @@ class L0Loop:
 
 
 def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:
-    x, y, angle = mapped(back, detection.x, detection.y, detection.angle)
+    x, y, angle = point_and_angle_through(back, detection.x, detection.y, detection.angle)
     return dataclasses.replace(detection, x=x, y=y, angle=angle)
 
 
@@ -178,7 +178,9 @@ def detector_says(
     in the frame when the homography puts it there."""
     says: dict[str, DetectorSays] = {}
     for id, (x, y) in sensors.items():
-        fx, fy = (x, y) if homography is None else mapped(homography, x, y, 0.0)[:2]
+        fx, fy = (
+            (x, y) if homography is None else point_and_angle_through(homography, x, y, 0.0)[:2]
+        )
         if not (0 <= fx < size[0] and 0 <= fy < size[1]):
             continue
         confidences = [d.confidence for d in detections if _inside(d, x, y, width, margin)]

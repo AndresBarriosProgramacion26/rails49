@@ -81,7 +81,7 @@ def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failur
     def check_latest(query: str) -> dict[str, Any]:
         """Add what is wrong with this answer to ``failures``, and return its JSON fields."""
         try:
-            fields, parts = _fetch_latest(f"{base}/latest{query}", timeout)
+            fields, parts = fetch_latest(f"{base}/latest{query}", timeout)
         except _Broken as broken:
             failures.append(broken.failure)
             return {}
@@ -136,7 +136,7 @@ def _read_manifest(url: str, timeout: float) -> tuple[Any, list[Failure]]:
         return None, [*failures, Failure("archive/manifest", f"{error.rule}: {error}")]
 
 
-def _fetch_latest(url: str, timeout: float) -> tuple[dict[str, Any], dict[str, _Part]]:
+def fetch_latest(url: str, timeout: float) -> tuple[dict[str, Any], dict[str, _Part]]:
     """The JSON part's fields and the parts by name. A reader takes a name's first part."""
     status, headers, body = _get(url, timeout)
     if status != 200:

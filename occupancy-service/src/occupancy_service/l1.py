@@ -37,7 +37,7 @@ from occupancy_service.drift import (
     DriftUnmeasured,
     Gray,
     Point,
-    mapped,
+    point_and_angle_through,
 )
 from occupancy_service.engine_choice import Choice, ClassifierEngine
 from occupancy_service.l0 import (
@@ -328,7 +328,10 @@ def _moved(
     """``sensors`` where ``homography`` puts them in the frame, unmoved with none."""
     if homography is None:
         return sensors
-    return [classifier.Sensor(s.id, *mapped(homography, s.x, s.y, s.heading)) for s in sensors]
+    return [
+        classifier.Sensor(s.id, *point_and_angle_through(homography, s.x, s.y, s.heading))
+        for s in sensors
+    ]
 
 
 def _entry(p_occupied: float | None, threshold: float) -> L1Entry:
@@ -548,6 +551,10 @@ class L1Loop:
         among them."""
         return None if self._drift is None else self._drift.fit(frame)
 
+    def _drift_reading(self) -> DriftReading | DriftUnmeasured | None:
+        """The drift check's newest reading, None with the check turned off."""
+        return None if self._drift is None else self._drift.reading()
+
     def stats(self) -> L1Stats:
         return self.read()[1]
 
@@ -605,7 +612,7 @@ class L1Loop:
 
     def _l0_view(self) -> tuple[float | None, tuple[int, int], tuple[float, ...] | None]:
         with self._lock:  # With no archive there is no DPT, so the size is not used.
-            drift = self._drift.reading() if self._drift is not None else None
+            drift = self._drift_reading()
             return self._geometry.dpt, self._geometry.size or (0, 0), _homography(drift)
 
     def _fresh_l0(self) -> L0 | None:
@@ -655,7 +662,7 @@ class L1Loop:
     def _handle(self, frame: Frame) -> None:
         with self._lock:
             geometry = self._geometry
-            homography = _homography(self._drift.reading() if self._drift is not None else None)
+            homography = _homography(self._drift_reading())
         scored = self._score(frame, geometry, homography)
         if scored is not None:
             now = time.monotonic()
@@ -751,7 +758,7 @@ class L1Loop:
             live_reason = None
         geometry = scored.geometry if scored is not None else self._geometry
         l0 = None if self._manifest is None else self._fresh_l0()
-        drift = self._drift.reading() if self._drift is not None else None
+        drift = self._drift_reading()
         if live_reason is None and scored is not None:
             l1 = self._combined(scored, None if scored.wrong_frame_size else l0)
         else:

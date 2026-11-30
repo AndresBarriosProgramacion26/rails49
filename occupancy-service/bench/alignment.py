@@ -31,9 +31,11 @@ from occupancy_service.drift import (
     Gray,
     Point,
     gray_of,
+    points_through,
+    warped,
 )
 from occupancy_service.l1 import L1Settings
-from occupancy_service.live_check import _fetch_latest
+from occupancy_service.live_check import fetch_latest
 
 type Matrix = npt.NDArray[np.float64]
 
@@ -101,11 +103,6 @@ def _shifted(x: float, y: float) -> Matrix:
     return np.array([[1, 0, x], [0, 1, y], [0, 0, 1]], np.float64)
 
 
-def _mapped(homography: Matrix, points: Matrix) -> Matrix:
-    out = np.column_stack([points, np.ones(len(points))]) @ homography.T
-    return out[:, :2] / out[:, 2:]
-
-
 def _corners(width: int, height: int) -> Matrix:
     return np.array([(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)], float)
 
@@ -129,7 +126,7 @@ def _turned(direction: Sequence[float], size: tuple[int, int], focal: float) -> 
 
 def _farthest(homography: Matrix, size: tuple[int, int]) -> float:
     corners = _corners(*size)
-    return float(np.hypot(*(_mapped(homography, corners) - corners).T).max())
+    return float(np.hypot(*(points_through(homography, corners) - corners).T).max())
 
 
 def moves(size: tuple[int, int], dpt: float, focal: float, gauges: Iterable[float]) -> list[Move]:
@@ -150,14 +147,10 @@ def _warped(frame: Gray, homography: Matrix, margin: int) -> Gray:
     """What a camera moved by ``homography`` sees of ``frame``, cut down by ``margin`` on every
     side."""
     height, width = frame.shape
-    half = _shifted(0.5, 0.5)  # Pillow's pixels end at whole numbers.
-    pillows = half @ np.linalg.inv(homography) @ _shifted(margin, margin) @ np.linalg.inv(half)
-    pillows /= pillows[2, 2]
-    view = Image.fromarray(frame, "F").transform(
+    view = warped(
+        Image.fromarray(frame, "F"),
+        np.linalg.inv(homography) @ _shifted(margin, margin),
         (width - 2 * margin, height - 2 * margin),
-        Image.Transform.PERSPECTIVE,
-        tuple(pillows.ravel()[:8]),
-        Image.Resampling.BILINEAR,
     )
     return np.asarray(view, np.float32)
 
@@ -167,7 +160,7 @@ def _off_g(fitted: Matrix, true: Matrix, points: Matrix, dpt: float) -> float:
     back and where they are."""
     if not len(points):
         return math.nan
-    back = _mapped(np.linalg.inv(true) @ fitted, points)
+    back = points_through(np.linalg.inv(true) @ fitted, points)
     return float(np.hypot(*(back - points).T).max()) / dpt
 
 
@@ -249,7 +242,7 @@ def _fetch(base: str, seconds: float, every: float) -> tuple[bytes, list[bytes]]
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         query = "" if last is None else "?after=" + urllib.parse.quote(last)
-        fields, parts = _fetch_latest(f"{base}/latest{query}", 10)
+        fields, parts = fetch_latest(f"{base}/latest{query}", 10)
         frame_id = fields.get("frame_id")
         if "frame" in parts and frame_id != last:
             frames.append(parts["frame"].body)

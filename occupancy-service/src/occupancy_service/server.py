@@ -342,8 +342,7 @@ class _Handler(BaseHTTPRequestHandler):
                 if self.headers.get("If-None-Match") != "*":
                     raise Refused(428)
                 creator.check_absent()
-                if self._unread is None or "Content-Length" not in self.headers:
-                    raise Refused(411)
+                self._need_length()
                 self._no_content(creator.create(self._body()))
             except Refused as refused:
                 self._refuse(refused.status, refused.rule)
@@ -359,8 +358,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._unread = _body_length(self.headers)
         try:
             try:
-                if self._unread is None or "Content-Length" not in self.headers:
-                    raise Refused(411)
+                self._need_length()
                 body = b"".join(self._body())
                 frame = _frame_of(body, self.live.loop.resolution)
                 try:
@@ -384,8 +382,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True  # The client has gone, or is not reading.
 
     def _put(self, name: str, if_match: str) -> None:
-        if self._unread is None or "Content-Length" not in self.headers:
-            raise Refused(411)
+        self._need_length()
         if name == _MANIFEST:
             etag = self.live.writer.put_manifest(if_match, b"".join(self._body()))
         else:
@@ -398,6 +395,11 @@ class _Handler(BaseHTTPRequestHandler):
             raise Refused(411)  # A body of no known length; with no body, none is needed.
         self.live.writer.delete(if_match, name)
         self._no_content()
+
+    def _need_length(self) -> None:
+        """Refuse a body without a ``Content-Length``."""
+        if self._unread is None or "Content-Length" not in self.headers:
+            raise Refused(411)
 
     def _body(self) -> Iterator[bytes]:
         """What is left of the body. A client that sends less than it said raises an ``OSError``."""

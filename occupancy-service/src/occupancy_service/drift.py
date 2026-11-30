@@ -132,7 +132,7 @@ def _stretch(working: tuple[int, int], to: tuple[int, int]) -> _Matrix:
     return np.array([[sx, 0, sx / 2 - 0.5], [0, sy, sy / 2 - 0.5], [0, 0, 1]])
 
 
-def _mapped(homography: _Matrix, points: _Matrix) -> _Matrix:
+def points_through(homography: _Matrix, points: _Matrix) -> _Matrix:
     """``points``, n × 2, through ``homography``, or through each of a stack of them."""
     out = np.concatenate([points, np.ones((len(points), 1))], axis=1) @ np.swapaxes(
         homography, -1, -2
@@ -176,14 +176,14 @@ def _robust_fit(
     a, b = _rows(start[sets], end[sets])
     solvable = np.abs(np.linalg.det(a)) > 1e-9
     tried = _homographies(np.linalg.solve(a[solvable], b[solvable][..., None])[..., 0])
-    agree = np.hypot(*np.moveaxis(_mapped(tried, start) - end, -1, 0)) <= within
+    agree = np.hypot(*np.moveaxis(points_through(tried, start) - end, -1, 0)) <= within
     inliers = agree[np.argmax(agree.sum(axis=1))] if len(tried) else np.zeros(len(start), bool)
     homography = np.eye(3)
     for _ in range(_REFITS):
         if inliers.sum() < 4:
             break
         homography = _least_squares(start[inliers], end[inliers], weights[inliers])
-        inliers = np.hypot(*(_mapped(homography, start) - end).T) <= within
+        inliers = np.hypot(*(points_through(homography, start) - end).T) <= within
     return homography, inliers
 
 
@@ -201,7 +201,7 @@ class Alignment:
     reference_size: tuple[int, int]
 
 
-def mapped(
+def point_and_angle_through(
     homography: Sequence[float], x: float, y: float, angle: float
 ) -> tuple[float, float, float]:
     """A point through ``homography``, nine numbers row by row, and a direction at that point
@@ -291,11 +291,11 @@ class DriftCheck:
         start = self._centres[sharp] - lags[sharp] / 2
         end = self._centres[sharp] + lags[sharp] / 2
         weights = peaks[sharp]
-        # The fit runs on coordinates about 1 in size, for its equations to be well conditioned.
+        # The fit runs on coordinates from -1 to 1 across the working width.
         half = self._width / 2
         unit = np.array([[1 / half, 0, -1], [0, 1 / half, -self._height / self._width], [0, 0, 1]])
         fitted, kept = _robust_fit(
-            _mapped(unit, start), _mapped(unit, end), weights, _INLIER_LAG / half
+            points_through(unit, start), points_through(unit, end), weights, _INLIER_LAG / half
         )
         working = np.linalg.inv(unit) @ fitted @ unit
         blocks = Blocks(len(sharp), int(sharp.sum()), int(kept.sum()))
@@ -306,11 +306,11 @@ class DriftCheck:
         from_reference = np.linalg.inv(self._to_reference)
         homography = to_frame @ working @ from_reference
         in_reference = self._to_reference @ working @ from_reference
-        off = _mapped(in_reference, _mapped(self._to_reference, start[kept])) - _mapped(
-            self._to_reference, end[kept]
-        )
+        off = points_through(
+            in_reference, points_through(self._to_reference, start[kept])
+        ) - points_through(self._to_reference, end[kept])
         error = math.sqrt(np.average(np.sum(off**2, axis=1), weights=weights[kept]))
-        moved = np.hypot(*(_mapped(in_reference, self._sensors) - self._sensors).T)
+        moved = np.hypot(*(points_through(in_reference, self._sensors) - self._sensors).T)
         alignment = Alignment(
             tuple(float(n) for n in (homography / homography[2, 2]).ravel()),
             error,
@@ -331,8 +331,7 @@ class DriftCheck:
         peak = correlation[block, lag_y, lag_x]
 
         def vertex(before: npt.NDArray[np.float64], after: npt.NDArray[np.float64]) -> _Matrix:
-            """The fraction of a pixel from the peak to the top, toward its larger neighbour. A
-            whitened peak is close to a sinc, for which this ratio is exact."""
+            """The fraction of a pixel from the peak to the top, toward its larger neighbour."""
             toward = np.maximum(np.maximum(before, after), 0)
             fraction = toward / np.maximum(toward + peak, _NO_PHASE)
             return np.where(after >= before, fraction, -fraction)
