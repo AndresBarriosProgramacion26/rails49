@@ -2,6 +2,7 @@
 
 import functools
 import logging
+import math
 import os
 import threading
 import time
@@ -14,6 +15,7 @@ import classifier
 import numpy as np
 import numpy.typing as npt
 import r49
+from classifier.cut import Shape
 from classifier.runtime import Engine
 
 from occupancy_service import detector_model, engine_choice
@@ -184,10 +186,14 @@ class Scoring:
 
 
 class Scorer(Protocol):
-    """Cuts and scores one frame's sensors. A sensor outside the frame scores None."""
+    """Cuts and scores one frame's sensors, each a patch of ``shape``. The loop gives it only
+    sensors whose patch lies inside the frame."""
 
     @property
     def threshold(self) -> float: ...
+
+    @property
+    def shape(self) -> Shape: ...
 
     def score(
         self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
@@ -207,7 +213,7 @@ class _ClassifierScorer:
         self._classifier = classifier.Classifier(model, engine, device)
         self._classify_ms = 0.0
         # score() is one call with no public way to time its two stages, so this wraps the model
-        # call inside it. It is why rails49-classifier is pinned.
+        # call inside it. It, and the patch shape read below, are why rails49-classifier is pinned.
         run = self._classifier._run
 
         def timed_run(patches: npt.NDArray[np.floating]) -> object:
@@ -221,6 +227,10 @@ class _ClassifierScorer:
     @property
     def threshold(self) -> float:
         return self._classifier.threshold
+
+    @property
+    def shape(self) -> Shape:
+        return self._classifier._shape
 
     def score(
         self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
@@ -332,6 +342,21 @@ def _moved(
         classifier.Sensor(s.id, *point_and_angle_through(homography, s.x, s.y, s.heading))
         for s in sensors
     ]
+
+
+def _patch_inside(
+    sensor: classifier.Sensor, shape: Shape, dpt: float, size: tuple[int, int]
+) -> bool:
+    """Whether the patch ``shape`` at ``dpt``, centred on ``sensor`` along its heading, lies wholly
+    inside a frame of ``size``."""
+    along, across = shape.along_g / 2 * dpt, shape.across_g / 2 * dpt
+    cos, sin = math.cos(sensor.heading), math.sin(sensor.heading)
+    for a in (-along, along):
+        for c in (-across, across):
+            x, y = sensor.x + a * cos - c * sin, sensor.y + a * sin + c * cos
+            if not (0 <= x <= size[0] and 0 <= y <= size[1]):
+                return False
+    return True
 
 
 def _entry(p_occupied: float | None, threshold: float) -> L1Entry:
@@ -699,14 +724,23 @@ class L1Loop:
         l1 = {id: L1Entry("unknown", reason=reason) for id, reason in geometry.unknown.items()}
         if self._scorer is None or geometry.dpt is None or not geometry.to_score:
             return _Scored(frame, geometry, l1, capture_ms, decode_ms, homography=homography)
+        size = (image.shape[1], image.shape[0])
+        inside = [
+            s
+            for s in _moved(geometry.to_score, homography)
+            if _patch_inside(s, self._scorer.shape, geometry.dpt, size)
+        ]
         try:
-            scoring = self._scorer.score(image, _moved(geometry.to_score, homography), geometry.dpt)
+            scoring = self._scorer.score(image, inside, geometry.dpt)
         except Exception:  # As with a hang, the camera is fine and the results stop.
             _log.exception("scoring a frame failed")
             return None
         results = scoring.results
         for sensor in geometry.to_score:
-            l1[sensor.id] = _entry(results[sensor.id].p_occupied, self._scorer.threshold)
+            result = results.get(sensor.id)
+            l1[sensor.id] = _entry(
+                None if result is None else result.p_occupied, self._scorer.threshold
+            )
         return _Scored(
             frame,
             geometry,

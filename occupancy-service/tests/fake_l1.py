@@ -15,6 +15,7 @@ import classifier
 import numpy as np
 import numpy.typing as npt
 import r49
+from classifier.cut import Shape
 from PIL import Image
 
 from occupancy_service.capture import CaptureStatus, Frame
@@ -129,9 +130,11 @@ def wait_for[T](value: Callable[[], T | None], timeout: float = 5) -> T:
 class FakeScorer:
     """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
     outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
-    pixels from the sensor's position. With ``gate`` it waits there before it answers."""
+    pixels from the sensor's position. With ``gate`` it waits there before it answers. Its patch
+    shape is the packaged model's."""
 
     threshold = 0.5
+    shape = Shape(across_g=3.0, along_g=6.0, dpt=16.0)
 
     def __init__(self, scores: Mapping[str, float], gate: threading.Event | None = None) -> None:
         self.scores = scores

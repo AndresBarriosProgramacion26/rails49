@@ -172,19 +172,23 @@ def test_the_classifier_judges_each_sensor_where_the_alignment_puts_it(tmp_path:
     assert (s1.heading, s2.heading) == (pytest.approx(-0.1156433), pytest.approx(-0.1156433))
 
 
-def test_a_sensor_the_alignment_puts_outside_the_frame_is_outside_the_frame(
+def test_a_sensor_whose_patch_the_alignment_moves_past_the_frame_edge_is_outside_the_frame(
     tmp_path: Path,
 ) -> None:
+    # A patch reaches 49.5 pixels each way along the track. s1 goes to x = 265, its patch to
+    # 314.5, and s2 to 275, its patch to 324.5, past the frame's 320.
     source = FakeSource()
-    checks = FakeChecks(aligned(dx=155))  # s1 to x = 315, and s2 to 325, past the frame's 320.
+    checks = FakeChecks(aligned(dx=105))
     with running(_loop(_archive(tmp_path), source, checks)) as loop:
         source.show()
-        _alignment_where(loop, lambda fit: fit == aligned(dx=155))
+        _alignment_where(loop, lambda fit: fit == aligned(dx=105))
         result = _served(loop, source.show())
     assert result.l1 == {
         "s1": L1Entry("occupied", confidence=0.9),
         "s2": L1Entry("unknown", reason="outside the frame"),
     }
+    assert "s2" not in result.scores
+    assert "s2" not in result.patches
 
 
 # A quarter turn: x' = 280 - y and y' = x - 40. It leaves s1 at (160, 120), and puts s2 at

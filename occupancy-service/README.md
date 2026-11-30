@@ -93,7 +93,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 | `track power off` | Scoring is [paused](#track-power), or has resumed and no result has come yet. |
 | `scoring stalled` | The camera is fine, and for about 1 s no result has come. |
 | `wrong frame size` | The frame does not match `camera.resolution`. |
-| `outside the frame` | The classifier returned `None` for the sensor, where the alignment puts it. |
+| `outside the frame` | The sensor's patch, where the alignment puts it, does not lie wholly inside the frame. The patch is the model's, `across_g` × `along_g` gauges at the reference image's DPT, along the track. The sensor is not scored, and has no score and no patch. |
 
 **The turnout limit:** a sensor near a turnout is scored like any other, but the training data leaves such positions out, so the classifier's accuracy there is not known. The service does not detect these sensors, and reports nothing special for them.
 

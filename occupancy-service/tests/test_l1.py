@@ -333,6 +333,27 @@ def test_outside_the_frame_when_the_classifier_returns_none(tmp_path: Path) -> N
     assert result.l1["in"].state == "occupied"
 
 
+def test_a_sensor_whose_patch_crosses_the_frame_edge_is_outside_the_frame(
+    tmp_path: Path,
+) -> None:
+    # A patch reaches 3 G, 49.5 pixels at this DPT, each way along the track. The frame is 320 wide.
+    sensors = {"inside": (270.0, 120.0), "crossing": (272.0, 120.0)}
+    archive = write_archive(tmp_path / "a", sensors)
+    source = FakeSource()
+    frame = source.show()
+    scorer = FakeScorer({"inside": 0.9, "crossing": 0.9})
+
+    with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+        result = served(loop, frame)
+
+    assert result.l1 == {
+        "inside": L1Entry("occupied", confidence=0.9),
+        "crossing": L1Entry("unknown", reason="outside the frame"),
+    }
+    assert "crossing" not in result.scores
+    assert "crossing" not in result.patches
+
+
 def test_no_model_when_the_model_does_not_load(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
@@ -628,7 +649,16 @@ def test_frames_from_a_real_capture_become_l1(tmp_path: Path) -> None:
     """``Capture`` is a capture source, through its fake ``ffmpeg``."""
     fake = install(tmp_path, [stream(noise_jpeg())])
     track = {"nodes": [{"x": 0, "y": 24, "heading": 0}, {"x": 64, "y": 24, "heading": 0}]}
-    manifest = write_archive(tmp_path / "a", {"s1": (32, 24)}, tracks=[track])
+    # 50 pixels to 100 mm, so that a patch fits in the small frame.
+    calibration = {
+        "points": [
+            {"px": {"x": 10, "y": 10}, "world": {"x": 0, "y": 0, "z": 0}},
+            {"px": {"x": 60, "y": 10}, "world": {"x": 100, "y": 0, "z": 0}},
+        ]
+    }
+    manifest = write_archive(
+        tmp_path / "a", {"s1": (32, 24)}, tracks=[track], calibration=calibration
+    )
     text = json.loads((manifest / "manifest.json").read_text())
     text["camera"]["resolution"] = {"width": FAKE_WIDTH, "height": FAKE_HEIGHT}
     (manifest / "manifest.json").write_text(json.dumps(text))

@@ -127,6 +127,22 @@ def test_a_car_the_detector_finds_makes_a_clear_sensor_occupied(tmp_path: Path) 
     assert stats.l0 is not None and stats.l0.detect_ms is not None and stats.l0.age_ms is not None
 
 
+def test_a_car_the_detector_finds_leaves_a_sensor_whose_patch_crosses_the_edge_unknown(
+    tmp_path: Path,
+) -> None:
+    # The patch reaches 49.5 pixels each way along the track, to 349.5, past the frame's 320.
+    archive = write_archive(tmp_path / "a", {"s1": (300, 120)})
+    source = FakeSource()
+    frame = source.show()
+    detector = FakeDetector([detection(300, 120)])
+    scorer = FakeScorer({"s1": 0.1})
+
+    with running(L1Loop(L1Settings(archive), source, scorer, detector=detector)) as loop:
+        result = newest(loop, lambda r: r.frame == frame and r.l0 is not None)
+
+    assert result.l1 == {"s1": L1Entry("unknown", reason="outside the frame")}
+
+
 def test_l0_has_its_own_frame_when_the_detector_is_slower(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
@@ -212,7 +228,7 @@ def test_a_reload_changes_the_next_l1_with_no_new_detector_run(tmp_path: Path) -
             newest(loop, lambda r: r.frame is not None and r.l0 is not None).l1["s1"].state
             == "occupied"
         )
-        write_archive(tmp_path / "a", {"s1": (300, 120)})
+        write_archive(tmp_path / "a", {"s1": (250, 120)})
         loop.reload()
         frame = source.show()
         result = newest(loop, lambda r: r.frame == frame)
