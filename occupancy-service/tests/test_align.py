@@ -105,6 +105,25 @@ def test_a_frame_that_fits_comes_back_in_the_reference_images_pose(tmp_path: Pat
     assert np.abs(warped[:, 21:] - seen[:, 1:-20]).mean() < 8
 
 
+def test_a_frame_comes_back_at_its_own_size_when_the_reference_image_is_another(
+    tmp_path: Path,
+) -> None:
+    # The reference image is the test picture at twice its size, so the frame, the picture
+    # itself, is already in the reference image's pose.
+    folder = tmp_path / "archive"
+    write_archive(folder, ONE_SENSOR, images=[{"filename": "first.png"}])
+    with Image.open(io.BytesIO(picture())) as opened:
+        opened.resize((2 * WIDTH, 2 * HEIGHT), Image.Resampling.BILINEAR).save(folder / "first.png")
+    frame = picture(format="JPEG")
+    with serving(folder) as service:
+        status, _, body = service.align(frame)
+
+    assert status == 200
+    warped, seen = pixels(body), pixels(frame)
+    assert warped.shape == seen.shape
+    assert np.abs(warped[2:-2, 2:-2] - seen[2:-2, 2:-2]).mean() < 8
+
+
 def test_the_warp_puts_pixel_centres_at_whole_numbers(tmp_path: Path) -> None:
     # A frame at twice the reference's scale: the reference's pixel x is the frame's pixel 2x.
     # A round blob, centred at 108 in the frame and so at 54 in the reference. Put pixel edges at
@@ -115,7 +134,7 @@ def test_the_warp_puts_pixel_centres_at_whole_numbers(tmp_path: Path) -> None:
     Image.fromarray(np.repeat(blob[..., None], 3, axis=2).astype(np.uint8)).save(
         out, "JPEG", quality=95
     )
-    twice = Alignment((2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0), 0.0, 0.0)
+    twice = Alignment((2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0), 0.0, 0.0, (WIDTH, HEIGHT))
     with serving(with_first_image(tmp_path / "archive"), FakeChecks(twice)) as service:
         status, _, body = service.align(out.getvalue())
 

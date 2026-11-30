@@ -31,7 +31,13 @@ from occupancy_service.archive_writer import (
     etag_of,
 )
 from occupancy_service.capture import CaptureStatus, Frame
-from occupancy_service.drift import DriftReading, DriftUnmeasured, FailedFit, luma_of, warped
+from occupancy_service.drift import (
+    DriftReading,
+    DriftUnmeasured,
+    FailedFit,
+    in_reference_pose,
+    luma_of,
+)
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
@@ -370,7 +376,7 @@ class _Handler(BaseHTTPRequestHandler):
                 elif reading.past:
                     self._refuse(422, _DRIFT, reason=_PAST_TOLERANCE)
                 else:
-                    image = warped(frame, reading.fit.homography)
+                    image = in_reference_pose(frame, reading.fit)
                     self._reply(_jpeg(image), "image/jpeg", no_store=True)
             except Refused as refused:
                 self._refuse(refused.status, refused.rule)

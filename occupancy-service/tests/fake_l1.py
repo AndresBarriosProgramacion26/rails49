@@ -165,7 +165,9 @@ class FakeScorer:
 def aligned(dx: float = 0.0, error_px: float = 0.0) -> Alignment:
     """The alignment of a view ``dx`` pixels to the right of the reference, which moves every
     sensor by ``dx``."""
-    return Alignment((1.0, 0.0, dx, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), error_px, abs(dx))
+    return Alignment(
+        (1.0, 0.0, dx, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), error_px, abs(dx), (WIDTH, HEIGHT)
+    )
 
 
 class FakeChecks:

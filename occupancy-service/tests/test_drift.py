@@ -9,6 +9,8 @@ from typing import Any
 import numpy as np
 import pytest
 from fake_l1 import (
+    HEIGHT,
+    WIDTH,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -156,7 +158,7 @@ def test_each_new_fit_replaces_the_last(tmp_path: Path) -> None:
 
 def test_the_classifier_judges_each_sensor_where_the_alignment_puts_it(tmp_path: Path) -> None:
     # Tilted away along x, and moved 10 pixels right and 5 up.
-    tilted = Alignment((1.0, 0.0, 10.0, 0.0, 1.0, -5.0, 0.001, 0.0, 1.0), 0.0, 0.0)
+    tilted = Alignment((1.0, 0.0, 10.0, 0.0, 1.0, -5.0, 0.001, 0.0, 1.0), 0.0, 0.0, (WIDTH, HEIGHT))
     source = FakeSource()
     scorer = FakeScorer(SCORES)
     settings = L1Settings(_archive(tmp_path), drift_every=0.01, stalled_after=60.0)
@@ -187,7 +189,7 @@ def test_a_sensor_the_alignment_puts_outside_the_frame_is_outside_the_frame(
 
 # A quarter turn: x' = 280 - y and y' = x - 40. It leaves s1 at (160, 120), and puts s2 at
 # (160, 130).
-TURNED = Alignment((0.0, -1.0, 280.0, 1.0, 0.0, -40.0, 0.0, 0.0, 1.0), 0.0, 10.0)
+TURNED = Alignment((0.0, -1.0, 280.0, 1.0, 0.0, -40.0, 0.0, 0.0, 1.0), 0.0, 10.0, (WIDTH, HEIGHT))
 
 
 def _l0_after_alignment(loop: L1Loop, source: FakeSource, alignment: Alignment) -> L1Result:
@@ -228,7 +230,7 @@ def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path)
 def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
     tmp_path: Path,
 ) -> None:
-    larger = Alignment((1.5, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0), 0.0, 100.0)
+    larger = Alignment((1.5, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0), 0.0, 100.0, (WIDTH, HEIGHT))
     source = FakeSource()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector()
@@ -567,8 +569,9 @@ def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> 
         write_archive(archive, SENSORS, images=[{"filename": "first.png"}], calibration=half_dpt)
         loop.reload()
         reading = loop.latest().drift
-    assert reading == DriftReading(aligned(error_px=3.0), pytest.approx(2.0617, abs=1e-3))
-    assert reading.past
+    tolerance: Any = pytest.approx(2.0617, abs=1e-3)
+    assert reading == DriftReading(aligned(error_px=3.0), tolerance)
+    assert reading is not None and reading.past
 
 
 def test_a_reading_begun_before_a_reload_is_not_taken(tmp_path: Path) -> None:

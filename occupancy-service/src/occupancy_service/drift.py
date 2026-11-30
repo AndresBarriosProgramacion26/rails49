@@ -68,21 +68,25 @@ def luma_of(image: Image.Image) -> Gray:
     return (luma / 255).astype(np.float32)
 
 
-def warped(image: Image.Image, homography: Sequence[float]) -> Image.Image:
-    """``image``, a frame, in the reference image's pose, at the frame's size: each pixel is the
-    point of the frame that ``homography``, an ``Alignment``'s, takes it to, read bilinearly.
-    Pixels with nothing there are black."""
+def warped(image: Image.Image, homography: npt.ArrayLike, size: tuple[int, int]) -> Image.Image:
+    """``image`` resampled at ``size``: each pixel is the point of ``image`` that ``homography``,
+    3 × 3, takes it to, read bilinearly, with whole numbers at pixel centres. Pixels with nothing
+    there are black."""
     # Pillow puts pixel edges at whole numbers, and the homography pixel centres.
     to_edges = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1]])
-    matrix = to_edges @ np.array(homography, np.float64).reshape(3, 3) @ np.linalg.inv(to_edges)
+    matrix = to_edges @ np.asarray(homography, np.float64) @ np.linalg.inv(to_edges)
     data = tuple(float(n) for n in (matrix / matrix[2, 2]).ravel()[:8])
     return image.transform(
-        image.size,
-        Image.Transform.PERSPECTIVE,
-        data,
-        Image.Resampling.BILINEAR,
-        fillcolor=(0, 0, 0),
+        size, Image.Transform.PERSPECTIVE, data, Image.Resampling.BILINEAR, fillcolor=0
     )
+
+
+def in_reference_pose(frame: Image.Image, alignment: "Alignment") -> Image.Image:
+    """``frame`` in the reference image's pose, at the frame's size. Pixels with nothing there
+    are black."""
+    to_reference = _stretch(frame.size, alignment.reference_size)
+    homography = np.array(alignment.homography, np.float64).reshape(3, 3) @ to_reference
+    return warped(frame, homography, frame.size)
 
 
 def _resampled(plane: Gray, width: int, height: int) -> Gray:
@@ -189,11 +193,12 @@ class Alignment:
     each image's pixels, with whole numbers at pixel centres: nine numbers, row by row, the last 1.
     ``error_px`` is how far the shifts of the blocks the fit kept disagree with it: their root mean
     square, weighted as in the fit. ``px`` is the largest movement it gives at any sensor. Both are
-    in pixels of the reference."""
+    in pixels of the reference. ``reference_size`` is the reference image's width and height."""
 
     homography: tuple[float, ...]
     error_px: float
     px: float
+    reference_size: tuple[int, int]
 
 
 def mapped(
@@ -253,7 +258,8 @@ class DriftCheck:
         self._height = max(1, math.floor(rows * self._width / columns + 0.5))
         self._size = _block_size(self._width, self._height, block_size)
         self._min_blocks = min_blocks
-        self._to_reference = _stretch((self._width, self._height), (columns, rows))
+        self._reference_size = (columns, rows)
+        self._to_reference = _stretch((self._width, self._height), self._reference_size)
         self._sensors = np.array(sensors, np.float64).reshape(-1, 2)
         size = self._size
         tops, lefts = _starts(self._height, size), _starts(self._width, size)
@@ -309,6 +315,7 @@ class DriftCheck:
             tuple(float(n) for n in (homography / homography[2, 2]).ravel()),
             error,
             float(moved.max(initial=0.0)),
+            self._reference_size,
         )
         return alignment, blocks
 
