@@ -245,7 +245,13 @@ def every_optional_field() -> dict[str, Any]:
             "l0_age_ms": 1200,
         },
         "camera": {"state": "ok", "rate_fps": 15, "frame_age_ms": 20},
-        "drift": {"px": 2.0, "tolerance_px": 8.25, "past": False},
+        "drift": {
+            "px": 2.0,
+            "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 1],
+            "error_px": 0.5,
+            "tolerance_px": 8.25,
+            "past": False,
+        },
         "last_messages": {
             "C3.A": {
                 "occupancy": {
@@ -283,6 +289,16 @@ def test_accepts_the_json_only_answer_with_optional_fields() -> None:
     latest = no_frame_answer() | every_optional_field()
     latest["camera"] = {"state": "lost"}
     assert failures(Stub(latest=latest, frame=None)) == []
+
+
+ALIGNED: dict[str, Any] = {
+    "px": 2.5,
+    "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+    "error_px": 0.5,
+    "tolerance_px": 2,
+    "past": False,
+}
+FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, "past": True}
 
 
 @pytest.mark.parametrize(
@@ -345,14 +361,28 @@ def test_accepts_the_json_only_answer_with_optional_fields() -> None:
         ("drift", {}),
         ("drift", {"unmeasured": ""}),
         ("drift", {"unmeasured": 1}),
-        ("drift", {"px": 1, "tolerance_px": 2}),
-        ("drift", {"px": "1", "tolerance_px": 2, "past": False}),
-        ("drift", {"px": -1, "tolerance_px": 2, "past": False}),
-        ("drift", {"px": 1, "past": False}),
-        ("drift", {"px": 1, "tolerance_px": 2, "past": 0}),
-        ("drift", {"px": 1, "tolerance_px": 2, "past": True}),
-        ("drift", {"px": 2, "tolerance_px": 2, "past": True}),
-        ("drift", {"px": 3, "tolerance_px": 2, "past": False}),
+        ("drift", {**ALIGNED, "past": None}),
+        ("drift", {**ALIGNED, "px": "1"}),
+        ("drift", {**ALIGNED, "px": -1}),
+        ("drift", {key: v for key, v in ALIGNED.items() if key != "px"}),
+        ("drift", {key: v for key, v in ALIGNED.items() if key != "alignment"}),
+        ("drift", {key: v for key, v in ALIGNED.items() if key != "error_px"}),
+        ("drift", {key: v for key, v in ALIGNED.items() if key != "tolerance_px"}),
+        ("drift", {**ALIGNED, "alignment": [1, 0, 2, 0, 1, 0, 0, 0]}),
+        ("drift", {**ALIGNED, "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 2]}),
+        ("drift", {**ALIGNED, "alignment": [1, 0, "2", 0, 1, 0, 0, 0, 1]}),
+        ("drift", {**ALIGNED, "alignment": {"x": 1}}),
+        ("drift", {**ALIGNED, "error_px": -1}),
+        ("drift", {**ALIGNED, "past": 0}),
+        ("drift", {**ALIGNED, "past": True}),
+        ("drift", {**ALIGNED, "error_px": 2, "past": True}),
+        ("drift", {**ALIGNED, "error_px": 3, "past": False}),
+        ("drift", {**FAILED, "failed": ""}),
+        ("drift", {**FAILED, "past": False}),
+        ("drift", {key: v for key, v in FAILED.items() if key != "tolerance_px"}),
+        ("drift", {**FAILED, "px": 1}),
+        ("drift", {**FAILED, "alignment": ALIGNED["alignment"]}),
+        ("drift", {**FAILED, "error_px": 1}),
         ("last_messages", []),
         ("last_messages", {"ghost": {}}),
         ("last_messages", {"C3.A": []}),
@@ -372,8 +402,10 @@ def test_refuses_a_malformed_optional_field(field: str, value: Any) -> None:
     "drift",
     [
         {"unmeasured": "no first image"},
-        {"px": 2, "tolerance_px": 2, "past": False},
-        {"px": 3, "tolerance_px": 2, "past": True},
+        ALIGNED,
+        {**ALIGNED, "error_px": 2},
+        {**ALIGNED, "error_px": 3, "past": True},
+        FAILED,
     ],
 )
 def test_accepts_each_form_of_drift(drift: dict[str, Any]) -> None:

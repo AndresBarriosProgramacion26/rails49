@@ -452,31 +452,43 @@ def test_latest_says_why_drift_is_unmeasured_with_a_frame_and_with_none(tmp_path
     assert fields["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
 
 
-def test_latest_carries_the_reading_and_every_sensor_refuses_past_the_tolerance(
+def test_latest_carries_the_alignment_and_every_sensor_refuses_a_failed_fit(
     tmp_path: Path,
 ) -> None:
     archive = folder_archive(tmp_path)
     (archive / "first.png").write_bytes(picture())
     write_archive(archive, ONE_SENSOR, images=[{"filename": "first.png"}])
-    with live(archive, l1_settings={"drift_every": 0.01}) as service:
+    # The test picture holds 8 blocks, fewer than the check needs by default.
+    settings = {"drift_every": 0.01, "drift_min_blocks": 4}
+    tolerance: Any = pytest.approx(4.1235, abs=1e-3)  # 0.25 G at DPT 16.494.
+    with live(archive, l1_settings=settings) as service:
 
-        def drift_is(px: float) -> dict[str, Any] | None:
+        def drift_where(holds: Callable[[dict[str, Any]], bool]) -> dict[str, Any] | None:
             fields = read_latest(service).fields
-            return fields if fields["drift"].get("px") == px else None
-
-        service.source.show(picture(format="JPEG"))
-        within = wait_for(lambda: drift_is(0.0))
-        assert within["drift"] == {
-            "px": 0.0,
-            "tolerance_px": pytest.approx(13.195, abs=1e-3),
-            "past": False,
-        }
+            return fields if holds(fields["drift"]) else None
 
         service.source.show(picture(dx=20, format="JPEG"))
-        past = wait_for(lambda: drift_is(20.0))
-        assert past["drift"]["past"] is True
-        assert past["l1"] == {"s1": {"state": "unknown", "reason": "drift"}}
-        assert past["scores"] == {"s1": 0.9}
+        moved = wait_for(lambda: drift_where(lambda drift: drift.get("px", 0) > 10))
+        drift = moved["drift"]
+        assert set(drift) == {"px", "alignment", "error_px", "tolerance_px", "past"}
+        assert drift["px"] == pytest.approx(20, abs=0.5)
+        assert len(drift["alignment"]) == 9
+        assert drift["alignment"][2] == pytest.approx(-20, abs=0.5)
+        assert drift["alignment"][8] == 1
+        assert drift["error_px"] < drift["tolerance_px"] == tolerance
+        assert drift["past"] is False
+        assert moved["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
+        assert check(service.base) == []
+
+        service.source.show(jpeg())
+        failed = wait_for(lambda: drift_where(lambda drift: "failed" in drift))
+        assert failed["drift"] == {
+            "failed": "too few usable blocks",
+            "tolerance_px": tolerance,
+            "past": True,
+        }
+        assert failed["l1"] == {"s1": {"state": "unknown", "reason": "drift"}}
+        assert failed["scores"] == {"s1": 0.9}
         assert check(service.base) == []
 
 

@@ -18,6 +18,7 @@ from fake_l1 import (
     FakeDetector,
     FakeScorer,
     FakeSource,
+    aligned,
     detection,
     picture,
     running,
@@ -265,7 +266,7 @@ def test_every_profile_carries_a_drift_refusal_as_any_unknown(
     ):
         source.show()
         subscriber.wait_for(lambda m: m.topic == f"{OWN}s1" and payload(m)["state"] == "occupied")
-        checks.px = 100.0
+        checks.fit = aligned(error_px=100.0)
         own = subscriber.wait_for(
             lambda m: m.topic == f"{OWN}s1" and payload(m).get("reason") == "drift"
         )

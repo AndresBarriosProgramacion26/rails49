@@ -31,7 +31,7 @@ from occupancy_service.archive_writer import (
     etag_of,
 )
 from occupancy_service.capture import CaptureStatus, Frame
-from occupancy_service.drift import DriftReading, DriftUnmeasured
+from occupancy_service.drift import DriftReading, DriftUnmeasured, FailedFit
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
@@ -487,7 +487,15 @@ def _entry(entry: L1Entry) -> dict[str, Any]:
 def _drift(drift: DriftReading | DriftUnmeasured) -> dict[str, Any]:
     if isinstance(drift, DriftUnmeasured):
         return {"unmeasured": drift.reason}
-    return {"px": drift.px, "tolerance_px": drift.tolerance_px, "past": drift.past}
+    if isinstance(drift.fit, FailedFit):
+        return {"failed": drift.fit.reason, "tolerance_px": drift.tolerance_px, "past": True}
+    return {
+        "px": drift.fit.px,
+        "alignment": list(drift.fit.homography),
+        "error_px": drift.fit.error_px,
+        "tolerance_px": drift.tolerance_px,
+        "past": drift.past,
+    }
 
 
 def _timings(stats: L1Stats, has_frame: bool) -> dict[str, float]:

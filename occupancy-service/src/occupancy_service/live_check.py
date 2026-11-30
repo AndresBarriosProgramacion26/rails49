@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import re
 import sys
 import time
@@ -448,9 +449,35 @@ def _is_drift(value: Any) -> bool:
         return False
     if "unmeasured" in value:
         return _is_text(value["unmeasured"])
-    px: Any = value.get("px")
     tolerance: Any = value.get("tolerance_px")
-    return _is_number(px) and _is_number(tolerance) and value.get("past") is (px > tolerance)
+    if "failed" in value:
+        return (
+            _is_text(value["failed"])
+            and _is_number(tolerance)
+            and value.get("past") is True
+            and not {"px", "alignment", "error_px"} & value.keys()
+        )
+    error: Any = value.get("error_px")
+    return (
+        _is_number(value.get("px"))
+        and _is_alignment(value.get("alignment"))
+        and _is_number(error)
+        and _is_number(tolerance)
+        and value.get("past") is (error > tolerance)
+    )
+
+
+def _is_alignment(value: Any) -> bool:
+    """Nine finite numbers of any sign, the last 1."""
+    return (
+        isinstance(value, list)
+        and len(value) == 9
+        and all(
+            isinstance(n, int | float) and not isinstance(n, bool) and math.isfinite(n)
+            for n in value
+        )
+        and value[8] == 1
+    )
 
 
 def _is_l0(value: Any) -> bool:

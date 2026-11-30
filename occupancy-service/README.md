@@ -75,7 +75,7 @@ uv run live-check --save http://localhost:8000/live    # also rewrites manifest.
 
 ## L1
 
-`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest, and only the drift check reads an image. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s interval and tolerance, and the engine, device and model, which default to `auto` and the model in the `rails49-classifier` wheel. `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
+`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest, and only the drift check reads an image. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s settings, and the engine, device and model, which default to `auto` and the model in the `rails49-classifier` wheel. `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
 
 The `openvino` engine needs the `openvino` extra (`uv sync --extra openvino`). The dev group holds it too, so the tests run it on the CPU. onnxruntime runs only on the CPU, and any other device reads `no model`.
 
@@ -83,7 +83,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 
 | Reason | When |
 | :--- | :--- |
-| `drift` | The newest [drift reading](#drift) is past the tolerance. This reason is on every sensor, whatever else applies to it. |
+| `drift` | The newest [drift fit](#drift) failed, or its alignment error is past the tolerance. This reason is on every sensor, whatever else applies to it. |
 | `no model` | The model did not load. |
 | `DPT unresolved` | The calibration gives no DPT. |
 | `no track` | The sensor is farther than the limit from every track. |
@@ -128,13 +128,33 @@ While paused, no frame is decoded, scored, given to the detector or checked for 
 
 ## Drift
 
-`occupancy_service.drift` measures how far the camera has moved since the archive's `images[0]`, as `@occupancy/drift` in rails49/occupancy does, on the same [shared cases](LIVE.md#drift-cases). It does not correct drift. A person puts the camera back, or authors a new archive.
+`occupancy_service.drift` fits an alignment of each sampled frame to the archive's `images[0]`, the reference image: the homography that takes a point of the reference image to the same point of the layout in the frame. Sensors are still judged at their positions in the reference image.
 
-`L1Settings` holds the interval (`drift_every`, 3 s) and the tolerance in track gauges (`drift_tolerance_g`, 0.8 G, multiplied by the layout's DPT). `drift_tolerance_g = None` turns the check off. 0.8 G is temporary, for testing, until drift is corrected rather than refused (rails49/occupancy#406). It is past the 0.5 G that rails49/occupancy's classifier sweep supports (`docs/research/drift-tolerance-basis.md` there).
+The fit:
 
-The check takes the newest frame on its own thread, at once and then every interval, so a slow check does not delay L1. Models and sampling keep running through a refusal, so putting the camera back ends it with no restart. One reading decides, with no filter across samples and no override.
+- Both images go to Rec. 601 luma, stretched bilinearly to the working width, and are cut into square blocks that overlap by half. A block is halved in size while the image is too small for it.
+- Each block has its mean taken out and a Hann window applied. Its shift is the peak of the whitened cross-power spectrum, so lighting drops out with the magnitude. The fraction of a pixel is the ratio of the peak's larger neighbour to the sum of the two, which is exact for the sinc-shaped peak of a pure shift.
+- A block is usable when its peak stands at least 10 times above the spread of the correlation of two unrelated blocks, about 1 / the block size. Blank table and parallel rails give low peaks, so they are left out.
+- The homography is fitted to the usable blocks' shifts by RANSAC over 200 sets of four blocks, the same sets on every reading. The blocks within 2 working pixels of the best set's homography are fitted again by least squares, weighted by peak height, three times. Blocks a train moved fall outside and are dropped.
+- The fit fails with `too few usable blocks` when fewer than the smallest number of usable blocks are kept.
+- The alignment error is the root mean square of the kept blocks' disagreement with the homography, weighted as in the fit. `px` is the largest movement the homography gives at any sensor. Both are in pixels of the reference image.
+- A frame of another size is stretched onto the reference, and the homography ends in that frame's pixels.
 
-`latest` reports the reading in [`drift`](LIVE.md#drift), and every MQTT profile carries the refusal as it carries any `unknown`, so a profile's hold applies to the `clear` that follows.
+`L1Settings` holds:
+
+| Setting | Default | Meaning |
+| :--- | :--- | :--- |
+| `drift_every` | 3 s | The time between readings. |
+| `drift_tolerance_g` | 0.25 G | The drift tolerance, the largest alignment error accepted, in track gauges. It is multiplied by the layout's DPT. `None` turns the check off. |
+| `drift_min_blocks` | 16 | The smallest number of usable blocks a fit needs. |
+| `drift_block_size` | 128 px | The block size, in working pixels. |
+| `drift_working_width` | 960 px | The working width, or the reference's own width if that is smaller. |
+
+0.25 G is where rails49/occupancy's classifier sweep shows the error rates starting to climb (`docs/research/drift-tolerance-basis.md` there). The last three are provisional, until the bench of rails49/occupancy-service#104 sets them.
+
+The check takes the newest frame on its own thread, at once and then every interval, so a slow check does not delay L1. Every sensor is `unknown` with the reason `drift` while the fit has failed or its error is past the tolerance. Models and sampling keep running through a refusal, so a fit that holds again ends it with no restart. Each fit replaces the last, with no filter across samples and no override.
+
+`latest` reports the alignment in [`drift`](LIVE.md#drift), and every MQTT profile carries the refusal as it carries any `unknown`, so a profile's hold applies to the `clear` that follows.
 
 | `unmeasured` | When |
 | :--- | :--- |
@@ -143,9 +163,9 @@ The check takes the newest frame on its own thread, at once and then every inter
 | `DPT unresolved` | The calibration gives no DPT. |
 | `check failed` | The first image or a frame does not decode, the first image is too small to hold a block, or the check raised. A failed first image stays so until a reload, and a failed frame until the next sample. |
 
-With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new `images[0]`. The last reading, and any refusal, stands until the next one, unless the reload leaves nothing to measure against.
+With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new `images[0]` and sensors. The last alignment, and any refusal, stands until the next reading, unless the reload leaves nothing to measure against.
 
-A reading is in pixels of the first image and DPT is in `camera.resolution` pixels, so the two compare directly only when the first image is at `camera.resolution`.
+The alignment error is in pixels of the first image and DPT is in `camera.resolution` pixels, so the two compare directly only when the first image is at `camera.resolution`.
 
 ## HTTP
 
@@ -412,4 +432,4 @@ bin/test.sh             # Ruff, Black, Pyright and pytest
 
 The `images` workflow (`.github/workflows/images.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads `compose.yaml`, `compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
 
-The L1 tests use a fake capture source and the packaged model, on the CPU. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift tests run the [shared cases](LIVE.md#drift-cases), and the real check on the real loop. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`.
+The L1 tests use a fake capture source and the packaged model, on the CPU. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`.

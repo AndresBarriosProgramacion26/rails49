@@ -26,12 +26,16 @@ from occupancy_service.capture import (
     each_new_frame,
 )
 from occupancy_service.drift import (
+    BLOCK_SIZE,
+    MIN_BLOCKS,
+    WORKING_WIDTH,
     Check,
     DriftCheck,
     DriftMonitor,
     DriftReading,
     DriftUnmeasured,
     Gray,
+    Point,
 )
 from occupancy_service.engine_choice import Choice, ClassifierEngine
 from occupancy_service.l0 import (
@@ -72,8 +76,10 @@ class L1Settings:
     ``unknown``. ``engine`` and ``device`` are as
     ``classifier.Classifier`` takes them, or ``auto``, as ``engine_choice`` picks them.
     Scoring has stalled after ``stalled_after`` seconds with the camera fine and no new result.
-    The drift check samples every ``drift_every`` seconds. Every sensor is ``unknown`` past
-    ``drift_tolerance_g`` gauges, and None turns the check off.
+    The drift check fits an alignment every ``drift_every`` seconds. Every sensor is ``unknown``
+    while the fit fails or its alignment error is past ``drift_tolerance_g`` gauges, and None
+    turns the check off. The fit needs ``drift_min_blocks`` usable blocks of
+    ``drift_block_size`` pixels, in images ``drift_working_width`` pixels wide.
 
     With ``detector_model`` set, the detector loads from that path, runs on ``detector_engine``
     and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s), and waits
@@ -89,7 +95,10 @@ class L1Settings:
     model: Path = classifier.MODEL
     stalled_after: float = 1.0
     drift_every: float = 3.0
-    drift_tolerance_g: float | None = 0.8
+    drift_tolerance_g: float | None = 0.25
+    drift_min_blocks: int = MIN_BLOCKS
+    drift_block_size: int = BLOCK_SIZE
+    drift_working_width: int = WORKING_WIDTH
     detector_model: Path | None = None
     detector_engine: str = "auto"
     detector_device: str | None = "auto"
@@ -350,7 +359,7 @@ class L1Loop:
         settings: L1Settings,
         source: CaptureSource,
         scorer: Scorer | None = None,
-        make_drift_check: Callable[[Gray], Check] = DriftCheck,
+        make_drift_check: Callable[[Gray, Sequence[Point]], Check] | None = None,
         detector: Detector | None = None,
         camera: Callable[[r49.Resolution | None], None] | None = None,
     ) -> None:
@@ -360,8 +369,8 @@ class L1Loop:
         and in ``open``, and None for no archive.
 
         ``scorer`` stands in for the model the settings name, and ``make_drift_check`` for the
-        drift check. ``detector`` stands in for the detector model the settings name, and is
-        reported as running where the settings would run that model.
+        drift check the settings describe. ``detector`` stands in for the detector model the
+        settings name, and is reported as running where the settings would run that model.
         """
         self._settings = settings
         self._source = source
@@ -385,7 +394,13 @@ class L1Loop:
                 settings.drift_every,
                 settings.drift_tolerance_g,
                 self._frames.latest,
-                make_drift_check,
+                make_drift_check
+                or functools.partial(
+                    DriftCheck,
+                    working_width=settings.drift_working_width,
+                    block_size=settings.drift_block_size,
+                    min_blocks=settings.drift_min_blocks,
+                ),
             )
         )
         self._archive_path, archive = _opened(settings.archive)

@@ -1,16 +1,18 @@
-"""How far the camera has moved since the archive's first image, sampled on its own thread.
+"""How the camera has moved since the archive's first image, sampled on its own thread.
 
-The measuring is a port of ``@occupancy/drift`` in rails49/occupancy, which
-``conformance/drift.json`` keeps in step with this one. Each block's lag is the peak of the whitened
-cross-power spectrum, so the lighting drops out with the magnitude. A moved camera shifts every
-block and a moved car only some, so the median over blocks reads the camera.
+The check fits an alignment: the homography that takes a point of the reference image to the same
+point of the layout in a frame. Both images go to Rec. 601 luma at a working width and are cut into
+overlapping blocks. Each block's shift is the peak of the whitened cross-power spectrum, so the
+lighting drops out with the magnitude, refined to sub-pixel. A block counts as much as its peak is
+high, so blank table and parallel rails, whose peaks are low, count for little or nothing. A robust
+fit of the homography to the shifts drops the blocks a train moved.
 """
 
 import io
 import logging
 import math
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
@@ -26,10 +28,22 @@ _log = logging.getLogger(__name__)
 type Gray = npt.NDArray[np.float32]
 """Height × width, row-major, from 0 to 1."""
 
-_WORKING_WIDTH = 960
-_BLOCK_SIZE = 128
+type Point = tuple[float, float]
+"""x and y in pixels of the reference image."""
+
+type _Matrix = npt.NDArray[np.float64]
+
+WORKING_WIDTH = 960
+BLOCK_SIZE = 128
+MIN_BLOCKS = 16
 _MIN_BLOCK_SIZE = 32
 _NO_PHASE = 1e-12  # A bin weaker than this holds no phase to read.
+# A block's peak must stand this many times above the spread of the correlation of two unrelated
+# blocks, which is about 1 / the block size.
+_PEAK_OVER_CHANCE = 10.0
+_INLIER_LAG = 2.0  # Working pixels from the fit within which a block's shift agrees with it.
+_TRIES = 200  # Sets of four blocks the robust fit tries.
+_REFITS = 3
 _POLL = 0.05  # Seconds between looks for a first frame, or for a reload to give a reference.
 _JOIN_WAIT = 2.0  # Seconds stop() waits for the thread, which may be in the middle of a reading.
 
@@ -38,6 +52,7 @@ _NO_FIRST_IMAGE = "no first image"
 _NO_ARCHIVE = "no archive"
 _DPT_UNRESOLVED = "DPT unresolved"
 _CHECK_FAILED = "check failed"
+_TOO_FEW_BLOCKS = "too few usable blocks"
 
 
 def gray_of(image: bytes) -> Gray:
@@ -68,9 +83,8 @@ def _resampled(plane: Gray, width: int, height: int) -> Gray:
     return (top * (1 - fy)[:, None] + bottom * fy[:, None]).astype(np.float32)
 
 
-def _block_size(width: int, height: int) -> int:
-    """128 px, stepping down for a plane too small for it."""
-    size = _BLOCK_SIZE
+def _block_size(width: int, height: int, size: int) -> int:
+    """``size``, halving for a plane too small for it."""
     while size > min(width, height):
         size >>= 1
     if size < _MIN_BLOCK_SIZE:
@@ -78,67 +92,227 @@ def _block_size(width: int, height: int) -> int:
     return size
 
 
-class DriftCheck:
-    """Readings against one reference image. The reference's half of the work is done once."""
+def _starts(length: int, size: int) -> range:
+    """Where blocks of ``size`` start, half a block apart, with the leftover split between ends."""
+    step = size // 2
+    count = (length - size) // step + 1
+    first = (length - size - (count - 1) * step) // 2
+    return range(first, first + count * step, step)
 
-    def __init__(self, reference: Gray) -> None:
-        """Raises ``ValueError`` for a reference too small to hold a block."""
+
+def _stretch(working: tuple[int, int], to: tuple[int, int]) -> _Matrix:
+    """Working pixels to pixels of an image of size ``to``, each pixel's centre to its centre."""
+    sx, sy = to[0] / working[0], to[1] / working[1]
+    return np.array([[sx, 0, sx / 2 - 0.5], [0, sy, sy / 2 - 0.5], [0, 0, 1]])
+
+
+def _mapped(homography: _Matrix, points: _Matrix) -> _Matrix:
+    """``points``, n × 2, through ``homography``, or through each of a stack of them."""
+    out = np.concatenate([points, np.ones((len(points), 1))], axis=1) @ np.swapaxes(
+        homography, -1, -2
+    )
+    return out[..., :2] / out[..., 2:]
+
+
+def _rows(start: _Matrix, end: _Matrix) -> tuple[_Matrix, _Matrix]:
+    """The linear equations, two per pair of points, in the first eight numbers of the
+    homography that takes each ``start`` to its ``end``, the ninth being 1."""
+    x, y = start[..., 0], start[..., 1]
+    u, v = end[..., 0], end[..., 1]
+    one, zero = np.ones_like(x), np.zeros_like(x)
+    across = np.stack([x, y, one, zero, zero, zero, -u * x, -u * y], axis=-1)
+    down = np.stack([zero, zero, zero, x, y, one, -v * x, -v * y], axis=-1)
+    a = np.stack([across, down], axis=-2).reshape(*x.shape[:-1], -1, 8)
+    b = np.stack([u, v], axis=-1).reshape(*x.shape[:-1], -1)
+    return a, b
+
+
+def _homographies(numbers: _Matrix) -> _Matrix:
+    return np.concatenate([numbers, np.ones((*numbers.shape[:-1], 1))], axis=-1).reshape(
+        *numbers.shape[:-1], 3, 3
+    )
+
+
+def _least_squares(start: _Matrix, end: _Matrix, weights: npt.NDArray[np.float64]) -> _Matrix:
+    a, b = _rows(start, end)
+    root = np.repeat(np.sqrt(weights), 2)
+    return _homographies(np.linalg.lstsq(a * root[:, None], b * root, rcond=None)[0])
+
+
+def _robust_fit(
+    start: _Matrix, end: _Matrix, weights: npt.NDArray[np.float64], within: float
+) -> tuple[_Matrix, npt.NDArray[np.bool_]]:
+    """The homography from ``start`` to ``end``, and which pairs it takes to within ``within`` of
+    their end. It tries the homographies through sets of four pairs, keeps the one the most pairs
+    agree with, and fits those pairs again by weighted least squares. The sets are the same on
+    every call."""
+    sets = np.random.default_rng(0).random((_TRIES, len(start))).argsort(axis=1)[:, :4]
+    a, b = _rows(start[sets], end[sets])
+    solvable = np.abs(np.linalg.det(a)) > 1e-9
+    tried = _homographies(np.linalg.solve(a[solvable], b[solvable][..., None])[..., 0])
+    agree = np.hypot(*np.moveaxis(_mapped(tried, start) - end, -1, 0)) <= within
+    inliers = agree[np.argmax(agree.sum(axis=1))] if len(tried) else np.zeros(len(start), bool)
+    homography = np.eye(3)
+    for _ in range(_REFITS):
+        if inliers.sum() < 4:
+            break
+        homography = _least_squares(start[inliers], end[inliers], weights[inliers])
+        inliers = np.hypot(*(_mapped(homography, start) - end).T) <= within
+    return homography, inliers
+
+
+@dataclass(frozen=True)
+class Alignment:
+    """``homography`` takes a point of the reference image to the same point in the frame, in
+    each image's pixels, with whole numbers at pixel centres: nine numbers, row by row, the last 1.
+    ``error_px`` is how far the shifts of the blocks the fit kept disagree with it: their root mean
+    square, weighted as in the fit. ``px`` is the largest movement it gives at any sensor. Both are
+    in pixels of the reference."""
+
+    homography: tuple[float, ...]
+    error_px: float
+    px: float
+
+
+@dataclass(frozen=True)
+class FailedFit:
+    """No alignment, and why."""
+
+    reason: str
+
+
+class DriftCheck:
+    """Alignments against one reference image. The reference's half of the work is done once."""
+
+    def __init__(
+        self,
+        reference: Gray,
+        sensors: Sequence[Point] = (),
+        *,
+        working_width: int = WORKING_WIDTH,
+        block_size: int = BLOCK_SIZE,
+        min_blocks: int = MIN_BLOCKS,
+    ) -> None:
+        """``sensors`` are where ``px`` is measured. A fit that keeps fewer than ``min_blocks``
+        blocks fails. Raises ``ValueError`` for a reference too small to hold a block."""
         rows, columns = reference.shape
-        self._width = min(_WORKING_WIDTH, columns)
+        self._width = min(working_width, columns)
         self._height = max(1, math.floor(rows * self._width / columns + 0.5))
-        self._px_per_lag = columns / self._width
-        self._size = _block_size(self._width, self._height)
-        hann = (0.5 * (1 - np.cos(2 * np.pi * np.arange(self._size) / (self._size - 1)))).astype(
-            np.float32
+        self._size = _block_size(self._width, self._height, block_size)
+        self._min_blocks = min_blocks
+        self._to_reference = _stretch((self._width, self._height), (columns, rows))
+        self._sensors = np.array(sensors, np.float64).reshape(-1, 2)
+        size = self._size
+        tops, lefts = _starts(self._height, size), _starts(self._width, size)
+        middle = (size - 1) / 2
+        self._centres = np.array(
+            [(left + middle, top + middle) for top in tops for left in lefts], np.float64
         )
-        self._window = np.outer(hann, hann).astype(np.float32).astype(np.float64)
+        self._grid = (tops.start, lefts.start, len(tops), len(lefts))
+        hann = 0.5 * (1 - np.cos(2 * np.pi * np.arange(size) / (size - 1)))
+        self._window = np.outer(hann, hann)
         self._reference = self._spectra(reference)
 
-    def read(self, frame: Gray) -> float:
-        """How far ``frame``, at any size, has moved, in pixels of the reference."""
-        cross = self._spectra(frame).astype(np.complex128) * np.conj(
-            self._reference.astype(np.complex128)
-        )
+    def read(self, frame: Gray) -> Alignment | FailedFit:
+        """The alignment of ``frame``, at any size, stretched onto the reference's shape."""
+        cross = self._spectra(frame) * np.conj(self._reference)
         magnitude = np.abs(cross)
         whitened = np.divide(
             cross, magnitude, out=np.zeros_like(cross), where=magnitude >= _NO_PHASE
         )
-        correlation = np.real(np.fft.ifft2(whitened)).reshape(len(cross), -1)
-        # Whole-pixel lags, so a frame that did not move reads exactly 0. The transform wraps, so
-        # a lag past halfway is a negative one.
-        lag_y, lag_x = np.divmod(np.argmax(correlation, axis=1), self._size)
-        half = self._size / 2
-        dy = np.where(lag_y > half, lag_y - self._size, lag_y)
-        dx = np.where(lag_x > half, lag_x - self._size, lag_x)
-        return float(np.median(np.hypot(dx, dy))) * self._px_per_lag
+        lags, peaks = self._peaks(np.real(np.fft.ifft2(whitened)))
+        sharp = peaks * self._size >= _PEAK_OVER_CHANCE
+        if sharp.sum() < max(4, self._min_blocks):
+            return FailedFit(_TOO_FEW_BLOCKS)
+        # A block's two windows overlap around half its shift either side of its centre.
+        start = self._centres[sharp] - lags[sharp] / 2
+        end = self._centres[sharp] + lags[sharp] / 2
+        weights = peaks[sharp]
+        # The fit runs on coordinates about 1 in size, for its equations to be well conditioned.
+        half = self._width / 2
+        unit = np.array([[1 / half, 0, -1], [0, 1 / half, -self._height / self._width], [0, 0, 1]])
+        fitted, kept = _robust_fit(
+            _mapped(unit, start), _mapped(unit, end), weights, _INLIER_LAG / half
+        )
+        working = np.linalg.inv(unit) @ fitted @ unit
+        if kept.sum() < max(4, self._min_blocks):
+            return FailedFit(_TOO_FEW_BLOCKS)
+        rows, columns = frame.shape
+        to_frame = _stretch((self._width, self._height), (columns, rows))
+        from_reference = np.linalg.inv(self._to_reference)
+        homography = to_frame @ working @ from_reference
+        in_reference = self._to_reference @ working @ from_reference
+        off = _mapped(in_reference, _mapped(self._to_reference, start[kept])) - _mapped(
+            self._to_reference, end[kept]
+        )
+        error = math.sqrt(np.average(np.sum(off**2, axis=1), weights=weights[kept]))
+        moved = np.hypot(*(_mapped(in_reference, self._sensors) - self._sensors).T)
+        return Alignment(
+            tuple(float(n) for n in (homography / homography[2, 2]).ravel()),
+            error,
+            float(moved.max(initial=0.0)),
+        )
 
-    def _spectra(self, plane: Gray) -> npt.NDArray[np.complex64]:
-        """The FFT of each whole block, windowed, with the leftover split between the edges."""
+    def _peaks(
+        self, correlation: npt.NDArray[np.float64]
+    ) -> tuple[_Matrix, npt.NDArray[np.float64]]:
+        """Each block's lag as x and y, to sub-pixel, and the height of its peak. The transform
+        wraps, so a lag past halfway is a negative one."""
         size = self._size
-        rows, columns = self._height // size, self._width // size
-        top, left = (self._height - rows * size) // 2, (self._width - columns * size) // 2
-        resampled = _resampled(plane, self._width, self._height)
-        tiled = resampled[top : top + rows * size, left : left + columns * size]
-        blocks = tiled.reshape(rows, size, columns, size).swapaxes(1, 2).reshape(-1, size, size)
-        return np.fft.fft2(blocks.astype(np.float64) * self._window).astype(np.complex64)
+        count = len(correlation)
+        lag_y, lag_x = np.divmod(np.argmax(correlation.reshape(count, -1), axis=1), size)
+        block = np.arange(count)
+        peak = correlation[block, lag_y, lag_x]
+
+        def vertex(before: npt.NDArray[np.float64], after: npt.NDArray[np.float64]) -> _Matrix:
+            """The fraction of a pixel from the peak to the top, toward its larger neighbour. A
+            whitened peak is close to a sinc, for which this ratio is exact."""
+            toward = np.maximum(np.maximum(before, after), 0)
+            fraction = toward / np.maximum(toward + peak, _NO_PHASE)
+            return np.where(after >= before, fraction, -fraction)
+
+        dx = vertex(
+            correlation[block, lag_y, (lag_x - 1) % size],
+            correlation[block, lag_y, (lag_x + 1) % size],
+        )
+        dy = vertex(
+            correlation[block, (lag_y - 1) % size, lag_x],
+            correlation[block, (lag_y + 1) % size, lag_x],
+        )
+        half = size / 2
+        x = np.where(lag_x > half, lag_x - size, lag_x) + dx
+        y = np.where(lag_y > half, lag_y - size, lag_y) + dy
+        return np.stack([x, y], axis=1).astype(np.float64), peak
+
+    def _spectra(self, plane: Gray) -> npt.NDArray[np.complex128]:
+        """The FFT of each block, its mean taken out and windowed."""
+        size = self._size
+        top, left, rows, columns = self._grid
+        resampled = _resampled(plane, self._width, self._height).astype(np.float64)
+        step = size // 2
+        views = np.lib.stride_tricks.sliding_window_view(resampled, (size, size))
+        blocks = views[top::step, left::step][:rows, :columns].reshape(-1, size, size)
+        blocks = blocks - blocks.mean(axis=(1, 2), keepdims=True)
+        return np.fft.fft2(blocks * self._window)
 
 
 class Check(Protocol):
-    """Readings against one reference: a ``DriftCheck``, or a test's fake."""
+    """Alignments against one reference: a ``DriftCheck``, or a test's fake."""
 
-    def read(self, frame: Gray) -> float: ...
+    def read(self, frame: Gray) -> Alignment | FailedFit: ...
 
 
 @dataclass(frozen=True)
 class DriftReading:
-    """A reading in pixels of the first image. Exactly at the tolerance is not past it."""
+    """A fit, or a failed one, and the drift tolerance, in pixels of the first image. Exactly at
+    the tolerance is not past it."""
 
-    px: float
+    fit: Alignment | FailedFit
     tolerance_px: float
 
     @property
     def past(self) -> bool:
-        return self.px > self.tolerance_px
+        return isinstance(self.fit, FailedFit) or self.fit.error_px > self.tolerance_px
 
 
 @dataclass(frozen=True)
@@ -162,9 +336,9 @@ class _Reference:
 class DriftMonitor:
     """Reads the newest frame every ``every`` seconds on its own thread, and keeps the last answer.
 
-    ``reading()`` only takes that answer, so a slow check holds up nothing that asks for it. A
-    refusal lasts through a reload until the next reading, unless the reload leaves nothing to
-    measure against.
+    ``reading()`` only takes that answer, so a slow check holds up nothing that asks for it. Each
+    answer replaces the last, with no smoothing. An answer lasts through a reload until the next
+    reading, unless the reload leaves nothing to measure against.
     """
 
     def __init__(
@@ -172,7 +346,7 @@ class DriftMonitor:
         every: float,
         tolerance_g: float,
         latest: Callable[[], Frame | None],
-        make_check: Callable[[Gray], Check] = DriftCheck,
+        make_check: Callable[[Gray, Sequence[Point]], Check] = DriftCheck,
     ) -> None:
         self._every = every
         self._tolerance_g = tolerance_g
@@ -237,7 +411,8 @@ class DriftMonitor:
         try:
             image = reference.archive.image(reference.filename)
             if image is not None:
-                return self._make_check(gray_of(image))
+                sensors = [(s.x, s.y) for s in reference.archive.manifest.layout.sensors]
+                return self._make_check(gray_of(image), sensors)
             self._settle(reference, DriftUnmeasured(_NO_FIRST_IMAGE))
         except Exception:  # A failed check is reported, whatever an image or an archive raises.
             _log.exception("building the drift check on %r failed", reference.filename)

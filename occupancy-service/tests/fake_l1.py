@@ -18,7 +18,7 @@ import r49
 from PIL import Image
 
 from occupancy_service.capture import CaptureStatus, Frame
-from occupancy_service.drift import Gray
+from occupancy_service.drift import Alignment, FailedFit, Gray, Point
 from occupancy_service.l0 import Detection
 from occupancy_service.l1 import L1Loop, Scoring
 
@@ -159,29 +159,37 @@ class FakeScorer:
         return Scoring(results, cut_ms=1.0, classify_ms=2.0)
 
 
-class FakeChecks:
-    """Stands in for ``DriftCheck``: every check reads ``px``, or raises it. With ``gate`` a reading
-    waits there before it answers."""
+def aligned(dx: float = 0.0, error_px: float = 0.0) -> Alignment:
+    """The alignment of a view ``dx`` pixels to the right of the reference, which moves every
+    sensor by ``dx``."""
+    return Alignment((1.0, 0.0, dx, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), error_px, abs(dx))
 
-    def __init__(self, px: float | Exception = 0.0) -> None:
-        self.px = px
+
+class FakeChecks:
+    """Stands in for ``DriftCheck``: every check answers ``fit``, or raises it, and keeps the
+    sensors it was built with. With ``gate`` a reading waits there before it answers."""
+
+    def __init__(self, fit: Alignment | FailedFit | Exception | None = None) -> None:
+        self.fit = aligned() if fit is None else fit
         self.gate: threading.Event | None = None
         self.built = 0
         self.reads = 0
         self.reading = threading.Event()
+        self.sensors: list[Point] = []
 
-    def __call__(self, reference: Gray) -> "FakeChecks":
+    def __call__(self, reference: Gray, sensors: Sequence[Point]) -> "FakeChecks":
         self.built += 1
+        self.sensors = list(sensors)
         return self
 
-    def read(self, frame: Gray) -> float:
+    def read(self, frame: Gray) -> Alignment | FailedFit:
         self.reads += 1
         self.reading.set()
         if self.gate is not None:
             self.gate.wait()
-        if isinstance(self.px, Exception):
-            raise self.px
-        return self.px
+        if isinstance(self.fit, Exception):
+            raise self.fit
+        return self.fit
 
 
 def detection(
