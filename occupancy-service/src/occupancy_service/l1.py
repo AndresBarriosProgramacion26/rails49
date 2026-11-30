@@ -294,6 +294,7 @@ class _Scored:
     scores: Mapping[str, float] = field(default_factory=dict)
     patches: Mapping[str, npt.NDArray[np.uint8]] = field(default_factory=dict)
     wrong_frame_size: bool = False
+    homography: tuple[float, ...] | None = None
 
 
 def _stand_in(detector: Detector, engine: str, device: str | None) -> Detector:
@@ -613,11 +614,9 @@ class L1Loop:
         l0 = self._l0_loop.newest()[0]
         return l0 if l0 is not None and is_fresh(l0, self._settings.l0_limit) else None
 
-    def _combined(
-        self, scored: _Scored, l0: L0 | None, homography: tuple[float, ...] | None
-    ) -> Mapping[str, L1Entry]:
+    def _combined(self, scored: _Scored, l0: L0 | None) -> Mapping[str, L1Entry]:
         """The classifier's L1 of ``scored`` with what ``l0`` says, under that result's manifest,
-        with the sensors in the frame where ``homography`` puts them."""
+        with the sensors in the frame where that result's alignment puts them."""
         geometry = scored.geometry
         if l0 is None or geometry.dpt is None or geometry.size is None:
             says: Mapping[str, DetectorSays] = {}
@@ -628,7 +627,7 @@ class L1Loop:
                 geometry.size,
                 car_width(geometry.dpt),
                 self._settings.margin_g * geometry.dpt,
-                homography,
+                scored.homography,
             )
         return {id: combine(entry, says.get(id)) for id, entry in scored.l1.items()}
 
@@ -692,7 +691,7 @@ class L1Loop:
             return _Scored(frame, geometry, l1, capture_ms, decode_ms, wrong_frame_size=True)
         l1 = {id: L1Entry("unknown", reason=reason) for id, reason in geometry.unknown.items()}
         if self._scorer is None or geometry.dpt is None or not geometry.to_score:
-            return _Scored(frame, geometry, l1, capture_ms, decode_ms)
+            return _Scored(frame, geometry, l1, capture_ms, decode_ms, homography=homography)
         try:
             scoring = self._scorer.score(image, _moved(geometry.to_score, homography), geometry.dpt)
         except Exception:  # As with a hang, the camera is fine and the results stop.
@@ -717,6 +716,7 @@ class L1Loop:
             patches={
                 id: result.patch for id, result in results.items() if result.patch is not None
             },
+            homography=homography,
         )
 
     def _advance(self) -> L1Result:
@@ -753,7 +753,7 @@ class L1Loop:
         l0 = None if self._manifest is None else self._fresh_l0()
         drift = self._drift.reading() if self._drift is not None else None
         if live_reason is None and scored is not None:
-            l1 = self._combined(scored, None if scored.wrong_frame_size else l0, _homography(drift))
+            l1 = self._combined(scored, None if scored.wrong_frame_size else l0)
         else:
             l1 = {
                 id: L1Entry("unknown", reason=geometry.unknown.get(id, live_reason))

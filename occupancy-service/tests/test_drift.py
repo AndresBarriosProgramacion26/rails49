@@ -308,6 +308,36 @@ def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_fr
     assert result.l1 == {"s1": L1Entry("clear"), "far": L1Entry("unknown", reason="no track")}
 
 
+def test_a_result_keeps_the_alignment_its_frame_was_scored_through(tmp_path: Path) -> None:
+    # "far" has no track. The frame is scored with the camera still, and a car is found at "far".
+    # A fit that then moves "far" 30 pixels right, out of the frame, leaves that result as it was.
+    archive = write_archive(
+        tmp_path / "archive",
+        {"s1": (160.0, 120.0), "far": (300.0, 20.0)},
+        images=[{"filename": "first.png"}],
+    )
+    (archive / "first.png").write_bytes(picture())
+    source = FakeSource()
+    checks = FakeChecks(aligned())
+    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    loop = L1Loop(
+        settings,
+        source,
+        FakeScorer({"s1": 0.1}),
+        make_drift_check=checks,
+        detector=FakeDetector([detection(300, 20)]),
+    )
+    scored = {"s1": L1Entry("clear"), "far": L1Entry("occupied", confidence=0.8)}
+    with running(loop):
+        source.show()
+        result = _l0_after_alignment(loop, source, aligned())
+        checks.fit = aligned(dx=30)
+        _alignment_where(loop, lambda fit: fit == aligned(dx=30))
+        later = loop.latest()
+    assert result.l1 == scored
+    assert (later.frame, later.l1) == (result.frame, scored)
+
+
 def test_models_and_sampling_keep_running_while_refused(tmp_path: Path) -> None:
     source = FakeSource()
     checks = FakeChecks(PAST)
