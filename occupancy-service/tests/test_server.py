@@ -379,10 +379,14 @@ def test_latest_names_l0s_own_frame_when_the_detector_is_slower(tmp_path: Path) 
 def test_latest_has_an_empty_l0_when_the_detector_finds_nothing(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path), {"s1": 0.1}, detector=FakeDetector()) as service:
         service.source.show()
-        fields = wait_for(lambda: (f := read_latest(service).fields).get("l0") and f)
+        # L0 and the classifier's result come from threads of their own, so wait for both.
+        fields = wait_for(
+            lambda: (f := read_latest(service).fields).get("l0")
+            and f["l1"] == {"s1": {"state": "clear"}}
+            and f
+        )
 
     assert fields["l0"]["detections"] == []
-    assert fields["l1"] == {"s1": {"state": "clear"}}
 
 
 def test_latest_drops_l0_at_the_limit(tmp_path: Path) -> None:
@@ -463,12 +467,18 @@ def test_latest_carries_the_alignment_and_every_sensor_refuses_a_failed_fit(
     tolerance: Any = pytest.approx(4.1235, abs=1e-3)  # 0.25 G at DPT 16.494.
     with live(archive, l1_settings=settings) as service:
 
-        def drift_where(holds: Callable[[dict[str, Any]], bool]) -> dict[str, Any] | None:
+        def fields_where(holds: Callable[[dict[str, Any]], bool]) -> dict[str, Any] | None:
             fields = read_latest(service).fields
-            return fields if holds(fields["drift"]) else None
+            return fields if holds(fields) else None
 
+        # The drift check and L1 run on threads of their own, so wait for both.
         service.source.show(picture(dx=20, format="JPEG"))
-        moved = wait_for(lambda: drift_where(lambda drift: drift.get("px", 0) > 10))
+        moved = wait_for(
+            lambda: fields_where(
+                lambda f: f["drift"].get("px", 0) > 10
+                and f["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
+            )
+        )
         drift = moved["drift"]
         assert set(drift) == {"px", "alignment", "error_px", "tolerance_px", "past"}
         assert drift["px"] == pytest.approx(20, abs=0.5)
@@ -477,18 +487,18 @@ def test_latest_carries_the_alignment_and_every_sensor_refuses_a_failed_fit(
         assert drift["alignment"][8] == 1
         assert drift["error_px"] < drift["tolerance_px"] == tolerance
         assert drift["past"] is False
-        assert moved["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
         assert check(service.base) == []
 
         service.source.show(jpeg())
-        failed = wait_for(lambda: drift_where(lambda drift: "failed" in drift))
+        failed = wait_for(
+            lambda: fields_where(lambda f: "failed" in f["drift"] and f["scores"] == {"s1": 0.9})
+        )
         assert failed["drift"] == {
             "failed": "too few usable blocks",
             "tolerance_px": tolerance,
             "past": True,
         }
         assert failed["l1"] == {"s1": {"state": "unknown", "reason": "drift"}}
-        assert failed["scores"] == {"s1": 0.9}
         assert check(service.base) == []
 
 

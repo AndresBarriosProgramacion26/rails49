@@ -104,7 +104,7 @@ def test_the_check_follows_a_moved_camera_and_refuses_a_view_it_cannot_fit(
         moved = _alignment_where(loop, lambda fit: fit.px > 10)
         assert moved.px == pytest.approx(20, abs=0.5)
         assert moved.homography[2] == pytest.approx(-20, abs=0.5)
-        assert loop.latest().l1 == REPORTING
+        _l1_is(loop, REPORTING)
 
         source.show(jpeg())
         assert _l1_is(loop, REFUSED).drift == DriftReading(TOO_FEW, TOLERANCE_PX)
