@@ -137,11 +137,11 @@ While paused, no frame is decoded, scored, given to the detector or checked for 
 The fit:
 
 - Both images go to Rec. 601 luma, stretched bilinearly to the working width, and are cut into square blocks that overlap by half. A block is halved in size while the image is too small for it.
-- Each block has its mean taken out and a Hann window applied. Its shift is the peak of the whitened cross-power spectrum, so lighting drops out with the magnitude. The fraction of a pixel is the ratio of the peak's larger neighbour to the sum of the two, which is exact for the sinc-shaped peak of a pure shift.
+- Each block has its mean taken out and a Hann window applied. Its shift is the peak of the whitened cross-power spectrum, so lighting drops out with the magnitude. The fraction of a pixel is the ratio of the peak's larger neighbour to the sum of the two.
 - A block is usable when its peak stands at least 10 times above the spread of the correlation of two unrelated blocks, about 1 / the block size. Blank table and parallel rails give low peaks, so they are left out.
 - The homography is fitted to the usable blocks' shifts by RANSAC over 200 sets of four blocks, the same sets on every reading. The blocks within 2 working pixels of the best set's homography are fitted again by least squares, weighted by peak height, three times. Blocks a train moved fall outside and are dropped.
 - The fit fails with `too few usable blocks` when fewer than the smallest number of usable blocks are kept.
-- The alignment error is the root mean square of the kept blocks' disagreement with the homography, weighted as in the fit. `px` is the largest movement the homography gives at any sensor. Both are in pixels of the reference image.
+- The alignment error is how far the shifts of the blocks the fit kept disagree with the homography: their root mean square, weighted as in the fit. `px` is the largest movement the homography gives at any sensor. Both are in pixels of the reference image.
 - A frame of another size is stretched onto the reference, and the homography ends in that frame's pixels.
 
 `L1Settings` holds:
@@ -154,8 +154,6 @@ The fit:
 | `drift_block_size` | 128 px | The block size, in working pixels. |
 | `drift_working_width` | 960 px | The working width, or the reference's own width if that is smaller. |
 
-0.25 G is where rails49/occupancy's classifier sweep shows the error rates starting to climb (`docs/research/drift-tolerance-basis.md` there). The last three are provisional, until the [alignment bench](#the-alignment-bench) sets them.
-
 The check takes the newest frame on its own thread, at once and then every interval, so a slow check does not delay L1. Every sensor is `unknown` with the reason `drift` while the fit has failed or its error is past the tolerance. Models and sampling keep running through a refusal, so a fit that holds again ends it with no restart. Each fit replaces the last, with no filter across samples and no override.
 
 `latest` reports the alignment in [`drift`](LIVE.md#drift), and every MQTT profile carries the refusal as it carries any `unknown`, so a profile's hold applies to the `clear` that follows.
@@ -167,7 +165,7 @@ The check takes the newest frame on its own thread, at once and then every inter
 | `DPT unresolved` | The calibration gives no DPT. |
 | `check failed` | The first image or a frame does not decode, the first image is too small to hold a block, or the check raised. A failed first image stays so until a reload, and a failed frame until the next sample. |
 
-With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new `images[0]` and sensors. The last alignment, and any refusal, stands until the next reading, unless the reload leaves nothing to measure against.
+With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new `images[0]` and sensors. The last alignment, and any refusal, stands until the next reading, under the reload's DPT and so its tolerance, unless the reload leaves nothing to measure against.
 
 The alignment error is in pixels of the first image and DPT is in `camera.resolution` pixels, so the two compare directly only when the first image is at `camera.resolution`.
 

@@ -205,7 +205,7 @@ An alignment:
 | :--- | :--- | :--- |
 | `px` | number from 0 | The largest movement the alignment gives at any sensor. |
 | `alignment` | 9 numbers | The homography from reference pixels to frame pixels, row by row, normalised so that the last is 1. A pixel's centre is at whole numbers. |
-| `error_px` | number from 0 | The alignment error: how far the shifts measured across the frame disagree with the alignment. |
+| `error_px` | number from 0 | The alignment error: how far the shifts of the blocks the fit kept disagree with the alignment. |
 | `tolerance_px` | number from 0 | The drift tolerance: the largest alignment error accepted, a setting in track gauges, multiplied by the layout's DPT. |
 | `past` | boolean | Whether `error_px` is above `tolerance_px`. Exactly at it is not past it. |
 
@@ -213,7 +213,7 @@ A failed fit:
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
-| `failed` | non-empty string | Why no alignment could be fitted, such as `too few usable blocks`. |
+| `failed` | non-empty string | Why no alignment could be fitted: `too few usable blocks`. |
 | `tolerance_px` | number from 0 | As for an alignment. |
 | `past` | boolean | Always true. |
 
@@ -265,20 +265,22 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` answe
 
 ## `POST <base>/align`
 
-Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`.
+Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`. A `POST` to any other path answers 404.
 
-The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the same size. Each of its pixels is the point of the frame that the alignment takes it to, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no first image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
+The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the frame's size. Each of its pixels, stretched onto the reference image, goes through the alignment to a point of the frame, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no first image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
 
 It changes nothing on the service, so a service that does not offer [saving](#saving) answers it too.
 
-Checked in this order:
+The answers, with the refusals checked in this order:
 
 | Status | When |
 | :--- | :--- |
+| 200 | The frame in the reference image's pose, or the body unchanged with nothing to measure against. |
 | 411 | There is no `Content-Length`. |
 | 422 | The body does not decode as a JPEG: `{"error": "frame/jpeg"}`. |
 | 422 | The body is not at `camera.resolution`: `{"error": "frame/size"}`. Not checked with no archive. |
 | 422 | The fit failed, or its alignment error is past the drift tolerance: `{"error": "drift", "reason": <non-empty string>}`. A failed fit's `reason` is as in `drift`'s `failed`. |
+| 500 | Fitting the alignment raised, as when the reference image does not decode or is too small to hold a block. |
 
 ## Saving
 
