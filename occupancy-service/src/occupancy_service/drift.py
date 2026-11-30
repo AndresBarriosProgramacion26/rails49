@@ -224,6 +224,16 @@ class FailedFit:
     reason: str
 
 
+@dataclass(frozen=True)
+class Blocks:
+    """The blocks of one reading: all of them, the usable ones, and those the fit kept. None are
+    kept when too few are usable to fit."""
+
+    total: int
+    usable: int
+    kept: int
+
+
 class DriftCheck:
     """Alignments against one reference image. The reference's half of the work is done once."""
 
@@ -258,6 +268,10 @@ class DriftCheck:
 
     def read(self, frame: Gray) -> Alignment | FailedFit:
         """The alignment of ``frame``, at any size, stretched onto the reference's shape."""
+        return self.measure(frame)[0]
+
+    def measure(self, frame: Gray) -> tuple[Alignment | FailedFit, Blocks]:
+        """What ``read`` answers, and the blocks it had."""
         cross = self._spectra(frame) * np.conj(self._reference)
         magnitude = np.abs(cross)
         whitened = np.divide(
@@ -266,7 +280,7 @@ class DriftCheck:
         lags, peaks = self._peaks(np.real(np.fft.ifft2(whitened)))
         sharp = peaks * self._size >= _PEAK_OVER_CHANCE
         if sharp.sum() < max(4, self._min_blocks):
-            return FailedFit(_TOO_FEW_BLOCKS)
+            return FailedFit(_TOO_FEW_BLOCKS), Blocks(len(sharp), int(sharp.sum()), 0)
         # A block's two windows overlap around half its shift either side of its centre.
         start = self._centres[sharp] - lags[sharp] / 2
         end = self._centres[sharp] + lags[sharp] / 2
@@ -278,8 +292,9 @@ class DriftCheck:
             _mapped(unit, start), _mapped(unit, end), weights, _INLIER_LAG / half
         )
         working = np.linalg.inv(unit) @ fitted @ unit
+        blocks = Blocks(len(sharp), int(sharp.sum()), int(kept.sum()))
         if kept.sum() < max(4, self._min_blocks):
-            return FailedFit(_TOO_FEW_BLOCKS)
+            return FailedFit(_TOO_FEW_BLOCKS), blocks
         rows, columns = frame.shape
         to_frame = _stretch((self._width, self._height), (columns, rows))
         from_reference = np.linalg.inv(self._to_reference)
@@ -290,11 +305,12 @@ class DriftCheck:
         )
         error = math.sqrt(np.average(np.sum(off**2, axis=1), weights=weights[kept]))
         moved = np.hypot(*(_mapped(in_reference, self._sensors) - self._sensors).T)
-        return Alignment(
+        alignment = Alignment(
             tuple(float(n) for n in (homography / homography[2, 2]).ravel()),
             error,
             float(moved.max(initial=0.0)),
         )
+        return alignment, blocks
 
     def _peaks(
         self, correlation: npt.NDArray[np.float64]

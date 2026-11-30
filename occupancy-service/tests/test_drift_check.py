@@ -8,7 +8,7 @@ import numpy.typing as npt
 import pytest
 from PIL import Image, ImageDraw
 
-from occupancy_service.drift import Alignment, DriftCheck, FailedFit, gray_of
+from occupancy_service.drift import Alignment, Blocks, DriftCheck, FailedFit, gray_of
 
 type Plane = npt.NDArray[np.float32]
 type Matrix = npt.NDArray[np.float64]
@@ -161,6 +161,24 @@ def test_a_moving_train_gives_the_same_alignment() -> None:
     after[400:660, 360:1260] = train  # 6 G along the table while the camera moves.
     move = MOVES["mix"]
     _assert_puts_points_where(DriftCheck(_view(before)).read(_view(after, move)), move)
+
+
+def test_a_measure_counts_the_blocks_and_the_fit_leaves_out_those_a_train_moved() -> None:
+    train = 0.2 + 0.6 * np.random.default_rng(3).random((260, 900), np.float32)
+    before, after = _scene(), _scene()
+    before[400:660, 300:1200] = train
+    after[400:660, 360:1260] = train
+    check = DriftCheck(_view(before))
+    fit, blocks = check.measure(_view(after, MOVES["mix"]))
+    assert fit == check.read(_view(after, MOVES["mix"]))
+    assert blocks.total == 14 * 7  # 960 x 540 in blocks of 128 that overlap by half.
+    assert blocks.total >= blocks.usable > blocks.kept >= 16
+
+
+def test_a_measure_of_a_failed_fit_counts_its_blocks() -> None:
+    rng = np.random.default_rng(5)
+    reference, frame = (0.4 + 0.01 * rng.standard_normal((2, H, W))).astype(np.float32)
+    assert DriftCheck(reference).measure(frame) == (TOO_FEW, Blocks(98, 0, 0))
 
 
 def test_a_blank_table_is_a_failed_fit() -> None:
