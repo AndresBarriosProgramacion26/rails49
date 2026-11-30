@@ -468,7 +468,7 @@ def test_latest_carries_the_reading_and_every_sensor_refuses_past_the_tolerance(
         within = wait_for(lambda: drift_is(0.0))
         assert within["drift"] == {
             "px": 0.0,
-            "tolerance_px": pytest.approx(8.247, abs=1e-3),
+            "tolerance_px": pytest.approx(13.195, abs=1e-3),
             "past": False,
         }
 

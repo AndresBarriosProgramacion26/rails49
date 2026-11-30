@@ -76,7 +76,7 @@ SENSORS = {"s1": (160.0, 120.0), "s2": (170.0, 120.0)}
 SCORES = {"s1": 0.9, "s2": 0.1}
 REPORTING = {"s1": L1Entry("occupied", confidence=0.9), "s2": L1Entry("clear")}
 DRIFT = L1Entry("unknown", reason="drift")
-TOLERANCE_PX: Any = pytest.approx(8.247, abs=1e-3)  # 0.5 G at the test archive's DPT of 16.494.
+TOLERANCE_PX: Any = pytest.approx(13.195, abs=1e-3)  # 0.8 G at the test archive's DPT of 16.494.
 
 
 def _archive(tmp_path: Path, **replaced: Any) -> Path:

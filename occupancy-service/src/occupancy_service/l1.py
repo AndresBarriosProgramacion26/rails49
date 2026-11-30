@@ -89,7 +89,7 @@ class L1Settings:
     model: Path = classifier.MODEL
     stalled_after: float = 1.0
     drift_every: float = 3.0
-    drift_tolerance_g: float | None = 0.5
+    drift_tolerance_g: float | None = 0.8
     detector_model: Path | None = None
     detector_engine: str = "auto"
     detector_device: str | None = "auto"

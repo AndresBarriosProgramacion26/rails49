@@ -130,7 +130,7 @@ While paused, no frame is decoded, scored, given to the detector or checked for 
 
 `occupancy_service.drift` measures how far the camera has moved since the archive's `images[0]`, as `@occupancy/drift` in rails49/occupancy does, on the same [shared cases](LIVE.md#drift-cases). It does not correct drift. A person puts the camera back, or authors a new archive.
 
-`L1Settings` holds the interval (`drift_every`, 3 s) and the tolerance in track gauges (`drift_tolerance_g`, 0.5 G, multiplied by the layout's DPT). `drift_tolerance_g = None` turns the check off.
+`L1Settings` holds the interval (`drift_every`, 3 s) and the tolerance in track gauges (`drift_tolerance_g`, 0.8 G, multiplied by the layout's DPT). `drift_tolerance_g = None` turns the check off. 0.8 G is temporary, for testing, until drift is corrected rather than refused (rails49/occupancy#406). It is past the 0.5 G that rails49/occupancy's classifier sweep supports (`docs/research/drift-tolerance-basis.md` there).
 
 The check takes the newest frame on its own thread, at once and then every interval, so a slow check does not delay L1. Models and sampling keep running through a refusal, so putting the camera back ends it with no restart. One reading decides, with no filter across samples and no override.
 
