@@ -246,8 +246,12 @@ class App:
 
 
 @pytest.fixture
-def app(broker: Broker, station: Station, store: Store) -> Iterator[App]:
-    running = App(broker, station, store)
+def app(
+    request: pytest.FixtureRequest, broker: Broker, station: Station, store: Store
+) -> Iterator[App]:
+    """The app, on the suite's period or on the one a test hands it with
+    `indirect` parametrization."""
+    running = App(broker, station, store, period_s=getattr(request, "param", PERIOD_S))
     try:
         yield running
     finally:
@@ -459,6 +463,36 @@ def test_it_stands_the_railroad_down_on_its_way_out(
     hand.close()
 
 
+def test_a_stop_mid_period_ends_it_within_the_period(
+    broker: Broker, station: Station, store: Store
+) -> None:
+    """Nothing wakes the wait on a stop, so the stop is seen when the period
+    runs out: within one period, and the railroad is stood down on the way
+    out as on every exit."""
+    store.opens()
+    running = App(broker, station, store, period_s=LONG_PERIOD_S)
+    hand = wanting(broker)
+    hand.publish(RAILROAD, {"name": "bench"})
+    hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
+    try:
+        station.opens()
+        running.start()
+        assert station.waits_for(HALF_SPEED_10), "the locomotive was never commanded"
+        time.sleep(LONG_PERIOD_S / 4)
+
+        stopped = time.monotonic()
+        running.stop()
+
+        assert not running.running, "it went on past the stop"
+        assert time.monotonic() - stopped < LONG_PERIOD_S, "the stop waited too long"
+        assert station.waits_for(TRACK_OFF), "the rails were left live"
+        heard = station.heard()
+        assert heard.index(HALTED_10) < heard.index(TRACK_OFF), "cut over a held speed"
+    finally:
+        running.stop()
+        hand.close()
+
+
 def test_a_desired_value_it_cannot_read_leaves_it_running(
     broker: Broker, station: Station, app: App
 ) -> None:
@@ -498,6 +532,7 @@ def test_a_desired_value_it_cannot_read_leaves_it_running(
     witness.close()
 
 
+@pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     broker: Broker, station: Station, store: Store, app: App
 ) -> None:
@@ -524,6 +559,7 @@ def test_it_runs_the_script_the_store_has_for_the_running_railroad(
     hand.close()
 
 
+@pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     broker: Broker, station: Station, store: Store, app: App
 ) -> None:
@@ -553,6 +589,7 @@ def test_a_new_script_text_stands_the_railroad_down_and_ends_the_process(
     hand.close()
 
 
+@pytest.mark.parametrize("app", [PERIOD_S, LONG_PERIOD_S], indirect=True)
 def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     broker: Broker, station: Station, store: Store, app: App
 ) -> None:
