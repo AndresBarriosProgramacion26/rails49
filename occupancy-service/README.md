@@ -183,7 +183,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
-| `GET /live/setup` | The [stored camera delay](#camera-calibration) of the running setup. Not part of LIVE.md. |
+| `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |
 
 `PUT` and `DELETE` under `/live/archive/` [save back to a folder archive](LIVE.md#saving). `occupancy_service.archive_writer` does the writing, because `rails49-r49` only reads: each file goes to a dot-named temp file in its folder, is flushed to disk, then renamed. A saved manifest reloads the `L1Loop`. `PUT /live/archive.r49` [creates the archive](LIVE.md#creating-an-archive) at `--archive`'s path, the loaded railroad's name in place of `{railroad}`, where nothing is: `ArchiveCreator` writes the zip to a dot-named temp file, unpacks it into a dot-named folder beside that path, and renames the folder to it. The `L1Loop` then opens it. `occupancy_service.origin` holds a copy of `is_own_page` from `control`, with the code unchanged, and a change there is copied here by hand.
 
@@ -205,7 +205,7 @@ While a flip is awaited, `Capture.every_frame()` gives the request's thread ever
 
 A request with a foreign `Origin` is a 403, as a write is, and a body of no known length is a 411.
 
-`PUT /live/camera-delay` takes the delays of one run of flips, `{"samples_ms": [...], "screen": "<name>"}`, and answers 204. `screen` names the screen that flipped, whose own delay is in the samples. The service stores them with the setup they were measured on: the camera's model, USB id and mode asked, the frame size, the processor, the engine and device, and the classifier's version. They go to `camera-delay.json` in the `setup` folder beside the archive: `setup` in the folder that holds `--archive`'s path, which is `/archives/setup` on a [box](#box). The service makes the `setup` folder, writes a dot-named temp file there, flushes it to disk and renames it. A new run replaces the file.
+`PUT /live/camera-delay` takes the delays of one run of flips, `{"samples_ms": [...], "screen": "<name>"}`, and answers 204. `screen` names the screen that flipped, whose own delay is in the samples. The service stores them with the setup they were measured on, as `camera-delay.json` in the [setup folder](#stored-results). It makes the folder, writes a dot-named temp file there, flushes it to disk and renames it. A new run replaces the file.
 
 | Status | When |
 | :--- | :--- |
@@ -219,15 +219,40 @@ A request with a foreign `Origin` is a 403, as a write is, and a body of no know
 
 A 422 has the rule in a JSON `error` field, as a refused save has.
 
-A stored camera delay is used when the running camera's model, USB id and mode asked are the ones it was measured on. One that does not match is left on disk and not used. A stream has none of the three, so no stored delay matches it. The file is read once, at start. One that cannot be read is logged, left as it is, and not used.
+### Stored results
 
-With a stored camera delay that matches, `latest` has `report_delay_ms` and `spread_ms` in [`timings`](LIVE.md#timings). `GET /live/setup` answers with it as `camera_delay`, and with `{}` where none matches:
+The service keeps what was measured on its setup in the `setup` folder beside the archive: `setup` in the folder that holds `--archive`'s path, which is `/archives/setup` on a [box](#box). `PUT /live/camera-delay` writes `camera-delay.json` there, and [`sensor-bench`](#the-sensor-bench) writes `bench.json`. Each file holds, under `setup`, the setup it was measured on, with no field where the setup has none:
 
 ```json
-{ "camera_delay": { "count": 100, "mean_ms": 85, "p5_ms": 68.5, "p95_ms": 101.5, "longest_ms": 118, "screen": "Studio Display" } }
+{
+  "camera_model": "HD Pro Webcam C920", "usb_id": "046d:082d",
+  "mode_asked": { "width": 1920, "height": 1080, "rate_fps": 30 },
+  "frame_size": { "width": 1920, "height": 1080 },
+  "processor": { "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "Intel(R) UHD Graphics 630" },
+  "engine": "openvino", "device": "GPU", "classifier_version": "0.1.0"
+}
 ```
 
-`count` is the number of samples, `p5_ms` and `p95_ms` their 5th and 95th percentile, and `longest_ms` the longest. `occupancy_service.camera_delay` holds the file and the match.
+A bench runs on recorded frames, so `bench.json` names no camera. `occupancy_service.setup` holds the record and the folder's name.
+
+A stored camera delay is used when the running camera's model, USB id and mode asked are the ones it was measured on. A stream has none of the three, so no stored delay matches it. A stored bench result is used when the frame size, the processor, the engine, the device and the classifier's version are the ones it was measured on. None matches while no model has loaded. A result that does not match is left on disk and not used. Each file is read once, at start. One that cannot be read is logged, left as it is, and not used.
+
+With a stored camera delay that matches, `latest` has `report_delay_ms` and `spread_ms` in [`timings`](LIVE.md#timings). With a bench result that matches as well, it has `predicted_delay_ms`. `GET /live/setup` answers with each that matches, and with `{}` where none does:
+
+```json
+{
+  "camera_delay": { "count": 100, "mean_ms": 85, "p5_ms": 68.5, "p95_ms": 101.5, "longest_ms": 118, "screen": "Studio Display" },
+  "bench": {
+    "counts": [
+      { "sensors_asked": 0, "sensors_scored": 0, "frames": 300, "mean_ms": 31.2, "p5_ms": 29.8, "p95_ms": 33.9, "longest_ms": 41.0, "from_line_ms": 0 },
+      { "sensors_asked": 10, "sensors_scored": 10, "frames": 300, "mean_ms": 34.1, "p5_ms": 32.5, "p95_ms": 36.8, "longest_ms": 44.2, "from_line_ms": 0 }
+    ],
+    "fit": { "fixed_ms": 31.2, "per_sensor_ms": 0.29 }
+  }
+}
+```
+
+`count` is the number of samples, `p5_ms` and `p95_ms` their 5th and 95th percentile, and `longest_ms` the longest. `bench` is `bench.json` without its setup, and [the sensor bench](#the-sensor-bench) says what it holds. `occupancy_service.camera_delay` holds the camera delay's file and match, and `occupancy_service.sensor_bench` the bench result's.
 
 ## MQTT
 
@@ -490,4 +515,4 @@ $compose start service
 
 For each of 0, 10, 100 and 1000 sensors (`--counts`) it makes that many points, spaced evenly along the manifest's tracks taken one after the other. It decodes, cuts and scores 300 frames per count (`--frames`) as the service does, cycling through the folder's frames, with the engine and device the service picks with no `--engine` and `--device`. The detector does not run. One frame more goes first at each count, and is not timed. A sensor whose patch is not wholly inside the frame is not scored.
 
-It prints, per count, the sensors scored and the processing time per frame: mean, 5th and 95th percentile, and longest. It fits a straight line through the means against the sensors scored, by least squares, and prints its fixed part, its cost per sensor, and each mean's distance above the line. It writes all of it to `bench.json` in the setup folder, `/archives/setup` or `--setup`, with the setup it ran on: frame size, processor, engine, device and classifier version. A new run replaces the file.
+It prints, per count, the sensors scored and the processing time per frame: mean, 5th and 95th percentile, and longest. It fits a straight line through the means against the sensors scored, by least squares, and prints its fixed part, its cost per sensor, and each mean's distance above the line. It writes all of it to `bench.json` in the [setup folder](#stored-results), `/archives/setup` or `--setup`, with the setup it ran on: frame size, processor, engine, device and classifier version. A new run replaces the file. The service reads it at start.

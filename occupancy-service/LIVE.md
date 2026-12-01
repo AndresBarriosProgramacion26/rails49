@@ -102,9 +102,10 @@ Each field of `timings` is optional, and each is a number from 0. All but the de
 | `service_spread_ms` | The 95th percentile of those times less their 5th, 0 for one frame. |
 | `report_delay_ms` | The mean of the camera's measured delay plus `service_delay_ms`. |
 | `spread_ms` | Each of those times is added to each sample of the camera's measured delay. This is the 95th percentile of the sums less their 5th. |
+| `predicted_delay_ms` | The mean of the camera's measured delay, plus the processing time per frame a bench measured for `sensors`: its fixed part plus its cost per sensor times `sensors`. It leaves out the wait for the loop to take the frame. |
 | `detect_ms`, `l0_rate_fps`, `l0_age_ms` | The detector's: its newest run, its rate of runs, and the age of its newest L0, however old. |
 
-The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for its camera: the same `camera.model`, `camera.usb_id` and `camera.mode_asked`. A stream has none.
+The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for its camera: the same `camera.model`, `camera.usb_id` and `camera.mode_asked`. A stream has none. `predicted_delay_ms` is present only with them, and only on a service that also holds a bench result for its frame size, `processor`, `classifier.engine`, `classifier.device` and `classifier.version`.
 
 These figures are the classifier's path. An `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
 
@@ -184,7 +185,7 @@ Content-Type: application/json
   "threshold": 0.5,
   "patches": { "C3.A": "patch-0", "C3.B": "patch-1" },
   "changes": { "C3.A": 4, "C3.B": 3 },
-  "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "sensors": 2, "service_delay_ms": 46, "service_spread_ms": 9, "report_delay_ms": 131, "spread_ms": 38, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
+  "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "sensors": 2, "service_delay_ms": 46, "service_spread_ms": 9, "report_delay_ms": 131, "spread_ms": 38, "predicted_delay_ms": 126, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
   "camera": {
     "state": "ok", "rate_fps": 15, "frame_age_ms": 20,
     "model": "HD Pro Webcam C920", "usb_id": "046d:082d",
