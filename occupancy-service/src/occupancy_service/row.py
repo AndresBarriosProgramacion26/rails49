@@ -173,17 +173,16 @@ def place(
     direction = 1 if line.along(away.point) < first else -1
     px_per_mm = dpt / (STANDARD_GAUGE / SCALE_TO_RATIO[manifest.layout.scale])
     points: list[tuple[float, classifier.Sensor]] = []
-    k = 0
-    while k * step_mm <= length_mm:
-        along = first + direction * k * step_mm * px_per_mm
+    for k in range(math.floor(length_mm / step_mm + 1e-9) + 1):
+        mm = round(k * step_mm, 6)
+        along = first + direction * mm * px_per_mm
         if not 0 <= along <= line.length:
             break
         point, heading = line.at(along)
         placed = classifier.Sensor(f"row-{k}", point.x, point.y, heading)
         if not fits(placed):
             break
-        points.append((k * step_mm, placed))
-        k += 1
+        points.append((mm, placed))
     return points
 
 

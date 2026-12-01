@@ -144,6 +144,13 @@ def test_the_row_stops_at_its_length(tmp_path: Path) -> None:
 
     assert [mm for mm, _ in place(on, "B", "A", 0.5, 1.2, 0.3, DPT, everywhere)] == [0, 0.5, 1]
     assert [mm for mm, _ in place(on, "B", "A", 2, 0, 0.3, DPT, everywhere)] == [0]
+    # 3 × 1.1 is 3.3000000000000003 as a float, and still a point of the row, at 3.3.
+    assert [mm for mm, _ in place(on, "B", "A", 1.1, 3.3, 0.3, DPT, everywhere)] == [
+        0,
+        1.1,
+        2.2,
+        3.3,
+    ]
 
 
 @pytest.mark.parametrize(
