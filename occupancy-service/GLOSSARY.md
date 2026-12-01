@@ -19,7 +19,17 @@ A profile the service publishes on, with what it has sent and what it is holding
 **L1 change**:
 A sensor's new state or new reason, or the first state of a sensor a reload brought. A new confidence alone is not one.
 
+**Spec sheet**:
+A Markdown page in `docs/hardware/` for one setup: camera, camera mode, processor and inference engine. The service writes it from what the hardware reports, calibration runs, the bench and a window of the running service. It gives the setup's report delay and spread, and how the report delay grows with the number of sensors.
+_Avoid_: datasheet, benchmark
+
 ### Owned elsewhere
+
+**Report delay**:
+The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+
+**Spread**:
+The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
 
 **Archive**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
