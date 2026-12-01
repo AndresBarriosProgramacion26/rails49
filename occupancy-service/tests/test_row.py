@@ -6,6 +6,7 @@ import json
 import math
 import re
 import socket
+import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -217,6 +218,15 @@ class Service:
         finally:
             connection.close()
 
+    def latest(self) -> dict[str, Any]:
+        """The JSON part of ``latest``, which is the first part."""
+        url = f"http://127.0.0.1:{self.server.port}/live/latest"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            body = response.read()
+            boundary = response.headers.get_boundary()
+        first = body.split(f"--{boundary}".encode())[1]
+        return json.loads(first.partition(b"\r\n\r\n")[2])
+
 
 @contextmanager
 def serving(
@@ -298,19 +308,20 @@ def test_a_row_is_scored_where_the_alignment_puts_its_points(tmp_path: Path) -> 
 def test_a_row_changes_nothing_the_loop_serves(tmp_path: Path) -> None:
     with serving(tmp_path) as service:
         service.show(BAND)
-        before = service.loop.read()
+        before = service.latest()
         with socket.create_connection(("127.0.0.1", service.server.port), timeout=5) as events:
             events.sendall(b"GET /live/events HTTP/1.1\r\nHost: test\r\n\r\n")
             connected = received(events, 0.3)
             status = service.row()[0]
             after_the_row = received(events, 0.3)
-        after = service.loop.read()
+        after = service.latest()
 
     assert status == 200
     assert connected.count(b"data: ") == 2
     assert after_the_row == b""
-    assert after[0].l1 == before[0].l1
-    assert after[1].changes == before[1].changes
+    assert before["l1"]["east.B"]["state"] == "occupied"
+    assert after["l1"] == before["l1"]
+    assert after["changes"] == before["changes"]
 
 
 def received(connection: socket.socket, seconds: float) -> bytes:
