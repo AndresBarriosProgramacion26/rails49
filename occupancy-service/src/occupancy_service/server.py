@@ -1,5 +1,6 @@
 """Serve the live contract over HTTP under ``/live``. LIVE.md owns what each route answers."""
 
+import dataclasses
 import io
 import json
 import logging
@@ -44,6 +45,7 @@ from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
 from occupancy_service.railroad import PLACEHOLDER
+from occupancy_service.setup import Processor, classifier_version
 
 _log = logging.getLogger(__name__)
 
@@ -96,6 +98,7 @@ class LiveServer:
         railroad: Callable[[], str | None] | None = None,
         archive: str | None = None,
         camera: EveryFrame | None = None,
+        processor: Processor | None = None,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -105,13 +108,15 @@ class LiveServer:
         ``archive`` is the archive's path, with ``{railroad}`` in it or not, where an archive may
         be created. Without it none is. The answer with no archive names the railroad only when
         the path has ``{railroad}`` in it. ``camera`` is the capture, for ``flip``. Without it
-        there is no such path.
+        there is no such path. ``processor`` is the machine's, and without it ``latest`` has no
+        such field.
         """
         self.settings = settings
         self.loop = loop
         self.last_messages = last_messages
         self.railroad = railroad
         self.path_names_railroad = archive is not None and PLACEHOLDER in archive
+        self.processor = processor
         self.writer = ArchiveWriter(lambda: loop.archive, loop.reload)
         self.creator = (
             None
@@ -211,6 +216,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _latest(self, query: Mapping[str, list[str]]) -> None:
         result, stats, frame = self._read(query.get("after", [None])[0])
         fields = _fields(result, stats, frame, self.live.run_id)
+        if self.live.processor is not None:
+            fields["processor"] = _processor(self.live.processor)
         if self.live.last_messages is not None:
             fields["last_messages"] = _last_messages(self.live.last_messages(), result)
         parts = []
@@ -536,6 +543,7 @@ def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) 
         fields["classifier"] = {
             "engine": stats.classifier.engine,
             "device": stats.classifier.device,
+            "version": classifier_version(),
         }
     return fields
 
@@ -619,7 +627,24 @@ def _camera(status: CaptureStatus) -> dict[str, Any]:
     camera: dict[str, Any] = {"state": status.state, "rate_fps": status.rate_fps}
     if status.frame_age_ms is not None:
         camera["frame_age_ms"] = status.frame_age_ms
+    if status.model is not None:
+        camera["model"] = status.model
+    if status.usb_id is not None:
+        camera["usb_id"] = status.usb_id
+    if status.mode_asked is not None:
+        camera["mode_asked"] = dataclasses.asdict(status.mode_asked)
+    if status.frame_size is not None:
+        width, height = status.frame_size
+        camera["mode_got"] = {"width": width, "height": height}
     return camera
+
+
+def _processor(processor: Processor) -> dict[str, str]:
+    """The model names, with no ``gpu`` where there is none."""
+    named = {"cpu": processor.cpu}
+    if processor.gpu is not None:
+        named["gpu"] = processor.gpu
+    return named
 
 
 def _event(sensor: str, entry: L1Entry) -> bytes:

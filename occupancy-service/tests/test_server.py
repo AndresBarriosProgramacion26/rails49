@@ -38,10 +38,11 @@ from fake_l1 import (
 from PIL import Image
 
 from occupancy_service.active_profile import LastMessage
-from occupancy_service.capture import Frame
+from occupancy_service.capture import Frame, Mode
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
+from occupancy_service.setup import Processor
 
 ONE_SENSOR = {"s1": (160.0, 120.0)}
 
@@ -93,6 +94,7 @@ def live(
     railroad: Callable[[], str | None] | None = None,
     pattern: str | None = None,
     checks: FakeChecks | None = None,
+    processor: Processor | None = None,
     **settings: Any,
 ) -> Iterator[Live]:
     source = FakeSource()
@@ -101,7 +103,9 @@ def live(
     l1 = L1Settings(archive, **(l1_settings or {}))
     loop = L1Loop(l1, source, scorer, make_drift_check=checks, detector=detector)
     with running(loop):
-        server = LiveServer(server_settings, loop, last_messages, railroad, pattern)
+        server = LiveServer(
+            server_settings, loop, last_messages, railroad, pattern, processor=processor
+        )
         server.start()
         try:
             yield Live(server, loop, source, scorer)
@@ -345,7 +349,12 @@ def test_latest_carries_the_optional_fields(tmp_path: Path) -> None:
     assert fields["timings"]["capture_ms"] >= 0
     assert fields["timings"]["decode_ms"] >= 0
     assert fields["timings"]["rate_fps"] >= 0
-    assert fields["camera"] == {"state": "ok", "rate_fps": 0.0, "frame_age_ms": 0.0}
+    assert fields["camera"] == {
+        "state": "ok",
+        "rate_fps": 0.0,
+        "frame_age_ms": 0.0,
+        "mode_got": {"width": WIDTH, "height": HEIGHT},
+    }
     assert "patches" not in fields
 
 
@@ -615,6 +624,58 @@ def test_a_camera_that_never_gave_a_frame_has_no_frame_age(tmp_path: Path) -> No
         fields = read_latest(service).fields
 
     assert fields["camera"] == {"state": "lost", "rate_fps": 0.0}
+
+
+def test_latest_names_a_usb_camera_the_mode_asked_and_got_and_the_processor(
+    tmp_path: Path,
+) -> None:
+    processor = Processor("Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "Intel(R) UHD Graphics 630")
+    with live(folder_archive(tmp_path), processor=processor) as service:
+        service.source.model = "HD Pro Webcam C920"
+        service.source.usb_id = "046d:082d"
+        service.source.mode_asked = Mode(WIDTH, HEIGHT, 30)
+        wait_until_served(service, service.source.show())
+        fields = read_latest(service).fields
+        assert check(service.base) == []
+
+    assert fields["camera"] == {
+        "state": "ok",
+        "rate_fps": 0.0,
+        "frame_age_ms": 0.0,
+        "model": "HD Pro Webcam C920",
+        "usb_id": "046d:082d",
+        "mode_asked": {"width": WIDTH, "height": HEIGHT, "rate_fps": 30},
+        "mode_got": {"width": WIDTH, "height": HEIGHT},
+    }
+    assert fields["processor"] == {
+        "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+        "gpu": "Intel(R) UHD Graphics 630",
+    }
+
+
+def test_a_stream_has_no_model_usb_id_or_mode_asked_and_has_mode_got_once_a_frame_arrives(
+    tmp_path: Path,
+) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        before = read_latest(service).fields
+        wait_until_served(service, service.source.show(jpeg(WIDTH // 2, HEIGHT)))
+        after = read_latest(service).fields
+
+    assert before["camera"].keys() == {"state", "rate_fps"}
+    assert after["camera"].keys() == {"state", "rate_fps", "frame_age_ms", "mode_got"}
+    assert after["camera"]["mode_got"] == {"width": WIDTH // 2, "height": HEIGHT}
+
+
+def test_a_machine_with_no_gpu_has_a_processor_with_no_gpu(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path), processor=Processor("Cortex-A72")) as service:
+        fields = read_latest(service).fields
+
+    assert fields["processor"] == {"cpu": "Cortex-A72"}
+
+
+def test_without_a_processor_latest_names_none(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        assert "processor" not in read_latest(service).fields
 
 
 def test_a_frame_with_every_sensor_unknown_keeps_its_frame_when_scoring_stalls(
@@ -942,6 +1003,29 @@ def test_the_checker_passes_on_a_zip_with_the_packaged_model(tmp_path: Path) -> 
             assert check(f"http://127.0.0.1:{server.port}/live", timeout=5) == []
         finally:
             server.stop()
+
+
+def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path)
+    source = FakeSource()
+    with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
+        server = LiveServer(ServerSettings(port=0), loop)
+        server.start()
+        try:
+            frame = source.show()
+            wait_for(lambda: loop.latest().frame == frame)
+            service = Live(server, loop, source, FakeScorer({}))
+            fields = read_latest(service).fields
+        finally:
+            server.stop()
+
+    assert fields["classifier"] == {"engine": "onnxruntime", "device": "CPU", "version": "0.1.0"}
+
+
+def test_with_no_model_loaded_there_is_no_classifier_version(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:  # A scorer given: no model loads.
+        wait_until_served(service, service.source.show())
+        assert "classifier" not in read_latest(service).fields
 
 
 def test_several_answers_share_one_connection(tmp_path: Path) -> None:

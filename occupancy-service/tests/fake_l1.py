@@ -19,7 +19,7 @@ import r49
 from classifier.cut import Shape
 from PIL import Image
 
-from occupancy_service.capture import CaptureStatus, Frame
+from occupancy_service.capture import CaptureStatus, Frame, Mode, jpeg_size
 from occupancy_service.drift import Alignment, FailedFit, Gray, Point
 from occupancy_service.l0 import Detection
 from occupancy_service.l1 import L1Loop, Scoring
@@ -98,6 +98,9 @@ class FakeSource:
         self.next_id = 1
         self.frame: Frame | None = None
         self.queues: list[queue.SimpleQueue[Frame]] = []
+        self.model: str | None = None
+        self.usb_id: str | None = None
+        self.mode_asked: Mode | None = None
 
     def show(self, data: bytes | None = None, age_ms: float = 0.0) -> Frame:
         arrived_at = datetime.now(UTC) - timedelta(milliseconds=age_ms)
@@ -121,7 +124,15 @@ class FakeSource:
         return self.frame
 
     def status(self) -> CaptureStatus:
-        return CaptureStatus(self.state, 0.0 if self.frame else None, 0.0)
+        return CaptureStatus(
+            self.state,
+            0.0 if self.frame else None,
+            0.0,
+            self.model,
+            self.usb_id,
+            self.mode_asked,
+            None if self.frame is None else jpeg_size(self.frame.jpeg),
+        )
 
 
 @contextmanager

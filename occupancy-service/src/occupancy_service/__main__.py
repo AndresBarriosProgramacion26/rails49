@@ -27,6 +27,7 @@ from occupancy_service.railroad import (
     railroad_source,
 )
 from occupancy_service.server import LiveServer, ServerSettings
+from occupancy_service.setup import read_processor
 
 _log = logging.getLogger("occupancy_service")
 
@@ -154,6 +155,7 @@ def _built(
         if source is None
         else RailroadFollower(RailroadSettings(args.archive, source, host, port), loop)
     )
+    processor = read_processor()
     settings = ServerSettings(**_given(address=args.address, port=args.port))
     try:
         server = LiveServer(
@@ -163,6 +165,7 @@ def _built(
             None if railroad is None else railroad.name,
             args.archive,
             capture,
+            processor,
         )
     except (OSError, UnicodeError) as error:  # A host name too long for IDNA is a UnicodeError.
         raise _Refused(

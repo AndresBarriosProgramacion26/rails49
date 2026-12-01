@@ -153,8 +153,17 @@ def test_latest_names_the_engine_and_device_of_the_flags(
     flags = ("--engine", "openvino", "--device", "CPU")
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
-    assert answer["classifier"] == {"engine": "openvino", "device": "CPU"}
+    assert answer["classifier"] == {"engine": "openvino", "device": "CPU", "version": "0.1.0"}
     assert "the classifier runs on openvino CPU" in service.stderr.read_text()
+
+
+def test_latest_names_the_processor_with_no_host_name(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+) -> None:
+    with started(tmp_path, camera, archive) as service:
+        answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
+    assert answer["processor"]["cpu"]
+    assert socket.gethostname() not in json.dumps(answer["processor"])
 
 
 def test_ffmpeg_is_given_the_size_in_the_manifest_and_the_flags(
