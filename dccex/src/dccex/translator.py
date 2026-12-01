@@ -843,14 +843,15 @@ class DccEx:
         effect through a restart and never in place, so the railroad is stood
         down and compose brings it up on the new script (ADR-0015 d.3).
 
-        **The request goes on a thread of its own and nothing else does.** A
-        store that has accepted a connection and gone quiet would otherwise
-        stop the poll and the drain for as long as it takes to time out, and
-        the loop that drives the railroad waits for nothing but the railroad.
-        What the answer is made of happens back here, on the loop, because the
-        bus is the loop thread's — one binding of it is single-threaded by
-        contract (`tc49.lib.bus`) and this app's own rows are published from
-        whichever thread drains it.
+        **The request goes on a thread of its own.** A store that has accepted
+        a connection and gone quiet would otherwise stop the poll and the drain
+        for as long as it takes to time out, and the loop that drives the
+        railroad waits for nothing but the railroad. The one other thing off
+        the loop thread is the wait for the bus (`__main__._driving`), which
+        delivers nothing. What the answer is made of happens back here, on the
+        loop, because the bus is the loop thread's — one binding of it is
+        single-threaded by contract (`tc49.lib.bus`) and this app's own rows
+        are published from whichever thread drains it.
 
         Where there is no store there is nothing to ask and this never comes
         back: what was loaded is what runs.

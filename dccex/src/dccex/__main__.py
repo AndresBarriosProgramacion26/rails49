@@ -33,10 +33,10 @@ value that is this deployment's rather than the railroad's:
   `docker logs` alone.
 
 Neither the period nor the poll nor the backoff is a flag. The loop takes a
-row when it arrives, and the period is only the longest it waits with nothing
-arriving, which nothing outside this process has an opinion about; what the
-station is asked and how often a lost link is retried are the translator's own
-(`translator.py`).
+row off the bus when it arrives, and the period is only the longest it waits
+with nothing arriving. Nothing outside this process has an opinion about
+these, and what the station is asked and how often a lost link is retried are
+the translator's own (`translator.py`).
 
 **The id names the broker's client too**, `tc49-<id>`, where the other apps
 name themselves after the package. This is the one app a railroad may run
