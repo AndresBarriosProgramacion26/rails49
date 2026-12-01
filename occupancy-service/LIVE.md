@@ -71,7 +71,7 @@ A classifier's number for a clear sensor goes in the optional `scores`.
 
 ### Optional fields
 
-Everything except `l0`, `detector`, `classifier`, `drift`, `last_messages` and the `timings` of L0 comes from the served frame.
+Everything except `l0`, `detector`, `classifier`, `drift`, `last_messages` and `timings` comes from the served frame.
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
@@ -82,10 +82,28 @@ Everything except `l0`, `detector`, `classifier`, `drift`, `last_messages` and t
 | `threshold` | number from 0 to 1 | The number a score is compared with. |
 | `patches` | object | Sensor id to the name of a part in this answer, such as `patch-0`, a different part for each sensor. A sensor with no patch has no entry. Sent only in answer to `?patches=1`. |
 | `changes` | object | Sensor id to the count of [L1 changes](GLOSSARY.md#l1-change), an integer from 0. |
-| `timings` | object | Any of `capture_ms`, `decode_ms`, `cut_ms`, `classify_ms`, `rate_fps`, `detect_ms`, `l0_rate_fps` and `l0_age_ms`, each a number from 0. The last three are the detector's: its newest run, its rate of runs, and the age of its newest L0, however old. |
+| `timings` | object | How fast the service works. See [Timings](#timings). |
 | `camera` | object | Any of `state` (`ok` or `lost`), `rate_fps` and `frame_age_ms`, the last two numbers from 0. |
 | `drift` | object | How the camera has moved, from its own sampled frame. See [Drift](#drift). |
 | `last_messages` | object | Sensor id to profile name to `{ message, time }`: the last message that profile published for that sensor, and when. A sensor or a profile with nothing published has no entry. `message` is an object, the payload as sent in JSON. `time` has the form of `captured_at`. |
+
+### Timings
+
+Each field of `timings` is optional, and each is a number from 0. All but the detector's are over the classifier's results of the last 2 s, the window, whether or not a frame is served. A time from a frame reaching the service counts from when it reached the service's own process.
+
+| Field | Meaning |
+| :--- | :--- |
+| `rate_fps` | Results per second over the window. |
+| `capture_ms` | The mean time from a frame reaching the service to the classifier taking it. |
+| `decode_ms`, `cut_ms`, `classify_ms` | The mean time to decode a frame, to cut its patches and to classify them. `cut_ms` and `classify_ms` count only frames that were classified. |
+| `sensors` | An integer: the sensors scored on the newest frame. A sensor outside the frame is not scored. |
+| `service_delay_ms` | The mean time from a frame reaching the service to its L1 being ready to send, over every frame scored in the window. |
+| `service_spread_ms` | The 95th percentile of those times less their 5th, 0 for one frame. |
+| `detect_ms`, `l0_rate_fps`, `l0_age_ms` | The detector's: its newest run, its rate of runs, and the age of its newest L0, however old. |
+
+The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window.
+
+These figures are the classifier's path. An `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
 
 ### L0
 
@@ -151,7 +169,7 @@ Content-Type: application/json
   "threshold": 0.5,
   "patches": { "C3.A": "patch-0", "C3.B": "patch-1" },
   "changes": { "C3.A": 4, "C3.B": 3 },
-  "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
+  "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "sensors": 2, "service_delay_ms": 46, "service_spread_ms": 9, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
   "camera": { "state": "ok", "rate_fps": 15, "frame_age_ms": 20 },
   "drift": { "px": 2.1, "alignment": [1.0003, -0.0012, 1.8, 0.0009, 1.0002, -0.6, 0, 0, 1], "error_px": 0.4, "tolerance_px": 4.875, "past": false },
   "last_messages": {

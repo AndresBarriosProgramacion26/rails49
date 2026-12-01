@@ -367,6 +367,47 @@ def test_latest_gives_the_sensors_scored_and_the_service_delay_and_spread(
     assert 850 < timings["service_spread_ms"] < 950
 
 
+def test_latest_gives_the_stage_times_as_means_over_the_window(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        wait_until_served(service, service.source.show(age_ms=1000))
+        service.scorer.cut_ms, service.scorer.classify_ms = 3.0, 6.0
+        wait_until_served(service, service.source.show())
+        timings = read_latest(service).fields["timings"]
+
+    assert timings["cut_ms"] == 2.0
+    assert timings["classify_ms"] == 4.0
+    assert 500 <= timings["capture_ms"] < 550
+    assert timings["decode_ms"] > 0
+
+
+def test_one_frame_has_no_spread_and_none_has_no_service_figures(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        before = read_latest(service).fields["timings"]
+        wait_until_served(service, service.source.show())
+        one = read_latest(service).fields["timings"]
+
+    assert not {"sensors", "service_delay_ms", "service_spread_ms"} & before.keys()
+    assert one["sensors"] == 1
+    assert one["service_delay_ms"] >= 0
+    assert one["service_spread_ms"] == 0
+
+
+def test_a_frame_scored_over_2_s_ago_no_longer_counts(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        wait_until_served(service, service.source.show(age_ms=1000))
+        time.sleep(2.1)
+        aged_out = read_latest(service).fields["timings"]
+        service.scorer.cut_ms = 3.0
+        wait_until_served(service, service.source.show())
+        timings = read_latest(service).fields["timings"]
+
+    assert not {"capture_ms", "sensors", "service_delay_ms"} & aged_out.keys()
+    assert timings["cut_ms"] == 3.0
+    assert timings["capture_ms"] < 500
+    assert timings["service_delay_ms"] < 500
+    assert timings["service_spread_ms"] == 0
+
+
 def test_latest_names_l0s_own_frame_when_the_detector_is_slower(tmp_path: Path) -> None:
     detector = FakeDetector([detection(160, 120, length=48, angle=0.25, confidence=0.7)])
     settings = {"detect_every": 60}

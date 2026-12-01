@@ -186,7 +186,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 
 `latest`, `events` and `manifest.json` are `no-store`. `frame_id` holds a token for this run of the service, and readers treat it as opaque.
 
-A frame not at `camera.resolution` is left out of `latest`, because the contract has the frame part at that size, and each sensor says `wrong frame size`. With no frame served, `timings` holds only `rate_fps`.
+A frame not at `camera.resolution` is left out of `latest`, because the contract has the frame part at that size, and each sensor says `wrong frame size`. With no frame served, `timings` still holds the figures of the last 2 s of results.
 
 An `events` client that takes over 2 s over one write, or has over 1000 changes waiting, is dropped, and gets the full state when it reconnects. Each client waits on its own thread, so it holds up neither the others nor the scoring loop.
 
@@ -363,7 +363,7 @@ A camera that is not a USB webcam is read as an MJPEG stream, served by a progra
 - A stream that ends or stalls is handled as an unplugged webcam: the camera is `lost`, and `ffmpeg` is started again until the stream is back.
 - The service sets no camera controls. Exposure, white balance and focus are set where the stream is made: in the program that serves it, or in the camera's own settings.
 - A user and password in the URL are passed to `ffmpeg` as given, and show in `ps` and in `ffmpeg`'s error lines.
-- `capture_ms` and a frame's age count from when the frame reached the service. Time in the program that serves the stream, or on the network, is not in them.
+- `capture_ms`, `service_delay_ms` and a frame's age count from when the frame reached the service. Time in the program that serves the stream, or on the network, is not in them.
 
 ### The Raspberry Pi camera with mediamtx
 
