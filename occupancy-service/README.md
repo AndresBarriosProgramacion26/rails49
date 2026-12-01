@@ -216,9 +216,10 @@ A request with a foreign `Origin` is a 403, as a write is, and a body of no know
 | 422 `samples/none` | `samples_ms` is absent, not an array, or empty. |
 | 422 `samples/number` | A sample is not a number from 0. |
 | 422 `screen/none` | `screen` is absent, not a string, or empty. |
+| 409 `camera/stream` | The camera is a stream. No stored delay [matches a stream](#stored-results), so none is stored, and what was stored before stands. |
 | 500 | The file could not be written. The log says why, and what was stored before stands. |
 
-A 422 has the rule in a JSON `error` field, as a refused save has.
+A 422 and the 409 have the rule in a JSON `error` field, as a refused save has.
 
 ### Stored results
 
@@ -527,7 +528,7 @@ uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <v
 ```
 
 - It opens a full-screen window and flips it between black and white 101 times, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out. The window stays in the camera's view, and the camera's settings stay as they are in operation.
-- It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives, and times 10 `GET <base>/setup` requests for a request's round trip.
+- It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives, and times 10 `GET <base>/setup` requests for a request's round trip. A service whose camera is a stream answers 409 and stores none, and the sheet is written all the same.
 - It reads `latest?times=1` once a second for 60 s, then `GET <base>/setup` for the bench result.
 - It writes the sheet to `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
 

@@ -22,6 +22,7 @@ _NOT_JSON = "body/json"
 _NO_SAMPLES = "samples/none"
 _NOT_A_DELAY = "samples/number"
 _NO_SCREEN = "screen/none"
+_STREAM = "camera/stream"
 
 type _Camera = tuple[str | None, str | None, Mode | None]  # Its model, USB id and mode asked.
 
@@ -69,7 +70,10 @@ class CameraDelays:
     def put(self, delay: CameraDelay, stats: L1Stats) -> None:
         """Store ``delay`` as measured on the setup ``stats`` is of, in place of any stored. The
         file goes to a dot-named temp file in the folder, which this makes if need be, is flushed
-        to disk, then renamed."""
+        to disk, then renamed. Refused with 409 for a stream, which has no mode asked, so that
+        ``on`` could never give the delay back; what is stored stands."""
+        if stats.camera.mode_asked is None:
+            raise Refused(409, _STREAM)
         setup = setup_of(stats.camera.frame_size, self._processor, stats.classifier, stats.camera)
         stored = {"setup": setup_json(setup), **dataclasses.asdict(delay)}
         temp = self._file.with_name(f".{secrets.token_hex(8)}.tmp")

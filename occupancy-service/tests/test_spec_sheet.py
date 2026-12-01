@@ -1,9 +1,11 @@
 """spec-sheet against a stub service, with the window replaced."""
 
+import urllib.error
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import pytest
 from stub import Stub, answer, serving
 
 from occupancy_service.spec_sheet import write_sheet
@@ -215,6 +217,28 @@ def test_a_flip_answered_null_is_left_out_and_the_count_says_how_many_were_kept(
 
     assert served.camera_delays[0]["samples_ms"] == [100.0] * 60
     assert "| 60 | 100.0 ms | 0.0 ms | 100.0 ms |" in section(text, "Camera delay")
+
+
+def test_a_service_that_stores_no_delay_for_a_stream_still_gets_its_sheet(tmp_path: Path) -> None:
+    served = stub()
+    served.camera_delay_status = 409
+
+    _, text = sheet(served, tmp_path)
+
+    assert "| 99 | 129.0 ms | 88.2 ms | 178.0 ms |" in section(text, "Camera delay")
+    assert "| Report delay | 181.0 ms | 91.0 ms | 6039 | 678.0 ms |" in text
+
+
+def test_a_service_that_refuses_the_delays_for_another_reason_gets_no_sheet(
+    tmp_path: Path,
+) -> None:
+    served = stub()
+    served.camera_delay_status = 422
+
+    with pytest.raises(urllib.error.HTTPError):
+        sheet(served, tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_with_no_stored_bench_result_the_sheet_says_not_run(tmp_path: Path) -> None:

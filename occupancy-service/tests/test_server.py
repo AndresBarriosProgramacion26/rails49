@@ -879,16 +879,26 @@ def test_a_camera_delay_stored_for_another_camera_or_mode_is_not_used_and_is_lef
     assert REPORT <= with_first[1].keys()
 
 
-def test_a_stream_has_no_camera_delay_to_match_and_no_report_delay(tmp_path: Path) -> None:
-    archive = folder_archive(tmp_path)
-    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup") as service:
+def test_a_put_camera_delay_for_a_stream_is_refused_and_what_was_stored_is_left(
+    tmp_path: Path,
+) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        service.put_camera_delay(SAMPLES)
+    stored = (folder / "camera-delay.json").read_bytes()
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
         wait_until_served(service, service.source.show())
-        answer = service.put_camera_delay(SAMPLES)
+        answer = service.put_camera_delay({"samples_ms": [10], "screen": "Another"})
         setup = service.setup()
         timings = read_latest(service).fields["timings"]
+        plug_in(service)
+        with_the_camera_back = service.setup()
 
-    assert answer == (204, None)
+    assert answer == (409, {"error": "camera/stream"})
+    assert (folder / "camera-delay.json").read_bytes() == stored
     assert setup == {}
+    assert with_the_camera_back["camera_delay"]["screen"] == "Studio Display"
     assert "service_delay_ms" in timings
     assert not REPORT & timings.keys()
 

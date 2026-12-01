@@ -122,6 +122,7 @@ class Stub:
     creates: list[bytes] = field(default_factory=list)
     flip_answers: list[float | None] = field(default_factory=list)
     camera_delays: list[Any] = field(default_factory=list)
+    camera_delay_status: int = 204
     setup: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -197,7 +198,7 @@ def serving(stub: Stub) -> Iterator[str]:
                 return
             if self.path == "/base/camera-delay":
                 stub.camera_delays.append(json.loads(body))
-                self.status(204)
+                self.status(stub.camera_delay_status)
                 return
             if not stub.offers_saving:
                 self.not_offered()

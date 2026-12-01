@@ -8,6 +8,7 @@ import random
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import date
@@ -24,6 +25,7 @@ _INTERVAL_S = (0.5, 1.5)
 _ROUND_TRIPS = 10
 _READINGS = 60  # One a second.
 _TIMEOUT_S = 10
+_NOT_STORED = 409  # The service's answer to a camera delay measured on a stream.
 _OUT = Path("docs/hardware")
 
 
@@ -63,11 +65,16 @@ def write_sheet(
     wait: Callable[[float], None] = time.sleep,
 ) -> Path:
     """Measure the camera's delay with flips of ``screen``, store it on the service, read the
-    running service for a minute, and write the sheet to ``out``. Returns the sheet's path."""
+    running service for a minute, and write the sheet to ``out``. Returns the sheet's path. A
+    service stores no delay for a stream, and the sheet is written all the same."""
     base = base_url.rstrip("/")
     samples = _flips(base, screen, wait)
     body = json.dumps({"samples_ms": samples, "screen": screen_name}).encode()
-    _send("PUT", f"{base}/camera-delay", body)
+    try:
+        _send("PUT", f"{base}/camera-delay", body)
+    except urllib.error.HTTPError as refused:
+        if refused.code != _NOT_STORED:
+            raise
     round_trips = [_round_trip(f"{base}/setup") for _ in range(_ROUND_TRIPS)]
     readings = []
     for _ in range(_READINGS):
