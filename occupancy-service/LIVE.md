@@ -348,8 +348,8 @@ The answer is 200, `no-store`:
 
 Where the points go:
 
-- The track is the one `sensor`'s point is nearest. `away_from` is on the same track, and each is within the no-track limit of it.
-- Point 0 is the point on the track nearest `sensor`. The row runs along the track's line, across its nodes, away from the point on the track nearest `away_from`. `mm` is measured along the line, at DPT ÷ the model's gauge in mm pixels per mm.
+- The track is the one `sensor`'s point is nearest. `away_from` is on the same track, and each is within the distance from it past which a sensor reads `no track`. The service's [README](README.md#l1) gives that distance.
+- Point 0 is the point on the track nearest `sensor`. The row runs along the track's line, across its nodes, away from the point on the track nearest `away_from`. `mm` is measured along the line. The pixels per mm are DPT ÷ the gauge at the layout's scale, in mm.
 - Each point is scored as a sensor there with the track's heading, where the newest [alignment](#drift) puts it in the frame.
 - The row ends at the track's end, and before the first point whose patch would leave the frame.
 
@@ -367,7 +367,7 @@ The answers, with the refusals checked in this order:
 | 422 | `length_mm` is absent, not a number, or outside 0 to 1000: `{"error": "length/number"}`. |
 | 422 | `sensor` or `away_from` is absent, not a string, or no sensor of the open archive: `{"error": "sensor/unknown", "reason": <the id>}`, with no `reason` for an id that is absent or not a string. With [no archive](#no-archive) every id is unknown. |
 | 409 | The row cannot be scored now: `{"error": "row/unscored", "reason": <non-empty string>}`. The `reason` is `no model` while the model has not loaded, `sensor`'s reason while its [L1 entry](#l1-entry) is `unknown`, `no frames` with no frame to take, and `wrong frame size` for a frame not at `camera.resolution`. |
-| 422 | The two ids are the same sensor, are not on one track, or either is farther than the no-track limit from it: `{"error": "sensor/track"}`. |
+| 422 | The two ids are the same sensor, are not on one track, or either is farther from it than the distance past which a sensor reads `no track`: `{"error": "sensor/track"}`. |
 | 500 | Scoring the row raised, or the frame could not be saved. |
 
 It is not required, and [`live-check`](#conformance) does not test it.
