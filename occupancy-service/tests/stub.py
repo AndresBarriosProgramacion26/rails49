@@ -124,6 +124,7 @@ class Stub:
     camera_delays: list[Any] = field(default_factory=list)
     camera_delay_status: int = 204
     setup: dict[str, Any] = field(default_factory=dict)
+    hold_setup: float = 0  # Seconds before ``setup`` answers.
 
     @property
     def etag(self) -> str:
@@ -178,6 +179,7 @@ def serving(stub: Stub) -> Iterator[str]:
             elif path == "/base/archive/manifest.json":
                 self.reply_manifest()
             elif path == "/base/setup":
+                time.sleep(stub.hold_setup)
                 self.reply(json.dumps(stub.setup).encode(), "application/json")
             else:
                 self.send_error(404)

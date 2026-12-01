@@ -1,5 +1,6 @@
 """spec-sheet against a stub service, with the window replaced."""
 
+import re
 import urllib.error
 from datetime import date
 from pathlib import Path
@@ -145,7 +146,36 @@ def test_the_sheet_holds_the_camera_delay_and_the_round_trip(tmp_path: Path) -> 
     assert "| 99 | 129.0 ms | 88.2 ms | 178.0 ms |" in delay
     assert "Studio Display" in delay
     assert "includes the screen's own delay" in delay
-    assert "round trip" in delay
+
+
+def test_the_round_trip_is_the_time_of_a_setup_request_in_ms(tmp_path: Path) -> None:
+    served = stub()
+    served.hold_setup = 0.02
+
+    _, text = sheet(served, tmp_path)
+
+    found = re.search(
+        r"round trip to the service: mean ([\d.]+) ms, longest ([\d.]+) ms, over 10 requests",
+        section(text, "Camera delay"),
+    )
+    assert found is not None
+    mean, longest = float(found[1]), float(found[2])
+    assert 20 <= mean <= longest < 500
+    # Ten timed, and one more for the bench result.
+    assert served.requests.count("/base/setup") == 11
+
+
+def test_flips_are_0_5_to_1_5_s_apart_and_readings_1_s(tmp_path: Path) -> None:
+    waits: list[float] = []
+    with serving(stub()) as base:
+        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), waits.append)
+
+    # One wait before the first flip, one after each of the 101 flips, one after each reading.
+    flips, readings = waits[1:102], waits[102:]
+    # A wait is the interval less the time the flip's request took, a few ms here.
+    assert all(0.3 < wait <= 1.5 for wait in flips)
+    assert min(flips) < 0.7 and max(flips) > 1.3
+    assert readings == [1] * 60
 
 
 def test_the_sheet_holds_the_bench_and_where_its_prediction_stops(tmp_path: Path) -> None:
