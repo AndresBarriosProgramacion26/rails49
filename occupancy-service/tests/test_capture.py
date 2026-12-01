@@ -133,6 +133,19 @@ def test_a_slow_reader_gets_the_newest_frame_and_no_older_one_is_queued(tmp_path
     assert again == frame
 
 
+def test_every_frame_gives_both_of_two_frames_that_arrive_together(tmp_path: Path) -> None:
+    before, first, second = noise_jpeg(), noise_jpeg(), noise_jpeg()
+    fake = install(tmp_path, [send(before), exits()], [send(first, second), HANG])
+    with capturing(fake) as capture:
+        frame_of(capture, before)
+        with capture.every_frame() as (newest, frames):
+            arrived = [frames.get(timeout=5), frames.get(timeout=5)]
+            latest = capture.latest()
+    assert newest is not None and newest.jpeg == before
+    assert [frame.jpeg for frame in arrived] == [first, second]
+    assert latest == arrived[1]
+
+
 def test_status_is_lost_before_the_first_frame(tmp_path: Path) -> None:
     fake = install(tmp_path, [HANG])
     with capturing(fake) as capture:

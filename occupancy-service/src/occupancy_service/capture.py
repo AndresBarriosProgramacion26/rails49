@@ -4,13 +4,15 @@ keeping the latest frame."""
 import io
 import logging
 import os
+import queue
 import re
 import select
 import subprocess
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Protocol
@@ -196,14 +198,15 @@ class Capture:
     again whenever it ends, until stop().
 
     One slot holds the latest frame, so a slow reader only misses frames and never holds up
-    capture. status() works from the clock when it is called, so a blocked read of the camera
-    cannot hold up ``lost``.
+    capture. Only a reader inside ``every_frame()`` gets each one. status() works from the clock
+    when it is called, so a blocked read of the camera cannot hold up ``lost``.
     """
 
     def __init__(self, settings: CaptureSettings) -> None:
         self._settings = settings
         self._lock = threading.Lock()
         self._latest: Frame | None = None
+        self._queues: list[queue.SimpleQueue[Frame]] = []
         self._next_id = 1
         self._arrivals = Rate(_RATE_WINDOW)
         self._last_arrival: float | None = None
@@ -235,6 +238,20 @@ class Capture:
         """The newest frame, however old. None before the first one."""
         with self._lock:
             return self._latest
+
+    @contextmanager
+    def every_frame(self) -> Iterator[tuple[Frame | None, queue.SimpleQueue[Frame]]]:
+        """The newest frame, None before the first one, and a queue that gets every frame after
+        it, in the order they arrive, until the block ends."""
+        frames: queue.SimpleQueue[Frame] = queue.SimpleQueue()
+        with self._lock:
+            newest = self._latest
+            self._queues.append(frames)
+        try:
+            yield newest, frames
+        finally:
+            with self._lock:
+                self._queues.remove(frames)
 
     def status(self) -> CaptureStatus:
         now = time.monotonic()
@@ -307,6 +324,8 @@ class Capture:
         now = time.monotonic()
         with self._lock:
             self._latest = Frame(jpeg, self._next_id, datetime.now(UTC))
+            for frames in self._queues:
+                frames.put(self._latest)
             self._next_id += 1
             self._last_arrival = now
             self._arrivals.add(now)
