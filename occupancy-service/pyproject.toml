@@ -20,6 +20,7 @@ openvino = ["rails49-classifier[openvino]==0.1.0"]
 
 [project.scripts]
 live-check = "occupancy_service.live_check:main"
+sensor-bench = "occupancy_service.sensor_bench:main"
 
 [dependency-groups]
 dev = [

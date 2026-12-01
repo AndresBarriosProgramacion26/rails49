@@ -358,7 +358,18 @@ def _moved(
     ]
 
 
-def _patch_inside(
+def load_scorer(settings: L1Settings) -> tuple[Scorer, Choice]:
+    """The model ``settings`` names, on the engine and device they give or ``engine_choice``
+    picks, and where it runs. Raises what the model or the engine raises."""
+    return engine_choice.choose_classifier(
+        settings.engine,
+        settings.device,
+        engine_choice.openvino_devices,
+        lambda engine, device: _ClassifierScorer(settings.model, engine, device),
+    )
+
+
+def patch_inside(
     sensor: classifier.Sensor, shape: Shape, dpt: float, size: tuple[int, int]
 ) -> bool:
     """Whether the patch ``shape`` at ``dpt``, centred on ``sensor`` along its heading, lies wholly
@@ -688,14 +699,8 @@ class L1Loop:
         return {id: combine(entry, says.get(id)) for id, entry in scored.l1.items()}
 
     def _load_scorer(self) -> Scorer | None:
-        model = self._settings.model
         try:
-            scorer, self._classifier_choice = engine_choice.choose_classifier(
-                self._settings.engine,
-                self._settings.device,
-                engine_choice.openvino_devices,
-                lambda engine, device: _ClassifierScorer(model, engine, device),
-            )
+            scorer, self._classifier_choice = load_scorer(self._settings)
         except Exception:  # What a model or an engine raises is theirs to choose.
             _log.exception("the model did not load")
             return None
@@ -754,7 +759,7 @@ class L1Loop:
         inside = [
             s
             for s in _moved(geometry.to_score, homography)
-            if _patch_inside(s, self._scorer.shape, geometry.dpt, size)
+            if patch_inside(s, self._scorer.shape, geometry.dpt, size)
         ]
         try:
             scoring = self._scorer.score(image, inside, geometry.dpt)

@@ -1,11 +1,26 @@
 """sensor-bench on a small recorded-frames folder, with the packaged model on the CPU."""
 
+import json
 import math
+import sys
+from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 import r49
+from fake_l1 import jpeg, write_archive
 
-from occupancy_service.sensor_bench import fit, sensors_along
+from occupancy_service.sensor_bench import fit, main, sensors_along
+from occupancy_service.setup import read_processor
+
+
+def _recorded(folder: Path, frames: int = 2) -> Path:
+    """A folder as ``bench/alignment.py --save`` writes it: a 320 × 240 camera, a DPT of 16.494,
+    and one straight track across the frame at y = 120."""
+    write_archive(folder, {})
+    for index in range(frames):
+        (folder / f"frame-{index:03d}.jpg").write_bytes(jpeg())
+    return folder
 
 
 def _track(*nodes: tuple[float, float, float]) -> r49.Track:
@@ -45,3 +60,70 @@ def test_sensors_are_spaced_evenly_along_the_tracks_one_after_the_other() -> Non
 
 def test_a_count_of_0_makes_no_sensors() -> None:
     assert sensors_along([_track((0, 120, 0), (320, 120, 0))], 0) == []
+
+
+def test_the_command_writes_each_counts_times_the_fit_and_the_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "openvino", None)  # The service would pick onnxruntime.
+    frames = _recorded(tmp_path / "frames")
+    setup = tmp_path / "setup"
+
+    main([str(frames), "--setup", str(setup), "--counts", "0", "4", "10", "--frames", "3"])
+
+    bench = json.loads((setup / "bench.json").read_text())
+    counts = bench["counts"]
+    assert [c["sensors_asked"] for c in counts] == [0, 4, 10]
+    # A patch is 6 G long, 99 pixels here, so a sensor nearer an end of the frame than 49.5 is
+    # outside it: of x = 40, 120, 200, 280 two are scored, and of every 32 from 16 six.
+    assert [c["sensors_scored"] for c in counts] == [0, 2, 6]
+    for c in counts:
+        assert c["frames"] == 3
+        assert 0 < c["p5_ms"] <= c["mean_ms"] <= c["longest_ms"]
+        assert c["p5_ms"] <= c["p95_ms"] <= c["longest_ms"]
+    line = bench["fit"]
+    assert set(line) == {"fixed_ms", "per_sensor_ms"}
+    for c in counts:
+        on_line = line["fixed_ms"] + line["per_sensor_ms"] * c["sensors_scored"]
+        assert c["from_line_ms"] == pytest.approx(c["mean_ms"] - on_line)
+    processor = read_processor()
+    assert bench["setup"] == {
+        "frame_size": {"width": 320, "height": 240},
+        "processor": {"cpu": processor.cpu, **({"gpu": processor.gpu} if processor.gpu else {})},
+        "engine": "onnxruntime",
+        "device": "CPU",
+        "classifier_version": version("rails49-classifier"),
+    }
+
+
+def test_a_new_run_replaces_the_file(tmp_path: Path) -> None:
+    frames = _recorded(tmp_path / "frames", frames=1)
+    setup = tmp_path / "setup"
+    setup.mkdir()
+    (setup / "bench.json").write_text("old")
+
+    main([str(frames), "--setup", str(setup), "--counts", "0", "4", "--frames", "1"])
+
+    assert [
+        c["sensors_asked"] for c in json.loads((setup / "bench.json").read_text())["counts"]
+    ] == [0, 4]
+
+
+def test_a_folder_with_no_frames_names_them(tmp_path: Path) -> None:
+    frames = _recorded(tmp_path / "frames", frames=0)
+
+    with pytest.raises(SystemExit) as stopped:
+        main([str(frames), "--setup", str(tmp_path / "setup")])
+
+    assert "frame-*.jpg" in str(stopped.value.code)
+    assert not (tmp_path / "setup").exists()
+
+
+def test_a_folder_with_no_manifest_names_it(tmp_path: Path) -> None:
+    frames = _recorded(tmp_path / "frames")
+    (frames / "manifest.json").unlink()
+
+    with pytest.raises(SystemExit) as stopped:
+        main([str(frames), "--setup", str(tmp_path / "setup")])
+
+    assert "manifest.json" in str(stopped.value.code)

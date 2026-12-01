@@ -1,15 +1,29 @@
 """``sensor-bench``: how the processing time per frame grows with the number of sensors, on
 recorded frames. The README's "The sensor bench" section gives the command line."""
 
+import argparse
 import bisect
+import json
 import math
+import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from itertools import pairwise
+from pathlib import Path
+from typing import Any
 
 import classifier
+import numpy as np
 import r49
 
+from occupancy_service.capture import decode
+from occupancy_service.l1 import L1Settings, Scorer, load_scorer, patch_inside
+from occupancy_service.setup import Setup, read_processor, setup_of
+
+_PROG = "sensor-bench"
+_COUNTS = (0, 10, 100, 1000)
+_FRAMES = 300
+_SETUP = Path("/archives/setup")  # The setup folder beside the archives on a box.
 _STEP_PX = 1.0  # About how far apart the samples are that a track's length is measured from.
 
 
@@ -65,3 +79,146 @@ def sensors_along(tracks: Sequence[r49.Track], count: int) -> list[classifier.Se
             classifier.Sensor(f"bench-{index}", point.x, point.y, r49.heading_at(curve, t))
         )
     return sensors
+
+
+@dataclass(frozen=True)
+class Count:
+    """The processing times per frame, in milliseconds, with ``sensors_asked`` made along the
+    tracks and ``sensors_scored`` of them inside the frame."""
+
+    sensors_asked: int
+    sensors_scored: int
+    frames: int
+    mean_ms: float
+    p5_ms: float
+    p95_ms: float
+    longest_ms: float
+
+
+def _timed(
+    scorer: Scorer,
+    jpegs: Sequence[bytes],
+    sensors: Sequence[classifier.Sensor],
+    dpt: float,
+    frames: int,
+) -> Count:
+    """``frames`` frames decoded, cut and scored as the service does, cycling through ``jpegs``.
+    One more frame goes first, untimed, as a model may set itself up for a new number of
+    patches."""
+    times: list[float] = []
+    scored = 0
+    for index in range(frames + 1):
+        start = time.perf_counter()
+        image = decode(jpegs[index % len(jpegs)])
+        assert image is not None  # main() decodes each frame first.
+        size = (image.shape[1], image.shape[0])
+        inside = [s for s in sensors if patch_inside(s, scorer.shape, dpt, size)]
+        scorer.score(image, inside, dpt)
+        if index > 0:
+            times.append((time.perf_counter() - start) * 1000)
+        scored = len(inside)
+    p5, p95 = np.percentile(times, [5, 95])
+    return Count(
+        len(sensors),
+        scored,
+        frames,
+        float(np.mean(times)),
+        float(p5),
+        float(p95),
+        max(times),
+    )
+
+
+def _setup_json(setup: Setup) -> dict[str, Any]:
+    assert setup.frame_size is not None
+    width, height = setup.frame_size
+    processor = {"cpu": setup.processor.cpu}
+    if setup.processor.gpu is not None:
+        processor["gpu"] = setup.processor.gpu
+    return {
+        "frame_size": {"width": width, "height": height},
+        "processor": processor,
+        "engine": setup.engine,
+        "device": setup.device,
+        "classifier_version": setup.classifier_version,
+    }
+
+
+def _refused(message: str) -> SystemExit:
+    return SystemExit(f"{_PROG}: {message}")
+
+
+def _recorded(folder: Path) -> tuple[r49.Manifest, list[bytes], tuple[int, int]]:
+    """The manifest and frames in ``folder``, and the frames' size."""
+    manifest_path = folder / "manifest.json"
+    if not manifest_path.is_file():
+        raise _refused(f"{folder} holds no manifest.json")
+    paths = sorted(folder.glob("frame-*.jpg"))
+    if not paths:
+        raise _refused(f"{folder} holds no frames, frame-*.jpg")
+    manifest = r49.parse_manifest(manifest_path.read_bytes())
+    jpegs = [path.read_bytes() for path in paths]
+    sizes = set()
+    for path, jpeg in zip(paths, jpegs, strict=True):
+        image = decode(jpeg)
+        if image is None:
+            raise _refused(f"{path} does not decode")
+        sizes.add((image.shape[1], image.shape[0]))
+    if len(sizes) > 1:
+        raise _refused(f"the frames in {folder} are not all one size")
+    return manifest, jpegs, sizes.pop()
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog=_PROG,
+        description="Measure the processing time per frame against the number of sensors.",
+    )
+    parser.add_argument("frames", type=Path, help="a folder of frame-*.jpg and manifest.json")
+    parser.add_argument(
+        "--setup",
+        type=Path,
+        default=_SETUP,
+        help=f"the folder to write bench.json to, {_SETUP} by default",
+    )
+    parser.add_argument(
+        "--counts", type=int, nargs="+", default=_COUNTS, help="the numbers of sensors to make"
+    )
+    parser.add_argument(
+        "--frames", type=int, default=_FRAMES, dest="per_count", help="the frames per count"
+    )
+    args = parser.parse_args(argv)
+    manifest, jpegs, size = _recorded(args.frames)
+    dpt = r49.calibration_fit(manifest).dpt
+    if dpt is None:
+        raise _refused("the manifest's calibration gives no DPT")
+    if not manifest.layout.tracks:
+        raise _refused("the manifest has no tracks")
+    scorer, choice = load_scorer(L1Settings(None))
+    print(f"the classifier runs on {choice.engine} {choice.device}")
+    counts = []
+    for count in args.counts:
+        sensors = sensors_along(manifest.layout.tracks, count)
+        counts.append(_timed(scorer, jpegs, sensors, dpt, args.per_count))
+    if len({c.sensors_scored for c in counts}) < 2:
+        raise _refused("the fit needs two different numbers of sensors scored")
+    line = fit([(c.sensors_scored, c.mean_ms) for c in counts])
+    print("sensors  scored  mean ms  p5 ms  p95 ms  longest ms  from line ms")
+    for c, off in zip(counts, line.from_line_ms, strict=True):
+        print(
+            f"{c.sensors_asked:7d}  {c.sensors_scored:6d}  {c.mean_ms:7.2f}  {c.p5_ms:5.2f}"
+            f"  {c.p95_ms:6.2f}  {c.longest_ms:10.2f}  {off:12.2f}"
+        )
+    print(f"fixed part {line.fixed_ms:.2f} ms, {line.per_sensor_ms:.4f} ms per sensor")
+    bench = {
+        "setup": _setup_json(setup_of(size, read_processor(), choice)),
+        "counts": [
+            {**asdict(c), "from_line_ms": off}
+            for c, off in zip(counts, line.from_line_ms, strict=True)
+        ],
+        "fit": {"fixed_ms": line.fixed_ms, "per_sensor_ms": line.per_sensor_ms},
+    }
+    args.setup.mkdir(parents=True, exist_ok=True)
+    path = args.setup / "bench.json"
+    path.write_text(json.dumps(bench, indent=2) + "\n")
+    print(f"wrote {path}")
