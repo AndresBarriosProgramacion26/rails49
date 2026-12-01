@@ -183,7 +183,12 @@ Content-Type: application/json
   "patches": { "C3.A": "patch-0", "C3.B": "patch-1" },
   "changes": { "C3.A": 4, "C3.B": 3 },
   "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "sensors": 2, "service_delay_ms": 46, "service_spread_ms": 9, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
-  "camera": { "state": "ok", "rate_fps": 15, "frame_age_ms": 20 },
+  "camera": {
+    "state": "ok", "rate_fps": 15, "frame_age_ms": 20,
+    "model": "HD Pro Webcam C920", "usb_id": "046d:082d",
+    "mode_asked": { "width": 1920, "height": 1080, "rate_fps": 15 },
+    "mode_got": { "width": 1920, "height": 1080 }
+  },
   "drift": { "px": 2.1, "alignment": [1.0003, -0.0012, 1.8, 0.0009, 1.0002, -0.6, 0, 0, 1], "error_px": 0.4, "tolerance_px": 4.875, "past": false },
   "last_messages": {
     "C3.A": {

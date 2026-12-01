@@ -28,7 +28,7 @@ from fake_ffmpeg import (
 from mjpeg_server import MjpegServer, serving
 from PIL import Image
 
-from occupancy_service.capture import Capture, CaptureSettings, CaptureStatus, Frame, Mode
+from occupancy_service.capture import Capture, CaptureSettings, Frame, Mode
 
 DHT, SOS = 0xC4, 0xDA
 
