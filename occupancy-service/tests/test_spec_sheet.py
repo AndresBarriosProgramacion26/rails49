@@ -1,0 +1,204 @@
+"""spec-sheet against a stub service, with the window replaced."""
+
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from stub import Stub, answer, serving
+
+from occupancy_service.spec_sheet import write_sheet
+
+# 99 delays of 80 to 178 ms: mean 129, 5th percentile 84.9, 95th 173.1. One flip of the 100
+# is not seen.
+DELAYS: list[float | None] = [80.0 + i for i in range(99)]
+DELAYS.insert(50, None)
+
+
+class FakeScreen:
+    """Records each colour shown, white or not."""
+
+    def __init__(self) -> None:
+        self.shown: list[bool] = []
+
+    def show(self, white: bool) -> None:
+        self.shown.append(white)
+
+    def close(self) -> None:
+        pass
+
+
+def running() -> dict[str, Any]:
+    return answer() | {
+        "classifier": {"engine": "openvino", "device": "GPU", "version": "0.1.0"},
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU"},
+        "processor": {"cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "UHD 630"},
+        "timings": {
+            "rate_fps": 24.5,
+            "sensors": 42,
+            "service_delay_ms": 46,
+            "service_spread_ms": 9,
+            "report_delay_ms": 131,
+            "spread_ms": 38,
+        },
+        "camera": {
+            "state": "ok",
+            "rate_fps": 25,
+            "model": "HD Pro Webcam C920",
+            "usb_id": "046d:082d",
+            "mode_asked": {"width": 1920, "height": 1080, "rate_fps": 25},
+            "mode_got": {"width": 1920, "height": 1080},
+        },
+    }
+
+
+def bench() -> dict[str, Any]:
+    count = {"frames": 300, "p5_ms": 29.0, "p95_ms": 33.5, "longest_ms": 41.0}
+    return {
+        "counts": [
+            count | {"sensors_asked": 0, "sensors_scored": 0, "mean_ms": 30.0, "from_line_ms": 0},
+            count
+            | {"sensors_asked": 1000, "sensors_scored": 998, "mean_ms": 79.9, "from_line_ms": 0},
+        ],
+        # 40 ms, the frame interval at 25 fps, is reached at 200 sensors.
+        "fit": {"fixed_ms": 30.0, "per_sensor_ms": 0.05},
+    }
+
+
+def stub(first: float | None = 500.0, delays: list[float | None] | None = None) -> Stub:
+    answers = [first, *(DELAYS if delays is None else delays)]
+    return Stub(
+        latest=running(),
+        flip_answers=answers,
+        setup={"camera_delay": {"count": 99}, "bench": bench()},
+    )
+
+
+def sheet(
+    stub: Stub, tmp_path: Path, firmware: str | None = None, screen: FakeScreen | None = None
+) -> tuple[Path, str]:
+    with serving(stub) as base:
+        path = write_sheet(
+            base, "Studio Display", firmware, tmp_path, screen or FakeScreen(), wait=lambda _: None
+        )
+    return path, path.read_text()
+
+
+def section(text: str, heading: str) -> str:
+    return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_sheet_holds_the_setup(tmp_path: Path) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    setup = section(text, "Setup")
+    for shown in [
+        "HD Pro Webcam C920",
+        "046d:082d",
+        "1920 × 1080 at 25 fps",
+        "1920 × 1080 at 25.0 fps",
+        "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+        "UHD 630",
+        "openvino on GPU, version 0.1.0",
+        "openvino on CPU",
+    ]:
+        assert shown in setup
+
+
+def test_the_sheet_holds_the_camera_delay_and_the_round_trip(tmp_path: Path) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    delay = section(text, "Camera delay")
+    assert "| 99 | 129.0 ms | 88.2 ms | 178.0 ms |" in delay
+    assert "Studio Display" in delay
+    assert "includes the screen's own delay" in delay
+    assert "round trip" in delay
+
+
+def test_the_sheet_holds_the_bench_and_where_its_prediction_stops(tmp_path: Path) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    bench = section(text, "Bench")
+    assert "| 0 | 0 | 300 | 30.0 ms | 4.5 ms | 41.0 ms | 0.0 ms |" in bench
+    assert "| 1000 | 998 | 300 | 79.9 ms | 4.5 ms | 41.0 ms | 0.0 ms |" in bench
+    assert "30.0 ms plus 0.050 ms per sensor" in bench
+    assert "40.0 ms" in bench
+    assert "200 sensors" in bench
+
+
+def test_the_sheet_holds_the_running_service_over_its_readings(tmp_path: Path) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    service = section(text, "Running service")
+    assert "| Frame rate | 24.5 fps | | 60 | |" in service
+    assert "| Sensors | 42 | | 60 | |" in service
+    assert "| Service delay | 46.0 ms | 9.0 ms | 60 | 46.0 ms |" in service
+    assert "| Report delay | 131.0 ms | 38.0 ms | 60 | 131.0 ms |" in service
+
+
+def test_the_sheet_is_dated(tmp_path: Path) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    assert date.today().isoformat() in text
+
+
+def test_the_screen_flips_101_times_and_the_first_answer_is_not_sent(tmp_path: Path) -> None:
+    served, screen = stub(first=500.0), FakeScreen()
+
+    sheet(served, tmp_path, screen=screen)
+
+    assert served.requests.count("/base/flip") == 101
+    flips = screen.shown[1:]
+    assert len(flips) == 101
+    assert all(white != after for white, after in zip(flips, flips[1:], strict=False))
+    [sent] = served.camera_delays
+    assert 500.0 not in sent["samples_ms"]
+    assert sent["samples_ms"] == [ms for ms in DELAYS if ms is not None]
+    assert sent["screen"] == "Studio Display"
+
+
+def test_a_flip_answered_null_is_left_out_and_the_count_says_how_many_were_kept(
+    tmp_path: Path,
+) -> None:
+    delays: list[float | None] = [None] * 40 + [100.0] * 60
+    served = stub(delays=delays)
+
+    _, text = sheet(served, tmp_path)
+
+    assert served.camera_delays[0]["samples_ms"] == [100.0] * 60
+    assert "| 60 | 100.0 ms | 0.0 ms | 100.0 ms |" in section(text, "Camera delay")
+
+
+def test_with_no_stored_bench_result_the_sheet_says_not_run(tmp_path: Path) -> None:
+    served = stub()
+    served.setup = {"camera_delay": {"count": 99}}
+
+    _, text = sheet(served, tmp_path)
+
+    assert section(text, "Bench").strip() == "Not run."
+
+
+def test_firmware_is_marked_as_given(tmp_path: Path) -> None:
+    _, given = sheet(stub(), tmp_path / "given", firmware="1.0.4")
+    _, not_given = sheet(stub(), tmp_path / "not-given")
+
+    assert "| Firmware | 1.0.4 (as given) |" in given
+    assert "| Firmware | not given |" in not_given
+
+
+def test_the_base_url_and_its_host_are_nowhere_on_the_sheet(tmp_path: Path) -> None:
+    with serving(stub()) as base:
+        path = write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), lambda _: None)
+    text = path.read_text()
+
+    assert base not in text
+    assert "127.0.0.1" not in text
+    assert "http" not in text
+
+
+def test_the_file_is_named_from_the_camera_the_mode_and_the_processor(tmp_path: Path) -> None:
+    path, _ = sheet(stub(), tmp_path)
+
+    assert (
+        path
+        == tmp_path / "hd-pro-webcam-c920-1920x1080-25fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md"
+    )

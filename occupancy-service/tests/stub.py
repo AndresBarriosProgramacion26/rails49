@@ -118,6 +118,9 @@ class Stub:
     checks_zip: bool = True
     no_railroad_409: bool = False
     creates: list[bytes] = field(default_factory=list)
+    flip_answers: list[float | None] = field(default_factory=list)
+    camera_delays: list[Any] = field(default_factory=list)
+    setup: dict[str, Any] = field(default_factory=dict)
 
     @property
     def etag(self) -> str:
@@ -166,6 +169,17 @@ def serving(stub: Stub) -> Iterator[str]:
                 self.reply_events()
             elif path == "/base/archive/manifest.json":
                 self.reply_manifest()
+            elif path == "/base/setup":
+                self.reply(json.dumps(stub.setup).encode(), "application/json")
+            else:
+                self.send_error(404)
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            stub.requests.append(self.path)
+            if self.path == "/base/flip" and stub.flip_answers:
+                delay = stub.flip_answers.pop(0)
+                self.reply(json.dumps({"delay_ms": delay}).encode(), "application/json")
             else:
                 self.send_error(404)
 
@@ -173,6 +187,10 @@ def serving(stub: Stub) -> Iterator[str]:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if self.path == "/base/archive.r49":
                 self.create(body)
+                return
+            if self.path == "/base/camera-delay":
+                stub.camera_delays.append(json.loads(body))
+                self.status(204)
                 return
             if not stub.offers_saving:
                 self.not_offered()
