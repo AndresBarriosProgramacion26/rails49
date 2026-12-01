@@ -182,6 +182,8 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
+| `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
+| `GET /live/setup` | The [stored camera delay](#camera-calibration) of the running setup. Not part of LIVE.md. |
 
 `PUT` and `DELETE` under `/live/archive/` [save back to a folder archive](LIVE.md#saving). `occupancy_service.archive_writer` does the writing, because `rails49-r49` only reads: each file goes to a dot-named temp file in its folder, is flushed to disk, then renamed. A saved manifest reloads the `L1Loop`. `PUT /live/archive.r49` [creates the archive](LIVE.md#creating-an-archive) at `--archive`'s path, the loaded railroad's name in place of `{railroad}`, where nothing is: `ArchiveCreator` writes the zip to a dot-named temp file, unpacks it into a dot-named folder beside that path, and renames the folder to it. The `L1Loop` then opens it. `occupancy_service.origin` holds a copy of `is_own_page` from `control`, with the code unchanged, and a change there is copied here by hand.
 
@@ -202,6 +204,30 @@ A frame shows the change when the mean brightness of its centre has crossed the 
 While a flip is awaited, `Capture.every_frame()` gives the request's thread every frame that arrives, so none is skipped. The scoring loop still takes only the newest. Each of these frames is decoded at an eighth of its size. `occupancy_service.flip` holds the detection, as a function from the frames' centre brightness and the flip time to the delay. Flips are timed one at a time.
 
 A request with a foreign `Origin` is a 403, as a write is, and a body of no known length is a 411.
+
+`PUT /live/camera-delay` takes the delays of one run of flips, `{"samples_ms": [...], "screen": "<name>"}`, and answers 204. `screen` names the screen that flipped, whose own delay is in the samples. The service stores them with the setup they were measured on: the camera's model, USB id and mode asked, the frame size, the processor, the engine and device, and the classifier's version. They go to `camera-delay.json` in the `setup` folder beside the archive: `setup` in the folder that holds `--archive`'s path, which is `/archives/setup` on a [box](#box). The service makes the `setup` folder, writes a dot-named temp file there, flushes it to disk and renames it. A new run replaces the file.
+
+| Status | When |
+| :--- | :--- |
+| 403 | A foreign `Origin`, as for a write. |
+| 411 | No `Content-Length`. |
+| 422 `body/json` | The body is not a JSON object. |
+| 422 `samples/none` | `samples_ms` is absent, not an array, or empty. |
+| 422 `samples/number` | A sample is not a number from 0. |
+| 422 `screen/none` | `screen` is absent, not a string, or empty. |
+| 500 | The file could not be written. The log says why, and what was stored before stands. |
+
+A 422 has the rule in a JSON `error` field, as a refused save has.
+
+A stored camera delay is used when the running camera's model, USB id and mode asked are the ones it was measured on. One that does not match is left on disk and not used. A stream has none of the three, so no stored delay matches it. The file is read once, at start. One that cannot be read is logged, left as it is, and not used.
+
+With a stored camera delay that matches, `latest` has `report_delay_ms` and `spread_ms` in [`timings`](LIVE.md#timings). `GET /live/setup` answers with it as `camera_delay`, and with `{}` where none matches:
+
+```json
+{ "camera_delay": { "count": 100, "mean_ms": 85, "p5_ms": 68.5, "p95_ms": 101.5, "longest_ms": 118, "screen": "Studio Display" } }
+```
+
+`count` is the number of samples, `p5_ms` and `p95_ms` their 5th and 95th percentile, and `longest_ms` the longest. `occupancy_service.camera_delay` holds the file and the match.
 
 ## MQTT
 

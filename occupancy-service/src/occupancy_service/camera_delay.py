@@ -35,7 +35,7 @@ class CameraDelay:
     screen: str
 
 
-def parse(body: bytes) -> CameraDelay:
+def camera_delay_in(body: bytes) -> CameraDelay:
     """The camera delay in ``body``, the JSON object ``{"samples_ms": [...], "screen": <name>}``.
     Refused with 422 and the rule it breaks: a body that is not a JSON object, no samples, a
     sample that is not a number from 0, or no screen."""
@@ -89,11 +89,11 @@ class CameraDelays:
         """The stored camera delay, when it was measured on the camera ``stats`` is of: the same
         model, USB id and mode asked. None with none stored, for another camera or mode, and for
         a stream, which has no mode asked."""
-        if self._stored is None:
+        stored = self._stored
+        if stored is None or stats.camera.mode_asked is None:
             return None
-        camera, delay = self._stored
-        running = _camera(stats.camera)
-        return delay if running[2] is not None and running == camera else None
+        camera, delay = stored
+        return delay if _camera(stats.camera) == camera else None
 
 
 def _camera(status: CaptureStatus) -> _Camera:
@@ -102,13 +102,13 @@ def _camera(status: CaptureStatus) -> _Camera:
 
 def _read(file: Path) -> tuple[_Camera, CameraDelay] | None:
     try:
-        stored = json.loads(file.read_bytes())
-        setup = stored["setup"]
+        body = file.read_bytes()
+        setup = json.loads(body)["setup"]
         mode = setup["mode_asked"]
         camera = (setup["camera_model"], setup["usb_id"], None if mode is None else Mode(**mode))
-        return camera, CameraDelay(tuple(stored["samples_ms"]), stored["screen"])
+        return camera, camera_delay_in(body)
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, LookupError, TypeError):
+    except Exception:  # Whatever a file this did not write holds.
         _log.exception("cannot read the camera delay in %s", file)
         return None

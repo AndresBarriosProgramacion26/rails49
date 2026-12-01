@@ -33,8 +33,7 @@ from occupancy_service.archive_writer import (
     can_name,
     etag_of,
 )
-from occupancy_service.camera_delay import CameraDelay, CameraDelays
-from occupancy_service.camera_delay import parse as camera_delay_in
+from occupancy_service.camera_delay import CameraDelay, CameraDelays, camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
 from occupancy_service.drift import (
     DriftReading,

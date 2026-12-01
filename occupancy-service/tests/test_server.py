@@ -896,21 +896,33 @@ def test_a_camera_delay_that_cannot_be_stored_is_a_500_and_the_service_goes_on(
     assert setup == {}
 
 
+@pytest.mark.parametrize(
+    "held",
+    [
+        "not json",
+        '{"samples_ms": [80], "screen": "Studio Display"}',
+        '{"setup": {"camera_model": "HD Pro Webcam C920", "usb_id": "046d:082d", "mode_asked":'
+        ' {"width": 320, "height": 240, "rate_fps": 30}}, "samples_ms": ["80"], "screen": "S"}',
+    ],
+    ids=["not json", "no setup", "a sample that is no number"],
+)
 def test_a_camera_delay_file_that_cannot_be_read_is_not_used_and_a_put_replaces_it(
-    tmp_path: Path,
+    tmp_path: Path, held: str
 ) -> None:
     folder = tmp_path / "setup"
     folder.mkdir()
-    (folder / "camera-delay.json").write_text('{"samples_ms": [80]}')
+    (folder / "camera-delay.json").write_text(held)
     with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder) as service:
         plug_in(service)
-        before = service.setup()
+        wait_until_served(service, service.source.show())
+        before = service.setup(), read_latest(service).fields["timings"]
         left = (folder / "camera-delay.json").read_text()
         service.put_camera_delay(SAMPLES)
         after = service.setup()
 
-    assert before == {}
-    assert left == '{"samples_ms": [80]}'
+    assert before[0] == {}
+    assert not REPORT & before[1].keys()
+    assert left == held
     assert after["camera_delay"]["count"] == 5
 
 
