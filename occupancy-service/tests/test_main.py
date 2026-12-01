@@ -147,6 +147,26 @@ def test_a_flip_is_answered(tmp_path: Path, camera: FakeFfmpeg, archive: Path) -
             assert json.loads(response.read()) == {"delay_ms": None}
 
 
+def test_a_camera_delay_is_stored_in_the_setup_folder_beside_the_archive(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+) -> None:
+    body = json.dumps({"samples_ms": [70, 90], "screen": "Studio Display"}).encode()
+    with started(tmp_path, camera, archive) as service:
+        wait_for(lambda: service.latest().get("frame_id"), 30)
+        put = urllib.request.Request(f"{service.base}/camera-delay", body, method="PUT")
+        with urllib.request.urlopen(put, timeout=5) as response:
+            assert response.status == 204
+        with urllib.request.urlopen(f"{service.base}/setup", timeout=5) as response:
+            setup = json.loads(response.read())
+        assert "report_delay_ms" in service.latest()["timings"]
+
+    assert setup["camera_delay"]["mean_ms"] == 80
+    stored = json.loads((archive.parent / "setup" / "camera-delay.json").read_text())
+    assert stored["samples_ms"] == [70, 90]
+    assert stored["setup"]["mode_asked"] == {"width": WIDTH, "height": HEIGHT, "rate_fps": 20}
+    assert stored["setup"]["processor"]["cpu"]
+
+
 def test_latest_names_the_engine_and_device_of_the_flags(
     tmp_path: Path, camera: FakeFfmpeg, archive: Path
 ) -> None:

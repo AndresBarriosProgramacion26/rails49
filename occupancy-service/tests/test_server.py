@@ -764,6 +764,162 @@ def test_latest_gives_the_report_delay_and_spread_once_a_camera_delay_is_stored(
     assert timings["spread_ms"] == pytest.approx(1062, abs=50)
 
 
+def test_a_stored_camera_delay_is_read_again_after_a_restart(tmp_path: Path) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        service.put_camera_delay(SAMPLES)
+        stored = service.setup()
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        again = service.setup()
+        timings = read_latest(service).fields["timings"]
+
+    assert again == stored
+    assert again["camera_delay"]["count"] == 5
+    assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"model": "HD Webcam C615"},
+        {"usb_id": "046d:082c"},
+        {"mode_asked": Mode(WIDTH, HEIGHT, 15)},
+        {"mode_asked": Mode(WIDTH * 2, HEIGHT * 2, 30)},
+    ],
+    ids=["model", "usb id", "rate asked", "size asked"],
+)
+def test_a_camera_delay_stored_for_another_camera_or_mode_is_not_used_and_is_left(
+    tmp_path: Path, other: dict[str, Any]
+) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        service.put_camera_delay(SAMPLES)
+    stored = (folder / "camera-delay.json").read_bytes()
+    with live(archive, processor=PROCESSOR, setup=folder) as service:
+        plug_in(service, **other)
+        wait_until_served(service, service.source.show())
+        with_other = service.setup(), read_latest(service).fields["timings"]
+        plug_in(service)
+        with_first = service.setup(), read_latest(service).fields["timings"]
+
+    assert with_other[0] == {}
+    assert not REPORT & with_other[1].keys()
+    assert (folder / "camera-delay.json").read_bytes() == stored
+    assert with_first[0]["camera_delay"]["count"] == 5
+    assert REPORT <= with_first[1].keys()
+
+
+def test_a_stream_has_no_camera_delay_to_match_and_no_report_delay(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path)
+    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup") as service:
+        wait_until_served(service, service.source.show())
+        answer = service.put_camera_delay(SAMPLES)
+        setup = service.setup()
+        timings = read_latest(service).fields["timings"]
+
+    assert answer == (204, None)
+    assert setup == {}
+    assert "service_delay_ms" in timings
+    assert not REPORT & timings.keys()
+
+
+SCREEN = {"screen": "Studio Display"}
+
+
+@pytest.mark.parametrize(
+    ("body", "rule"),
+    [
+        (SCREEN, "samples/none"),
+        ({"samples_ms": [], **SCREEN}, "samples/none"),
+        ({"samples_ms": 80, **SCREEN}, "samples/none"),
+        ({"samples_ms": [80, -1], **SCREEN}, "samples/number"),
+        ({"samples_ms": [80, "90"], **SCREEN}, "samples/number"),
+        ({"samples_ms": [80, True], **SCREEN}, "samples/number"),
+        ({"samples_ms": [80, None], **SCREEN}, "samples/number"),
+        (b'{"samples_ms": [80, NaN], "screen": "Studio Display"}', "samples/number"),
+        (b'{"samples_ms": [80, 1e999], "screen": "Studio Display"}', "samples/number"),
+        ({"samples_ms": [80]}, "screen/none"),
+        ({"samples_ms": [80], "screen": ""}, "screen/none"),
+        ({"samples_ms": [80], "screen": 27}, "screen/none"),
+        (b"not json", "body/json"),
+        (b"\xff", "body/json"),
+        ([80], "body/json"),
+    ],
+)
+def test_a_put_that_holds_no_camera_delay_is_refused_naming_what_is_wrong(
+    tmp_path: Path, body: Any, rule: str
+) -> None:
+    folder = tmp_path / "setup"
+    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        answer = service.put_camera_delay(body)
+        setup = service.setup()
+
+    assert answer == (422, {"error": rule})
+    assert setup == {}
+    assert not folder.exists()
+
+
+def test_a_put_camera_delay_makes_the_checks_of_a_write(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=tmp_path / "setup") as service:
+        plug_in(service)
+        named = {"Host": "layout.example:8000"}
+        foreign = service.put_camera_delay(SAMPLES, **named, Origin="http://elsewhere.example")
+        connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
+        connection.request("PUT", "/live/camera-delay", iter([json.dumps(SAMPLES).encode()]))
+        unsized = connection.getresponse().status
+        connection.close()
+        setup = service.setup()
+        own = service.put_camera_delay(SAMPLES, **named, Origin="http://layout.example:8000")
+
+    assert foreign[0] == 403
+    assert unsized == 411
+    assert setup == {}
+    assert own[0] == 204
+
+
+def test_a_camera_delay_that_cannot_be_stored_is_a_500_and_the_service_goes_on(
+    tmp_path: Path,
+) -> None:
+    archive = folder_archive(tmp_path)
+    in_a_file = tmp_path / "outside.txt" / "setup"
+    with live(archive, processor=PROCESSOR, setup=in_a_file) as service:
+        plug_in(service)
+        answer = service.put_camera_delay(SAMPLES)
+        setup = service.setup()
+
+    assert answer[0] == 500
+    assert setup == {}
+
+
+def test_a_camera_delay_file_that_cannot_be_read_is_not_used_and_a_put_replaces_it(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "setup"
+    folder.mkdir()
+    (folder / "camera-delay.json").write_text('{"samples_ms": [80]}')
+    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        before = service.setup()
+        left = (folder / "camera-delay.json").read_text()
+        service.put_camera_delay(SAMPLES)
+        after = service.setup()
+
+    assert before == {}
+    assert left == '{"samples_ms": [80]}'
+    assert after["camera_delay"]["count"] == 5
+
+
+def test_a_service_given_no_setup_folder_has_no_camera_delay_and_no_setup(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path), processor=PROCESSOR) as service:
+        assert service.put_camera_delay(SAMPLES)[0] == 404
+        assert service.get("/live/setup").status == 404
+
+
 def test_a_frame_with_every_sensor_unknown_keeps_its_frame_when_scoring_stalls(
     tmp_path: Path,
 ) -> None:

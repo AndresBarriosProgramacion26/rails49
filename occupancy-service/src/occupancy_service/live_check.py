@@ -580,6 +580,8 @@ _OPTIONAL: dict[str, Callable[[Any, set[str]], bool]] = {
             "classify_ms",
             "service_delay_ms",
             "service_spread_ms",
+            "report_delay_ms",
+            "spread_ms",
             "rate_fps",
             "detect_ms",
             "l0_rate_fps",

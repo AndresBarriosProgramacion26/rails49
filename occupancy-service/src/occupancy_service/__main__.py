@@ -32,6 +32,7 @@ from occupancy_service.setup import read_processor
 _log = logging.getLogger("occupancy_service")
 
 _PROG = "occupancy-service"
+_SETUP = "setup"  # The folder of stored results, beside the archive.
 _WAKE = 1.0  # Seconds between looks for a signal that came just as the main thread went to sleep.
 
 
@@ -166,6 +167,7 @@ def _built(
             args.archive,
             capture,
             processor,
+            Path(args.archive).parent / _SETUP,
         )
     except (OSError, UnicodeError) as error:  # A host name too long for IDNA is a UnicodeError.
         raise _Refused(

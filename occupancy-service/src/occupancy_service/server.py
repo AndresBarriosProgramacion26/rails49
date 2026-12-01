@@ -34,6 +34,7 @@ from occupancy_service.archive_writer import (
     etag_of,
 )
 from occupancy_service.camera_delay import CameraDelay, CameraDelays
+from occupancy_service.camera_delay import parse as camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
 from occupancy_service.drift import (
     DriftReading,
@@ -437,10 +438,18 @@ class _Handler(BaseHTTPRequestHandler):
         calibration section owns what it takes."""
         self._unread = _body_length(self.headers)
         try:
-            body = json.loads(b"".join(self._body()))
-            delay = CameraDelay(tuple(body["samples_ms"]), body["screen"])
-            delays.put(delay, self.live.loop.stats())
-            self._no_content()
+            try:
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                self._need_length()
+                delay = camera_delay_in(b"".join(self._body()))
+                delays.put(delay, self.live.loop.stats())
+                self._no_content()
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+            except OSError:
+                _log.exception("storing the camera delay failed")
+                self._refuse(500)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
