@@ -166,3 +166,8 @@ def test_a_stored_setup_reads_back_as_it_was(setup: Setup) -> None:
 
 def test_the_setup_folder_is_beside_the_archive() -> None:
     assert folder_beside("/archives/{railroad}.r49") == Path("/archives/setup")
+
+
+def test_the_setup_folder_is_in_no_folder_named_from_the_railroad() -> None:
+    assert folder_beside("/archives/{railroad}/layout.r49") == Path("/archives/setup")
+    assert folder_beside("/archives/{railroad}/2026/layout.r49") == Path("/archives/setup")

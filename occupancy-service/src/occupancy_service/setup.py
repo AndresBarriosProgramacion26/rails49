@@ -11,6 +11,7 @@ from typing import Any
 
 from occupancy_service.capture import CaptureStatus, Mode
 from occupancy_service.engine_choice import Choice
+from occupancy_service.railroad import PLACEHOLDER
 
 _CLASSIFIER = "rails49-classifier"
 _CPU_KEYS = ("model name", "Model")  # x86 names the CPU; a Raspberry Pi names only its board.
@@ -95,8 +96,12 @@ def setup_in(stored: Mapping[str, Any]) -> Setup:
 
 
 def folder_beside(archive: str) -> Path:
-    """The setup folder beside the archive at ``archive``."""
-    return Path(archive).parent / FOLDER
+    """The setup folder beside the archive at ``archive``: in the last folder of its path that
+    is not named from the railroad."""
+    folder = Path(archive).parent
+    while PLACEHOLDER in str(folder):
+        folder = folder.parent
+    return folder / FOLDER
 
 
 @cache
