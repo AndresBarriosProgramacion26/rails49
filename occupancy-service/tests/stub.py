@@ -81,6 +81,8 @@ class Part:
 @dataclass
 class Stub:
     latest: Any = field(default_factory=answer)
+    # With any here, each answer of ``latest`` is the next of them, and the last one stays.
+    readings: list[Any] = field(default_factory=list)
     raw_latest: bytes | None = None
     raw_json: bytes | None = None
     json_name: str = "json"
@@ -126,12 +128,16 @@ class Stub:
     def etag(self) -> str:
         return self.wrong_etag or f'"{hashlib.sha256(self.manifest).hexdigest()}"'
 
-    def multipart(self, patches: bool) -> bytes:
+    def multipart(self, patches: bool, times: bool = False) -> bytes:
         if self.raw_latest is not None:
             return self.raw_latest
         fields = self.latest
+        if self.readings:
+            fields = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
         if isinstance(fields, dict) and not patches:
             fields = {key: value for key, value in fields.items() if key != "patches"}
+        if isinstance(fields, dict) and not times:
+            fields = {key: value for key, value in fields.items() if key != "times"}
         body = self.raw_json or json.dumps(fields).encode()
         parts = [Part(self.json_name, body, self.json_filename, "application/json")]
         if self.frame is not None:
@@ -162,7 +168,8 @@ def serving(stub: Stub) -> Iterator[str]:
             elif path == "/base/latest":
                 patches = "patches=1" in query
                 body = stub.multipart(
-                    patches and (stub.patches_with_after or "after=" not in query)
+                    patches and (stub.patches_with_after or "after=" not in query),
+                    "times=1" in query,
                 )
                 self.reply(body, stub.latest_type)
             elif path == "/base/events":

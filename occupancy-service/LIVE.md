@@ -11,7 +11,7 @@ Nothing here is a safety interlock.
 - Everything sits under a base URL, written `<base>`.
 - All coordinates are `camera.resolution` pixels.
 - A reader ignores keys it does not know.
-- An absent optional field means the service does not offer it. `patches` is the exception: see [Optional fields](#optional-fields).
+- An absent optional field means the service does not offer it. `patches` and `times` are the exceptions: see [Optional fields](#optional-fields).
 - JSON is UTF-8. It holds no `NaN` or `Infinity`.
 
 | URL | Required | Holds |
@@ -40,9 +40,10 @@ A binary part needs its `filename` because of `response.formData()`: without one
 ### Query parameters
 
 - `?patches=1` asks for the patch parts. A service that does not offer patches ignores it.
+- `?times=1` asks for `times`, the service time of each frame scored in the last 2 s. A service that does not offer them ignores it.
 - `?after=<frame id>` waits up to about 1 s for a frame newer than that one, then answers with what it has.
 
-They work together: `latest?after=<frame id>&patches=1`.
+They work together: `latest?after=<frame id>&patches=1&times=1`.
 
 ### When there is no frame
 
@@ -71,7 +72,7 @@ A classifier's number for a clear sensor goes in the optional `scores`.
 
 ### Optional fields
 
-Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_messages` and `timings` comes from the served frame.
+Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_messages`, `timings` and `times` comes from the served frame.
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
@@ -84,6 +85,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | `patches` | object | Sensor id to the name of a part in this answer, such as `patch-0`, a different part for each sensor. A sensor with no patch has no entry. Sent only in answer to `?patches=1`. |
 | `changes` | object | Sensor id to the count of [L1 changes](GLOSSARY.md#l1-change), an integer from 0. |
 | `timings` | object | How fast the service works. See [Timings](#timings). |
+| `times` | object | Frame id to that frame's service time in ms, a number from 0: one entry for each frame scored in the [window](#timings), whether or not a frame is served. A key has the form of `frame_id`. `service_delay_ms` is the mean of these times. A reader that pools several answers counts each frame id once. Sent only in answer to `?times=1`. |
 | `camera` | object | Any of `state` (`ok` or `lost`), `rate_fps` and `frame_age_ms`, the last two numbers from 0, and what the camera is. See [Camera](#camera). |
 | `drift` | object | How the camera has moved, from its own sampled frame. See [Drift](#drift). |
 | `last_messages` | object | Sensor id to profile name to `{ message, time }`: the last message that profile published for that sensor, and when. A sensor or a profile with nothing published has no entry. `message` is an object, the payload as sent in JSON. `time` has the form of `captured_at`. |
@@ -153,7 +155,7 @@ A box keeps a detection's centre and angle, takes `car_width` in place of the de
 
 ### Example
 
-`GET <base>/latest?after=f-1041&patches=1` on an archive with the sensors `C3.A` and `C3.B`, at 1920 by 1080. The service offers every optional field:
+`GET <base>/latest?after=f-1041&patches=1&times=1` on an archive with the sensors `C3.A` and `C3.B`, at 1920 by 1080. The service offers every optional field:
 
 ```http
 HTTP/1.1 200 OK
@@ -186,6 +188,7 @@ Content-Type: application/json
   "patches": { "C3.A": "patch-0", "C3.B": "patch-1" },
   "changes": { "C3.A": 4, "C3.B": 3 },
   "timings": { "capture_ms": 2.5, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 30, "sensors": 2, "service_delay_ms": 46, "service_spread_ms": 9, "report_delay_ms": 131, "spread_ms": 38, "predicted_delay_ms": 126, "rate_fps": 14.5, "detect_ms": 640, "l0_rate_fps": 0.6, "l0_age_ms": 134 },
+  "times": { "f-1041": 41, "f-1042": 51 },
   "camera": {
     "state": "ok", "rate_fps": 15, "frame_age_ms": 20,
     "model": "HD Pro Webcam C920", "usb_id": "046d:082d",
@@ -431,6 +434,7 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `optional/scores` | `scores` has the wrong shape, or names a sensor not in the manifest. |
 | `optional/threshold` | `threshold` has the wrong shape. |
 | `optional/patches` | `patches` has the wrong shape, or names a sensor not in the manifest. |
+| `optional/times` | `times` has the wrong shape. |
 | `optional/changes` | `changes` has the wrong shape, or names a sensor not in the manifest. |
 | `optional/timings` | `timings` has the wrong shape. |
 | `optional/camera` | `camera` has the wrong shape. |

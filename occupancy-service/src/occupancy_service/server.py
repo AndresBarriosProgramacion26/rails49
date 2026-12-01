@@ -246,6 +246,11 @@ class _Handler(BaseHTTPRequestHandler):
             fields["processor"] = _processor(self.live.processor)
         if self.live.last_messages is not None:
             fields["last_messages"] = _last_messages(self.live.last_messages(), result)
+        if query.get("times") == ["1"]:
+            fields["times"] = {
+                f"{self.live.run_id}-{frame_id}": ms
+                for frame_id, ms in zip(stats.service_frames, stats.service_ms, strict=True)
+            }
         parts = []
         if query.get("patches") == ["1"]:
             patches = {} if frame is None else result.patches

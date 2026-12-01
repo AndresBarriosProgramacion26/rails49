@@ -210,7 +210,13 @@ def test_asks_for_patches_alongside_after() -> None:
     stub = patched()
     with serving(stub) as base:
         assert check(base, timeout=2) == []
-    assert "/base/latest?after=f-41&patches=1" in stub.requests
+    assert "/base/latest?after=f-41&patches=1&times=1" in stub.requests
+
+
+def test_asks_for_times_and_refuses_them_malformed() -> None:
+    stub = Stub(latest=latest_with(times={"f-41": "46"}))
+    assert failures(stub) == ["optional/times"]
+    assert "/base/latest?patches=1&times=1" in stub.requests
 
 
 def every_optional_field() -> dict[str, Any]:
@@ -237,6 +243,7 @@ def every_optional_field() -> dict[str, Any]:
         },
         "scores": {"C3.A": 0.93, 'say "hi"': 0.02},
         "threshold": 0.5,
+        "times": {"f-40": 44.5, "f-41": 47.5},
         "changes": {"C3.A": 4, 'say "hi"': 0},
         "timings": {
             "capture_ms": 2.5,
@@ -371,6 +378,10 @@ FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, 
         ("patches", {"C3.A": 0}),
         ("patches", {"C3.A": "frame"}),
         ("patches", {"ghost": "patch-0"}),
+        ("times", []),
+        ("times", {"f-41": -1}),
+        ("times", {"f-41": True}),
+        ("times", {"": 46}),
         ("changes", []),
         ("changes", {"C3.A": -1}),
         ("changes", {"C3.A": 1.5}),

@@ -442,6 +442,26 @@ def test_a_result_with_nothing_scored_is_in_no_service_figure(tmp_path: Path) ->
     assert 500 <= timings["capture_ms"] < 550
 
 
+def test_times_holds_the_service_time_of_each_frame_scored_in_the_window(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        slow = service.source.show(age_ms=1000)
+        wait_until_served(service, slow)
+        wrong_size = service.source.show(jpeg(WIDTH // 2, HEIGHT))
+        wait_until_served(service, wrong_size)
+        fast = service.source.show()
+        wait_until_served(service, fast)
+        unasked = read_latest(service).fields
+        asked = read_latest(service, "?times=1").fields
+        assert check(service.base) == []
+
+    assert "times" not in unasked
+    run = service.server.run_id
+    assert asked["frame_id"] == f"{run}-{fast.id}"
+    assert list(asked["times"]) == [f"{run}-{slow.id}", f"{run}-{fast.id}"]
+    assert 1000 <= asked["times"][f"{run}-{slow.id}"] < 1100
+    assert asked["times"][f"{run}-{fast.id}"] < 100
+
+
 def test_a_frame_scored_over_2_s_ago_no_longer_counts(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
         wait_until_served(service, service.source.show(age_ms=1000))

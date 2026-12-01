@@ -89,9 +89,9 @@ def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failur
         return fields
 
     frame_id = check_latest("").get("frame_id")
-    with_patches = check_latest("?patches=1")
+    with_patches = check_latest("?patches=1&times=1")
     if isinstance(frame_id, str):
-        after = check_latest(f"?after={quote(frame_id, safe='')}&patches=1")
+        after = check_latest(f"?after={quote(frame_id, safe='')}&patches=1&times=1")
         if "patches" in with_patches and after.get("frame_id") and "patches" not in after:
             failures.append(Failure("patches/after", "patches=1 stops working alongside after"))
     failures.extend(_events_failures(f"{base}/events", sensors, timeout))
@@ -570,6 +570,8 @@ _OPTIONAL: dict[str, Callable[[Any, set[str]], bool]] = {
     "threshold": lambda value, _: _is_number(value, high=1),
     "patches": lambda value, sensors: _by_sensor(value, sensors, _is_patch_part)
     and len(set(value.values())) == len(value),
+    "times": lambda value, _: isinstance(value, dict)
+    and all(_is_text(frame_id) and _is_number(ms) for frame_id, ms in value.items()),
     "changes": lambda value, sensors: _by_sensor(value, sensors, _is_count),
     "timings": lambda value, _: _has_numbers(
         value,
