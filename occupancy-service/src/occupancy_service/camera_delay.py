@@ -13,7 +13,7 @@ from pathlib import Path
 from occupancy_service.archive_writer import Refused
 from occupancy_service.capture import CaptureStatus, Mode
 from occupancy_service.l1 import L1Stats
-from occupancy_service.setup import Processor, setup_of
+from occupancy_service.setup import Processor, setup_in, setup_json, setup_of
 
 _log = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ class CameraDelays:
         file goes to a dot-named temp file in the folder, which this makes if need be, is flushed
         to disk, then renamed."""
         setup = setup_of(stats.camera.frame_size, self._processor, stats.classifier, stats.camera)
-        stored = {"setup": dataclasses.asdict(setup), **dataclasses.asdict(delay)}
+        stored = {"setup": setup_json(setup), **dataclasses.asdict(delay)}
         temp = self._file.with_name(f".{secrets.token_hex(8)}.tmp")
         with self._lock:
             self._file.parent.mkdir(exist_ok=True)
@@ -103,10 +103,8 @@ def _camera(status: CaptureStatus) -> _Camera:
 def _read(file: Path) -> tuple[_Camera, CameraDelay] | None:
     try:
         body = file.read_bytes()
-        setup = json.loads(body)["setup"]
-        mode = setup["mode_asked"]
-        camera = (setup["camera_model"], setup["usb_id"], None if mode is None else Mode(**mode))
-        return camera, camera_delay_in(body)
+        setup = setup_in(json.loads(body)["setup"])
+        return (setup.camera_model, setup.usb_id, setup.mode_asked), camera_delay_in(body)
     except FileNotFoundError:
         return None
     except Exception:  # Whatever a file this did not write holds.

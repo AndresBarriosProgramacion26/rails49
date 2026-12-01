@@ -10,7 +10,6 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
 
 import classifier
 import numpy as np
@@ -18,12 +17,13 @@ import r49
 
 from occupancy_service.capture import decode
 from occupancy_service.l1 import L1Settings, Scorer, load_scorer, patch_inside
-from occupancy_service.setup import Setup, read_processor, setup_of
+from occupancy_service.setup import FOLDER, read_processor, setup_json, setup_of
 
 _PROG = "sensor-bench"
 _COUNTS = (0, 10, 100, 1000)
 _FRAMES = 300
-_SETUP = Path("/archives/setup")  # The setup folder beside the archives on a box.
+_SETUP = Path("/archives") / FOLDER  # The setup folder beside the archives on a box.
+FILE = "bench.json"
 _STEP_PX = 1.0  # About how far apart the samples are that a track's length is measured from.
 
 
@@ -129,21 +129,6 @@ def _timed(
     )
 
 
-def _setup_json(setup: Setup) -> dict[str, Any]:
-    assert setup.frame_size is not None
-    width, height = setup.frame_size
-    processor = {"cpu": setup.processor.cpu}
-    if setup.processor.gpu is not None:
-        processor["gpu"] = setup.processor.gpu
-    return {
-        "frame_size": {"width": width, "height": height},
-        "processor": processor,
-        "engine": setup.engine,
-        "device": setup.device,
-        "classifier_version": setup.classifier_version,
-    }
-
-
 def _refused(message: str) -> SystemExit:
     return SystemExit(f"{_PROG}: {message}")
 
@@ -179,7 +164,7 @@ def main(argv: list[str] | None = None) -> None:
         "--setup",
         type=Path,
         default=_SETUP,
-        help=f"the folder to write bench.json to, {_SETUP} by default",
+        help=f"the folder to write {FILE} to, {_SETUP} by default",
     )
     parser.add_argument(
         "--counts", type=int, nargs="+", default=_COUNTS, help="the numbers of sensors to make"
@@ -211,7 +196,7 @@ def main(argv: list[str] | None = None) -> None:
         )
     print(f"fixed part {line.fixed_ms:.2f} ms, {line.per_sensor_ms:.4f} ms per sensor")
     bench = {
-        "setup": _setup_json(setup_of(size, read_processor(), choice)),
+        "setup": setup_json(setup_of(size, read_processor(), choice)),
         "counts": [
             {**asdict(c), "from_line_ms": off}
             for c, off in zip(counts, line.from_line_ms, strict=True)
@@ -219,6 +204,6 @@ def main(argv: list[str] | None = None) -> None:
         "fit": {"fixed_ms": line.fixed_ms, "per_sensor_ms": line.per_sensor_ms},
     }
     args.setup.mkdir(parents=True, exist_ok=True)
-    path = args.setup / "bench.json"
+    path = args.setup / FILE
     path.write_text(json.dumps(bench, indent=2) + "\n")
     print(f"wrote {path}")

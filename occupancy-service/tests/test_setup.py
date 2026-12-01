@@ -1,5 +1,6 @@
 """What identifies a setup: the processor as the machine names it, and the setup function."""
 
+import json
 import platform
 import socket
 import sys
@@ -9,7 +10,16 @@ import pytest
 
 from occupancy_service.capture import CaptureStatus, Mode
 from occupancy_service.engine_choice import Choice
-from occupancy_service.setup import Processor, Setup, openvino_gpu, read_processor, setup_of
+from occupancy_service.setup import (
+    Processor,
+    Setup,
+    folder_beside,
+    openvino_gpu,
+    read_processor,
+    setup_in,
+    setup_json,
+    setup_of,
+)
 
 X86_CPUINFO = """processor\t: 0
 vendor_id\t: GenuineIntel
@@ -103,3 +113,56 @@ def test_with_no_classifier_loaded_the_setup_names_no_engine_device_or_version()
     found = setup_of(None, Processor("Cortex-A72"), None)
 
     assert (found.engine, found.device, found.classifier_version) == (None, None, None)
+
+
+CAMERA_SETUP = Setup(
+    camera_model="HD Pro Webcam C920",
+    usb_id="046d:082d",
+    mode_asked=Mode(1920, 1080, 30),
+    frame_size=(1920, 1080),
+    processor=Processor("Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "Intel(R) UHD Graphics 630"),
+    engine="openvino",
+    device="GPU",
+    classifier_version="0.1.0",
+)
+
+
+def test_a_stored_setup_names_each_field_and_sizes_by_width_and_height() -> None:
+    assert setup_json(CAMERA_SETUP) == {
+        "camera_model": "HD Pro Webcam C920",
+        "usb_id": "046d:082d",
+        "mode_asked": {"width": 1920, "height": 1080, "rate_fps": 30},
+        "frame_size": {"width": 1920, "height": 1080},
+        "processor": {
+            "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+            "gpu": "Intel(R) UHD Graphics 630",
+        },
+        "engine": "openvino",
+        "device": "GPU",
+        "classifier_version": "0.1.0",
+    }
+
+
+def test_a_stored_setup_of_recorded_frames_leaves_out_the_camera_and_the_gpu() -> None:
+    recorded = setup_of((640, 480), Processor("Cortex-A72"), Choice("onnxruntime", "CPU"))
+
+    assert setup_json(recorded) == {
+        "frame_size": {"width": 640, "height": 480},
+        "processor": {"cpu": "Cortex-A72"},
+        "engine": "onnxruntime",
+        "device": "CPU",
+        "classifier_version": "0.1.0",
+    }
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [CAMERA_SETUP, setup_of((640, 480), Processor("Cortex-A72"), Choice("onnxruntime", "CPU"))],
+    ids=["camera", "recorded frames"],
+)
+def test_a_stored_setup_reads_back_as_it_was(setup: Setup) -> None:
+    assert setup_in(json.loads(json.dumps(setup_json(setup)))) == setup
+
+
+def test_the_setup_folder_is_beside_the_archive() -> None:
+    assert folder_beside("/archives/{railroad}.r49") == Path("/archives/setup")

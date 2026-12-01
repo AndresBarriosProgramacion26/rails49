@@ -2,10 +2,12 @@
 names one, and a stored result is used only on the setup it was measured on."""
 
 import platform
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
+from functools import cache
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 from occupancy_service.capture import CaptureStatus, Mode
 from occupancy_service.engine_choice import Choice
@@ -13,6 +15,7 @@ from occupancy_service.engine_choice import Choice
 _CLASSIFIER = "rails49-classifier"
 _CPU_KEYS = ("model name", "Model")  # x86 names the CPU; a Raspberry Pi names only its board.
 _GPU = "GPU"
+FOLDER = "setup"  # The folder of stored results, beside the archives.
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,44 @@ def setup_of(
     )
 
 
+def setup_json(setup: Setup) -> dict[str, Any]:
+    """``setup`` as a stored result holds it: a size as ``{width, height}``, and no field where
+    it has none."""
+    stored = {
+        "camera_model": setup.camera_model,
+        "usb_id": setup.usb_id,
+        "mode_asked": None if setup.mode_asked is None else asdict(setup.mode_asked),
+        "frame_size": None if setup.frame_size is None else _size(setup.frame_size),
+        "processor": {k: v for k, v in asdict(setup.processor).items() if v is not None},
+        "engine": setup.engine,
+        "device": setup.device,
+        "classifier_version": setup.classifier_version,
+    }
+    return {k: v for k, v in stored.items() if v is not None}
+
+
+def setup_in(stored: Mapping[str, Any]) -> Setup:
+    """The setup that ``setup_json`` gave ``stored``. Raises what a key or a type that is not
+    there raises."""
+    mode, size = stored.get("mode_asked"), stored.get("frame_size")
+    return Setup(
+        camera_model=stored.get("camera_model"),
+        usb_id=stored.get("usb_id"),
+        mode_asked=None if mode is None else Mode(**mode),
+        frame_size=None if size is None else (size["width"], size["height"]),
+        processor=Processor(**stored["processor"]),
+        engine=stored.get("engine"),
+        device=stored.get("device"),
+        classifier_version=stored.get("classifier_version"),
+    )
+
+
+def folder_beside(archive: str) -> Path:
+    """The setup folder beside the archive at ``archive``."""
+    return Path(archive).parent / FOLDER
+
+
+@cache
 def classifier_version() -> str:
     """The version of the installed classifier package."""
     return version(_CLASSIFIER)
@@ -85,6 +126,11 @@ def openvino_gpu() -> str | None:
         return str(core.get_property(_GPU, "FULL_DEVICE_NAME"))
     except Exception:  # What a GPU's driver raises is its own to choose.
         return None
+
+
+def _size(size: tuple[int, int]) -> dict[str, int]:
+    width, height = size
+    return {"width": width, "height": height}
 
 
 def _cpu(cpuinfo: Path) -> str | None:
