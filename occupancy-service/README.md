@@ -178,6 +178,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/latest` | The newest scored frame, not the newest captured one. It does not wait: with no frame to serve it is the JSON part alone. |
 | `GET /live/latest?after=<frame id>` | The same, once there is a newer frame, or after about 1 s. An id from before a restart counts as older than any frame. |
 | `GET /live/latest?patches=1` | Also one PNG part per sensor with a patch, encoded only then. |
+| `GET /live/latest?times=1` | Also `times`, the service time of each frame scored in the last 2 s. |
 | `GET /live/events` | Every sensor's state, then each new state or reason, with a comment line every 15 s. |
 | `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
@@ -527,7 +528,7 @@ uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <v
 
 - It opens a full-screen window and flips it between black and white 101 times, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out. The window stays in the camera's view, and the camera's settings stay as they are in operation.
 - It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives, and times 10 `GET <base>/setup` requests for a request's round trip.
-- It reads `latest` once a second for 60 s, then `GET <base>/setup` for the bench result.
+- It reads `latest?times=1` once a second for 60 s, then `GET <base>/setup` for the bench result.
 - It writes the sheet to `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
 
 The sheet holds:
@@ -535,7 +536,7 @@ The sheet holds:
 - the setup: the camera's model and USB id, the firmware, the mode asked and got, the CPU and GPU, the classifier's engine, device and version, and the detector's engine and device where one runs. The service does not read the camera's firmware, so `--firmware` gives it, and the sheet marks it "as given", or says "not given";
 - the camera delay: the flips kept, mean, spread and longest, and the screen's name, whose own delay is in the figure; and the request's round trip;
 - the bench: its table and line, and the sensor count at which the line reaches the camera's frame interval, 1000 ms over the mean `camera.rate_fps` of the readings, where the prediction stops holding; or "not run";
-- the running service: frame rate, sensors, service delay and report delay, each with its spread. Each reading covers the service's last 2 s. The sheet gives the readings' means, their count, and the highest reading as the longest;
+- the running service: the frame rate and the sensors, as the means of the readings, and the service delay and the report delay, each with its mean, spread, sample count and longest. The service delay is over every frame scored in the 60 s, from [`times`](LIVE.md#optional-fields), a frame in two readings counted once. The report delay is over every such frame's service delay added to every camera delay the flips gave. A service that gives no `times` has neither;
 - the date.
 
-Every spread is the 95th percentile less the 5th. The sheet names hardware by model only, with no host name and no URL.
+Every spread is the 95th percentile less the 5th, with its sample count and the longest beside it. The sheet names hardware by model only, with no host name and no URL.

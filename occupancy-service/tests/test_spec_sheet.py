@@ -64,10 +64,24 @@ def bench() -> dict[str, Any]:
     }
 
 
+def service_ms(frame: int) -> float:
+    """40 to 49 ms from one frame to the next, and 500 ms for frame 30."""
+    return 500.0 if frame == 30 else 40.0 + frame % 10
+
+
+def readings() -> list[dict[str, Any]]:
+    """60 answers a second apart, on a service that scores a frame a second: each holds the
+    service times of its window's two frames, so all but the first and last frame come twice."""
+    return [
+        running() | {"times": {f"f-{frame}": service_ms(frame) for frame in (second, second + 1)}}
+        for second in range(60)
+    ]
+
+
 def stub(first: float | None = 500.0, delays: list[float | None] | None = None) -> Stub:
     answers = [first, *(DELAYS if delays is None else delays)]
     return Stub(
-        latest=running(),
+        readings=readings(),
         flip_answers=answers,
         setup={"camera_delay": {"count": 99}, "bench": bench()},
     )
@@ -131,8 +145,25 @@ def test_the_sheet_holds_the_running_service_over_its_readings(tmp_path: Path) -
     service = section(text, "Running service")
     assert "| Frame rate | 24.5 fps | | 60 | |" in service
     assert "| Sensors | 42 | | 60 | |" in service
-    assert "| Service delay | 46.0 ms | 9.0 ms | 60 | 46.0 ms |" in service
-    assert "| Report delay | 131.0 ms | 38.0 ms | 60 | 131.0 ms |" in service
+    # 61 frames: 60 of 40 to 49 ms, six at each, and one of 500 ms. They sum to 3170 ms. The
+    # 5th percentile is 40 ms and the 95th 49 ms.
+    assert "| Service delay | 52.0 ms | 9.0 ms | 61 | 500.0 ms |" in service
+    # Each with each of the 99 camera delays of 80 to 178 ms, whose mean is 129 ms. Of the
+    # 6039 sums, 270 are below 129 ms and 369 above 220 ms, so those are the 5th and 95th
+    # percentile.
+    assert "| Report delay | 181.0 ms | 91.0 ms | 6039 | 678.0 ms |" in service
+
+
+def test_a_service_that_gives_no_times_has_no_delay_on_the_sheet(tmp_path: Path) -> None:
+    served = stub()
+    served.readings = [running()]
+
+    _, text = sheet(served, tmp_path)
+
+    service = section(text, "Running service")
+    assert "| Frame rate | 24.5 fps | | 60 | |" in service
+    assert "| Service delay | not reported | | 0 | |" in service
+    assert "| Report delay | not reported | | 0 | |" in service
 
 
 def test_the_sheet_is_dated(tmp_path: Path) -> None:

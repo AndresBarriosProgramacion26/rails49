@@ -83,7 +83,7 @@ def write_sheet(
             *_setup(latest, firmware, rate),
             *_camera_delay(samples, screen_name, round_trips),
             *_bench(bench, rate),
-            *_running(readings),
+            *_running(readings, samples),
         ]
     )
     out.mkdir(parents=True, exist_ok=True)
@@ -118,8 +118,8 @@ def _round_trip(url: str) -> float:
 
 
 def _latest(base: str) -> dict[str, Any]:
-    """The JSON part of ``latest``."""
-    request = urllib.request.Request(f"{base}/latest")
+    """The JSON part of ``latest``, with the service time of each frame in its window."""
+    request = urllib.request.Request(f"{base}/latest?times=1")
     with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:
         head = f"Content-Type: {response.headers['Content-Type']}\r\n\r\n".encode()
         message = message_from_bytes(head + response.read(), policy=default)
@@ -236,35 +236,45 @@ def _bench(bench: dict[str, Any] | None, rate: float | None) -> list[str]:
     ]
 
 
-def _running(readings: list[dict[str, Any]]) -> list[str]:
+def _running(readings: list[dict[str, Any]], samples: list[float]) -> list[str]:
+    """The running service over ``readings`` of ``latest``. A frame in two readings counts once.
+    ``samples`` are the camera's delays, and a report delay is one of them plus one frame's
+    service time."""
     timings = [r.get("timings", {}) for r in readings]
+    by_frame: dict[str, float] = {}
+    for answer in readings:
+        by_frame |= answer.get("times", {})
+    service = np.array(list(by_frame.values()))
 
-    def row(name: str, field: str, unit: str, spread: str | None = None) -> str:
+    def reading(name: str, field: str, unit: str) -> str:
         values = [t[field] for t in timings if field in t]
         if not values:
             return f"| {name} | not reported | | 0 | |"
-        mean = f"{round(float(np.mean(values)), 1):g}{unit}"
-        if spread is None:
-            return f"| {name} | {mean} | | {len(values)} | |"
-        spreads = [t[spread] for t in timings if field in t]
+        return f"| {name} | {round(float(np.mean(values)), 1):g}{unit} | | {len(values)} | |"
+
+    def delay(name: str, values: np.ndarray) -> str:
+        if not values.size:
+            return f"| {name} | not reported | | 0 | |"
+        low, high = np.percentile(values, [5, 95])
         return (
-            f"| {name} | {_ms(float(np.mean(values)))} | {_ms(float(np.mean(spreads)))}"
-            f" | {len(values)} | {_ms(max(values))} |"
+            f"| {name} | {_ms(float(values.mean()))} | {_ms(float(high - low))}"
+            f" | {values.size} | {_ms(float(values.max()))} |"
         )
 
     return [
         "## Running service",
         "",
-        f"{len(readings)} readings of `latest`, one a second. Each covers the service's last 2 s."
-        " The mean and the spread are the means of the readings, and the longest is the highest"
-        " reading.",
+        f"`latest` was read {len(readings)} times, one a second. The frame rate and the sensors"
+        " are the means of those readings. The service delay is over every frame scored in that"
+        " time. The report delay is over every such frame's service delay added to every camera"
+        " delay above.",
         "",
-        "| Figure | Mean | Spread | Readings | Longest |",
+        "| Figure | Mean | Spread | Samples | Longest |",
         "| :--- | ---: | ---: | ---: | ---: |",
-        row("Frame rate", "rate_fps", " fps"),
-        row("Sensors", "sensors", ""),
-        row("Service delay", "service_delay_ms", "", "service_spread_ms"),
-        row("Report delay", "report_delay_ms", "", "spread_ms"),
+        reading("Frame rate", "rate_fps", " fps"),
+        reading("Sensors", "sensors", ""),
+        delay("Service delay", service),
+        delay("Report delay", np.add.outer(service, samples)),
         "",
     ]
 
