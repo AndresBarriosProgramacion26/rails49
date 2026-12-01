@@ -95,13 +95,13 @@ def setup_in(stored: Mapping[str, Any]) -> Setup:
     )
 
 
-def folder_beside(archive: str) -> Path:
-    """The setup folder beside the archive at ``archive``: in the last folder of its path that
-    is not named from the railroad."""
+def folder_beside(archive: str, name: str = FOLDER) -> Path:
+    """The folder ``name``, the setup folder by default, beside the archive at ``archive``: in
+    the last folder of its path that is not named from the railroad."""
     folder = Path(archive).parent
     while PLACEHOLDER in str(folder):
         folder = folder.parent
-    return folder / FOLDER
+    return folder / name
 
 
 @cache

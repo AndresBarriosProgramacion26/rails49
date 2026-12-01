@@ -167,6 +167,21 @@ def test_a_camera_delay_is_stored_in_the_setup_folder_beside_the_archive(
     assert stored["setup"]["processor"]["cpu"]
 
 
+def test_a_rows_frame_is_saved_in_the_frames_folder_beside_the_archive(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+) -> None:
+    body = json.dumps({"sensor": "s2", "away_from": "s1", "step_mm": 2, "length_mm": 10})
+    with started(tmp_path, camera, archive) as service:
+        wait_for(lambda: service.latest().get("frame_id"), 30)
+        row = urllib.request.Request(f"{service.base}/row", body.encode(), method="POST")
+        with urllib.request.urlopen(row, timeout=5) as response:
+            answer = json.loads(response.read())
+
+    assert [point["mm"] for point in answer["points"]] == [0, 2, 4, 6, 8, 10]
+    saved = archive.parent / "frames" / answer["frame"]
+    assert saved.read_bytes() == jpeg(WIDTH, HEIGHT)
+
+
 def test_latest_names_the_engine_and_device_of_the_flags(
     tmp_path: Path, camera: FakeFfmpeg, archive: Path
 ) -> None:

@@ -10,6 +10,7 @@ import pytest
 
 from occupancy_service.capture import CaptureStatus, Mode
 from occupancy_service.engine_choice import Choice
+from occupancy_service.row import FRAMES
 from occupancy_service.setup import (
     Processor,
     Setup,
@@ -171,3 +172,8 @@ def test_the_setup_folder_is_beside_the_archive() -> None:
 def test_the_setup_folder_is_in_no_folder_named_from_the_railroad() -> None:
     assert folder_beside("/archives/{railroad}/layout.r49") == Path("/archives/setup")
     assert folder_beside("/archives/{railroad}/2026/layout.r49") == Path("/archives/setup")
+
+
+def test_the_frames_folder_is_beside_the_archive_in_no_folder_named_from_the_railroad() -> None:
+    assert folder_beside("/archives/{railroad}.r49", FRAMES) == Path("/archives/frames")
+    assert folder_beside("/archives/{railroad}/layout.r49", FRAMES) == Path("/archives/frames")

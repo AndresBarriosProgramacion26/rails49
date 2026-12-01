@@ -26,6 +26,7 @@ from occupancy_service.railroad import (
     RailroadSettings,
     railroad_source,
 )
+from occupancy_service.row import FRAMES
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import folder_beside, read_processor
 
@@ -167,6 +168,7 @@ def _built(
             capture,
             processor,
             folder_beside(args.archive),
+            folder_beside(args.archive, FRAMES),
         )
     except (OSError, UnicodeError) as error:  # A host name too long for IDNA is a UnicodeError.
         raise _Refused(
