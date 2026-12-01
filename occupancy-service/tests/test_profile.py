@@ -123,19 +123,10 @@ def test_the_control_profile_repeats_within_the_second_its_contract_allows() -> 
     assert load_profile("control").repeat < 1
 
 
-def test_only_the_control_profile_holds_clear() -> None:
-    assert load_profile("control").clear_hold_s == 1
-    assert load_profile("occupancy").clear_hold_s == 0
-
-
-@pytest.mark.parametrize(
-    ("line", "seconds"), [("", 0), ("clear_hold_s = 0", 0), ("clear_hold_s = 0.25", 0.25)]
-)
-def test_a_profile_may_set_a_hold_of_any_time_from_0(
-    tmp_path: Path, line: str, seconds: float
-) -> None:
-    path = write(tmp_path, VALID.replace("[payload]", f"{line}\n[payload]"))
-    assert load_profile(str(path)).clear_hold_s == seconds
+def test_a_profile_with_clear_hold_s_is_refused_naming_the_key(tmp_path: Path) -> None:
+    path = write(tmp_path, VALID.replace("[payload]", "clear_hold_s = 1\n[payload]"))
+    with pytest.raises(ProfileError, match="unknown key clear_hold_s"):
+        load_profile(str(path))
 
 
 def test_a_path_loads_a_profile_named_after_its_file(tmp_path: Path) -> None:
@@ -252,11 +243,6 @@ def test_a_sensor_id_with_a_lone_surrogate_still_goes_out_as_json(tmp_path: Path
         (lambda text: text.replace("repeat = 1", "repeat = -1"), "repeat"),
         (lambda text: text.replace("repeat = 1", "repeat = nan"), "repeat"),
         (lambda text: text.replace("repeat = 1", "repeat = true"), "repeat"),
-        (lambda text: text.replace("[payload]", "clear_hold_s = -1\n[payload]"), "clear_hold_s"),
-        (lambda text: text.replace("[payload]", "clear_hold_s = true\n[payload]"), "clear_hold_s"),
-        (lambda text: text.replace("[payload]", 'clear_hold_s = "1"\n[payload]'), "clear_hold_s"),
-        (lambda text: text.replace("[payload]", "clear_hold_s = nan\n[payload]"), "clear_hold_s"),
-        (lambda text: text.replace("[payload]", "clear_hold_s = inf\n[payload]"), "clear_hold_s"),
         (lambda text: text.replace("t/{sensor}", "t/+/{sensor}"), "topic"),
         (lambda text: text.replace("t/{sensor}", "t/#"), "topic"),
         (lambda text: text.replace("t/{sensor}", ""), "topic"),

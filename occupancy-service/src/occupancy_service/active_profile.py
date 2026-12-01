@@ -14,7 +14,6 @@ from occupancy_service.profile import Message, Profile, encode
 _log = logging.getLogger(__name__)
 
 _STOPPED = L1Entry("unknown", reason="service stopped")
-_NOT_YET_HELD = L1Entry("unknown", reason="clear not yet held")  # A sensor with nothing sent yet.
 
 type Send = Callable[[str, bytes], bool]
 """``send(topic, body)``: whether the message went to paho, unretained at qos 0. False when the
@@ -29,56 +28,9 @@ class LastMessage:
     time: datetime
 
 
-@dataclass
-class _HeldSensor:
-    """The last entry a profile reported for a sensor, and the capture time of the first ``clear``
-    frame since, while that entry is not ``clear``."""
-
-    reported: L1Entry
-    clear_since: datetime | None = None
-
-
-class _ClearHold:
-    """Keeps one profile's sensors from going to ``clear`` until ``clear`` has stood for
-    ``seconds``. The README documents the rules."""
-
-    def __init__(self, seconds: float) -> None:
-        self._seconds = seconds
-        self._sensors: dict[str, _HeldSensor] = {}
-
-    def report(self, sensor: str, entry: L1Entry, captured_at: datetime) -> L1Entry:
-        """What to say for ``sensor`` now that it reads ``entry``. This never ends a hold."""
-        held = self._sensors.setdefault(sensor, _HeldSensor(_NOT_YET_HELD))
-        if entry.state != "clear":
-            held.reported, held.clear_since = entry, None
-        elif held.reported.state != "clear" and held.clear_since is None:
-            held.clear_since = captured_at
-        return held.reported
-
-    def ends(self, sensor: str, entry: L1Entry, captured_at: datetime) -> bool:
-        """Whether a result captured at ``captured_at`` ends the hold on ``sensor``. The caller has
-        passed every change up to that result to ``report``, or a break could go unseen."""
-        held = self._sensors.get(sensor)
-        if held is None or held.clear_since is None or entry.state != "clear":
-            return False
-        return (captured_at - held.clear_since).total_seconds() >= self._seconds
-
-    def release(self, sensor: str, entry: L1Entry) -> None:
-        """Ends the hold on ``sensor``, once the ``clear`` that ``ends`` allowed has gone out."""
-        self._sensors[sensor] = _HeldSensor(entry)
-
-    def forget_all_but(self, sensors: Mapping[str, L1Entry]) -> None:
-        self._sensors = {id: held for id, held in self._sensors.items() if id in sensors}
-
-
-def _captured_at(result: L1Result) -> datetime:
-    """When the frame of ``result`` was captured. A result with no frame stands for now."""
-    return result.frame.arrived_at if result.frame is not None else datetime.now(UTC)
-
-
 class ActiveProfile:
-    """What one active profile sends, and what it has sent: its clear hold, the sensors its topic
-    cannot carry, and when it next repeats.
+    """What one active profile sends, and what it has sent: the sensors its topic cannot
+    carry, and when it next repeats.
 
     It sends through ``send``, and counts a message as sent only when ``send`` says so. One thread
     calls everything but ``last_messages``, which any thread may call.
@@ -87,7 +39,6 @@ class ActiveProfile:
     def __init__(self, profile: Profile, send: Send) -> None:
         self.profile = profile
         self._send_to = send
-        self._hold = _ClearHold(profile.clear_hold_s) if profile.clear_hold_s > 0 else None
         self._refused: set[str] = set()
         self._due: float | None = None  # Set on the first step.
         self._lock = threading.Lock()
@@ -95,30 +46,21 @@ class ActiveProfile:
 
     def step(self, changes: Sequence[L1Change], newest: L1Result, now: float) -> None:
         """One pass: ``changes`` are those up to ``newest`` at least, in order, and ``now`` is
-        ``time.monotonic()``. Each changed sensor sends its entry in ``newest`` once, then each
-        hold ``newest`` ends releases, then the repeat goes out if it is due."""
+        ``time.monotonic()``. Each changed sensor sends its entry in ``newest`` once, then the
+        repeat goes out if it is due."""
         self._forget_all_but(newest.l1)
-        captured_at = _captured_at(newest)
         changed: dict[str, None] = {}
         for change in changes:
-            if self._hold is not None:
-                # A break in ``clear`` restarts a hold even when ``newest`` has already left it.
-                self._hold.report(change.sensor, change.entry, captured_at)
             if change.sensor in newest.l1:  # Not when a reload has just removed it.
                 changed[change.sensor] = None
         for sensor in changed:
-            self._report(sensor, newest.l1[sensor], newest)
-        if self._hold is not None:
-            for sensor, entry in newest.l1.items():
-                if self._hold.ends(sensor, entry, captured_at):
-                    if self._send(sensor, entry, newest.archive_id):
-                        self._hold.release(sensor, entry)
+            self._send(sensor, newest.l1[sensor], newest.archive_id)
         repeat = self.profile.repeat
         if self._due is None:
             self._due = now + repeat
         elif self._due <= now:
             for sensor, entry in newest.l1.items():
-                self._report(sensor, entry, newest)
+                self._send(sensor, entry, newest.archive_id)
             # On the same beat, unless it has fallen a whole interval behind.
             next_at = self._due + repeat
             self._due = next_at if next_at > now else now + repeat
@@ -127,13 +69,13 @@ class ActiveProfile:
         """What a new connection carries: every sensor in ``newest``."""
         self._forget_all_but(newest.l1)
         for sensor, entry in newest.l1.items():
-            self._report(sensor, entry, newest)
+            self._send(sensor, entry, newest.archive_id)
 
     def stop(self, newest: L1Result) -> None:
         """``unknown`` with the reason ``service stopped`` for every sensor in ``newest``."""
         self._forget_all_but(newest.l1)
         for sensor in newest.l1:
-            self._report(sensor, _STOPPED, newest)
+            self._send(sensor, _STOPPED, newest.archive_id)
 
     def next_due(self) -> float:
         """The ``time.monotonic()`` of the next repeat: infinity with none yet set."""
@@ -143,12 +85,6 @@ class ActiveProfile:
         """Sensor id to what this profile last sent for it."""
         with self._lock:
             return dict(self._last)
-
-    def _report(self, sensor: str, entry: L1Entry, newest: L1Result) -> None:
-        """Sends ``entry``, or while a hold is on ``sensor`` what this profile last reported."""
-        if self._hold is not None:
-            entry = self._hold.report(sensor, entry, _captured_at(newest))
-        self._send(sensor, entry, newest.archive_id)
 
     def _send(self, sensor: str, entry: L1Entry, archive_id: str) -> bool:
         """Whether ``entry`` went out."""
@@ -178,5 +114,3 @@ class ActiveProfile:
         self._refused = {id for id in self._refused if id in sensors}
         with self._lock:
             self._last = {id: last for id, last in self._last.items() if id in sensors}
-        if self._hold is not None:
-            self._hold.forget_all_but(sensors)

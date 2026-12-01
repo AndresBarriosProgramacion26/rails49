@@ -11,10 +11,10 @@ A process that takes one archive and one camera, runs the models where the frame
 The rules in [LIVE.md](LIVE.md).
 
 **Profile**:
-A TOML file that says how L1 goes out over MQTT, and L0 where it has an L0 topic: its topic, its payloads, how often it repeats, and how long it holds a `clear`.
+A TOML file that says how L1 goes out over MQTT, and L0 where it has an L0 topic: its topic, its payloads and how often it repeats.
 
 **Active profile**:
-A profile the service publishes on, with what it has sent and what it is holding.
+A profile the service publishes on, with what it has sent.
 
 **L1 change**:
 A sensor's new state or new reason, or the first state of a sensor a reload brought. A new confidence alone is not one.

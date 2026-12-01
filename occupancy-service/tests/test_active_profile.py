@@ -46,7 +46,6 @@ class Sent:
 
 def a_profile(
     repeat: float = 60,
-    clear_hold_s: float = 0,
     topic: str = "t/{sensor}",
     unknown: str = "? {reason}",
 ) -> Profile:
@@ -56,7 +55,6 @@ def a_profile(
         topic=topic,
         payload={"occupied": {"s": "ON"}, "clear": {"s": "OFF"}, "unknown": {"s": unknown}},
         repeat=repeat,
-        clear_hold_s=clear_hold_s,
     )
 
 
@@ -212,134 +210,42 @@ def test_last_messages_forget_a_sensor_no_longer_in_the_newest_result() -> None:
     assert set(profile.last_messages()) == {"b"}
 
 
-# The clear hold.
+# What goes out when.
 
 
-def held(hold: float = 1, repeat: float = 60) -> tuple[ActiveProfile, Sent]:
-    """A held profile that has sent ``a`` as occupied."""
-    profile, sent = active(a_profile(repeat=repeat, clear_hold_s=hold))
+def test_a_clear_goes_out_on_the_first_clear_result() -> None:
+    profile, sent = active(a_profile(repeat=60))
     profile.fresh(result({"a": OCCUPIED}))
-    sent.clear()
-    return profile, sent
-
-
-def test_a_clear_shorter_than_the_hold_never_goes_out() -> None:
-    profile, sent = held(hold=1)
     profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    profile.step([], result({"a": CLEAR}, 0.5), now=0.5)
-    profile.step(changes(a=OCCUPIED), result({"a": OCCUPIED}, 0.6), now=0.6)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0.7), now=0.7)
-    profile.step([], result({"a": CLEAR}, 1.5), now=1.5)  # Past the end of the first one.
-    assert "OFF" not in sent.bodies()
-
-
-def test_a_clear_goes_out_once_on_the_first_result_captured_at_the_end_of_the_hold() -> None:
-    profile, sent = held(hold=30)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    assert sent.bodies() == ["ON"]  # What it last reported.
-    profile.step([], result({"a": CLEAR}, 29.9), now=1)
-    assert "OFF" not in sent.bodies()
-    profile.step([], result({"a": CLEAR}, 30), now=2)
-    profile.step([], result({"a": CLEAR}, 31), now=3)
     assert sent.bodies() == ["ON", "OFF"]
 
 
-def test_until_then_the_repeat_and_fresh_report_what_was_last_sent() -> None:
-    profile, sent = held(hold=30, repeat=1)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    profile.step([], result({"a": CLEAR}, 1), now=5)
-    profile.fresh(result({"a": CLEAR}, 2))
-    assert sent.bodies() == ["ON", "ON", "ON"]
-    assert profile.last_messages()["a"].message == {"s": "ON"}
+def test_a_sensor_whose_first_report_is_clear_says_clear() -> None:
+    profile, sent = active(a_profile())
+    profile.fresh(result({"a": CLEAR}, 0))
+    assert sent.bodies() == ["OFF"]
 
 
-def test_a_break_in_clear_already_gone_from_the_newest_result_restarts_the_hold() -> None:
-    profile, sent = held(hold=30)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    profile.step([L1Change("a", OCCUPIED), L1Change("a", CLEAR)], result({"a": CLEAR}, 1), now=1)
-    profile.step([], result({"a": CLEAR}, 30.5), now=2)
-    assert "OFF" not in sent.bodies()
-    profile.step([], result({"a": CLEAR}, 31), now=3)
-    assert sent.bodies()[-1] == "OFF"
-
-
-def test_a_break_in_clear_while_sends_fail_restarts_the_hold() -> None:
-    profile, sent = held(hold=30)
-    sent.up = False
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    profile.step(changes(a=OCCUPIED), result({"a": OCCUPIED}, 1), now=1)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 2), now=2)
-    profile.step([], result({"a": CLEAR}, 31), now=3)
-    sent.up = True
-    profile.fresh(result({"a": CLEAR}, 31))
-    profile.step([], result({"a": CLEAR}, 31.5), now=4)
-    assert sent.bodies() == ["ON"]
-    profile.step([], result({"a": CLEAR}, 32), now=5)
-    assert sent.bodies() == ["ON", "OFF"]
-
-
-def test_unknown_goes_out_at_once_and_the_clear_after_it_waits_with_its_reason() -> None:
-    profile, sent = held(hold=1)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    profile.step(changes(a=NO_FRAMES), result({"a": NO_FRAMES}, 0.1), now=0.1)
-    assert sent.bodies()[-1] == "? no frames"
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0.2), now=0.2)
-    profile.step([], result({"a": CLEAR}, 1.1), now=1.1)
-    assert sent.bodies() == ["ON", "? no frames", "? no frames"]
-    profile.step([], result({"a": CLEAR}, 1.2), now=1.2)
-    assert sent.bodies()[-1] == "OFF"
-
-
-def test_occupied_and_unknown_go_out_at_once_in_a_hold() -> None:
-    profile, sent = active(a_profile(repeat=60, clear_hold_s=60))
+def test_occupied_and_unknown_go_out_at_once() -> None:
+    profile, sent = active(a_profile(repeat=60))
     profile.fresh(result({"a": CLEAR}))
     profile.step(changes(a=OCCUPIED), result({"a": OCCUPIED}), now=0)
     profile.step(changes(a=NO_FRAMES), result({"a": NO_FRAMES}), now=1)
     profile.step(changes(a=STALLED), result({"a": STALLED}), now=2)
-    assert sent.bodies()[1:] == ["ON", "? no frames", "? scoring stalled"]
+    assert sent.bodies() == ["OFF", "ON", "? no frames", "? scoring stalled"]
 
 
-def test_a_sensor_already_clear_says_unknown_until_the_hold_has_passed() -> None:
-    profile, sent = active(a_profile(clear_hold_s=1))
-    profile.fresh(result({"a": CLEAR}, 0))
-    profile.step([], result({"a": CLEAR}, 0.9), now=0)
-    assert sent.bodies() == ["? clear not yet held"]
-    profile.step([], result({"a": CLEAR}, 1), now=1)
-    assert sent.bodies() == ["? clear not yet held", "OFF"]
+def test_the_repeat_and_a_reconnect_report_the_newest_reading() -> None:
+    profile, sent = active(a_profile(repeat=1))
+    profile.fresh(result({"a": OCCUPIED}))
+    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
+    profile.step([], result({"a": CLEAR}, 1), now=5)
+    profile.fresh(result({"a": CLEAR}, 2))
+    assert sent.bodies() == ["ON", "OFF", "OFF", "OFF"]
 
 
-def test_a_sensor_a_reload_removes_is_forgotten_and_comes_back_unknown() -> None:
-    profile, sent = held(hold=60)
-    profile.step([], result({"b": CLEAR}), now=0)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR, "b": CLEAR}), now=1)
-    assert sent.bodies() == ["? clear not yet held"]
-
-
-def test_stop_during_a_hold_sends_unknown() -> None:
-    profile, sent = held(hold=60)
+def test_stop_sends_unknown() -> None:
+    profile, sent = active(a_profile())
     profile.step(changes(a=CLEAR), result({"a": CLEAR}), now=0)
     profile.stop(result({"a": CLEAR}))
-    assert sent.bodies() == ["ON", "? service stopped"]
-
-
-def test_a_hold_is_released_only_when_the_clear_that_ends_it_is_sent() -> None:
-    """The connection drops just as the hold ends: the reconnect sends the held entry, and
-    ``clear`` follows on the next pass."""
-    profile, sent = held(hold=1)
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}, 0), now=0)
-    sent.up = False
-    profile.step([], result({"a": CLEAR}, 1), now=1)
-    assert [json.loads(body)["s"] for _, body in sent.refused] == ["OFF"]
-    sent.up = True
-    profile.fresh(result({"a": CLEAR}, 1.1))
-    assert sent.bodies()[-1] == "ON"
-    profile.step([], result({"a": CLEAR}, 1.2), now=2)
-    assert sent.bodies()[-1] == "OFF"
-    assert profile.last_messages()["a"].message == {"s": "OFF"}
-
-
-def test_with_no_hold_clear_goes_out_at_once() -> None:
-    profile, sent = active(a_profile(repeat=60))
-    profile.fresh(result({"a": OCCUPIED}))
-    profile.step(changes(a=CLEAR), result({"a": CLEAR}), now=0)
-    assert sent.bodies() == ["ON", "OFF"]
+    assert sent.bodies() == ["OFF", "? service stopped"]

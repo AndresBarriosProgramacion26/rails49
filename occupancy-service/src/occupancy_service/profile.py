@@ -14,7 +14,7 @@ from occupancy_service.l1 import L1Entry
 _SHIPPED = Path(__file__).parent / "profiles"
 _KEYS = {"topic", "payload", "repeat"}
 _RAILROAD_KEYS = ("railroad_topic", "railroad_field", "railroad_stamp")
-_OPTIONAL_KEYS = {"clear_hold_s", "l0_topic", *_RAILROAD_KEYS}
+_OPTIONAL_KEYS = {"l0_topic", *_RAILROAD_KEYS}
 _STATES = ("occupied", "clear", "unknown")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 # Braces around a name with spaces or hyphens, which a reader takes for a placeholder. Braces
@@ -59,15 +59,14 @@ class RailroadTopic:
 
 @dataclass(frozen=True)
 class Profile:
-    """One loaded profile, named after its file. ``repeat`` and ``clear_hold_s`` are in seconds. A
-    ``clear_hold_s`` of 0 means no hold. An ``l0_topic`` of None means it publishes no L0. A
-    ``railroad`` of None names no railroad topic."""
+    """One loaded profile, named after its file. ``repeat`` is in seconds. An
+    ``l0_topic`` of None means it publishes no L0. A ``railroad`` of None names no railroad
+    topic."""
 
     name: str
     topic: str
     payload: Mapping[str, Message]
     repeat: float
-    clear_hold_s: float = 0
     l0_topic: str | None = None
     railroad: RailroadTopic | None = None
 
@@ -141,7 +140,6 @@ def _parse(name: str, table: dict[str, Any]) -> Profile:
         topic=_parse_topic(table["topic"]),
         payload=_parse_payload(table["payload"]),
         repeat=_parse_repeat(table["repeat"]),
-        clear_hold_s=_parse_clear_hold(table.get("clear_hold_s", 0)),
         l0_topic=_parse_l0_topic(table.get("l0_topic")),
         railroad=_parse_railroad(table),
     )
@@ -207,12 +205,6 @@ def _parse_repeat(repeat: Any) -> float:
     if type(repeat) not in (int, float) or not math.isfinite(repeat) or repeat <= 0:
         raise ValueError("repeat must be a number of seconds above 0")
     return repeat
-
-
-def _parse_clear_hold(seconds: Any) -> float:
-    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
-        raise ValueError("clear_hold_s must be a number of seconds from 0")
-    return seconds
 
 
 def _is_json(message: Message) -> bool:

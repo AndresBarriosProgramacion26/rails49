@@ -175,8 +175,4 @@ def test_last_messages_are_by_sensor_then_profile() -> None:
     sender.step([], result({"a": CLEAR}), now=0)
     messages = sender.last_messages()["a"]
     assert messages["occupancy"].message == {"state": "clear"}
-    assert messages["control"].message == {
-        "addr": "a",
-        "occupancy": "unknown",
-        "reason": "clear not yet held",
-    }
+    assert messages["control"].message == {"addr": "a", "occupancy": "clear"}

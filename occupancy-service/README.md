@@ -156,7 +156,7 @@ The fit:
 
 The check takes the newest frame on its own thread, at once and then every interval, so a slow check does not delay L1. Every sensor is `unknown` with the reason `drift` while the fit has failed or its error is past the tolerance. Models and sampling keep running through a refusal, so a fit that holds again ends it with no restart. Each fit replaces the last, with no filter across samples and no override.
 
-`latest` reports the alignment in [`drift`](LIVE.md#drift), and every MQTT profile carries the refusal as it carries any `unknown`, so a profile's hold applies to the `clear` that follows.
+`latest` reports the alignment in [`drift`](LIVE.md#drift), and every MQTT profile carries the refusal as it carries any `unknown`.
 
 | `unmeasured` | When |
 | :--- | :--- |
@@ -194,9 +194,9 @@ A client that closes or resets a connection ends that connection's thread, and n
 
 ## MQTT
 
-`occupancy_service.publisher` publishes L1 as its active profiles say, over `paho-mqtt`, on one connection that every profile shares. `PublisherSettings` holds the broker's host and port, with no authentication, and the active profiles, which default to the own-vocabulary profile only. It also holds how often to retry a lost broker (1 s), the MQTT keepalive (5 s), and the timeout of connecting (2 s). The connection has no last will: [When the service dies or hangs](#when-the-service-dies-or-hangs) says what each controller sees. The [command](#run) passes `publisher.last_messages` to `LiveServer`, so `latest` reports them. What each active profile sends, holds and last sent is an `ActiveProfile`, in `occupancy_service.active_profile`; `Publisher` keeps the thread and the connection, and hands each pass to a `Sender`, which sends L0 and runs each `ActiveProfile`.
+`occupancy_service.publisher` publishes L1 as its active profiles say, over `paho-mqtt`, on one connection that every profile shares. `PublisherSettings` holds the broker's host and port, with no authentication, and the active profiles, which default to the own-vocabulary profile only. It also holds how often to retry a lost broker (1 s), the MQTT keepalive (5 s), and the timeout of connecting (2 s). The connection has no last will: [When the service dies or hangs](#when-the-service-dies-or-hangs) says what each controller sees. The [command](#run) passes `publisher.last_messages` to `LiveServer`, so `latest` reports them. What each active profile sends and last sent is an `ActiveProfile`, in `occupancy_service.active_profile`; `Publisher` keeps the thread and the connection, and hands each pass to a `Sender`, which sends L0 and runs each `ActiveProfile`.
 
-Every sensor goes out on each connect and on each repeat, and each [L1 change](GLOSSARY.md#l1-change) goes out at once, except a `clear` that a profile [holds](#holding-clear). What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message goes out unretained at QoS 0, so the new connection sends only what is current.
+Every sensor goes out on each connect and on each repeat, and each [L1 change](GLOSSARY.md#l1-change) goes out at once. What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message goes out unretained at QoS 0, so the new connection sends only what is current.
 
 An error in the publisher's own loop, such as a connection that cannot be made, is logged once. Then the connection disconnects cleanly, and nothing more is published. The process goes on, with `latest` and `events`, and a restart publishes again.
 
@@ -209,7 +209,6 @@ A profile is a TOML file the service ships. `--profile` takes a shipped profile'
 | `topic` | The topic template. It may hold `{sensor}` and `{archive_id}`. |
 | `payload.occupied`, `payload.clear`, `payload.unknown` | What to send: a table, sent as JSON. Each may hold `{sensor}`, `occupied` also `{confidence}`, and `unknown` also `{reason}`. |
 | `repeat` | Seconds between sending every sensor, above 0. |
-| `clear_hold_s` | Optional. Seconds to [hold](#holding-clear) a `clear`, from 0. Absent or 0 means no hold. |
 | `l0_topic` | Optional. The topic of [L0](#l0), which may hold `{archive_id}`. Absent means no L0. |
 | `railroad_topic`, `railroad_field`, `railroad_stamp` | Optional, all three or none. A topic whose JSON object names the loaded railroad, which fills `{railroad}` in `--archive`, and the fields of its name and of its build's stamp. |
 
@@ -228,22 +227,6 @@ A sensor id or archive `id` that a topic holding it cannot carry, because it has
 The connection has no last will. MQTT allows one will per connection, so a will on each sensor's topic would need a connection per sensor, and a will never covered a hung service whose connection stays up. A service that is killed, whose host or network fails, that hangs, or whose publisher fails, stops sending, and the broker sends nothing for it. What each controller sees then:
 
 - `control`: its timer per sensor reads `unknown` after 3 s with no report.
-
-### Holding `clear`
-
-One frame the classifier gets wrong would put `clear` on the topic in the middle of a train. Control takes the first `clear` after `occupied` on an entry sensor for the train's tail, so a profile can hold `clear` back.
-
-The hold lowers how often a sensor reads `clear` in the middle of a train and does not rule it out: a `clear` lasting longer than the hold is still published.
-
-With `clear_hold_s` set, a sensor whose last reported state on that profile is not `clear` publishes `clear` only once every result has read `clear` for that long. The time runs from the capture time of the first `clear` frame, and any other result restarts it, including one that came while the broker was gone. `clear` goes out on the first result captured at or after the end of the hold, so with the frames stopped it does not go out: a sensor goes `unknown` first.
-
-- Until then the profile keeps reporting the last state it published, with its `reason` if it has one, on each repeat and each connect. A sensor that was `unknown` stays `unknown`, so a wrong `clear` right after an outage is held too.
-- `occupied` and `unknown` go out at once, as do `unknown` at startup and on a clean stop.
-- A hold ends only once its `clear` has gone out. Where the connection drops just as the hold ends, the reconnect sends the state held, and `clear` follows on the next pass.
-- The state is kept per sensor and per profile. A sensor with nothing reported yet, because a reload added it or because it was already `clear` when the service connected, says `unknown` with the reason `clear not yet held`. A sensor a reload removes is forgotten.
-- `last_messages` in `latest` shows what the profile sent, so it can differ from L1 for up to the hold. L1 and the rest of the [live contract](LIVE.md) do not change.
-
-The hold makes `clear` later, so control releases a block or transit up to that much later. Where a far sensor is `unknown`, control stops a train on the entry sensor's `clear`, so the train runs on by its speed times the hold: about 10 cm at 104 mm/s and 1 s.
 
 ### The shipped profiles
 
@@ -266,12 +249,11 @@ state = "unknown"
 reason = "{reason}"
 ```
 
-`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It holds `clear` for 1 s, which rails49/occupancy-service#18 measures on real trains. It reads the loaded railroad from `tc49/layout/state/railroad` (`control/docs/BUS.md`):
+`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It reads the loaded railroad from `tc49/layout/state/railroad` (`control/docs/BUS.md`):
 
 ```toml
 topic = "tc49/layout/sensor"
 repeat = 0.9
-clear_hold_s = 1
 railroad_topic = "tc49/layout/state/railroad"
 railroad_field = "name"
 railroad_stamp = "at"

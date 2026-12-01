@@ -6,7 +6,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -108,14 +108,12 @@ def profile_file(
     occupied: str = '{ state = "occupied", confidence = "{confidence}" }',
     clear: str = '{ state = "clear" }',
     unknown: str = '{ state = "unknown", reason = "{reason}" }',
-    clear_hold_s: float = 0,
 ) -> str:
     """A profile that differs from the own-vocabulary one where a test needs it to."""
     path = folder / f"{name}.toml"
     path.write_text(f"""
 topic = "{topic}"
 repeat = {repeat}
-clear_hold_s = {clear_hold_s}
 [payload]
 occupied = {occupied}
 clear = {clear}
@@ -166,7 +164,6 @@ def test_own_vocabulary_topics_and_payloads(broker: Broker) -> None:
 def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(broker: Broker) -> None:
     source = FakeResults({"a": OCCUPIED, "b": CLEAR, "c": NO_FRAMES})
     with subscribed(broker) as subscriber, publishing(source, settings_for(broker, "control")):
-        # The profile's hold: b's clear comes about 1 s after the first message.
         subscriber.wait_for(lambda m: payload(m) == {"addr": "b", "occupancy": "clear"})
         by_addr = {payload(message)["addr"]: payload(message) for message in subscriber.messages}
         assert by_addr == {
@@ -387,8 +384,10 @@ def test_last_messages_hold_the_newest_per_sensor_and_profile(
         assert before.utcoffset() is not None
         source.show({"a": OCCUPIED})
         wait_for(
-            lambda: publisher.last_messages()["a"]["occupancy"].message
-            == {"state": "occupied", "confidence": 0.93}
+            lambda: (
+                publisher.last_messages()["a"]["occupancy"].message
+                == {"state": "occupied", "confidence": 0.93}
+            )
         )
         assert publisher.last_messages()["a"]["occupancy"].time > before
 
@@ -413,25 +412,21 @@ def test_the_real_service_reports_what_it_sent_in_latest(broker: Broker, tmp_pat
             server.stop()
 
 
-def test_a_clear_that_stands_for_the_hold_is_published_once_at_the_end_of_it(
-    broker: Broker, tmp_path: Path
-) -> None:
-    path = profile_file(tmp_path, repeat=60, clear_hold_s=0.4)
+def test_a_clear_is_published_on_the_first_clear_result(broker: Broker, tmp_path: Path) -> None:
+    path = profile_file(tmp_path, repeat=60)
     source = FakeResults({"a": OCCUPIED})
     with subscribed(broker) as subscriber, publishing(source, settings_for(broker, path)):
         wait_for(lambda: subscriber.on("own/a"))
         cleared_at = time.monotonic()
         source.show({"a": CLEAR})
         message = subscriber.wait_for(lambda m: payload(m)["state"] == "clear")
-        assert 0.4 <= message.at - cleared_at < 1.5
+        assert message.at - cleared_at < 0.4
         time.sleep(0.3)
         assert states(subscriber).count("clear") == 1
 
 
-def test_a_reconnect_during_a_hold_reports_the_last_published_state(
-    broker: Broker, tmp_path: Path
-) -> None:
-    path = profile_file(tmp_path, repeat=0.2, clear_hold_s=60)
+def test_a_reconnect_reports_the_newest_reading(broker: Broker, tmp_path: Path) -> None:
+    path = profile_file(tmp_path, repeat=0.2)
     source = FakeResults({"a": OCCUPIED})
     with publishing(source, settings_for(broker, path)):
         with subscribed(broker) as before:
@@ -442,39 +437,7 @@ def test_a_reconnect_during_a_hold_reports_the_last_published_state(
         broker.start()
         with subscribed(broker) as after:
             wait_for(lambda: len(after.on("own/a")) >= 2)
-            assert set(states(after)) == {"occupied"}
-
-
-def test_a_hold_leaves_l1_and_its_change_count_alone(broker: Broker, tmp_path: Path) -> None:
-    """On the real loop, with frames going on through the hold."""
-    archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
-    source = FakeSource()
-    scores = {"s1": 0.9}
-    loop = L1Loop(L1Settings(archive), source, FakeScorer(scores))
-    path = profile_file(tmp_path, repeat=60, clear_hold_s=0.4)
-
-    def next_frame_until(done: Callable[[], Any]) -> None:
-        def seen() -> Any:
-            source.show()
-            time.sleep(0.02)
-            return done()
-
-        wait_for(seen)
-
-    with (
-        running(loop),
-        subscribed(broker) as subscriber,
-        publishing(loop, settings_for(broker, path)),
-    ):
-        next_frame_until(lambda: "occupied" in states(subscriber, "own/s1"))
-        scores["s1"] = 0.1
-        next_frame_until(lambda: loop.latest().l1["s1"] == CLEAR)
-        cleared_at = time.monotonic()
-        assert loop.stats().changes["s1"] == 2  # From unknown to occupied, then to clear.
-        assert "clear" not in states(subscriber, "own/s1")
-        next_frame_until(lambda: "clear" in states(subscriber, "own/s1"))
-        assert time.monotonic() - cleared_at >= 0.3
-        assert loop.stats().changes["s1"] == 2
+            assert set(states(after)) == {"clear"}
 
 
 def test_no_python_file_under_src_names_the_controller() -> None:

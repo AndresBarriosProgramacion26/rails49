@@ -192,8 +192,7 @@ class Sender:
         self._l0_seen: L0 | None = None  # The newest L0 this has sent, or passed over.
 
     def step(self, changes: Sequence[L1Change], newest: L1Result, now: float) -> None:
-        """``changes`` and ``now`` are those of ``ActiveProfile.step``. A change is told to the
-        holds with no connection up too, as a break in ``clear`` restarts a hold."""
+        """``changes`` and ``now`` are those of ``ActiveProfile.step``."""
         if self._connection is not None and self._connection.take_fresh():
             for active in self._active.values():
                 active.fresh(newest)
