@@ -32,10 +32,11 @@ value that is this deployment's rather than the railroad's:
   on, where the mirror's face serves it (`log.py`). Left out, the log reaches
   `docker logs` alone.
 
-Neither the drain period nor the poll nor the backoff is a flag — nothing
-outside this process has an opinion about how often it takes what the broker's
-network thread left waiting, and what the station is asked and how often a
-lost link is retried are the translator's own (`translator.py`).
+Neither the period nor the poll nor the backoff is a flag. The loop takes a
+row when it arrives, and the period is only the longest it waits with nothing
+arriving, which nothing outside this process has an opinion about; what the
+station is asked and how often a lost link is retried are the translator's own
+(`translator.py`).
 
 **The id names the broker's client too**, `tc49-<id>`, where the other apps
 name themselves after the package. This is the one app a railroad may run
@@ -64,7 +65,8 @@ script, so that what a connect replays goes out through the handlers that are
 going to run (control#333, control ADR-0054).
 
 Then the loop: `DccEx.run()` keeping the link, `DccEx.following()` asking the
-store for the script, and a drain beside them.
+store for the script, and beside them a wait for the bus (`MqttBus.wait`, on a
+worker thread so the loop runs on) and a drain each time it returns.
 
 **asyncio owns this process**, so the thread that drains the bus is the thread
 that writes to the station and no write is marshalled across one
@@ -110,9 +112,9 @@ from dccex.translator import (
 )
 
 PERIOD_S = 0.1
-"""Seconds between drains of the bus. This only bounds how long what arrives
-sits in the queue the client's network thread fills before this thread
-delivers it, so it stays small."""
+"""The longest the loop waits for the bus with nothing arriving. A row is
+taken when it arrives; this bounds how long a stop or a new script waits to
+be seen."""
 
 BROKER_S = 5.0
 """How long one wait for the broker lasts before it is said again. The wait is
@@ -266,7 +268,7 @@ def serve(
     app.asks()
     log(f"railroad '{app.railroad}'")
     _retained(bus, stop, retained_s)
-    log(f"up as '{id}' on {host}:{port}, draining every {period_s}s")
+    log(f"up as '{id}' on {host}:{port}, taking each row as it arrives")
     asyncio.run(_driving(app, bus, stop, period_s))
     if app.changed:
         log("the script changed: the railroad is down and this process is ending")
@@ -311,8 +313,12 @@ def _retained(bus: MqttBus, stop: threading.Event, timeout_s: float) -> None:
 async def _driving(
     app: DccEx, bus: MqttBus, stop: threading.Event, period_s: float
 ) -> None:
-    """The link, the script and the drain, on the one loop, until the process
+    """The link, the script and the bus, on the one loop, until the process
     ends.
+
+    The wait for a row runs on a worker thread and returns as one arrives or
+    after `period_s`; the drain runs here, on the loop thread. The stop and
+    the script are looked at once a turn, so either is seen within a period.
 
     Ctrl-C arrives here as a cancellation, `asyncio.run` cancelling the task
     it is waiting on, so the stand-down is in a `finally` and the interrupt

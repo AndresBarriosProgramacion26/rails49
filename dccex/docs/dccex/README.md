@@ -676,11 +676,12 @@ is a railroad's. The id names the broker's client too, `tc49-<id>`: this is the
 one app a railroad may run twice, and two clients sharing a client id take
 turns disconnecting each other.
 
-The drain period, the poll, the reconnect backoff and how often the store is
-asked are not flags. Nothing outside the process has an opinion about them,
-and what the station is asked, how long it may go without answering before the
-link falls, how often a lost link is retried and how often a script is asked
-for are this app's own.
+The period, the poll, the reconnect backoff and how often the store is asked
+are not flags. The loop takes a row off the bus when it arrives, and the period
+is only the longest it waits with nothing arriving. Nothing outside the process
+has an opinion about these, and what the station is asked, how long it may go
+without answering before the link falls, how often a lost link is retried and
+how often a script is asked for are this app's own.
 
 Coming up is the broker, then the railroad, then the script, then the desired
 picture, then the link. The two rows the constructor states are publishes, and
@@ -727,7 +728,9 @@ from inside a bus subscriber, so whichever thread drains the bus is the thread
 that writes to the station: with the loop owning the process every subscriber
 already runs on the loop thread and that write is where it belongs. Under
 `python -m dccex` the drain is a coroutine beside `run()`, and the MQTT client's
-network thread only appends to the queue that drain empties. Putting this app on
+network thread only appends to the queue that drain empties. The coroutine waits
+for the queue on a worker thread (`MqttBus.wait`) and drains on the loop thread
+when it returns. Putting this app on
 a daemon thread under a synchronous owner would mean marshalling with
 `call_soon_threadsafe` — a cross-thread write where none exists today.
 
