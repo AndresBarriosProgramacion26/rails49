@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from email.message import Message
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,6 +39,7 @@ from occupancy_service.drift import (
     in_reference_pose,
     luma_of,
 )
+from occupancy_service.flip import EveryFrame, FlipTimer
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
@@ -51,6 +53,7 @@ _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
 _CREATE = f"{_BASE}/archive.r49"
 _ALIGN = f"{_BASE}/align"
+_FLIP = f"{_BASE}/flip"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -92,6 +95,7 @@ class LiveServer:
         last_messages: Callable[[], Mapping[str, Mapping[str, LastMessage]]] | None = None,
         railroad: Callable[[], str | None] | None = None,
         archive: str | None = None,
+        camera: EveryFrame | None = None,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -100,7 +104,8 @@ class LiveServer:
         with no archive and for the path of one to create. Without it no railroad is known.
         ``archive`` is the archive's path, with ``{railroad}`` in it or not, where an archive may
         be created. Without it none is. The answer with no archive names the railroad only when
-        the path has ``{railroad}`` in it.
+        the path has ``{railroad}`` in it. ``camera`` is the capture, for ``flip``. Without it
+        there is no such path.
         """
         self.settings = settings
         self.loop = loop
@@ -113,6 +118,7 @@ class LiveServer:
             if archive is None
             else ArchiveCreator(archive, railroad or (lambda: None), loop.open)
         )
+        self.flips = None if camera is None else FlipTimer(camera)
         self.stopping = threading.Event()
         # A frame's id starts again at 1 on a restart, and a reader's id from before one must not
         # read as a frame still to come.
@@ -190,8 +196,11 @@ class _Handler(BaseHTTPRequestHandler):
         self._write(self._delete)
 
     def do_POST(self) -> None:
-        if self.path.partition("?")[0] == _ALIGN:
+        path = self.path.partition("?")[0]
+        if path == _ALIGN:
             self._align()
+        elif path == _FLIP and self.live.flips is not None:
+            self._flip(self.live.flips)
         else:
             self._unread = _body_length(self.headers)
             self._refuse(404)
@@ -378,6 +387,25 @@ class _Handler(BaseHTTPRequestHandler):
                     self._reply(_jpeg(image), "image/jpeg", no_store=True)
             except Refused as refused:
                 self._refuse(refused.status, refused.rule)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
+    def _flip(self, flips: FlipTimer) -> None:
+        """Answer with the camera's delay for a flip at the moment the request arrived. The
+        README's Camera calibration section owns what it answers."""
+        flipped_at = datetime.now(UTC)
+        self._unread = _body_length(self.headers)
+        try:
+            if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                self._refuse(403)
+                return
+            if self._unread is None:
+                self._refuse(411)
+                return
+            for _ in self._body():
+                pass
+            body = _json({"delay_ms": flips.delay_ms(flipped_at)})
+            self._reply(body, "application/json", no_store=True)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 

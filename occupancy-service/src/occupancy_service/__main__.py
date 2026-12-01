@@ -162,6 +162,7 @@ def _built(
             publisher.last_messages,
             None if railroad is None else railroad.name,
             args.archive,
+            capture,
         )
     except (OSError, UnicodeError) as error:  # A host name too long for IDNA is a UnicodeError.
         raise _Refused(

@@ -31,7 +31,7 @@ _POLL = 0.05  # Seconds between looks at the pipe, the hang limit and stop().
 _FRAME_POLL = 0.01  # Seconds between looks for a new frame.
 _READ_SIZE = 1 << 16
 _SOI, _EOI, _SOS = 0xD8, 0xD9, 0xDA
-_UNDECODABLE = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
+UNDECODABLE = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
 _MJPEG_SIZES = re.compile(r"Compressed:\s*mjpeg\s*:[^:]*:(.*)")
 _SIZE = re.compile(r"\b(\d+)x(\d+)\b")
 
@@ -116,7 +116,7 @@ def decode(jpeg: bytes) -> npt.NDArray[np.uint8] | None:
     try:
         with Image.open(io.BytesIO(jpeg)) as image:
             return np.asarray(image.convert("RGB"))
-    except _UNDECODABLE as error:
+    except UNDECODABLE as error:
         _log.warning("dropping a frame that does not decode: %s", error)
         return None
 

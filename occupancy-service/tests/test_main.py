@@ -140,6 +140,13 @@ def test_conforms_to_the_live_contract(tmp_path: Path, camera: FakeFfmpeg, archi
         assert check(service.base, timeout=5) == []
 
 
+def test_a_flip_is_answered(tmp_path: Path, camera: FakeFfmpeg, archive: Path) -> None:
+    with started(tmp_path, camera, archive) as service:
+        flip = urllib.request.Request(f"{service.base}/flip", method="POST")
+        with urllib.request.urlopen(flip, timeout=5) as response:
+            assert json.loads(response.read()) == {"delay_ms": None}
+
+
 def test_latest_names_the_engine_and_device_of_the_flags(
     tmp_path: Path, camera: FakeFfmpeg, archive: Path
 ) -> None:

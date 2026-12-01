@@ -3,6 +3,7 @@ that a test drives by hand."""
 
 import io
 import json
+import queue
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -89,18 +90,32 @@ def write_archive(
 
 class FakeSource:
     """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
-    the service ``age_ms`` before it is shown."""
+    the service ``age_ms`` before it is shown. ``queues`` holds one queue per reader inside
+    ``every_frame()``."""
 
     def __init__(self) -> None:
         self.state: Any = "ok"
         self.next_id = 1
         self.frame: Frame | None = None
+        self.queues: list[queue.SimpleQueue[Frame]] = []
 
     def show(self, data: bytes | None = None, age_ms: float = 0.0) -> Frame:
         arrived_at = datetime.now(UTC) - timedelta(milliseconds=age_ms)
         self.frame = Frame(jpeg() if data is None else data, self.next_id, arrived_at)
         self.next_id += 1
+        for frames in self.queues:
+            frames.put(self.frame)
         return self.frame
+
+    @contextmanager
+    def every_frame(self) -> Iterator[tuple[Frame | None, queue.SimpleQueue[Frame]]]:
+        frames: queue.SimpleQueue[Frame] = queue.SimpleQueue()
+        newest = self.frame
+        self.queues.append(frames)
+        try:
+            yield newest, frames
+        finally:
+            self.queues.remove(frames)
 
     def latest(self) -> Frame | None:
         return self.frame
