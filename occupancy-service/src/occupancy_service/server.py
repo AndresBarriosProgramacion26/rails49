@@ -493,7 +493,7 @@ def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) 
         "l1": {id: _entry(entry) for id, entry in result.l1.items()},
         "scores": {} if frame is None else {id: float(p) for id, p in result.scores.items()},
         "changes": {id: stats.changes.get(id, 0) for id in result.l1},
-        "timings": _timings(stats, frame is not None),
+        "timings": _timings(stats),
         "camera": _camera(stats.camera),
     }
     if result.threshold is not None:
@@ -559,9 +559,9 @@ def _drift(drift: DriftReading | DriftUnmeasured) -> dict[str, Any]:
     }
 
 
-def _timings(stats: L1Stats, has_frame: bool) -> dict[str, float]:
-    """The rate, the detector's times where it has them, and with a frame served, that frame's
-    stage times where it has them."""
+def _timings(stats: L1Stats) -> dict[str, float]:
+    """The rate, the detector's times where it has them, and the window's stage times, sensors
+    scored and service delay and spread where it has them."""
     timings = {"rate_fps": stats.rate_fps}
     if stats.l0 is not None:
         l0 = {
@@ -570,14 +570,20 @@ def _timings(stats: L1Stats, has_frame: bool) -> dict[str, float]:
             "l0_age_ms": stats.l0.age_ms,
         }
         timings |= {name: value for name, value in l0.items() if value is not None}
-    if has_frame:
-        stages = {
-            "capture_ms": stats.capture_ms,
-            "decode_ms": stats.decode_ms,
-            "cut_ms": stats.cut_ms,
-            "classify_ms": stats.classify_ms,
+    stages = {
+        "capture_ms": stats.capture_ms,
+        "decode_ms": stats.decode_ms,
+        "cut_ms": stats.cut_ms,
+        "classify_ms": stats.classify_ms,
+    }
+    timings |= {name: ms for name, ms in stages.items() if ms is not None}
+    if stats.sensors is not None:
+        low, high = np.percentile(stats.service_ms, [5, 95])
+        timings |= {
+            "sensors": stats.sensors,
+            "service_delay_ms": float(np.mean(stats.service_ms)),
+            "service_spread_ms": float(high - low),
         }
-        timings |= {name: ms for name, ms in stages.items() if ms is not None}
     return timings
 
 

@@ -7,7 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -88,15 +88,17 @@ def write_archive(
 
 
 class FakeSource:
-    """A capture source a test drives by hand. Each frame it is shown gets the next id."""
+    """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
+    the service ``age_ms`` before it is shown."""
 
     def __init__(self) -> None:
         self.state: Any = "ok"
         self.next_id = 1
         self.frame: Frame | None = None
 
-    def show(self, data: bytes | None = None) -> Frame:
-        self.frame = Frame(jpeg() if data is None else data, self.next_id, datetime.now(UTC))
+    def show(self, data: bytes | None = None, age_ms: float = 0.0) -> Frame:
+        arrived_at = datetime.now(UTC) - timedelta(milliseconds=age_ms)
+        self.frame = Frame(jpeg() if data is None else data, self.next_id, arrived_at)
         self.next_id += 1
         return self.frame
 
@@ -131,10 +133,12 @@ class FakeScorer:
     """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
     outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
     pixels from the sensor's position. With ``gate`` it waits there before it answers. Its patch
-    shape is the packaged model's."""
+    shape is the packaged model's. It reports ``cut_ms`` and ``classify_ms`` as its stage times."""
 
     threshold = 0.5
     shape = Shape(across_g=3.0, along_g=6.0, dpt=16.0)
+    cut_ms = 1.0
+    classify_ms = 2.0
 
     def __init__(self, scores: Mapping[str, float], gate: threading.Event | None = None) -> None:
         self.scores = scores
@@ -162,7 +166,7 @@ class FakeScorer:
                 results[s.id] = classifier.Result(self.scores[s.id], patch)
             else:
                 results[s.id] = classifier.Result(None, None)
-        return Scoring(results, cut_ms=1.0, classify_ms=2.0)
+        return Scoring(results, self.cut_ms, self.classify_ms)
 
 
 def aligned(dx: float = 0.0, error_px: float = 0.0) -> Alignment:

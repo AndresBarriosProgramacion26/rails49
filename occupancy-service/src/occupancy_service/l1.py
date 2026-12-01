@@ -6,6 +6,7 @@ import math
 import os
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,7 +58,7 @@ from occupancy_service.l1_changes import L1Changes, L1Subscription
 _log = logging.getLogger(__name__)
 
 _WATCH_EVERY = 0.05  # Seconds between looks for a change that no new result brings.
-_RATE_WINDOW = 2.0  # Seconds of results the overall rate is measured over.
+_RATE_WINDOW = 2.0  # Seconds of results the rate and the times of ``L1Stats`` are taken over.
 _JOIN_WAIT = 2.0  # Seconds stop() waits for a thread, which may be stuck in a scorer.
 
 _NO_FRAMES = "no frames"
@@ -155,13 +156,17 @@ class DetectorState:
 
 @dataclass(frozen=True)
 class L1Stats:
-    """The newest result's stage times in milliseconds, with the rate of results, the camera and
-    the count of L1 changes per sensor.
+    """The results of the last 2 s: their mean stage times in milliseconds, their service times,
+    the sensors scored on the newest, and their rate; with the camera and the count of L1 changes
+    per sensor.
 
-    ``capture_ms`` runs from the frame reaching the service to the loop taking it. A time is None
-    before any result, and ``cut_ms`` and ``classify_ms`` also when that result was not scored.
-    ``l0`` holds the detector's, and ``detector`` whether it loaded. Both are None with no
-    detector. ``classifier`` is where the model the settings name runs, None until it loads.
+    ``capture_ms`` runs from the frame reaching the service to the loop taking it. A service time
+    runs from the frame reaching the service to its L1 being ready to send. ``service_ms`` holds
+    one per result, oldest first. A stage time is None with no result in the window, and
+    ``cut_ms`` and ``classify_ms`` also when no result in it was scored; ``sensors`` is None with
+    no result in it. A sensor outside the frame is not scored. ``l0`` holds the detector's, and
+    ``detector`` whether it loaded. Both are None with no detector. ``classifier`` is where the
+    model the settings name runs, None until it loads.
     """
 
     capture_ms: float | None
@@ -171,6 +176,8 @@ class L1Stats:
     rate_fps: float
     camera: CaptureStatus
     changes: Mapping[str, int]
+    sensors: int | None = None
+    service_ms: tuple[float, ...] = ()
     l0: L0Stats | None = None
     detector: DetectorState | None = None
     classifier: Choice | None = None
@@ -301,10 +308,17 @@ class _Scored:
     decode_ms: float
     cut_ms: float | None = None
     classify_ms: float | None = None
+    sensors: int = 0  # The sensors given to the scorer.
     scores: Mapping[str, float] = field(default_factory=dict)
     patches: Mapping[str, npt.NDArray[np.uint8]] = field(default_factory=dict)
     wrong_frame_size: bool = False
     homography: tuple[float, ...] | None = None
+
+
+def _mean(values: Sequence[float | None]) -> float | None:
+    """The mean of the values that are not None, None with none."""
+    known = [value for value in values if value is not None]
+    return sum(known) / len(known) if known else None
 
 
 def _stand_in(detector: Detector, engine: str, device: str | None) -> Detector:
@@ -459,7 +473,9 @@ class L1Loop:
         self._scored: _Scored | None = None
         self._scored_at = 0.0
         self._camera_ok_since: float | None = None
-        self._newest_times: _Scored | None = None  # Outlasts ``_scored`` when the camera is lost.
+        # Each result of the last 2 s, when it was ready and its service time, oldest first. It
+        # outlasts ``_scored`` when the camera is lost.
+        self._window: deque[tuple[float, _Scored, float]] = deque()
         self._results = Rate(_RATE_WINDOW)
         self._changes = L1Changes()
         self._stopping = threading.Event()
@@ -584,25 +600,33 @@ class L1Loop:
         return self.read()[1]
 
     def read(self) -> tuple[L1Result, L1Stats]:
-        """``latest()`` and ``stats()`` at one moment. A result that has a frame comes with that
-        frame's stage times."""
+        """``latest()`` and ``stats()`` at one moment."""
         with self._lock:
             result = self._advance()
-            times = self._newest_times
-            rate = self._results.per_second(time.monotonic())
+            now = time.monotonic()
+            rate = self._results.per_second(now)
+            self._forget(now)
+            window = [scored for _, scored, _ in self._window]
             l0_stats = self._l0_loop.newest()[1] if self._l0_loop is not None else None
             return result, L1Stats(
-                capture_ms=times.capture_ms if times is not None else None,
-                decode_ms=times.decode_ms if times is not None else None,
-                cut_ms=times.cut_ms if times is not None else None,
-                classify_ms=times.classify_ms if times is not None else None,
+                capture_ms=_mean([scored.capture_ms for scored in window]),
+                decode_ms=_mean([scored.decode_ms for scored in window]),
+                cut_ms=_mean([scored.cut_ms for scored in window]),
+                classify_ms=_mean([scored.classify_ms for scored in window]),
                 rate_fps=rate,
                 camera=self._source.status(),
                 changes=self._changes.counts(),
+                sensors=window[-1].sensors if window else None,
+                service_ms=tuple(service_ms for _, _, service_ms in self._window),
                 l0=l0_stats,
                 detector=self._detector_state,
                 classifier=self._classifier_choice,
             )
+
+    def _forget(self, now: float) -> None:
+        """Drops the results older than the window. The caller holds the lock."""
+        while self._window and self._window[0][0] < now - _RATE_WINDOW:
+            self._window.popleft()
 
     def _start_detector(self) -> None:
         """Loads the detector once, as the model loads, and starts its loop. A detector that does
@@ -694,10 +718,12 @@ class L1Loop:
             with self._lock:
                 if self._paused:
                     return  # Scored as the pause came.
-                self._scored, self._scored_at, self._newest_times = scored, now, scored
+                self._scored, self._scored_at = scored, now
                 self._power_off_shown = False
                 self._results.add(now)
                 self._advance()
+                self._window.append((now, scored, scored.frame.age_ms()))
+                self._forget(now)
 
     def _watch(self) -> None:
         while not self._stopping.wait(_WATCH_EVERY):
@@ -749,6 +775,7 @@ class L1Loop:
             decode_ms,
             scoring.cut_ms,
             scoring.classify_ms,
+            len(inside),
             scores={
                 id: result.p_occupied
                 for id, result in results.items()

@@ -349,6 +349,24 @@ def test_latest_carries_the_optional_fields(tmp_path: Path) -> None:
     assert "patches" not in fields
 
 
+def test_latest_gives_the_sensors_scored_and_the_service_delay_and_spread(
+    tmp_path: Path,
+) -> None:
+    # s3 lies outside the 320 × 240 frame.
+    sensors = {"s1": (160.0, 120.0), "s2": (170.0, 120.0), "s3": (400.0, 120.0)}
+    with live(folder_archive(tmp_path, sensors), {"s1": 0.9, "s2": 0.1}) as service:
+        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show())
+        timings = read_latest(service).fields["timings"]
+        assert check(service.base) == []
+
+    assert timings["sensors"] == 2
+    # One frame took 1000 ms more than the other: a mean of 500 ms and over it, and a spread of
+    # 900 ms, the 95th percentile of two times less their 5th.
+    assert 500 <= timings["service_delay_ms"] < 550
+    assert 850 < timings["service_spread_ms"] < 950
+
+
 def test_latest_names_l0s_own_frame_when_the_detector_is_slower(tmp_path: Path) -> None:
     detector = FakeDetector([detection(160, 120, length=48, angle=0.25, confidence=0.7)])
     settings = {"detect_every": 60}
@@ -534,7 +552,17 @@ def test_with_the_camera_lost_only_the_json_part_and_with_frames_again_a_full_an
     assert lost.fields["camera"]["state"] == "lost"
     assert lost.fields["scores"] == {}
     assert lost.fields["patches"] == {}
-    assert lost.fields["timings"].keys() == {"rate_fps"}  # No stage times of a frame not served.
+    # The window's figures outlast the frame.
+    assert lost.fields["timings"].keys() == {
+        "rate_fps",
+        "capture_ms",
+        "decode_ms",
+        "cut_ms",
+        "classify_ms",
+        "sensors",
+        "service_delay_ms",
+        "service_spread_ms",
+    }
     assert back.parts["frame"].body == frame.jpeg
     assert back.fields["camera"]["state"] == "ok"
     assert back.fields["l1"]["s1"]["state"] == "occupied"
