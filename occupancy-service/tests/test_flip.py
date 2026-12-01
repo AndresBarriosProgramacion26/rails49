@@ -132,6 +132,22 @@ def test_a_flip_with_no_change_answers_null_after_1_s() -> None:
         assert 0.9 < time.monotonic() - start < 2
 
 
+def test_a_flip_that_arrives_while_another_is_awaited_answers_null_at_once() -> None:
+    with serving() as service:
+        service.source.show(WHITE)
+        service.flip()
+        service.source.show(BLACK)
+        with awaited_flip(service) as answer:
+            start = time.monotonic()
+            second = service.flip()
+            took = time.monotonic() - start
+            service.source.show(WHITE)
+        _, first = answer.result()
+    assert second == (200, {"delay_ms": None})
+    assert took < 0.5
+    assert first["delay_ms"] > 0  # The first is timed as if the second had not come.
+
+
 def test_two_frames_arriving_close_together_are_both_checked() -> None:
     with serving() as service:
         service.source.show(WHITE)

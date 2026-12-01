@@ -79,7 +79,8 @@ def _arrivals(frames: queue.SimpleQueue[Frame], until: datetime) -> Iterator[tup
 
 class FlipTimer:
     """Times each flip against every frame of ``camera`` that follows it, one flip at a time.
-    The levels are the centre brightness seen before each of the last two flips."""
+    The levels are the centre brightness seen before each of the last two flips. A flip that
+    comes while another is awaited is not timed, and is not one of those two."""
 
     def __init__(self, camera: EveryFrame) -> None:
         self._camera = camera
@@ -88,13 +89,18 @@ class FlipTimer:
 
     def delay_ms(self, flipped_at: datetime) -> float | None:
         """The camera's delay for a flip at ``flipped_at``: the milliseconds until the first frame
-        that shows it arrived. None when none arrived within 1 s, for the first flip, and with no
-        frame before the flip."""
-        with self._lock, self._camera.every_frame() as (newest, frames):
-            level = None if newest is None else centre_brightness(newest.jpeg)
-            last_level, self._last_level = self._last_level, level
-            if level is None:
-                return None
-            return flip_delay_ms(
-                _arrivals(frames, flipped_at + _WAIT), flipped_at.timestamp(), level, last_level
-            )
+        that shows it arrived. None when none arrived within 1 s, for the first flip, with no
+        frame before the flip, and at once while another flip is awaited."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            with self._camera.every_frame() as (newest, frames):
+                level = None if newest is None else centre_brightness(newest.jpeg)
+                last_level, self._last_level = self._last_level, level
+                if level is None:
+                    return None
+                return flip_delay_ms(
+                    _arrivals(frames, flipped_at + _WAIT), flipped_at.timestamp(), level, last_level
+                )
+        finally:
+            self._lock.release()
