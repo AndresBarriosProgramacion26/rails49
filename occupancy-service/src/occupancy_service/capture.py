@@ -154,7 +154,7 @@ def jpeg_size(jpeg: bytes) -> tuple[int, int] | None:
     try:
         with Image.open(io.BytesIO(jpeg)) as image:
             return image.size
-    except _UNDECODABLE:
+    except UNDECODABLE:
         return None
 
 
@@ -385,12 +385,12 @@ class Capture:
                 return
 
     def _publish(self, jpeg: bytes) -> None:
-        now = time.monotonic()
+        now, arrived_at = time.monotonic(), datetime.now(UTC)
         size = jpeg_size(jpeg)
         with self._lock:
             if size is not None:
                 self._frame_size = size
-            self._latest = Frame(jpeg, self._next_id, datetime.now(UTC))
+            self._latest = Frame(jpeg, self._next_id, arrived_at)
             for frames in self._queues:
                 frames.put(self._latest)
             self._next_id += 1
