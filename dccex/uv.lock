@@ -649,7 +649,7 @@ wheels = [
 [[package]]
 name = "tc49"
 version = "0.1.0"
-source = { git = "https://github.com/rails49/control?branch=main#27925d4e6bcf486caa0ca37fd3218da5d20b69a8" }
+source = { git = "https://github.com/rails49/control?branch=main#eb2b80eb53f017f6a1a3af83967c92a716262e73" }
 dependencies = [
     { name = "paho-mqtt" },
     { name = "pyyaml" },
