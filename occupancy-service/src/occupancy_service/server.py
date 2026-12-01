@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import mimetypes
+import os
 import secrets
 import socket
 import threading
@@ -34,6 +35,7 @@ from occupancy_service.archive_writer import (
     Refused,
     can_name,
     etag_of,
+    temp_beside,
 )
 from occupancy_service.camera_delay import CameraDelay, CameraDelays, camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
@@ -49,7 +51,7 @@ from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
 from occupancy_service.railroad import PLACEHOLDER
-from occupancy_service.row import Row, RowRefused, row_asked, save_frame
+from occupancy_service.row import Row, RowRefused, row_asked
 from occupancy_service.sensor_bench import Bench, StoredBench, bench_json
 from occupancy_service.setup import Processor, classifier_version
 
@@ -477,7 +479,7 @@ class _Handler(BaseHTTPRequestHandler):
                     self._refuse(500)
                     return
                 try:
-                    name = save_frame(frames, row.frame)
+                    name = _save_frame(frames, row.frame)
                 except OSError:
                     _log.exception("saving a row's frame failed")
                     self._refuse(500)
@@ -766,6 +768,16 @@ def _camera(status: CaptureStatus) -> dict[str, Any]:
         width, height = status.frame_size
         camera["mode_got"] = {"width": width, "height": height}
     return camera
+
+
+def _save_frame(folder: Path, frame: Frame) -> str:
+    """Write ``frame``'s JPEG bytes to ``folder``, which this makes if need be, under the name of
+    when it arrived, in UTC, and give that name. The bytes go to a dot-named temp file in the
+    folder, are flushed to disk, then renamed. Raises the ``OSError`` when they cannot."""
+    name = frame.arrived_at.astimezone(UTC).strftime("%Y%m%dT%H%M%S.%fZ") + ".jpg"
+    with temp_beside(folder / name, [frame.jpeg]) as temp:
+        os.replace(temp, folder / name)
+    return name
 
 
 def _row_json(row: Row, frame: str) -> dict[str, Any]:

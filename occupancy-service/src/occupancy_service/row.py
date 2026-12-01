@@ -1,16 +1,11 @@
-"""A row of points along a track past a sensor: where the points go, what a row holds once
-scored, and the frame it was scored on, saved. The README's Scoring a row section says what the
-service does with it beyond LIVE.md."""
+"""A row of points along a track past a sensor: where the points go, and what a row holds once
+scored. The README's Scoring a row section says what the service does with it beyond LIVE.md."""
 
 import json
 import math
-import os
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC
 from itertools import pairwise
-from pathlib import Path
 from typing import TypeGuard
 
 import classifier
@@ -186,21 +181,3 @@ def place(
             break
         points.append((mm, placed))
     return points
-
-
-def save_frame(folder: Path, frame: Frame) -> str:
-    """Write ``frame``'s JPEG bytes to ``folder``, which this makes if need be, under the name of
-    when it arrived, in UTC, and give that name. The bytes go to a dot-named temp file in the
-    folder, are flushed to disk, then renamed. Raises the ``OSError`` when they cannot."""
-    name = frame.arrived_at.astimezone(UTC).strftime("%Y%m%dT%H%M%S.%fZ") + ".jpg"
-    temp = folder / f".{secrets.token_hex(8)}.tmp"
-    folder.mkdir(exist_ok=True)
-    try:
-        with temp.open("xb") as out:
-            out.write(frame.jpeg)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(temp, folder / name)
-    finally:
-        temp.unlink(missing_ok=True)
-    return name

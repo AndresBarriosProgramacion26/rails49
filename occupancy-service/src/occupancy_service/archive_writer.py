@@ -80,7 +80,7 @@ class ArchiveWriter:
         """Store ``body`` at ``name``, replacing a file already there."""
         target = self._folder() / name
         try:
-            with _temp_beside(target, body) as temp:
+            with temp_beside(target, body) as temp:
                 with self._lock:
                     self.check_copy(if_match)
                     os.replace(temp, target)
@@ -103,7 +103,7 @@ class ArchiveWriter:
             held = set(current.entries())
             if any(image.filename not in held for image in manifest.images):
                 raise Refused(422, _IMAGE_MISSING)
-            with _temp_beside(target, [body]) as temp:
+            with temp_beside(target, [body]) as temp:
                 os.replace(temp, target)
             self._reload()
         return etag_of(body)
@@ -129,7 +129,7 @@ class ArchiveWriter:
 
 
 @contextmanager
-def _temp_beside(target: Path, body: Iterable[bytes]) -> Iterator[Path]:
+def temp_beside(target: Path, body: Iterable[bytes]) -> Iterator[Path]:
     """A dot-named file holding ``body``, on disk, in ``target``'s folder, which this makes if need
     be. It is gone afterwards, unless the caller has renamed it."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -185,7 +185,7 @@ class ArchiveCreator:
         target = self.check_absent()
         unpacked = target.parent / f".{secrets.token_hex(8)}.new"
         try:
-            with _temp_beside(target, body) as zipped:
+            with temp_beside(target, body) as zipped:
                 try:
                     _unpack(r49.load(zipped), unpacked)
                     mismatches = r49.load(unpacked).image_mismatches()
