@@ -368,7 +368,7 @@ The answers, with the refusals checked in this order:
 | 422 | `sensor` or `away_from` is absent, not a string, or no sensor of the open archive: `{"error": "sensor/unknown", "reason": <the id>}`, with no `reason` for an id that is absent or not a string. With [no archive](#no-archive) every id is unknown. |
 | 409 | The row cannot be scored now: `{"error": "row/unscored", "reason": <non-empty string>}`. The `reason` is `no model` while the model has not loaded, `sensor`'s reason while its [L1 entry](#l1-entry) is `unknown`, `no frames` with no frame to take, and `wrong frame size` for a frame not at `camera.resolution`. |
 | 422 | The two ids are the same sensor, are not on one track, or either is farther than the no-track limit from it: `{"error": "sensor/track"}`. |
-| 500 | The frame could not be saved. |
+| 500 | Scoring the row raised, or the frame could not be saved. |
 
 It is not required, and [`live-check`](#conformance) does not test it.
 

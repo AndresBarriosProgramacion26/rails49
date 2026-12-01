@@ -445,6 +445,35 @@ def test_a_frame_that_cannot_be_saved_is_a_500_and_the_service_goes_on(tmp_path:
     assert status == 500
 
 
+def test_a_body_that_ends_early_is_not_logged_as_a_frame_that_could_not_be_saved(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        with socket.create_connection(("127.0.0.1", service.server.port), timeout=5) as client:
+            client.sendall(b"POST /live/row HTTP/1.1\r\nHost: test\r\nContent-Length: 99\r\n\r\n{")
+            client.shutdown(socket.SHUT_WR)
+            answer = received(client, 5)
+
+    assert answer == b""
+    assert not [r for r in caplog.records if r.name == "occupancy_service.server"]
+
+
+def test_a_row_whose_scoring_raises_is_a_500_and_no_frame_is_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("the classifier broke")
+
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        monkeypatch.setattr(service.scorer, "score", broken)
+        status, answer, _ = service.row()
+
+    assert (status, answer) == (500, None)
+    assert not service.frames.exists()
+
+
 def test_a_service_given_no_frames_folder_has_no_row(tmp_path: Path) -> None:
     source = FakeSource()
     archive = write_archive(tmp_path / "a", SENSORS)

@@ -466,18 +466,27 @@ class _Handler(BaseHTTPRequestHandler):
                     raise Refused(403)
                 self._need_length()
                 asked = row_asked(b"".join(self._body()))
-                row = self.live.loop.row(
-                    asked.sensor, asked.away_from, asked.step_mm, asked.length_mm
-                )
-                name = save_frame(frames, row.frame)
+                try:
+                    row = self.live.loop.row(
+                        asked.sensor, asked.away_from, asked.step_mm, asked.length_mm
+                    )
+                except RowRefused:
+                    raise
+                except Exception:  # A failed scoring is reported, whatever the scorer raises.
+                    _log.exception("scoring a row for %s failed", _ROW)
+                    self._refuse(500)
+                    return
+                try:
+                    name = save_frame(frames, row.frame)
+                except OSError:
+                    _log.exception("saving a row's frame failed")
+                    self._refuse(500)
+                    return
                 self._reply(_json(_row_json(row, name)), "application/json", no_store=True)
             except Refused as refused:
                 self._refuse(refused.status, refused.rule)
             except RowRefused as refused:
                 self._refuse(refused.status, refused.rule, reason=refused.reason)
-            except OSError:
-                _log.exception("saving a row's frame failed")
-                self._refuse(500)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
