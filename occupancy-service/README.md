@@ -516,3 +516,26 @@ $compose start service
 For each of 0, 10, 100 and 1000 sensors (`--counts`) it makes that many points, spaced evenly along the manifest's tracks taken one after the other. It decodes, cuts and scores 300 frames per count (`--frames`) as the service does, cycling through the folder's frames, with the engine and device the service picks with no `--engine` and `--device`. The detector does not run. One frame more goes first at each count, and is not timed. A sensor whose patch is not wholly inside the frame is not scored.
 
 It prints, per count, the sensors scored and the processing time per frame: mean, 5th and 95th percentile, and longest. It fits a straight line through the means against the sensors scored, by least squares, and prints its fixed part, its cost per sensor, and each mean's distance above the line. It writes all of it to `bench.json` in the [setup folder](#stored-results), `/archives/setup` or `--setup`, with the setup it ran on: frame size, processor, engine, device and classifier version. A new run replaces the file. The service reads it at start.
+
+### The spec sheet
+
+`spec-sheet` writes the [spec sheet](GLOSSARY.md) of the running setup. It runs on a computer whose screen faces the camera, as a client of the running service, from a clone of this repository:
+
+```sh
+uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version>
+```
+
+- It opens a full-screen window and flips it between black and white 101 times, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out. The window stays in the camera's view, and the camera's settings stay as they are in operation.
+- It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives, and times 10 `GET <base>/setup` requests for a request's round trip.
+- It reads `latest` once a second for 60 s, then `GET <base>/setup` for the bench result.
+- It writes the sheet to `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
+
+The sheet holds:
+
+- the setup: the camera's model and USB id, the firmware, the mode asked and got, the CPU and GPU, the classifier's engine, device and version, and the detector's engine and device where one runs. The service does not read the camera's firmware, so `--firmware` gives it, and the sheet marks it "as given", or says "not given";
+- the camera delay: the flips kept, mean, spread and longest, and the screen's name, whose own delay is in the figure; and the request's round trip;
+- the bench: its table and line, and the sensor count at which the line reaches the camera's frame interval, 1000 ms over the mean `camera.rate_fps` of the readings, where the prediction stops holding; or "not run";
+- the running service: frame rate, sensors, service delay and report delay, each with its spread. Each reading covers the service's last 2 s. The sheet gives the readings' means, their count, and the highest reading as the longest;
+- the date.
+
+Every spread is the 95th percentile less the 5th. The sheet names hardware by model only, with no host name and no URL.
