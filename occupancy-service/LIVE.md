@@ -22,6 +22,7 @@ Nothing here is a safety interlock.
 | `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive |
 | `PUT <base>/archive.r49` | no | [Creating an archive](#creating-an-archive) where there is none |
 | `POST <base>/align` | no | A frame [in the reference image's pose](#post-basealign) |
+| `POST <base>/row` | no | The [scores of a row of points](#post-baserow) along a track past a sensor |
 
 MQTT is not in the contract. The [README](README.md#mqtt) documents the profiles.
 
@@ -323,6 +324,53 @@ The answers, with the refusals checked in this order:
 | 422 | The body is not at `camera.resolution`: `{"error": "frame/size"}`. Not checked with no archive. |
 | 422 | The fit failed, or its alignment error is past the drift tolerance: `{"error": "drift", "reason": <non-empty string>}`. A failed fit's `reason` is as in `drift`'s `failed`. |
 | 500 | Fitting the alignment raised, as when the reference image does not decode or is too small to hold a block. |
+
+## `POST <base>/row`
+
+Scores a row of points along a track past a sensor on the newest frame, as a stop test needs to see how far a train ran past it. The body is a JSON object:
+
+```json
+{"sensor": "east.B", "away_from": "east.A", "step_mm": 2, "length_mm": 150}
+```
+
+- `sensor` and `away_from` are ids of sensors of the open archive.
+- `step_mm` is a number from 0.5 to 100, and `length_mm` a number from 0 to 1000. A bool is not a number.
+
+The answer is 200, `no-store`:
+
+```json
+{"points": [{"mm": 0, "score": 0.97, "occupied": true}, {"mm": 2, "score": 0.95, "occupied": true}], "frame": "20261202T201405.123456Z.jpg"}
+```
+
+- `points` are at `mm` = 0, `step_mm`, 2 × `step_mm`, … up to `length_mm`, along the track.
+- `score` is the classifier's P(occupied) at the point, and `occupied` is `score` at or above the model's threshold, as for a sensor's L1. The detector's L0 is not combined.
+- `frame` is the name the service saved the frame the points were scored on under.
+
+Where the points go:
+
+- The track is the one `sensor`'s point is nearest. `away_from` is on the same track, and each is within the no-track limit of it.
+- Point 0 is the point on the track nearest `sensor`. The row runs along the track's line, across its nodes, away from the point on the track nearest `away_from`. `mm` is measured along the line, at DPT ÷ the model's gauge in mm pixels per mm.
+- Each point is scored as a sensor there with the track's heading, where the newest [alignment](#drift) puts it in the frame.
+- The row ends at the track's end, and before the first point whose patch would leave the frame.
+
+It changes nothing on the service: no L1, no L1 change and no event comes from it.
+
+The answers, with the refusals checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 200 | The row. |
+| 403 | A foreign `Origin`, as for a [write](#every-write). No `Origin` passes. |
+| 411 | There is no `Content-Length`. |
+| 422 | The body is not a JSON object: `{"error": "body/json"}`. |
+| 422 | `step_mm` is absent, not a number, or outside 0.5 to 100: `{"error": "step/number"}`. |
+| 422 | `length_mm` is absent, not a number, or outside 0 to 1000: `{"error": "length/number"}`. |
+| 422 | `sensor` or `away_from` is absent, not a string, or no sensor of the open archive: `{"error": "sensor/unknown", "reason": <the id>}`, with no `reason` for an id that is absent or not a string. With [no archive](#no-archive) every id is unknown. |
+| 409 | The row cannot be scored now: `{"error": "row/unscored", "reason": <non-empty string>}`. The `reason` is `no model` while the model has not loaded, `sensor`'s reason while its [L1 entry](#l1-entry) is `unknown`, `no frames` with no frame to take, and `wrong frame size` for a frame not at `camera.resolution`. |
+| 422 | The two ids are the same sensor, are not on one track, or either is farther than the no-track limit from it: `{"error": "sensor/track"}`. |
+| 500 | The frame could not be saved. |
+
+It is not required, and [`live-check`](#conformance) does not test it.
 
 ## Saving
 

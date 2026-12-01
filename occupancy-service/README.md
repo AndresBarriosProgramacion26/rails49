@@ -171,7 +171,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 
 ## HTTP
 
-`occupancy_service.server` serves [LIVE.md](LIVE.md) under a fixed `/live`, with a thread per request. `ServerSettings` holds the address and port, which default to `127.0.0.1:8000`, and the limits of `events`. The caller owns the `L1Loop`. There are no `Access-Control-*` headers. Only a write and `flip` check `Origin`.
+`occupancy_service.server` serves [LIVE.md](LIVE.md) under a fixed `/live`, with a thread per request. `ServerSettings` holds the address and port, which default to `127.0.0.1:8000`, and the limits of `events`. The caller owns the `L1Loop`. There are no `Access-Control-*` headers. Only a write, `flip` and `row` check `Origin`.
 
 | Route | Answer |
 | :--- | :--- |
@@ -182,6 +182,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/events` | Every sensor's state, then each new state or reason, with a comment line every 15 s. |
 | `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
+| `POST /live/row` | [The scores of a row of points along a track past a sensor](LIVE.md#post-baserow), on the newest frame, which is [saved](#scoring-a-row). |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
 | `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |
@@ -255,6 +256,14 @@ With a stored camera delay that matches, `latest` has `report_delay_ms` and `spr
 ```
 
 `count` is the number of samples, `p5_ms` and `p95_ms` their 5th and 95th percentile, and `longest_ms` the longest. `bench` is `bench.json` without its setup, and [the sensor bench](#the-sensor-bench) says what it holds. `occupancy_service.camera_delay` holds the camera delay's file and match, and `occupancy_service.sensor_bench` the bench result's.
+
+### Scoring a row
+
+`POST /live/row` is for `control`'s stop test, which measures how far a train ran past a sensor. `L1Loop.row` scores the row on the newest frame the camera gives, so while the loop is paused there is none. `occupancy_service.row` places the points. The detector's L0 is not combined, and nothing is published: no MQTT message, no L1 change and no figure in `timings` comes from a row.
+
+The frame's JPEG bytes, as captured, are saved in the `frames` folder beside the archive, found as the [setup folder](#stored-results) is: `/archives/frames` on a [box](#box), and `<store>/occupancy/frames` on a box with `control`. The name is when the frame arrived, in UTC, as `%Y%m%dT%H%M%S.%fZ`, then `.jpg`, and the answer's `frame` gives it. The file is written as `camera-delay.json` is: the folder is made if need be, and a dot-named temp file is flushed to disk and renamed. A second row on the same frame writes the same bytes under the same name. Nothing prunes the folder. A frame that cannot be written is a 500, and the log says why.
+
+The loop's scorer is not run from two threads at once: a lock of its own is held around each call, by the loop for a frame and by a row.
 
 ## MQTT
 
@@ -481,7 +490,7 @@ bin/test.sh             # Ruff, Black, Pyright and pytest
 
 The `images` workflow (`.github/workflows/images.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads `compose.yaml`, `compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
 
-The L1 tests use a fake capture source and the packaged model, on the CPU. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`.
+The L1 tests use a fake capture source and the packaged model, on the CPU. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The row's tests show it a frame with a white band where a train stands, scored by a fake scorer that reads the frame. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`.
 
 ### The alignment bench
 
