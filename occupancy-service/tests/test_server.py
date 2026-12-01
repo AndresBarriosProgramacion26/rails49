@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -114,13 +115,16 @@ def live(
     checks: FakeChecks | None = None,
     processor: Processor | None = None,
     setup: Path | None = None,
+    model: bool = False,
     **settings: Any,
 ) -> Iterator[Live]:
+    """With ``model`` the packaged model loads on onnxruntime, and the fake scorer is not used."""
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
     server_settings = ServerSettings(address="127.0.0.1", port=0, **settings)
-    l1 = L1Settings(archive, **(l1_settings or {}))
-    loop = L1Loop(l1, source, scorer, make_drift_check=checks, detector=detector)
+    engine: dict[str, Any] = {"engine": "onnxruntime"} if model else {}
+    l1 = L1Settings(archive, **(l1_settings or {}), **engine)
+    loop = L1Loop(l1, source, None if model else scorer, make_drift_check=checks, detector=detector)
     with running(loop):
         server = LiveServer(
             server_settings, loop, last_messages, railroad, pattern, None, processor, setup
@@ -931,6 +935,154 @@ def test_a_service_given_no_setup_folder_has_no_camera_delay_and_no_setup(tmp_pa
     with live(folder_archive(tmp_path), processor=PROCESSOR) as service:
         assert service.put_camera_delay(SAMPLES)[0] == 404
         assert service.get("/live/setup").status == 404
+
+
+BENCH_SETUP = {
+    "frame_size": {"width": WIDTH, "height": HEIGHT},
+    "processor": {"cpu": "Cortex-A72"},
+    "engine": "onnxruntime",
+    "device": "CPU",
+    "classifier_version": version("rails49-classifier"),
+}
+BENCH = {
+    "counts": [
+        {
+            "sensors_asked": asked,
+            "sensors_scored": asked,
+            "frames": 300,
+            "mean_ms": 20 + asked / 2,
+            "p5_ms": 18 + asked / 2,
+            "p95_ms": 23 + asked / 2,
+            "longest_ms": 30 + asked / 2,
+            "from_line_ms": 0,
+        }
+        for asked in (0, 10)
+    ],
+    "fit": {"fixed_ms": 20, "per_sensor_ms": 0.5},
+}
+
+
+def store_bench(folder: Path, **setup: Any) -> bytes:
+    """A bench result in ``folder``, measured on ``BENCH_SETUP`` with the keys ``setup`` gives
+    replaced. The file's bytes."""
+    folder.mkdir(exist_ok=True)
+    stored = json.dumps({"setup": BENCH_SETUP | setup, **BENCH}).encode()
+    (folder / "bench.json").write_bytes(stored)
+    return stored
+
+
+def test_latest_predicts_the_report_delay_from_the_stored_camera_delay_and_bench_result(
+    tmp_path: Path,
+) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    store_bench(folder)
+    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        service.put_camera_delay(SAMPLES)
+        fields = read_latest(service).fields
+        setup = service.setup()
+        assert check(service.base) == []
+
+    assert fields["version"] == 1
+    assert fields["timings"]["sensors"] == 1
+    # The samples' mean, 80 ms, plus the fixed part, 20 ms, plus 0.5 ms for the one sensor.
+    assert fields["timings"]["predicted_delay_ms"] == pytest.approx(100.5)
+    assert setup["bench"] == BENCH
+    assert setup["camera_delay"]["count"] == 5
+
+
+def test_with_no_stored_camera_delay_there_is_no_prediction(tmp_path: Path) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    store_bench(folder)
+    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        timings = read_latest(service).fields["timings"]
+        setup = service.setup()
+
+    assert "sensors" in timings
+    assert "predicted_delay_ms" not in timings
+    assert setup == {"bench": BENCH}
+
+
+def test_with_no_stored_bench_result_there_is_no_prediction(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path)
+    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup", model=True) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        service.put_camera_delay(SAMPLES)
+        timings = read_latest(service).fields["timings"]
+        setup = service.setup()
+
+    assert "report_delay_ms" in timings
+    assert "predicted_delay_ms" not in timings
+    assert "bench" not in setup
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"frame_size": {"width": WIDTH * 2, "height": HEIGHT * 2}},
+        {"processor": {"cpu": "Cortex-A76"}},
+        {"processor": {"cpu": "Cortex-A72", "gpu": "VideoCore VI"}},
+        {"engine": "openvino"},
+        {"device": "GPU"},
+        {"classifier_version": "0.0.1"},
+    ],
+    ids=["frame size", "cpu", "gpu", "engine", "device", "classifier version"],
+)
+def test_a_bench_result_stored_for_another_setup_is_not_used_and_is_left(
+    tmp_path: Path, other: dict[str, Any]
+) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    stored = store_bench(folder, **other)
+    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        service.put_camera_delay(SAMPLES)
+        timings = read_latest(service).fields["timings"]
+        setup = service.setup()
+
+    assert "report_delay_ms" in timings
+    assert "predicted_delay_ms" not in timings
+    assert "bench" not in setup
+    assert (folder / "bench.json").read_bytes() == stored
+
+
+def test_a_bench_result_is_not_used_while_no_model_has_loaded(tmp_path: Path) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    store_bench(folder)
+    with live(archive, processor=PROCESSOR, setup=folder) as service:  # A scorer given.
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        service.put_camera_delay(SAMPLES)
+        timings = read_latest(service).fields["timings"]
+
+    assert "predicted_delay_ms" not in timings
+
+
+@pytest.mark.parametrize(
+    "held",
+    ["not json", json.dumps(BENCH), json.dumps({"setup": BENCH_SETUP, "counts": []})],
+    ids=["not json", "no setup", "no fit"],
+)
+def test_a_bench_file_that_cannot_be_read_is_not_used_and_is_left(
+    tmp_path: Path, held: str
+) -> None:
+    folder = tmp_path / "setup"
+    folder.mkdir()
+    (folder / "bench.json").write_text(held)
+    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder, model=True) as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show())
+        service.put_camera_delay(SAMPLES)
+        timings = read_latest(service).fields["timings"]
+        setup = service.setup()
+
+    assert "predicted_delay_ms" not in timings
+    assert "bench" not in setup
+    assert (folder / "bench.json").read_text() == held
 
 
 def test_a_frame_with_every_sensor_unknown_keeps_its_frame_when_scoring_stalls(

@@ -4,20 +4,32 @@ recorded frames. The README's "The sensor bench" section gives the command line.
 import argparse
 import bisect
 import json
+import logging
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import classifier
 import numpy as np
 import r49
 
 from occupancy_service.capture import decode
-from occupancy_service.l1 import L1Settings, Scorer, load_scorer, patch_inside
-from occupancy_service.setup import FOLDER, read_processor, setup_json, setup_of
+from occupancy_service.l1 import L1Settings, L1Stats, Scorer, load_scorer, patch_inside
+from occupancy_service.setup import (
+    FOLDER,
+    Processor,
+    Setup,
+    read_processor,
+    setup_in,
+    setup_json,
+    setup_of,
+)
+
+_log = logging.getLogger(__name__)
 
 _PROG = "sensor-bench"
 _COUNTS = (0, 10, 100, 1000)
@@ -129,6 +141,77 @@ def _timed(
     )
 
 
+@dataclass(frozen=True)
+class Bench:
+    """The times per frame at each count, and the line through their means."""
+
+    counts: tuple[Count, ...]
+    fit: Fit
+
+
+def bench_json(bench: Bench) -> dict[str, Any]:
+    """``bench`` as ``bench.json`` holds it beside the setup: each count with its distance from
+    the line, and the line's fixed part and cost per sensor."""
+    return {
+        "counts": [
+            {**asdict(c), "from_line_ms": off}
+            for c, off in zip(bench.counts, bench.fit.from_line_ms, strict=True)
+        ],
+        "fit": {"fixed_ms": bench.fit.fixed_ms, "per_sensor_ms": bench.fit.per_sensor_ms},
+    }
+
+
+class StoredBench:
+    """The bench result in ``folder``'s ``bench.json``, with the setup it was measured on.
+    ``processor`` is the machine's, for that setup. The file is read once, here. One that cannot
+    be read is logged, left, and not used."""
+
+    def __init__(self, folder: Path, processor: Processor) -> None:
+        self._processor = processor
+        self._stored = _read(folder / FILE)
+
+    def on(self, stats: L1Stats) -> Bench | None:
+        """The stored bench result, when it was measured on the setup ``stats`` is of: the same
+        frame size, processor, engine, device and classifier version. None with none stored, for
+        another setup, and while no model has loaded."""
+        if self._stored is None or stats.classifier is None:
+            return None
+        setup, bench = self._stored
+        running = setup_of(stats.camera.frame_size, self._processor, stats.classifier)
+        return bench if _scoring(running) == _scoring(setup) else None
+
+
+def _scoring(setup: Setup) -> tuple[Any, ...]:
+    return (
+        setup.frame_size,
+        setup.processor,
+        setup.engine,
+        setup.device,
+        setup.classifier_version,
+    )
+
+
+def _read(file: Path) -> tuple[Setup, Bench] | None:
+    try:
+        stored = json.loads(file.read_bytes())
+        return setup_in(stored["setup"]), _bench_in(stored)
+    except FileNotFoundError:
+        return None
+    except Exception:  # Whatever a file this did not write holds.
+        _log.exception("cannot read the bench result in %s", file)
+        return None
+
+
+def _bench_in(stored: Mapping[str, Any]) -> Bench:
+    counts = stored["counts"]
+    line = stored["fit"]
+    fixed, per_sensor = float(line["fixed_ms"]), float(line["per_sensor_ms"])
+    return Bench(
+        tuple(Count(**{k: v for k, v in c.items() if k != "from_line_ms"}) for c in counts),
+        Fit(fixed, per_sensor, tuple(c["from_line_ms"] for c in counts)),
+    )
+
+
 def _refused(message: str) -> SystemExit:
     return SystemExit(f"{_PROG}: {message}")
 
@@ -197,11 +280,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"fixed part {line.fixed_ms:.2f} ms, {line.per_sensor_ms:.4f} ms per sensor")
     bench = {
         "setup": setup_json(setup_of(size, read_processor(), choice)),
-        "counts": [
-            {**asdict(c), "from_line_ms": off}
-            for c, off in zip(counts, line.from_line_ms, strict=True)
-        ],
-        "fit": {"fixed_ms": line.fixed_ms, "per_sensor_ms": line.per_sensor_ms},
+        **bench_json(Bench(tuple(counts), line)),
     }
     args.setup.mkdir(parents=True, exist_ok=True)
     path = args.setup / FILE

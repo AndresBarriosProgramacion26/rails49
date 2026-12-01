@@ -47,6 +47,7 @@ from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
 from occupancy_service.railroad import PLACEHOLDER
+from occupancy_service.sensor_bench import Bench, StoredBench, bench_json
 from occupancy_service.setup import Processor, classifier_version
 
 _log = logging.getLogger(__name__)
@@ -114,8 +115,9 @@ class LiveServer:
         be created. Without it none is. The answer with no archive names the railroad only when
         the path has ``{railroad}`` in it. ``camera`` is the capture, for ``flip``. Without it
         there is no such path. ``processor`` is the machine's, and without it ``latest`` has no
-        such field. ``setup`` is the folder of stored results. Without it, or without
-        ``processor``, there is no ``camera-delay`` and no ``setup``.
+        such field. ``setup`` is the folder of stored results: a camera delay and a bench
+        result. Without it, or without ``processor``, there is no ``camera-delay`` and no
+        ``setup``.
         """
         self.settings = settings
         self.loop = loop
@@ -130,8 +132,10 @@ class LiveServer:
             else ArchiveCreator(archive, railroad or (lambda: None), loop.open)
         )
         self.flips = None if camera is None else FlipTimer(camera)
-        self.camera_delays = (
-            None if setup is None or processor is None else CameraDelays(setup, processor)
+        self.camera_delays, self.benches = (
+            (None, None)
+            if setup is None or processor is None
+            else (CameraDelays(setup, processor), StoredBench(setup, processor))
         )
         self.stopping = threading.Event()
         # A frame's id starts again at 1 on a restart, and a reader's id from before one must not
@@ -193,8 +197,12 @@ class _Handler(BaseHTTPRequestHandler):
                 self._latest(parse_qs(query))
             elif path == _EVENTS:
                 self._events()
-            elif path == _SETUP and self.live.camera_delays is not None:
-                self._setup(self.live.camera_delays)
+            elif (
+                path == _SETUP
+                and self.live.camera_delays is not None
+                and self.live.benches is not None
+            ):
+                self._setup(self.live.camera_delays, self.live.benches)
             elif path.startswith(_ARCHIVE):
                 self._archive_file(unquote(path.removeprefix(_ARCHIVE)))
             else:
@@ -230,8 +238,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _latest(self, query: Mapping[str, list[str]]) -> None:
         result, stats, frame = self._read(query.get("after", [None])[0])
         fields = _fields(result, stats, frame, self.live.run_id)
-        if self.live.camera_delays is not None:
-            fields["timings"] |= _report(stats, self.live.camera_delays.on(stats))
+        if self.live.camera_delays is not None and self.live.benches is not None:
+            fields["timings"] |= _report(
+                stats, self.live.camera_delays.on(stats), self.live.benches.on(stats)
+            )
         if self.live.processor is not None:
             fields["processor"] = _processor(self.live.processor)
         if self.live.last_messages is not None:
@@ -452,12 +462,15 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
-    def _setup(self, delays: CameraDelays) -> None:
+    def _setup(self, delays: CameraDelays, benches: StoredBench) -> None:
         """Answer with the stored results of the running setup."""
         answer = {}
-        delay = delays.on(self.live.loop.stats())
+        stats = self.live.loop.stats()
+        delay, bench = delays.on(stats), benches.on(stats)
         if delay is not None:
             answer["camera_delay"] = _camera_delay(delay)
+        if bench is not None:
+            answer["bench"] = bench_json(bench)
         self._reply(_json(answer), "application/json", no_store=True)
 
     def _put(self, name: str, if_match: str) -> None:
@@ -667,17 +680,25 @@ def _timings(stats: L1Stats) -> dict[str, float]:
     return timings
 
 
-def _report(stats: L1Stats, delay: CameraDelay | None) -> dict[str, float]:
+def _report(stats: L1Stats, delay: CameraDelay | None, bench: Bench | None) -> dict[str, float]:
     """The report delay and its spread, where ``delay`` is the stored camera delay and the window
     has a scored frame. Each service time in the window is added to each of the camera's samples,
-    and the spread is over those sums."""
+    and the spread is over those sums. With ``bench`` too, the delay the bench's line predicts
+    for the sensors scored."""
     if delay is None or stats.sensors is None:
         return {}
+    camera_ms = float(np.mean(delay.samples_ms))
     low, high = np.percentile(np.add.outer(stats.service_ms, delay.samples_ms), [5, 95])
-    return {
-        "report_delay_ms": float(np.mean(delay.samples_ms) + np.mean(stats.service_ms)),
+    report = {
+        "report_delay_ms": camera_ms + float(np.mean(stats.service_ms)),
         "spread_ms": float(high - low),
     }
+    if bench is not None:
+        line = bench.fit
+        report["predicted_delay_ms"] = (
+            camera_ms + line.fixed_ms + line.per_sensor_ms * stats.sensors
+        )
+    return report
 
 
 def _camera(status: CaptureStatus) -> dict[str, Any]:
