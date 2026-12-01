@@ -228,11 +228,16 @@ class App:
         return self._thread is not None and self._thread.is_alive()
 
     def stop(self) -> None:
+        self.ends()
+        if self._bus is not None:
+            self._bus.close()
+
+    def ends(self) -> None:
+        """Set the stop and wait for the app's thread. The bus stays open, so
+        a test that times this times the app alone."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=10)
-        if self._bus is not None:
-            self._bus.close()
 
     def _log(self, line: str) -> None:
         """The app's log, dropped except for the two lines a test reads: the
@@ -358,7 +363,7 @@ def test_it_applies_the_desired_state_it_finds_on_the_broker(
 def test_a_row_reaches_the_station_as_it_arrives(
     broker: Broker, station: Station
 ) -> None:
-    """A `0.0` waits for no period: the loop takes a row when it arrives, and
+    """A row waits for no period: the loop takes a row when it arrives, and
     the period is only the longest it waits with nothing arriving
     (rails49/.github#88)."""
     running = App(broker, station, period_s=LONG_PERIOD_S)
@@ -478,13 +483,14 @@ def test_a_stop_mid_period_ends_it_within_the_period(
         station.opens()
         running.start()
         assert station.waits_for(HALF_SPEED_10), "the locomotive was never commanded"
-        time.sleep(LONG_PERIOD_S / 4)
+        time.sleep(LONG_PERIOD_S / 2)
 
         stopped = time.monotonic()
-        running.stop()
+        running.ends()
+        took = time.monotonic() - stopped
 
         assert not running.running, "it went on past the stop"
-        assert time.monotonic() - stopped < LONG_PERIOD_S, "the stop waited too long"
+        assert took < LONG_PERIOD_S, "the stop waited too long"
         assert station.waits_for(TRACK_OFF), "the rails were left live"
         heard = station.heard()
         assert heard.index(HALTED_10) < heard.index(TRACK_OFF), "cut over a held speed"
@@ -613,7 +619,9 @@ def test_a_railroad_that_gives_the_same_text_leaves_it_running(
     said = len(rows(heard, f"{DEVICE_LINK}/{app.id}"))
 
     hand.publish(RAILROAD, {"name": "yard"})
-    settle(witness, seconds=4 * SCRIPT_S)
+    # The loop looks at the script watch once a turn, so a wrong end of it is
+    # seen up to a period after the store was asked.
+    settle(witness, seconds=app.period_s + 4 * SCRIPT_S)
 
     assert app.running, "the process ended on a script that had not changed"
     assert TRACK_OFF not in station.heard(), "the railroad was stood down"
