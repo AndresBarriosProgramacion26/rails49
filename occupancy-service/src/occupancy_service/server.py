@@ -617,7 +617,10 @@ def _l0(l0: L0, run_id: str) -> dict[str, Any]:
 def _detector(detector: DetectorState) -> dict[str, Any]:
     if detector.state == "failed":
         return {"state": "failed", "reason": detector.reason}
-    return {"state": "ok", "engine": detector.engine, "device": detector.device}
+    named = {"state": "ok", "engine": detector.engine, "device": detector.device}
+    if detector.model is not None:
+        named["model"] = detector.model
+    return named
 
 
 def _last_messages(

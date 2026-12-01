@@ -365,7 +365,9 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
         stats = loop.stats()
 
     assert made == [(model, "openvino", "GPU")]
-    assert stats.detector == DetectorState("ok", engine="openvino", device="GPU")
+    assert stats.detector == DetectorState(
+        "ok", engine="openvino", device="GPU", model="model.onnx"
+    )
     assert result.l0 is not None
     assert result.l0.detections == (Detection(160, 120, 50, 31, 0.5, "loco", 0.75),)
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.75)
@@ -404,7 +406,9 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
         stats = loop.stats()
 
     assert made == [expected]
-    assert stats.detector == DetectorState("ok", engine=expected[0], device="CPU")
+    assert stats.detector == DetectorState(
+        "ok", engine=expected[0], device="CPU", model="model.onnx"
+    )
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.75)
 
 

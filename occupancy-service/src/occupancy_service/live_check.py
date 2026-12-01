@@ -535,7 +535,11 @@ def _is_detector(value: Any) -> bool:
         return False
     if value.get("state") == "failed":
         return _is_text(value.get("reason"))
-    return value.get("state") == "ok" and _is_classifier(value)
+    return (
+        value.get("state") == "ok"
+        and _is_classifier(value)
+        and ("model" not in value or _is_text(value["model"]))
+    )
 
 
 def _is_classifier(value: Any) -> bool:

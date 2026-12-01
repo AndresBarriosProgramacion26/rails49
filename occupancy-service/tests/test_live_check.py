@@ -235,7 +235,12 @@ def every_optional_field() -> dict[str, Any]:
                 }
             ],
         },
-        "detector": {"state": "ok", "engine": "openvino", "device": "CPU"},
+        "detector": {
+            "state": "ok",
+            "engine": "openvino",
+            "device": "CPU",
+            "model": "detector-0.3.onnx",
+        },
         "classifier": {"engine": "openvino", "device": "GPU", "version": "0.1.0"},
         "processor": {
             "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
@@ -352,6 +357,7 @@ FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, 
         ("detector", {"state": "ok", "device": "CPU"}),
         ("detector", {"state": "ok", "engine": "", "device": "CPU"}),
         ("detector", {"state": "ok", "engine": "openvino", "device": 3}),
+        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "model": ""}),
         ("classifier", []),
         ("classifier", {}),
         ("classifier", {"engine": "openvino"}),

@@ -9,6 +9,7 @@ import struct
 import sys
 import threading
 import time
+import types
 import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -563,6 +564,29 @@ def test_latest_names_the_cpu_for_a_detector_on_onnxruntime(
         assert check(service.base) == []
 
     assert fields["detector"] == {"state": "ok", "engine": "onnxruntime", "device": "CPU"}
+
+
+def test_latest_names_the_detectors_model_by_its_file_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = types.ModuleType("detector")
+    monkeypatch.setattr(package, "Detector", lambda *_: FakeDetector(), raising=False)
+    monkeypatch.setitem(sys.modules, "detector", package)
+    settings = {
+        "detector_model": tmp_path / "models" / "detector-0.3.onnx",
+        "detector_engine": "openvino",
+    }
+    with live(folder_archive(tmp_path), {"s1": 0.1}, None, settings) as service:
+        wait_until_served(service, service.source.show())
+        fields = read_latest(service).fields
+        assert check(service.base) == []
+
+    assert fields["detector"] == {
+        "state": "ok",
+        "engine": "openvino",
+        "device": "CPU",
+        "model": "detector-0.3.onnx",
+    }
 
 
 def test_latest_says_the_detector_failed_with_the_package_not_installed(

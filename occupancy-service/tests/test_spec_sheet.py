@@ -30,7 +30,12 @@ class FakeScreen:
 def running() -> dict[str, Any]:
     return answer() | {
         "classifier": {"engine": "openvino", "device": "GPU", "version": "0.1.0"},
-        "detector": {"state": "ok", "engine": "openvino", "device": "CPU"},
+        "detector": {
+            "state": "ok",
+            "engine": "openvino",
+            "device": "CPU",
+            "model": "detector-0.3.onnx",
+        },
         "processor": {"cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "UHD 630"},
         "timings": {
             "rate_fps": 24.5,
@@ -113,9 +118,22 @@ def test_the_sheet_holds_the_setup(tmp_path: Path) -> None:
         "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
         "UHD 630",
         "openvino on GPU, version 0.1.0",
-        "openvino on CPU",
+        "| Detector | detector-0.3.onnx, openvino on CPU |",
     ]:
         assert shown in setup
+
+
+def test_a_detector_with_no_model_named_is_on_the_sheet_by_engine_and_device(
+    tmp_path: Path,
+) -> None:
+    served = stub()
+    served.readings = [
+        running() | {"detector": {"state": "ok", "engine": "openvino", "device": "CPU"}}
+    ]
+
+    _, text = sheet(served, tmp_path)
+
+    assert "| Detector | openvino on CPU |" in section(text, "Setup")
 
 
 def test_the_sheet_holds_the_camera_delay_and_the_round_trip(tmp_path: Path) -> None:

@@ -145,13 +145,15 @@ class L1Result:
 
 @dataclass(frozen=True)
 class DetectorState:
-    """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on, or
-    ``failed`` with a ``reason``."""
+    """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on and
+    its ``model``'s file name, or ``failed`` with a ``reason``. ``model`` is None where the
+    settings name no model."""
 
     state: Literal["ok", "failed"]
     reason: str | None = None
     engine: str | None = None
     device: str | None = None
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -681,7 +683,10 @@ class L1Loop:
             return
         # rails49-detector runs on the CPU when given no device.
         self._detector_state = DetectorState(
-            "ok", engine=choice.engine, device=choice.device or "CPU"
+            "ok",
+            engine=choice.engine,
+            device=choice.device or "CPU",
+            model=None if model is None else model.name,
         )
         if self._l0_loop is None:
             self._l0_loop = L0Loop(

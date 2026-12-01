@@ -284,7 +284,8 @@ def _detector(detector: dict[str, Any] | None) -> str:
         return "none"
     if detector["state"] == "failed":
         return f"failed to load: {detector['reason']}"
-    return f"{detector['engine']} on {detector['device']}"
+    runs_on = f"{detector['engine']} on {detector['device']}"
+    return f"{detector['model']}, {runs_on}" if "model" in detector else runs_on
 
 
 def _mode(camera: dict[str, Any], rate: float | None) -> str:

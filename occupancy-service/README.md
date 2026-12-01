@@ -101,7 +101,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 
 The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. With that empty, the default, the service runs as it would without the detector. The [image](#box) installs it at a pinned version.
 
-The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why.
+The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why.
 
 The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (1 s). `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run and no L0. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
 
@@ -533,7 +533,7 @@ uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <v
 
 The sheet holds:
 
-- the setup: the camera's model and USB id, the firmware, the mode asked and got, the CPU and GPU, the classifier's engine, device and version, and the detector's engine and device where one runs. The service does not read the camera's firmware, so `--firmware` gives it, and the sheet marks it "as given", or says "not given";
+- the setup: the camera's model and USB id, the firmware, the mode asked and got, the CPU and GPU, the classifier's engine, device and version, and the detector's model, engine and device where one runs. The service does not read the camera's firmware, so `--firmware` gives it, and the sheet marks it "as given", or says "not given";
 - the camera delay: the flips kept, mean, spread and longest, and the screen's name, whose own delay is in the figure; and the request's round trip;
 - the bench: its table and line, and the sensor count at which the line reaches the camera's frame interval, 1000 ms over the mean `camera.rate_fps` of the readings, where the prediction stops holding; or "not run";
 - the running service: the frame rate and the sensors, as the means of the readings, and the service delay and the report delay, each with its mean, spread, sample count and longest. The service delay is over every frame scored in the 60 s, from [`times`](LIVE.md#optional-fields), a frame in two readings counted once. The report delay is over every such frame's service delay added to every camera delay the flips gave. A service that gives no `times` has neither;

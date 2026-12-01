@@ -280,7 +280,12 @@ def test_the_detector_model_flags_give_l0(
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("l0") and latest, 30)
         assert check(service.base, timeout=5) == []
-    assert answer["detector"] == {"state": "ok", "engine": "fake", "device": "X"}
+    assert answer["detector"] == {
+        "state": "ok",
+        "engine": "fake",
+        "device": "X",
+        "model": "model.onnx",
+    }
     assert answer["l0"]["detections"][0]["class"] == "fake"
 
 
