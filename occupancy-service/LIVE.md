@@ -71,19 +71,20 @@ A classifier's number for a clear sensor goes in the optional `scores`.
 
 ### Optional fields
 
-Everything except `l0`, `detector`, `classifier`, `drift`, `last_messages` and `timings` comes from the served frame.
+Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_messages` and `timings` comes from the served frame.
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
 | `l0` | object | The newest L0 that is fresh enough to count. See [L0](#l0). |
 | `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. Present only on a service set up to run one. |
-| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty. Absent while no model has loaded. |
+| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. Absent while no model has loaded. |
+| `processor` | object | The machine the service runs on: `{ "cpu": <string>, "gpu": <string> }`, the model names of its CPU and GPU, each non-empty. `gpu` is absent where there is none. Neither holds a host name. |
 | `scores` | object | Sensor id to P(occupied), from 0 to 1. |
 | `threshold` | number from 0 to 1 | The number a score is compared with. |
 | `patches` | object | Sensor id to the name of a part in this answer, such as `patch-0`, a different part for each sensor. A sensor with no patch has no entry. Sent only in answer to `?patches=1`. |
 | `changes` | object | Sensor id to the count of [L1 changes](GLOSSARY.md#l1-change), an integer from 0. |
 | `timings` | object | How fast the service works. See [Timings](#timings). |
-| `camera` | object | Any of `state` (`ok` or `lost`), `rate_fps` and `frame_age_ms`, the last two numbers from 0. |
+| `camera` | object | Any of `state` (`ok` or `lost`), `rate_fps` and `frame_age_ms`, the last two numbers from 0, and what the camera is. See [Camera](#camera). |
 | `drift` | object | How the camera has moved, from its own sampled frame. See [Drift](#drift). |
 | `last_messages` | object | Sensor id to profile name to `{ message, time }`: the last message that profile published for that sensor, and when. A sensor or a profile with nothing published has no entry. `message` is an object, the payload as sent in JSON. `time` has the form of `captured_at`. |
 
@@ -104,6 +105,17 @@ Each field of `timings` is optional, and each is a number from 0. All but the de
 The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window.
 
 These figures are the classifier's path. An `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
+
+### Camera
+
+`camera` may also say what the camera is and how it runs. Each field is optional.
+
+| Field | Type | Meaning |
+| :--- | :--- | :--- |
+| `model` | non-empty string | The camera's name as Linux reports it for a USB camera. Absent for a stream. |
+| `usb_id` | non-empty string | The camera's USB vendor and product ids as Linux reports them, `vendor:product` in hexadecimal as `lsusb` writes them. Absent for a stream. |
+| `mode_asked` | `{ width, height, rate_fps }` | The size in whole pixels and the frame rate asked of the camera. Absent for a stream, which sets its own. |
+| `mode_got` | `{ width, height }` | The size in whole pixels of the frames that arrive. Absent before the first frame. The rate got is `rate_fps`. |
 
 ### L0
 
@@ -164,7 +176,8 @@ Content-Type: application/json
     ]
   },
   "detector": { "state": "ok", "engine": "openvino", "device": "CPU" },
-  "classifier": { "engine": "openvino", "device": "GPU" },
+  "classifier": { "engine": "openvino", "device": "GPU", "version": "0.1.0" },
+  "processor": { "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "Intel(R) UHD Graphics 630 (iGPU)" },
   "scores": { "C3.A": 0.93, "C3.B": 0.02 },
   "threshold": 0.5,
   "patches": { "C3.A": "patch-0", "C3.B": "patch-1" },
@@ -406,6 +419,7 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `optional/l0` | `l0` has the wrong shape, or a detection in it does. |
 | `optional/detector` | `detector` has the wrong shape. |
 | `optional/classifier` | `classifier` has the wrong shape. |
+| `optional/processor` | `processor` has the wrong shape. |
 | `optional/scores` | `scores` has the wrong shape, or names a sensor not in the manifest. |
 | `optional/threshold` | `threshold` has the wrong shape. |
 | `optional/patches` | `patches` has the wrong shape, or names a sensor not in the manifest. |

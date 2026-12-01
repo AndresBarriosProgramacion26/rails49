@@ -434,9 +434,33 @@ def _is_count(value: Any) -> bool:
 
 
 def _is_camera(value: Any) -> bool:
-    return _has_numbers(value, ("rate_fps", "frame_age_ms")) and value.get("state", "ok") in (
-        "ok",
-        "lost",
+    return (
+        _has_numbers(value, ("rate_fps", "frame_age_ms"))
+        and value.get("state", "ok") in ("ok", "lost")
+        and all(_is_text(value[key]) for key in ("model", "usb_id") if key in value)
+        and ("mode_asked" not in value or _is_mode(value["mode_asked"], with_rate=True))
+        and ("mode_got" not in value or _is_mode(value["mode_got"], with_rate=False))
+    )
+
+
+def _is_mode(value: Any, with_rate: bool) -> bool:
+    """A ``width`` and ``height`` in whole pixels, and with ``with_rate`` a ``rate_fps``."""
+    return (
+        isinstance(value, dict)
+        and all(_is_size(value.get(key)) for key in ("width", "height"))
+        and (not with_rate or _is_number(value.get("rate_fps")))
+    )
+
+
+def _is_size(value: Any) -> bool:
+    return type(value) is int and value > 0
+
+
+def _is_processor(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and _is_text(value.get("cpu"))
+        and ("gpu" not in value or _is_text(value["gpu"]))
     )
 
 
@@ -515,9 +539,13 @@ def _is_detector(value: Any) -> bool:
 
 
 def _is_classifier(value: Any) -> bool:
-    """``engine`` and ``device``, as ``classifier`` and an ``ok`` detector give them."""
+    """``engine`` and ``device``, as ``classifier`` and an ``ok`` detector give them, and the
+    ``version`` that ``classifier`` may give."""
     return (
-        isinstance(value, dict) and _is_text(value.get("engine")) and _is_text(value.get("device"))
+        isinstance(value, dict)
+        and _is_text(value.get("engine"))
+        and _is_text(value.get("device"))
+        and ("version" not in value or _is_text(value["version"]))
     )
 
 
@@ -537,6 +565,7 @@ _OPTIONAL: dict[str, Callable[[Any, set[str]], bool]] = {
     "l0": lambda value, _: _is_l0(value),
     "detector": lambda value, _: _is_detector(value),
     "classifier": lambda value, _: _is_classifier(value),
+    "processor": lambda value, _: _is_processor(value),
     "scores": lambda value, sensors: _by_sensor(value, sensors, lambda v: _is_number(v, high=1)),
     "threshold": lambda value, _: _is_number(value, high=1),
     "patches": lambda value, sensors: _by_sensor(value, sensors, _is_patch_part)
