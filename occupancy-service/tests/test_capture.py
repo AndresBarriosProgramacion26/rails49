@@ -28,7 +28,7 @@ from fake_ffmpeg import (
 from mjpeg_server import MjpegServer, serving
 from PIL import Image
 
-from occupancy_service.capture import Capture, CaptureSettings, CaptureStatus, Frame
+from occupancy_service.capture import Capture, CaptureSettings, CaptureStatus, Frame, Mode
 
 DHT, SOS = 0xC4, 0xDA
 
@@ -150,7 +150,59 @@ def test_status_is_lost_before_the_first_frame(tmp_path: Path) -> None:
     fake = install(tmp_path, [HANG])
     with capturing(fake) as capture:
         status = capture.status()
-    assert status == CaptureStatus(state="lost", frame_age_ms=None, rate_fps=0)
+    assert (status.state, status.frame_age_ms, status.rate_fps) == ("lost", None, 0)
+    assert status.frame_size is None
+
+
+def usb_camera(sysfs: Path, video: str, name: str, vendor: str, product: str) -> None:
+    """Write what Linux has in sysfs for a UVC camera at ``/dev/<video>``: its V4L2 name, and its
+    interface below the USB device that holds the ids."""
+    usb = sysfs / "devices/pci0000:00/0000:00:14.0/usb1/1-2"
+    interface = usb / "1-2:1.0"
+    (interface / "video4linux" / video).mkdir(parents=True)
+    (usb / "idVendor").write_text(f"{vendor}\n")
+    (usb / "idProduct").write_text(f"{product}\n")
+    (interface / "video4linux" / video / "name").write_text(f"{name}\n")
+    os.symlink(interface, interface / "video4linux" / video / "device")
+    (sysfs / "class/video4linux").mkdir(parents=True)
+    os.symlink(interface / "video4linux" / video, sysfs / "class/video4linux" / video)
+
+
+def test_status_names_a_usb_camera_its_mode_asked_and_the_size_of_its_frames(
+    tmp_path: Path,
+) -> None:
+    sysfs = tmp_path / "sys"
+    usb_camera(sysfs, "video7", "HD Pro Webcam C920", "046d", "082d")
+    fake = install(tmp_path, [send(noise_jpeg()), HANG])
+    with capturing(fake, device="/dev/video7", frame_rate=15, sysfs=sysfs) as capture:
+        wait_for(capture.latest)
+        status = capture.status()
+    assert status.model == "HD Pro Webcam C920"
+    assert status.usb_id == "046d:082d"
+    assert status.mode_asked == Mode(WIDTH, HEIGHT, 15)
+    assert status.frame_size == (WIDTH, HEIGHT)
+
+
+def test_a_device_linux_says_nothing_of_has_no_model_and_no_usb_id(tmp_path: Path) -> None:
+    fake = install(tmp_path, [send(noise_jpeg()), HANG])
+    with capturing(fake, device="/dev/video7", sysfs=tmp_path / "sys") as capture:
+        wait_for(capture.latest)
+        status = capture.status()
+    assert (status.model, status.usb_id) == (None, None)
+    assert status.mode_asked == Mode(WIDTH, HEIGHT, 20)
+
+
+def test_a_stream_has_no_model_usb_id_or_mode_asked_and_has_the_size_of_its_frames(
+    tmp_path: Path,
+) -> None:
+    sysfs = tmp_path / "sys"
+    usb_camera(sysfs, "video0", "HD Pro Webcam C920", "046d", "082d")
+    fake = install(tmp_path, [send(noise_jpeg()), HANG])
+    with capturing(fake, device="http://camera.local:8080/stream", sysfs=sysfs) as capture:
+        wait_for(capture.latest)
+        status = capture.status()
+    assert (status.model, status.usb_id, status.mode_asked) == (None, None, None)
+    assert status.frame_size == (WIDTH, HEIGHT)
 
 
 def test_status_reports_state_rate_and_frame_age_while_frames_arrive(tmp_path: Path) -> None:

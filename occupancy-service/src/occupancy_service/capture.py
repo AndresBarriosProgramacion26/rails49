@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal, Protocol
 
 import numpy as np
@@ -44,7 +45,7 @@ class CaptureSettings:
     largest size the camera lists for MJPEG, asked again at each start of ``ffmpeg``.
     ``Capture.use`` changes it. A stream is not asked for a size or ``frame_rate``: its source
     sets both. The camera is ``lost`` after ``lost_after`` seconds with no new
-    frame."""
+    frame. ``sysfs`` is where Linux says what a device is."""
 
     resolution: r49.Resolution | None
     device: str = "/dev/video0"
@@ -52,6 +53,7 @@ class CaptureSettings:
     hang_limit: float = 3
     ffmpeg: str = "ffmpeg"
     lost_after: float = 1.0
+    sysfs: Path = Path("/sys")
 
 
 @dataclass(frozen=True)
@@ -122,12 +124,60 @@ def decode(jpeg: bytes) -> npt.NDArray[np.uint8] | None:
 
 
 @dataclass(frozen=True)
+class Mode:
+    """A size and frame rate, as asked of a camera."""
+
+    width: int
+    height: int
+    rate_fps: float
+
+
+@dataclass(frozen=True)
 class CaptureStatus:
-    """``frame_age_ms`` is None before the first frame."""
+    """``frame_age_ms`` is None before the first frame, and ``frame_size``, the width and height
+    of the newest frame that has one, too.
+
+    ``model`` and ``usb_id`` are what Linux says of a device, each None where it says nothing,
+    and ``mode_asked`` is what ``ffmpeg`` last asked of it. All three are None for a stream."""
 
     state: Literal["ok", "lost"]
     frame_age_ms: float | None
     rate_fps: float
+    model: str | None = None
+    usb_id: str | None = None
+    mode_asked: Mode | None = None
+    frame_size: tuple[int, int] | None = None
+
+
+def jpeg_size(jpeg: bytes) -> tuple[int, int] | None:
+    """The width and height in a JPEG's header, read with no decode. None when it has none."""
+    try:
+        with Image.open(io.BytesIO(jpeg)) as image:
+            return image.size
+    except _UNDECODABLE:
+        return None
+
+
+def usb_camera(device: str, sysfs: Path) -> tuple[str | None, str | None]:
+    """The V4L2 name of ``device`` and its USB id as ``lsusb`` writes it, ``vendor:product``, as
+    ``sysfs`` gives them. Each is None where it gives none."""
+    video = sysfs / "class/video4linux" / Path(os.path.realpath(device)).name
+    model = _read(video / "name")
+    usb_id = None
+    for parent in Path(os.path.realpath(video / "device")).parents:
+        vendor, product = _read(parent / "idVendor"), _read(parent / "idProduct")
+        if vendor is not None and product is not None:
+            usb_id = f"{vendor}:{product}"
+            break
+    return model, usb_id
+
+
+def _read(path: Path) -> str | None:
+    """The file's text, stripped. None when it cannot be read or holds none."""
+    try:
+        return path.read_text().strip() or None
+    except OSError:
+        return None
 
 
 def largest_size(text: str) -> tuple[int, int] | None:
@@ -214,6 +264,10 @@ class Capture:
         self._thread: threading.Thread | None = None
         self._resolution = settings.resolution
         self._new_size = threading.Event()
+        self._model: str | None = None
+        self._usb_id: str | None = None
+        self._mode_asked: Mode | None = None
+        self._frame_size: tuple[int, int] | None = None
 
     def start(self) -> None:
         self._stopping.clear()
@@ -256,12 +310,17 @@ class Capture:
     def status(self) -> CaptureStatus:
         now = time.monotonic()
         with self._lock:
-            rate = self._arrivals.per_second(now)
             last = self._last_arrival
-        if last is None:
-            return CaptureStatus("lost", None, rate)
-        age = now - last
-        return CaptureStatus("ok" if age <= self._settings.lost_after else "lost", age * 1000, rate)
+            age = None if last is None else now - last
+            return CaptureStatus(
+                "ok" if age is not None and age <= self._settings.lost_after else "lost",
+                None if age is None else age * 1000,
+                self._arrivals.per_second(now),
+                self._model,
+                self._usb_id,
+                self._mode_asked,
+                self._frame_size,
+            )
 
     def _run(self) -> None:
         while not self._stopping.is_set():
@@ -283,6 +342,11 @@ class Capture:
                 return
         else:
             size = (resolution.width, resolution.height)
+        if size is not None:
+            model, usb_id = usb_camera(self._settings.device, self._settings.sysfs)
+            with self._lock:
+                self._model, self._usb_id = model, usb_id
+                self._mode_asked = Mode(*size, self._settings.frame_rate)
         try:
             child = subprocess.Popen(
                 _ffmpeg_command(self._settings, size),
@@ -322,7 +386,10 @@ class Capture:
 
     def _publish(self, jpeg: bytes) -> None:
         now = time.monotonic()
+        size = jpeg_size(jpeg)
         with self._lock:
+            if size is not None:
+                self._frame_size = size
             self._latest = Frame(jpeg, self._next_id, datetime.now(UTC))
             for frames in self._queues:
                 frames.put(self._latest)
