@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from email.message import Message
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote
 
@@ -32,6 +33,7 @@ from occupancy_service.archive_writer import (
     can_name,
     etag_of,
 )
+from occupancy_service.camera_delay import CameraDelay, CameraDelays
 from occupancy_service.capture import CaptureStatus, Frame
 from occupancy_service.drift import (
     DriftReading,
@@ -56,6 +58,8 @@ _ARCHIVE = f"{_BASE}/archive/"
 _CREATE = f"{_BASE}/archive.r49"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
+_CAMERA_DELAY = f"{_BASE}/camera-delay"
+_SETUP = f"{_BASE}/setup"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -99,6 +103,7 @@ class LiveServer:
         archive: str | None = None,
         camera: EveryFrame | None = None,
         processor: Processor | None = None,
+        setup: Path | None = None,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -109,7 +114,8 @@ class LiveServer:
         be created. Without it none is. The answer with no archive names the railroad only when
         the path has ``{railroad}`` in it. ``camera`` is the capture, for ``flip``. Without it
         there is no such path. ``processor`` is the machine's, and without it ``latest`` has no
-        such field.
+        such field. ``setup`` is the folder of stored results. Without it, or without
+        ``processor``, there is no ``camera-delay`` and no ``setup``.
         """
         self.settings = settings
         self.loop = loop
@@ -124,6 +130,9 @@ class LiveServer:
             else ArchiveCreator(archive, railroad or (lambda: None), loop.open)
         )
         self.flips = None if camera is None else FlipTimer(camera)
+        self.camera_delays = (
+            None if setup is None or processor is None else CameraDelays(setup, processor)
+        )
         self.stopping = threading.Event()
         # A frame's id starts again at 1 on a restart, and a reader's id from before one must not
         # read as a frame still to come.
@@ -184,6 +193,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._latest(parse_qs(query))
             elif path == _EVENTS:
                 self._events()
+            elif path == _SETUP and self.live.camera_delays is not None:
+                self._setup(self.live.camera_delays)
             elif path.startswith(_ARCHIVE):
                 self._archive_file(unquote(path.removeprefix(_ARCHIVE)))
             else:
@@ -192,8 +203,11 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True  # The client has gone, or is not reading.
 
     def do_PUT(self) -> None:
-        if self.path.partition("?")[0] == _CREATE:
+        path = self.path.partition("?")[0]
+        if path == _CREATE:
             self._create()
+        elif path == _CAMERA_DELAY and self.live.camera_delays is not None:
+            self._put_camera_delay(self.live.camera_delays)
         else:
             self._write(self._put)
 
@@ -216,6 +230,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _latest(self, query: Mapping[str, list[str]]) -> None:
         result, stats, frame = self._read(query.get("after", [None])[0])
         fields = _fields(result, stats, frame, self.live.run_id)
+        if self.live.camera_delays is not None:
+            fields["timings"] |= _report(stats, self.live.camera_delays.on(stats))
         if self.live.processor is not None:
             fields["processor"] = _processor(self.live.processor)
         if self.live.last_messages is not None:
@@ -415,6 +431,26 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(body, "application/json", no_store=True)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
+
+    def _put_camera_delay(self, delays: CameraDelays) -> None:
+        """Store the camera delay in the body with the running setup. The README's Camera
+        calibration section owns what it takes."""
+        self._unread = _body_length(self.headers)
+        try:
+            body = json.loads(b"".join(self._body()))
+            delay = CameraDelay(tuple(body["samples_ms"]), body["screen"])
+            delays.put(delay, self.live.loop.stats())
+            self._no_content()
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
+    def _setup(self, delays: CameraDelays) -> None:
+        """Answer with the stored results of the running setup."""
+        answer = {}
+        delay = delays.on(self.live.loop.stats())
+        if delay is not None:
+            answer["camera_delay"] = _camera_delay(delay)
+        self._reply(_json(answer), "application/json", no_store=True)
 
     def _put(self, name: str, if_match: str) -> None:
         self._need_length()
@@ -623,6 +659,19 @@ def _timings(stats: L1Stats) -> dict[str, float]:
     return timings
 
 
+def _report(stats: L1Stats, delay: CameraDelay | None) -> dict[str, float]:
+    """The report delay and its spread, where ``delay`` is the stored camera delay and the window
+    has a scored frame. Each service time in the window is added to each of the camera's samples,
+    and the spread is over those sums."""
+    if delay is None or stats.sensors is None:
+        return {}
+    low, high = np.percentile(np.add.outer(stats.service_ms, delay.samples_ms), [5, 95])
+    return {
+        "report_delay_ms": float(np.mean(delay.samples_ms) + np.mean(stats.service_ms)),
+        "spread_ms": float(high - low),
+    }
+
+
 def _camera(status: CaptureStatus) -> dict[str, Any]:
     camera: dict[str, Any] = {"state": status.state, "rate_fps": status.rate_fps}
     if status.frame_age_ms is not None:
@@ -637,6 +686,18 @@ def _camera(status: CaptureStatus) -> dict[str, Any]:
         width, height = status.frame_size
         camera["mode_got"] = {"width": width, "height": height}
     return camera
+
+
+def _camera_delay(delay: CameraDelay) -> dict[str, Any]:
+    low, high = np.percentile(delay.samples_ms, [5, 95])
+    return {
+        "count": len(delay.samples_ms),
+        "mean_ms": float(np.mean(delay.samples_ms)),
+        "p5_ms": float(low),
+        "p95_ms": float(high),
+        "longest_ms": max(delay.samples_ms),
+        "screen": delay.screen,
+    }
 
 
 def _processor(processor: Processor) -> dict[str, str]:

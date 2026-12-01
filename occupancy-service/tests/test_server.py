@@ -66,6 +66,24 @@ class Live:
         connection.request("GET", path)
         return connection.getresponse()
 
+    def put_camera_delay(self, body: Any, **headers: str) -> tuple[int, Any]:
+        """PUT ``body`` as JSON, or as it is when it is bytes. The status and the JSON answer."""
+        sent = body if isinstance(body, bytes) else json.dumps(body).encode()
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        try:
+            connection.request("PUT", "/live/camera-delay", sent, headers)
+            response = connection.getresponse()
+            answer = response.read()
+            return response.status, json.loads(answer) if answer else None
+        finally:
+            connection.close()
+
+    def setup(self) -> Any:
+        response = self.get("/live/setup")
+        assert response.status == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        return json.loads(response.read())
+
 
 @dataclass
 class Part:
@@ -95,6 +113,7 @@ def live(
     pattern: str | None = None,
     checks: FakeChecks | None = None,
     processor: Processor | None = None,
+    setup: Path | None = None,
     **settings: Any,
 ) -> Iterator[Live]:
     source = FakeSource()
@@ -104,7 +123,7 @@ def live(
     loop = L1Loop(l1, source, scorer, make_drift_check=checks, detector=detector)
     with running(loop):
         server = LiveServer(
-            server_settings, loop, last_messages, railroad, pattern, processor=processor
+            server_settings, loop, last_messages, railroad, pattern, None, processor, setup
         )
         server.start()
         try:
@@ -676,6 +695,73 @@ def test_a_machine_with_no_gpu_has_a_processor_with_no_gpu(tmp_path: Path) -> No
 def test_without_a_processor_latest_names_none(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
         assert "processor" not in read_latest(service).fields
+
+
+PROCESSOR = Processor("Cortex-A72")
+SAMPLES = {"samples_ms": [40, 60, 80, 100, 120], "screen": "Studio Display"}
+MODE = Mode(WIDTH, HEIGHT, 30)
+
+
+def plug_in(
+    service: Live,
+    model: str = "HD Pro Webcam C920",
+    usb_id: str = "046d:082d",
+    mode_asked: Mode = MODE,
+) -> None:
+    """Make the service's camera a USB camera."""
+    service.source.model, service.source.usb_id = model, usb_id
+    service.source.mode_asked = mode_asked
+
+
+def test_a_put_camera_delay_is_stored_and_setup_gives_its_figures(tmp_path: Path) -> None:
+    folder = tmp_path / "setup"
+    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder) as service:
+        plug_in(service)
+        before = service.setup()
+        answer = service.put_camera_delay(SAMPLES)
+        after = service.setup()
+
+    assert before == {}
+    assert answer == (204, None)
+    # The 5th percentile of five samples 20 ms apart lies a fifth of the way from the first to
+    # the second, and the 95th as far short of the last.
+    assert after == {
+        "camera_delay": {
+            "count": 5,
+            "mean_ms": 80,
+            "p5_ms": pytest.approx(44),
+            "p95_ms": pytest.approx(116),
+            "longest_ms": 120,
+            "screen": "Studio Display",
+        }
+    }
+    assert sorted(file.name for file in folder.iterdir()) == ["camera-delay.json"]
+
+
+REPORT = {"report_delay_ms", "spread_ms"}
+
+
+def test_latest_gives_the_report_delay_and_spread_once_a_camera_delay_is_stored(
+    tmp_path: Path,
+) -> None:
+    archive = folder_archive(tmp_path)
+    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup") as service:
+        plug_in(service)
+        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show())
+        before = read_latest(service).fields
+        service.put_camera_delay(SAMPLES)
+        after = read_latest(service).fields
+        assert check(service.base) == []
+
+    assert not REPORT & before["timings"].keys()
+    assert after["version"] == 1
+    timings = after["timings"]
+    # The samples' mean is 80 ms.
+    assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
+    # One frame took 1000 ms more than the other, so the ten sums are the five samples and the
+    # five samples plus 1000 ms: their 5th percentile is 49 ms and their 95th 1111 ms.
+    assert timings["spread_ms"] == pytest.approx(1062, abs=50)
 
 
 def test_a_frame_with_every_sensor_unknown_keeps_its_frame_when_scoring_stalls(
