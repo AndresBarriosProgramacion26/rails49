@@ -54,6 +54,7 @@ from occupancy_service.l0 import (
     is_fresh,
 )
 from occupancy_service.l1_changes import L1Changes, L1Subscription
+from occupancy_service.row import Row, RowPoint, RowRefused, place
 
 _log = logging.getLogger(__name__)
 
@@ -70,6 +71,8 @@ _OUTSIDE_THE_FRAME = "outside the frame"
 _NO_MODEL = "no model"
 _DRIFT = "drift"
 _POWER_OFF = "track power off"
+_SENSOR_UNKNOWN = "sensor/unknown"
+_UNSCORED = "row/unscored"
 # The classifier's reasons for ``unknown`` that the detector may answer. Every other one stands.
 _DETECTOR_MAY_ANSWER = (_NO_TRACK, _NO_MODEL)
 
@@ -440,7 +443,8 @@ class L1Loop:
 
     A read works from the clock when it is called, and a second thread looks as often for the
     changes that no new result brings, so a scorer that hangs cannot hold up ``scoring stalled``
-    or ``no frames``. No lock is held while a frame is scored.
+    or ``no frames``. The loop's lock is not held while a frame is scored: a lock of the scorer's
+    own keeps it to one frame at a time, the loop's or a row's.
 
     While ``pause(True)`` stands, the scorer, the detector and the drift check get no frame.
     """
@@ -474,6 +478,7 @@ class L1Loop:
         self._l0_loop: L0Loop | None = None
         self._lock = threading.Lock()
         self._opening = threading.Lock()  # Held from reading an archive's path to using it.
+        self._scoring = threading.Lock()  # Held around each call of the scorer.
         self._paused = False
         # From a pause until the first result after it, L1 reads ``track power off``.
         self._power_off_shown = False
@@ -621,6 +626,62 @@ class L1Loop:
         newest reading stays as it is. None with nothing to measure against, the check turned off
         among them."""
         return None if self._drift is None else self._drift.fit(frame)
+
+    def row(self, sensor: str, away_from: str, step_mm: float, length_mm: float) -> Row:
+        """The points ``place`` gives, scored on the newest frame the source gives, under the
+        manifest and alignment in use. It is no result of the loop: nothing it serves changes.
+
+        Refused with ``sensor/unknown`` and the id for an id that is no sensor of the archive,
+        with ``row/unscored`` and why while the model has not loaded, ``sensor`` reads
+        ``unknown``, there is no frame, or the frame is not at ``camera.resolution``, and as
+        ``place`` refuses."""
+        with self._lock:
+            manifest, geometry, scorer = self._manifest, self._geometry, self._scorer
+            homography = _homography(self._drift_reading())
+            l1 = self._advance().l1
+        for id in (sensor, away_from):
+            if manifest is None or id not in geometry.sensor_ids:
+                raise RowRefused(422, _SENSOR_UNKNOWN, id)
+        if scorer is None:
+            raise RowRefused(409, _UNSCORED, _NO_MODEL)
+        # A sensor new with a manifest has no L1 until a frame is scored under it.
+        entry = l1.get(sensor, L1Entry("unknown", reason=_NO_FRAMES))
+        if entry.state == "unknown":
+            raise RowRefused(409, _UNSCORED, entry.reason)
+        dpt = geometry.dpt
+        if dpt is None:
+            raise RowRefused(409, _UNSCORED, _DPT_UNRESOLVED)
+        frame = self._frames.latest()
+        image = None if frame is None else decode(frame.jpeg)
+        if frame is None or image is None:
+            raise RowRefused(409, _UNSCORED, _NO_FRAMES)
+        size = (image.shape[1], image.shape[0])
+        if size != geometry.size:
+            raise RowRefused(409, _UNSCORED, _WRONG_FRAME_SIZE)
+
+        def fits(point: classifier.Sensor) -> bool:
+            return patch_inside(_moved([point], homography)[0], scorer.shape, dpt, size)
+
+        placed = place(
+            manifest,
+            sensor,
+            away_from,
+            step_mm,
+            length_mm,
+            self._settings.no_track_limit_g,
+            dpt,
+            fits,
+        )
+        moved = _moved([point for _, point in placed], homography)
+        with self._scoring:
+            results = scorer.score(image, moved, dpt).results
+        points = []
+        for mm, point in placed:
+            p_occupied = results[point.id].p_occupied
+            if p_occupied is None:
+                break
+            points.append(RowPoint(mm, p_occupied, p_occupied >= scorer.threshold))
+        return Row(tuple(points), frame)
 
     def _drift_reading(self) -> DriftReading | DriftUnmeasured | None:
         """The drift check's newest reading, None with the check turned off."""
@@ -795,7 +856,8 @@ class L1Loop:
             if patch_inside(s, self._scorer.shape, geometry.dpt, size)
         ]
         try:
-            scoring = self._scorer.score(image, inside, geometry.dpt)
+            with self._scoring:
+                scoring = self._scorer.score(image, inside, geometry.dpt)
         except Exception:  # As with a hang, the camera is fine and the results stop.
             _log.exception("scoring a frame failed")
             return None

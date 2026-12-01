@@ -1,18 +1,44 @@
 """A row of points along a track past a sensor: where the points go, and ``POST /live/row`` over
 real HTTP, on the real L1 loop with a fake source and a scorer that reads the frame."""
 
+import http.client
+import json
 import math
+import re
+import socket
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 import classifier
+import numpy as np
 import pytest
 import r49
-from fake_l1 import HEIGHT, TRACK, WIDTH, FakeScorer, write_archive
+from fake_l1 import (
+    HEIGHT,
+    TRACK,
+    WIDTH,
+    FakeChecks,
+    FakeScorer,
+    FakeSource,
+    PaintedScorer,
+    aligned,
+    jpeg,
+    picture,
+    png,
+    running,
+    wait_for,
+    write_archive,
+)
 
-from occupancy_service.l1 import patch_inside
+from occupancy_service.capture import Frame
+from occupancy_service.l1 import L1Loop, L1Settings, patch_inside
 from occupancy_service.row import RowRefused, place
+from occupancy_service.server import LiveServer, ServerSettings
 
 DPT = 1435 / 87  # The test archive's: one mm is one pixel.
 
@@ -140,3 +166,288 @@ def test_a_sensor_on_another_track_or_off_the_track_is_refused(
         place(on, "B", away_from, 2, 10, 0.3, DPT, everywhere)
 
     assert (refused.value.status, refused.value.rule) == (422, "sensor/track")
+
+
+SENSORS = {"east.B": (160.0, 120.0), "east.A": (100.0, 120.0)}
+ASK = {"sensor": "east.B", "away_from": "east.A", "step_mm": 2, "length_mm": 150}
+FRAME_NAME = re.compile(r"\d{8}T\d{6}\.\d{6}Z\.jpg")
+
+
+def band(x0: int = 160, x1: int = 200) -> bytes:
+    """A black frame, white on the track from ``x0`` to ``x1``, where a train stands."""
+    view = np.zeros((HEIGHT, WIDTH, 3), np.uint8)
+    view[110:131, x0 : x1 + 1] = 255
+    return png(view)
+
+
+BAND = band()
+
+
+@dataclass
+class Service:
+    server: LiveServer
+    loop: L1Loop
+    source: FakeSource
+    scorer: PaintedScorer
+    frames: Path
+
+    def show(self, data: bytes) -> Frame:
+        """Show a frame, and wait until it is scored."""
+        frame = self.source.show(data)
+        wait_for(lambda: self.loop.latest().frame == frame)
+        return frame
+
+    def row(self, body: Any = ASK, **headers: str) -> tuple[int, Any, http.client.HTTPMessage]:
+        """POST ``body`` as JSON, or as it is when it is bytes: the status, the JSON answer and
+        the headers."""
+        sent = body if isinstance(body, bytes) else json.dumps(body).encode()
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        try:
+            connection.request("POST", "/live/row", sent, headers)
+            response = connection.getresponse()
+            answer = response.read()
+            return response.status, json.loads(answer) if answer else None, response.headers
+        finally:
+            connection.close()
+
+
+@contextmanager
+def serving(
+    tmp_path: Path,
+    archive: Path | None = None,
+    frames: Path | None = None,
+    checks: FakeChecks | None = None,
+    model: bool = True,
+    **l1_settings: Any,
+) -> Iterator[Service]:
+    """The service on an archive of ``SENSORS``, saving frames in ``frames`` beside it. Without
+    ``model`` no model loads."""
+    archive = archive or write_archive(tmp_path / "a", SENSORS)
+    frames = frames or tmp_path / "frames"
+    source = FakeSource()
+    scorer = PaintedScorer()
+    if not model:
+        l1_settings["model"] = tmp_path / "missing.onnx"
+    settings = L1Settings(archive, **l1_settings)
+    loop = L1Loop(settings, source, scorer if model else None, make_drift_check=checks)
+    with running(loop):
+        server = LiveServer(ServerSettings(port=0), loop, frames=frames)
+        server.start()
+        try:
+            yield Service(server, loop, source, scorer, frames)
+        finally:
+            server.stop()
+
+
+def assert_the_band(answer: Any) -> None:
+    """The band's row: points every 2 mm to the frame's edge, occupied up to 40 mm."""
+    points = answer["points"]
+    assert [point["mm"] for point in points] == list(range(0, 112, 2))
+    assert [point["occupied"] for point in points] == [mm <= 40 for mm in range(0, 112, 2)]
+    assert [point["score"] for point in points] == [
+        0.9 if point["occupied"] else 0.1 for point in points
+    ]
+
+
+def test_a_row_is_scored_on_the_newest_frame_and_that_frame_is_saved(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        frame = service.show(BAND)
+        status, answer, headers = service.row()
+        again = service.row()[1]
+
+    assert status == 200
+    assert headers["Content-Type"] == "application/json"
+    assert headers["Cache-Control"] == "no-store"
+    assert_the_band(answer)
+    name = answer["frame"]
+    assert FRAME_NAME.fullmatch(name)
+    assert datetime.strptime(name, "%Y%m%dT%H%M%S.%fZ.jpg").replace(tzinfo=UTC) == frame.arrived_at
+    assert again["frame"] == name
+    assert [path.name for path in service.frames.iterdir()] == [name]
+    assert (service.frames / name).read_bytes() == BAND
+
+
+def test_a_row_is_scored_where_the_alignment_puts_its_points(tmp_path: Path) -> None:
+    # The view is 100 pixels right of the archive's: the archive's (60, 120) is at (160, 120).
+    archive = write_archive(
+        tmp_path / "a",
+        {"east.B": (60.0, 120.0), "east.A": (20.0, 120.0)},
+        images=[{"filename": "first.png"}],
+    )
+    (archive / "first.png").write_bytes(picture())
+    checks = FakeChecks(aligned(dx=100))
+    with serving(tmp_path, archive, checks=checks, drift_every=0.01) as service:
+        service.source.show(BAND)
+        wait_for(lambda: getattr(service.loop.latest().drift, "fit", None) == checks.fit)
+        service.show(BAND)
+        status, answer, _ = service.row()
+        asked = service.scorer.sensors[-1]
+
+    assert status == 200
+    assert_the_band(answer)
+    assert [round(sensor.x, 6) for sensor in asked[:3]] == [160, 162, 164]
+
+
+def test_a_row_changes_nothing_the_loop_serves(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        before = service.loop.read()
+        with socket.create_connection(("127.0.0.1", service.server.port), timeout=5) as events:
+            events.sendall(b"GET /live/events HTTP/1.1\r\nHost: test\r\n\r\n")
+            connected = received(events, 0.3)
+            status = service.row()[0]
+            after_the_row = received(events, 0.3)
+        after = service.loop.read()
+
+    assert status == 200
+    assert connected.count(b"data: ") == 2
+    assert after_the_row == b""
+    assert after[0].l1 == before[0].l1
+    assert after[1].changes == before[1].changes
+
+
+def received(connection: socket.socket, seconds: float) -> bytes:
+    """What comes in on ``connection`` in about ``seconds``."""
+    connection.settimeout(seconds)
+    data = b""
+    try:
+        while chunk := connection.recv(65536):
+            data += chunk
+    except TimeoutError:
+        pass
+    return data
+
+
+@pytest.mark.parametrize(
+    ("body", "rule", "reason"),
+    [
+        (b"not json", "body/json", None),
+        (b"", "body/json", None),
+        ([1], "body/json", None),
+        ({**ASK, "step_mm": None}, "step/number", None),
+        ({key: value for key, value in ASK.items() if key != "step_mm"}, "step/number", None),
+        ({**ASK, "step_mm": "2"}, "step/number", None),
+        ({**ASK, "step_mm": True}, "step/number", None),
+        ({**ASK, "step_mm": 0.4}, "step/number", None),
+        ({**ASK, "step_mm": 101}, "step/number", None),
+        (b'{"step_mm": NaN, "length_mm": 150}', "step/number", None),
+        ({**ASK, "length_mm": None}, "length/number", None),
+        ({**ASK, "length_mm": -1}, "length/number", None),
+        ({**ASK, "length_mm": 1001}, "length/number", None),
+        ({**ASK, "length_mm": False}, "length/number", None),
+        ({**ASK, "step_mm": 0.4, "length_mm": -1}, "step/number", None),
+        ({**ASK, "length_mm": -1, "sensor": "east.C"}, "length/number", None),
+        ({key: value for key, value in ASK.items() if key != "sensor"}, "sensor/unknown", None),
+        ({**ASK, "sensor": 5}, "sensor/unknown", None),
+        ({**ASK, "sensor": "east.C"}, "sensor/unknown", "east.C"),
+        ({**ASK, "away_from": "east.C"}, "sensor/unknown", "east.C"),
+        ({**ASK, "away_from": None}, "sensor/unknown", None),
+        ({**ASK, "away_from": "east.B"}, "sensor/track", None),
+    ],
+)
+def test_a_row_asked_for_wrongly_is_refused_naming_what_is_wrong(
+    tmp_path: Path, body: Any, rule: str, reason: str | None
+) -> None:
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        status, answer, _ = service.row(body)
+
+    assert status == 422
+    assert answer == {"error": rule} | ({} if reason is None else {"reason": reason})
+    assert not service.frames.exists()
+
+
+def test_with_no_archive_every_sensor_is_unknown(tmp_path: Path) -> None:
+    with serving(tmp_path, tmp_path / "none.r49") as service:
+        service.show(BAND)
+        assert service.row()[:2] == (422, {"error": "sensor/unknown", "reason": "east.B"})
+
+
+def test_a_row_off_the_track_is_refused(tmp_path: Path) -> None:
+    sensors = {**SENSORS, "off": (100.0, 126.0)}  # The limit is 0.3 G, 4.9 pixels.
+    archive = write_archive(tmp_path / "a", sensors)
+    with serving(tmp_path, archive) as service:
+        service.show(BAND)
+        answer = service.row({**ASK, "away_from": "off"})[:2]
+
+    assert answer == (422, {"error": "sensor/track"})
+
+
+def unscored(service: Service) -> tuple[int, Any]:
+    status, answer, _ = service.row()
+    assert not service.frames.exists()
+    return status, answer
+
+
+def test_a_row_with_no_model_is_refused(tmp_path: Path) -> None:
+    with serving(tmp_path, model=False) as service:
+        service.show(BAND)
+        assert unscored(service) == (409, {"error": "row/unscored", "reason": "no model"})
+
+
+def test_a_row_with_no_frame_is_refused(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        assert unscored(service) == (409, {"error": "row/unscored", "reason": "no frames"})
+
+
+def test_a_row_while_scoring_is_paused_is_refused(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        service.loop.pause(True)
+        assert unscored(service) == (409, {"error": "row/unscored", "reason": "track power off"})
+
+
+def test_a_row_on_a_frame_of_the_wrong_size_is_refused(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        service.show(jpeg(WIDTH // 2, HEIGHT // 2))
+        assert unscored(service) == (409, {"error": "row/unscored", "reason": "wrong frame size"})
+
+
+def test_a_row_past_the_drift_tolerance_is_refused(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", SENSORS, images=[{"filename": "first.png"}])
+    (archive / "first.png").write_bytes(picture())
+    checks = FakeChecks(aligned(error_px=10))  # The tolerance is 0.25 G, 4.1 pixels.
+    with serving(tmp_path, archive, checks=checks, drift_every=0.01) as service:
+        service.source.show(BAND)
+        wait_for(lambda: service.loop.latest().l1["east.B"].reason == "drift")
+        assert unscored(service) == (409, {"error": "row/unscored", "reason": "drift"})
+
+
+def test_a_row_from_a_foreign_origin_or_of_no_known_length_is_refused(tmp_path: Path) -> None:
+    with serving(tmp_path) as service:
+        service.show(BAND)
+        named = {"Host": "layout.example:8000"}
+        foreign = service.row(**named, Origin="http://elsewhere.example")[0]
+        connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
+        connection.request("POST", "/live/row", iter([json.dumps(ASK).encode()]))
+        unsized = connection.getresponse().status
+        connection.close()
+        refused = service.frames.exists()
+        own = service.row(**named, Origin="http://layout.example:8000")[0]
+
+    assert (foreign, unsized, refused, own) == (403, 411, False, 200)
+
+
+def test_a_frame_that_cannot_be_saved_is_a_500_and_the_service_goes_on(tmp_path: Path) -> None:
+    (tmp_path / "outside.txt").write_text("a file")
+    with serving(tmp_path, frames=tmp_path / "outside.txt" / "frames") as service:
+        service.show(BAND)
+        status = service.row()[0]
+        service.show(BAND)
+
+    assert status == 500
+
+
+def test_a_service_given_no_frames_folder_has_no_row(tmp_path: Path) -> None:
+    source = FakeSource()
+    archive = write_archive(tmp_path / "a", SENSORS)
+    loop = L1Loop(L1Settings(archive), source, PaintedScorer())
+    with running(loop):
+        server = LiveServer(ServerSettings(port=0), loop)
+        server.start()
+        try:
+            status = Service(server, loop, source, PaintedScorer(), tmp_path).row()[0]
+        finally:
+            server.stop()
+
+    assert status == 404

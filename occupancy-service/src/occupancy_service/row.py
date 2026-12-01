@@ -2,6 +2,7 @@
 scored, and the frame it was scored on, saved. The README's Scoring a row section says what the
 service does with it beyond LIVE.md."""
 
+import json
 import math
 import os
 import secrets
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from itertools import pairwise
 from pathlib import Path
+from typing import TypeGuard
 
 import classifier
 import numpy as np
@@ -20,7 +22,13 @@ from r49.data import SCALE_TO_RATIO, STANDARD_GAUGE
 from occupancy_service.capture import Frame
 
 FRAMES = "frames"  # The folder of the frames rows were scored on, beside the archives.
+_NOT_JSON = "body/json"
+_STEP = "step/number"
+_LENGTH = "length/number"
+_UNKNOWN = "sensor/unknown"
 _TRACK = "sensor/track"
+_STEPS_MM = (0.5, 100.0)  # The least and the most ``step_mm``.
+_LENGTHS_MM = (0.0, 1000.0)  # The least and the most ``length_mm``.
 _SAMPLE_PX = 0.5  # Pixels between the samples a track's line is measured along by.
 
 
@@ -51,6 +59,43 @@ class RowRefused(Exception):
         self.status = status
         self.rule = rule
         self.reason = reason
+
+
+@dataclass(frozen=True)
+class RowAsked:
+    """What a ``POST /live/row`` asks for."""
+
+    sensor: str
+    away_from: str
+    step_mm: float
+    length_mm: float
+
+
+def row_asked(body: bytes) -> RowAsked:
+    """The row ``body`` asks for, a JSON object as LIVE.md has it. Refused with 422 and the rule
+    it breaks first, in LIVE.md's order. An id that is no string is unknown."""
+    try:
+        sent = json.loads(body)
+    except (ValueError, RecursionError):
+        raise RowRefused(422, _NOT_JSON) from None
+    if not isinstance(sent, dict):
+        raise RowRefused(422, _NOT_JSON)
+    step_mm, length_mm = sent.get("step_mm"), sent.get("length_mm")
+    if not _number_in(step_mm, _STEPS_MM):
+        raise RowRefused(422, _STEP)
+    if not _number_in(length_mm, _LENGTHS_MM):
+        raise RowRefused(422, _LENGTH)
+    sensor, away_from = sent.get("sensor"), sent.get("away_from")
+    if not isinstance(sensor, str) or not isinstance(away_from, str):
+        raise RowRefused(422, _UNKNOWN)
+    return RowAsked(sensor, away_from, step_mm, length_mm)
+
+
+def _number_in(value: object, bounds: tuple[float, float]) -> TypeGuard[float]:
+    """Whether ``value`` is a number, which a bool is not, from ``bounds[0]`` to ``bounds[1]``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return bounds[0] <= value <= bounds[1]
 
 
 class _Line:

@@ -195,6 +195,27 @@ class FakeScorer:
         return Scoring(results, self.cut_ms, self.classify_ms)
 
 
+class PaintedScorer:
+    """Gives 0.9 where the frame is white at a sensor's point and 0.1 elsewhere, and logs the
+    sensors it is asked about. Its patch shape is the packaged model's."""
+
+    threshold = 0.5
+    shape = FakeScorer.shape
+
+    def __init__(self) -> None:
+        self.sensors: list[Sequence[classifier.Sensor]] = []
+
+    def score(
+        self, frame: npt.NDArray[np.uint8], sensors: Sequence[classifier.Sensor], dpt: float
+    ) -> Scoring:
+        self.sensors.append(sensors)
+        results = {}
+        for s in sensors:
+            white = bool(np.all(frame[round(s.y), round(s.x)] == 255))
+            results[s.id] = classifier.Result(0.9 if white else 0.1, None)
+        return Scoring(results, 1.0, 2.0)
+
+
 def aligned(dx: float = 0.0, error_px: float = 0.0) -> Alignment:
     """The alignment of a view ``dx`` pixels to the right of the reference, which moves every
     sensor by ``dx``."""

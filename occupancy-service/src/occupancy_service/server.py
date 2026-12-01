@@ -49,6 +49,7 @@ from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
 from occupancy_service.railroad import PLACEHOLDER
+from occupancy_service.row import Row, RowRefused, row_asked, save_frame
 from occupancy_service.sensor_bench import Bench, StoredBench, bench_json
 from occupancy_service.setup import Processor, classifier_version
 
@@ -63,6 +64,7 @@ _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
 _SETUP = f"{_BASE}/setup"
+_ROW = f"{_BASE}/row"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -107,6 +109,7 @@ class LiveServer:
         camera: EveryFrame | None = None,
         processor: Processor | None = None,
         setup: Path | None = None,
+        frames: Path | None = None,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -119,7 +122,8 @@ class LiveServer:
         there is no such path. ``processor`` is the machine's, and without it ``latest`` has no
         such field. ``setup`` is the folder of stored results: a camera delay and a bench
         result. Without it, or without ``processor``, there is no ``camera-delay`` and no
-        ``setup``.
+        ``setup``. ``frames`` is the folder a row's frame is saved in, and without it there is no
+        ``row``.
         """
         self.settings = settings
         self.loop = loop
@@ -134,6 +138,7 @@ class LiveServer:
             else ArchiveCreator(archive, railroad or (lambda: None), loop.open)
         )
         self.flips = None if camera is None else FlipTimer(camera)
+        self.frames = frames
         self.camera_delays, self.benches = (
             (None, None)
             if setup is None or processor is None
@@ -230,6 +235,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._align()
         elif path == _FLIP and self.live.flips is not None:
             self._flip(self.live.flips)
+        elif path == _ROW and self.live.frames is not None:
+            self._row(self.live.frames)
         else:
             self._unread = _body_length(self.headers)
             self._refuse(404)
@@ -446,6 +453,31 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
             body = _json({"delay_ms": flips.delay_ms(flipped_at)})
             self._reply(body, "application/json", no_store=True)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
+    def _row(self, frames: Path) -> None:
+        """Make the checks of a row, in the order LIVE.md lists them, then score it, save its
+        frame in ``frames`` and answer with both. It changes nothing the loop serves."""
+        self._unread = _body_length(self.headers)
+        try:
+            try:
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                self._need_length()
+                asked = row_asked(b"".join(self._body()))
+                row = self.live.loop.row(
+                    asked.sensor, asked.away_from, asked.step_mm, asked.length_mm
+                )
+                name = save_frame(frames, row.frame)
+                self._reply(_json(_row_json(row, name)), "application/json", no_store=True)
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+            except RowRefused as refused:
+                self._refuse(refused.status, refused.rule, reason=refused.reason)
+            except OSError:
+                _log.exception("saving a row's frame failed")
+                self._refuse(500)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
@@ -725,6 +757,16 @@ def _camera(status: CaptureStatus) -> dict[str, Any]:
         width, height = status.frame_size
         camera["mode_got"] = {"width": width, "height": height}
     return camera
+
+
+def _row_json(row: Row, frame: str) -> dict[str, Any]:
+    return {
+        "points": [
+            {"mm": point.mm, "score": float(point.score), "occupied": point.occupied}
+            for point in row.points
+        ],
+        "frame": frame,
+    }
 
 
 def _camera_delay(delay: CameraDelay) -> dict[str, Any]:
