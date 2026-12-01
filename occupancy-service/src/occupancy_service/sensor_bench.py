@@ -11,13 +11,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import classifier
 import numpy as np
 import r49
+from classifier.runtime import Engine
 
 from occupancy_service.capture import decode
+from occupancy_service.engine_choice import AUTO
 from occupancy_service.l1 import L1Settings, L1Stats, Scorer, load_scorer, patch_inside
 from occupancy_service.setup import (
     FOLDER,
@@ -255,6 +257,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--frames", type=int, default=_FRAMES, dest="per_count", help="the frames per count"
     )
+    parser.add_argument(
+        "--engine",
+        choices=(*get_args(Engine), AUTO),
+        default=AUTO,
+        help="what runs the model, or auto: the service's --engine",
+    )
+    parser.add_argument(
+        "--device",
+        default=AUTO,
+        help="the device the engine runs the model on, or auto: the service's --device",
+    )
     args = parser.parse_args(argv)
     manifest, jpegs, size = _recorded(args.frames)
     dpt = r49.calibration_fit(manifest).dpt
@@ -262,7 +275,7 @@ def main(argv: list[str] | None = None) -> None:
         raise _refused("the manifest's calibration gives no DPT")
     if not manifest.layout.tracks:
         raise _refused("the manifest has no tracks")
-    scorer, choice = load_scorer(L1Settings(None))
+    scorer, choice = load_scorer(L1Settings(None, engine=args.engine, device=args.device))
     print(f"the classifier runs on {choice.engine} {choice.device}")
     counts = []
     for count in args.counts:

@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 import r49
-from fake_l1 import jpeg, write_archive
+from fake_l1 import FakeScorer, jpeg, write_archive
 
+from occupancy_service import sensor_bench
+from occupancy_service.engine_choice import Choice
 from occupancy_service.sensor_bench import fit, main, sensors_along
 from occupancy_service.setup import read_processor
 
@@ -94,6 +96,36 @@ def test_the_command_writes_each_counts_times_the_fit_and_the_setup(
         "device": "CPU",
         "classifier_version": version("rails49-classifier"),
     }
+
+
+def test_the_engine_and_device_given_are_the_ones_it_runs_on_and_stores(tmp_path: Path) -> None:
+    # With neither, it would pick openvino here, as the service does.
+    frames = _recorded(tmp_path / "frames", frames=1)
+    setup = tmp_path / "setup"
+    small = ["--counts", "0", "4", "--frames", "1"]
+
+    main([str(frames), "--setup", str(setup), *small, "--engine", "onnxruntime", "--device", "CPU"])
+
+    stored = json.loads((setup / "bench.json").read_text())["setup"]
+    assert (stored["engine"], stored["device"]) == ("onnxruntime", "CPU")
+
+
+def test_by_default_it_scores_300_frames_at_each_of_0_10_100_and_1000_sensors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scorer = FakeScorer({})  # The packaged model would take minutes over this many patches.
+    monkeypatch.setattr(
+        sensor_bench, "load_scorer", lambda _: (scorer, Choice("onnxruntime", "CPU"))
+    )
+    frames = _recorded(tmp_path / "frames")
+    setup = tmp_path / "setup"
+
+    main([str(frames), "--setup", str(setup)])
+
+    counts = json.loads((setup / "bench.json").read_text())["counts"]
+    assert [c["sensors_asked"] for c in counts] == [0, 10, 100, 1000]
+    assert [c["frames"] for c in counts] == [300] * 4
+    assert scorer.calls == 4 * 301  # One frame more goes first at each count, untimed.
 
 
 def test_a_new_run_replaces_the_file(tmp_path: Path) -> None:

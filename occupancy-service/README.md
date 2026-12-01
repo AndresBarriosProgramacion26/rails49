@@ -514,7 +514,7 @@ $compose run --rm --no-deps --entrypoint sensor-bench service /archives/bench-fr
 $compose start service
 ```
 
-For each of 0, 10, 100 and 1000 sensors (`--counts`) it makes that many points, spaced evenly along the manifest's tracks taken one after the other. It decodes, cuts and scores 300 frames per count (`--frames`) as the service does, cycling through the folder's frames, with the engine and device the service picks with no `--engine` and `--device`. The detector does not run. One frame more goes first at each count, and is not timed. A sensor whose patch is not wholly inside the frame is not scored.
+For each of 0, 10, 100 and 1000 sensors (`--counts`) it makes that many points, spaced evenly along the manifest's tracks taken one after the other. It decodes, cuts and scores 300 frames per count (`--frames`) as the service does, cycling through the folder's frames. `--engine` and `--device` are the service's: give the bench the ones the service runs with, and with neither it picks as the service does. The detector does not run. One frame more goes first at each count, and is not timed. A sensor whose patch is not wholly inside the frame is not scored.
 
 It prints, per count, the sensors scored and the processing time per frame: mean, 5th and 95th percentile, and longest. It fits a straight line through the means against the sensors scored, by least squares, and prints its fixed part, its cost per sensor, and each mean's distance above the line. It writes all of it to `bench.json` in the [setup folder](#stored-results), `/archives/setup` or `--setup`, with the setup it ran on: frame size, processor, engine, device and classifier version. A new run replaces the file. The service reads it at start.
 
