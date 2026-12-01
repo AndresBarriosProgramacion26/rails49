@@ -443,3 +443,25 @@ It takes a frame about every second for 30 s through `GET <base>/latest`, with t
 
 Each of `--working-width`, `--block-size`, `--min-blocks` and `--tolerance-g` takes one or more values, and every combination is run. For each, it prints a row per move, a row per light, and one for all fits: the fits that failed, those past the tolerance, the error at the reference's corners and at the sensors, and the alignment error, each in gauges as median and largest, the usable and kept blocks as least and median, and the time per fit. `--csv` writes every fit.
 
+
+### The sensor bench
+
+`sensor-bench` measures how the processing time per frame grows with the number of sensors. It runs on the box, in the service's image, with the service stopped. Its input is a folder that `bench/alignment.py --save` wrote, copied into the archives folder:
+
+```sh
+uv run python bench/alignment.py http://<box>:8084/live --save frames
+scp -r frames <user>@<box>:<OCCUPANCY_ARCHIVES>/bench-frames
+```
+
+On the box, from the clone, with the same settings files as `up`:
+
+```sh
+compose="docker compose --env-file /etc/rails49/box.env --env-file /etc/rails49/occupancy.env -f compose.yaml"
+$compose stop service
+$compose run --rm --no-deps --entrypoint sensor-bench service /archives/bench-frames
+$compose start service
+```
+
+For each of 0, 10, 100 and 1000 sensors (`--counts`) it makes that many points, spaced evenly along the manifest's tracks taken one after the other. It decodes, cuts and scores 300 frames per count (`--frames`) as the service does, cycling through the folder's frames, with the engine and device the service picks with no `--engine` and `--device`. The detector does not run. One frame more goes first at each count, and is not timed. A sensor whose patch is not wholly inside the frame is not scored.
+
+It prints, per count, the sensors scored and the processing time per frame: mean, 5th and 95th percentile, and longest. It fits a straight line through the means against the sensors scored, by least squares, and prints its fixed part, its cost per sensor, and each mean's distance above the line. It writes all of it to `bench.json` in the setup folder, `/archives/setup` or `--setup`, with the setup it ran on: frame size, processor, engine, device and classifier version. A new run replaces the file.
