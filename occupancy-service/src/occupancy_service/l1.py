@@ -54,7 +54,7 @@ from occupancy_service.l0 import (
     is_fresh,
 )
 from occupancy_service.l1_changes import L1Changes, L1Subscription
-from occupancy_service.row import Row, RowPoint, RowRefused, place
+from occupancy_service.row import SENSOR_UNKNOWN, UNSCORED, Row, RowPoint, RowRefused, place
 
 _log = logging.getLogger(__name__)
 
@@ -71,8 +71,6 @@ _OUTSIDE_THE_FRAME = "outside the frame"
 _NO_MODEL = "no model"
 _DRIFT = "drift"
 _POWER_OFF = "track power off"
-_SENSOR_UNKNOWN = "sensor/unknown"
-_UNSCORED = "row/unscored"
 # The classifier's reasons for ``unknown`` that the detector may answer. Every other one stands.
 _DETECTOR_MAY_ANSWER = (_NO_TRACK, _NO_MODEL)
 
@@ -641,23 +639,23 @@ class L1Loop:
             l1 = self._advance().l1
         for id in (sensor, away_from):
             if manifest is None or id not in geometry.sensor_ids:
-                raise RowRefused(422, _SENSOR_UNKNOWN, id)
+                raise RowRefused(422, SENSOR_UNKNOWN, id)
         if scorer is None:
-            raise RowRefused(409, _UNSCORED, _NO_MODEL)
+            raise RowRefused(409, UNSCORED, _NO_MODEL)
         # A sensor new with a manifest has no L1 until a frame is scored under it.
         entry = l1.get(sensor, L1Entry("unknown", reason=_NO_FRAMES))
         if entry.state == "unknown":
-            raise RowRefused(409, _UNSCORED, entry.reason)
+            raise RowRefused(409, UNSCORED, entry.reason)
         dpt = geometry.dpt
         if dpt is None:
-            raise RowRefused(409, _UNSCORED, _DPT_UNRESOLVED)
+            raise RowRefused(409, UNSCORED, _DPT_UNRESOLVED)
         frame = self._frames.latest()
         image = None if frame is None else decode(frame.jpeg)
         if frame is None or image is None:
-            raise RowRefused(409, _UNSCORED, _NO_FRAMES)
+            raise RowRefused(409, UNSCORED, _NO_FRAMES)
         size = (image.shape[1], image.shape[0])
         if size != geometry.size:
-            raise RowRefused(409, _UNSCORED, _WRONG_FRAME_SIZE)
+            raise RowRefused(409, UNSCORED, _WRONG_FRAME_SIZE)
 
         def fits(point: classifier.Sensor) -> bool:
             return patch_inside(_moved([point], homography)[0], scorer.shape, dpt, size)

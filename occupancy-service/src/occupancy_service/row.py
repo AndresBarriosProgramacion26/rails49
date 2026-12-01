@@ -22,11 +22,13 @@ from r49.data import SCALE_TO_RATIO, STANDARD_GAUGE
 from occupancy_service.capture import Frame
 
 FRAMES = "frames"  # The folder of the frames rows were scored on, beside the archives.
-_NOT_JSON = "body/json"
-_STEP = "step/number"
-_LENGTH = "length/number"
-_UNKNOWN = "sensor/unknown"
-_TRACK = "sensor/track"
+# The rules a row is refused by, as LIVE.md has them.
+NOT_JSON = "body/json"
+STEP = "step/number"
+LENGTH = "length/number"
+SENSOR_UNKNOWN = "sensor/unknown"
+UNSCORED = "row/unscored"
+TRACK = "sensor/track"
 _STEPS_MM = (0.5, 100.0)  # The least and the most ``step_mm``.
 _LENGTHS_MM = (0.0, 1000.0)  # The least and the most ``length_mm``.
 _SAMPLE_PX = 0.5  # Pixels between the samples a track's line is measured along by.
@@ -77,17 +79,17 @@ def row_asked(body: bytes) -> RowAsked:
     try:
         sent = json.loads(body)
     except (ValueError, RecursionError):
-        raise RowRefused(422, _NOT_JSON) from None
+        raise RowRefused(422, NOT_JSON) from None
     if not isinstance(sent, dict):
-        raise RowRefused(422, _NOT_JSON)
+        raise RowRefused(422, NOT_JSON)
     step_mm, length_mm = sent.get("step_mm"), sent.get("length_mm")
     if not _number_in(step_mm, _STEPS_MM):
-        raise RowRefused(422, _STEP)
+        raise RowRefused(422, STEP)
     if not _number_in(length_mm, _LENGTHS_MM):
-        raise RowRefused(422, _LENGTH)
+        raise RowRefused(422, LENGTH)
     sensor, away_from = sent.get("sensor"), sent.get("away_from")
     if not isinstance(sensor, str) or not isinstance(away_from, str):
-        raise RowRefused(422, _UNKNOWN)
+        raise RowRefused(422, SENSOR_UNKNOWN)
     return RowAsked(sensor, away_from, step_mm, length_mm)
 
 
@@ -155,7 +157,7 @@ def place(
     Refused with ``sensor/track`` for the same sensor twice, for two sensors on different tracks,
     and for either farther than ``no_track_limit_g`` gauges from its track."""
     if sensor == away_from:
-        raise RowRefused(422, _TRACK)
+        raise RowRefused(422, TRACK)
     positions = {s.id: r49.Point(x=s.x, y=s.y) for s in manifest.layout.sensors}
     tracks = manifest.layout.tracks
     start = r49.nearest_on_track(tracks, positions[sensor])
@@ -167,7 +169,7 @@ def place(
         or start.track != away.track
         or max(start.distance, away.distance) > limit
     ):
-        raise RowRefused(422, _TRACK)
+        raise RowRefused(422, TRACK)
     line = _Line(tracks[start.track])
     first = line.along(start.point)
     direction = 1 if line.along(away.point) < first else -1
