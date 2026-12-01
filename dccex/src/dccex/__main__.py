@@ -330,7 +330,7 @@ async def _driving(
     try:
         while not stop.is_set() and not watching.done():
             bus.drain()
-            await asyncio.sleep(period_s)
+            await asyncio.to_thread(bus.wait, period_s)
     finally:
         await app.shutdown()
         for task in (link, watching):

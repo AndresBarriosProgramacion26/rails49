@@ -80,6 +80,14 @@ SCRIPT_S = 0.05
 deployment asks every few seconds: what a test waits on is a script applied
 one line ago."""
 
+PERIOD_S = 0.01
+"""The longest the suite's app waits with nothing arriving, where the
+deployment waits a tenth of a second."""
+
+LONG_PERIOD_S = 2.0
+"""A period long enough that a row taken only at its end would be seen to wait:
+a row is taken when it arrives, and the period does not delay it."""
+
 SCRIPT = """\
 @on("power")
 def power(t):
@@ -181,8 +189,10 @@ class App:
         store: Store | None = None,
         id: str = "dccex",
         journal: Journal | None = None,
+        period_s: float = PERIOD_S,
     ) -> None:
         self.id = id
+        self.period_s = period_s
         self._broker = broker
         self._station = station
         self._store = store
@@ -202,7 +212,7 @@ class App:
                 "scripts": None if self._store is None else Scripts(self._store.url),
                 "journal": self._journal,
                 "id": self.id,
-                "period_s": 0.01,
+                "period_s": self.period_s,
                 "retained_s": RETAINED_S,
                 "script_s": SCRIPT_S,
                 "first_backoff_s": BACKOFF_S,
@@ -339,6 +349,30 @@ def test_it_applies_the_desired_state_it_finds_on_the_broker(
     assert station.waits_for(TRACK_ON), "the press never reached the station"
     assert app.running, "the app stopped on its own"
     hand.close()
+
+
+def test_a_row_reaches_the_station_as_it_arrives(
+    broker: Broker, station: Station
+) -> None:
+    """A `0.0` waits for no period: the loop takes a row when it arrives, and
+    the period is only the longest it waits with nothing arriving
+    (rails49/.github#88)."""
+    running = App(broker, station, period_s=LONG_PERIOD_S)
+    hand = wanting(broker)
+    try:
+        station.opens()
+        running.start()
+        assert running.up.wait(TIMEOUT_S), "it never came up"
+        assert station.waits_for(POLL), "the link was never made"
+
+        hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
+
+        assert station.waits_for(
+            HALF_SPEED_10, limit_s=LONG_PERIOD_S / 4
+        ), "the row waited out the period"
+    finally:
+        running.stop()
+        hand.close()
 
 
 def test_it_comes_up_against_a_station_that_is_not_there_yet(
