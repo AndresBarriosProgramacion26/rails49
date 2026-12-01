@@ -156,17 +156,18 @@ class DetectorState:
 
 @dataclass(frozen=True)
 class L1Stats:
-    """The results of the last 2 s: their mean stage times in milliseconds, their service times,
-    the sensors scored on the newest, and their rate; with the camera and the count of L1 changes
-    per sensor.
+    """The results of the last 2 s: their mean stage times in milliseconds, the service times of
+    those that were scored, the sensors scored on the newest of those, and their rate; with the
+    camera and the count of L1 changes per sensor.
 
     ``capture_ms`` runs from the frame reaching the service to the loop taking it. A service time
     runs from the frame reaching the service to its L1 being ready to send. ``service_ms`` holds
-    one per result, oldest first. A stage time is None with no result in the window, and
-    ``cut_ms`` and ``classify_ms`` also when no result in it was scored; ``sensors`` is None with
-    no result in it. A sensor outside the frame is not scored. ``l0`` holds the detector's, and
-    ``detector`` whether it loaded. Both are None with no detector. ``classifier`` is where the
-    model the settings name runs, None until it loads.
+    one per scored result, oldest first, and ``service_frames`` the ``Frame.id`` of each. A result
+    is scored when the scorer ran on its frame. A stage time is None with no result in the
+    window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when no result in it was scored.
+    A sensor outside the frame is not scored. ``l0`` holds the detector's, and ``detector``
+    whether it loaded. Both are None with no detector. ``classifier`` is where the model the
+    settings name runs, None until it loads.
     """
 
     capture_ms: float | None
@@ -178,6 +179,7 @@ class L1Stats:
     changes: Mapping[str, int]
     sensors: int | None = None
     service_ms: tuple[float, ...] = ()
+    service_frames: tuple[int, ...] = ()
     l0: L0Stats | None = None
     detector: DetectorState | None = None
     classifier: Choice | None = None
@@ -313,6 +315,21 @@ class _Scored:
     patches: Mapping[str, npt.NDArray[np.uint8]] = field(default_factory=dict)
     wrong_frame_size: bool = False
     homography: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True)
+class _Timed:
+    """What the window keeps of one result: its frame's id, its stage times and its service time,
+    in milliseconds, and the sensors given to the scorer. ``cut_ms`` and ``classify_ms`` are None
+    when the scorer did not run."""
+
+    frame_id: int
+    capture_ms: float
+    decode_ms: float
+    cut_ms: float | None
+    classify_ms: float | None
+    sensors: int
+    service_ms: float
 
 
 def _mean(values: Sequence[float | None]) -> float | None:
@@ -484,9 +501,9 @@ class L1Loop:
         self._scored: _Scored | None = None
         self._scored_at = 0.0
         self._camera_ok_since: float | None = None
-        # Each result of the last 2 s, when it was ready and its service time, oldest first. It
+        # The times of each result of the last 2 s, and when it was ready, oldest first. It
         # outlasts ``_scored`` when the camera is lost.
-        self._window: deque[tuple[float, _Scored, float]] = deque()
+        self._window: deque[tuple[float, _Timed]] = deque()
         self._results = Rate(_RATE_WINDOW)
         self._changes = L1Changes()
         self._stopping = threading.Event()
@@ -617,18 +634,20 @@ class L1Loop:
             now = time.monotonic()
             rate = self._results.per_second(now)
             self._forget(now)
-            window = [scored for _, scored, _ in self._window]
+            window = [timed for _, timed in self._window]
+            scored = [timed for timed in window if timed.cut_ms is not None]
             l0_stats = self._l0_loop.newest()[1] if self._l0_loop is not None else None
             return result, L1Stats(
-                capture_ms=_mean([scored.capture_ms for scored in window]),
-                decode_ms=_mean([scored.decode_ms for scored in window]),
-                cut_ms=_mean([scored.cut_ms for scored in window]),
-                classify_ms=_mean([scored.classify_ms for scored in window]),
+                capture_ms=_mean([timed.capture_ms for timed in window]),
+                decode_ms=_mean([timed.decode_ms for timed in window]),
+                cut_ms=_mean([timed.cut_ms for timed in scored]),
+                classify_ms=_mean([timed.classify_ms for timed in scored]),
                 rate_fps=rate,
                 camera=self._source.status(),
                 changes=self._changes.counts(),
-                sensors=window[-1].sensors if window else None,
-                service_ms=tuple(service_ms for _, _, service_ms in self._window),
+                sensors=scored[-1].sensors if scored else None,
+                service_ms=tuple(timed.service_ms for timed in scored),
+                service_frames=tuple(timed.frame_id for timed in scored),
                 l0=l0_stats,
                 detector=self._detector_state,
                 classifier=self._classifier_choice,
@@ -727,7 +746,16 @@ class L1Loop:
                 self._power_off_shown = False
                 self._results.add(now)
                 self._advance()
-                self._window.append((now, scored, scored.frame.age_ms()))
+                timed = _Timed(
+                    scored.frame.id,
+                    scored.capture_ms,
+                    scored.decode_ms,
+                    scored.cut_ms,
+                    scored.classify_ms,
+                    scored.sensors,
+                    scored.frame.age_ms(),
+                )
+                self._window.append((now, timed))
                 self._forget(now)
 
     def _watch(self) -> None:

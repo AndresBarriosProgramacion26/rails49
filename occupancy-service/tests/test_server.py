@@ -424,6 +424,24 @@ def test_one_frame_has_no_spread_and_none_has_no_service_figures(tmp_path: Path)
     assert one["service_spread_ms"] == 0
 
 
+def test_a_result_with_nothing_scored_is_in_no_service_figure(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        wrong_size = service.source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000)
+        wait_until_served(service, wrong_size)
+        only_unscored = read_latest(service).fields["timings"]
+        wait_until_served(service, service.source.show())
+        timings = read_latest(service).fields["timings"]
+        assert check(service.base) == []
+
+    assert not {"sensors", "service_delay_ms", "service_spread_ms"} & only_unscored.keys()
+    assert only_unscored["capture_ms"] >= 1000
+    assert timings["sensors"] == 1
+    assert timings["service_delay_ms"] < 500
+    assert timings["service_spread_ms"] == 0
+    # The stage times count every result: one frame was taken 1000 ms after it arrived.
+    assert 500 <= timings["capture_ms"] < 550
+
+
 def test_a_frame_scored_over_2_s_ago_no_longer_counts(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
         wait_until_served(service, service.source.show(age_ms=1000))

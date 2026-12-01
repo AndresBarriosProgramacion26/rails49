@@ -97,7 +97,7 @@ Each field of `timings` is optional, and each is a number from 0. All but the de
 | `rate_fps` | Results per second over the window. |
 | `capture_ms` | The mean time from a frame reaching the service to the classifier taking it. |
 | `decode_ms`, `cut_ms`, `classify_ms` | The mean time to decode a frame, to cut its patches and to classify them. `cut_ms` and `classify_ms` count only frames that were classified. |
-| `sensors` | An integer: the sensors scored on the newest frame. A sensor outside the frame is not scored. |
+| `sensors` | An integer: the sensors scored on the newest frame scored in the window. A sensor outside the frame is not scored. |
 | `service_delay_ms` | The mean time from a frame reaching the service to its L1 being ready to send, over every frame scored in the window. |
 | `service_spread_ms` | The 95th percentile of those times less their 5th, 0 for one frame. |
 | `report_delay_ms` | The mean of the camera's measured delay plus `service_delay_ms`. |
