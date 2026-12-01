@@ -107,7 +107,7 @@ Each field of `timings` is optional, and each is a number from 0. All but the de
 | `predicted_delay_ms` | The mean of the camera's measured delay, plus the processing time per frame a bench measured for `sensors`: its fixed part plus its cost per sensor times `sensors`. It leaves out the wait for the loop to take the frame. |
 | `detect_ms`, `l0_rate_fps`, `l0_age_ms` | The detector's: its newest run, its rate of runs, and the age of its newest L0, however old. |
 
-The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for its camera: the same `camera.model`, `camera.usb_id` and `camera.mode_asked`. A stream has none. `predicted_delay_ms` is present only with them, and only on a service that also holds a bench result for its frame size, `processor`, `classifier.engine`, `classifier.device` and `classifier.version`.
+The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for the camera it runs on. `predicted_delay_ms` is present only with them, and only on a service that also holds a bench result for the setup it runs on. This service's rule for when a stored result is for its camera or its setup is in its [README](README.md#stored-results).
 
 These figures are the classifier's path. An `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
 
@@ -307,7 +307,7 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` answe
 
 ## `POST <base>/align`
 
-Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`. A `POST` to any other path answers 404.
+Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`. A `POST` to a path the service does not offer answers 404.
 
 The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the frame's size. Each of its pixels, stretched onto the reference image, goes through the alignment to a point of the frame, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no first image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
 

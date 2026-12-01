@@ -202,7 +202,7 @@ The camera's own delay is measured with a screen in front of it that flips betwe
 
 A frame shows the change when the mean brightness of its centre has crossed the midpoint between the two levels. The centre is the middle quarter of the frame's width and of its height. The levels are the centre brightness of the newest frame at each of the last two flips. A frame at the midpoint does not count. The first flip of a run has one level only and is answered `null` at once. So is a flip with no frame before it.
 
-While a flip is awaited, `Capture.every_frame()` gives the request's thread every frame that arrives, so none is skipped. The scoring loop still takes only the newest. Each of these frames is decoded at an eighth of its size. `occupancy_service.flip` holds the detection, as a function from the frames' centre brightness and the flip time to the delay. Flips are timed one at a time.
+While a flip is awaited, `Capture.every_frame()` gives the request's thread every frame that arrives, so none is skipped. The scoring loop still takes only the newest. Each of these frames is decoded at an eighth of its size. `occupancy_service.flip` holds the detection, as a function from the frames' centre brightness and the flip time to the delay. Flips are timed one at a time: a flip that arrives while another is awaited is answered `null` at once, and is not one of the last two flips.
 
 A request with a foreign `Origin` is a 403, as a write is, and a body of no known length is a 411.
 
@@ -223,7 +223,7 @@ A 422 and the 409 have the rule in a JSON `error` field, as a refused save has.
 
 ### Stored results
 
-The service keeps what was measured on its setup in the `setup` folder beside the archive: `setup` in the folder that holds `--archive`'s path, which is `/archives/setup` on a [box](#box). `PUT /live/camera-delay` writes `camera-delay.json` there, and [`sensor-bench`](#the-sensor-bench) writes `bench.json`. Each file holds, under `setup`, the setup it was measured on, with no field where the setup has none:
+The service keeps what was measured on its setup in the `setup` folder beside the archive: `setup` in the folder that holds `--archive`'s path, which is `/archives/setup` on a [box](#box). Where a folder of that path holds `{railroad}`, it is `setup` in the last folder above it, so every railroad shares one. `PUT /live/camera-delay` writes `camera-delay.json` there, and [`sensor-bench`](#the-sensor-bench) writes `bench.json`. Each file holds, under `setup`, the setup it was measured on, with no field where the setup has none:
 
 ```json
 {

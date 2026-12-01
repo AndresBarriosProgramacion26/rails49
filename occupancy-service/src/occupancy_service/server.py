@@ -1,4 +1,6 @@
-"""Serve the live contract over HTTP under ``/live``. LIVE.md owns what each route answers."""
+"""Serve the live contract over HTTP under ``/live``, and ``flip``, ``camera-delay`` and ``setup``
+beside it. LIVE.md owns what each route of the contract answers, and the README's Camera
+calibration and Stored results sections what those three answer."""
 
 import dataclasses
 import io
