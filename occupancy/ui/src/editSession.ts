@@ -47,7 +47,7 @@ import {
 import type { TrackHover, TrackPreview } from './trackChain.js';
 import { fitOptions } from './trackFit.js';
 import type { Refusal } from './trackFit.js';
-import { nearestGap, nearestOnTrack, SNAP_TRACK_WIDTHS } from './track.js';
+import { nearestGap, nearestOnTrack, positionOnTrack, SNAP_TRACK_WIDTHS } from './track.js';
 import type { ClickHit, Track, TrackHit, TrackNode } from './track.js';
 import type { EditorTool } from './tools.js';
 import { refusalText } from './trackHint.js';
@@ -148,6 +148,15 @@ export interface RulerView {
   readonly totalMm: number | null;
 }
 
+/**
+ * A ruler mark: where it landed, in image pixels, and the track it landed on
+ * with its place along it, or null for a mark off every track.
+ */
+interface Mark {
+  readonly at: Point;
+  readonly on: { readonly track: Track; readonly along: number } | null;
+}
+
 /** Called after every change; with what changed after an undo or redo. */
 export type SessionListener = (reveal: Reveal | null) => void;
 
@@ -179,7 +188,7 @@ export class EditSession {
   /** The line a drag of one of its clicks, or an insert into it, holds, or null. */
   private _held: number | null = null;
   /** The ruler's marks: session state, never written to the manifest. */
-  private _marks: Point[] = [];
+  private _marks: Mark[] = [];
   /** The height the ruler measures at, in mm: the reference height until one is typed. */
   private _rulerHeight: number;
   private readonly _listeners = new Set<SessionListener>();
@@ -249,7 +258,7 @@ export class EditSession {
    * to whole mm once.
    */
   get ruler(): RulerView {
-    const marks = this._marks;
+    const marks = this._marks.map(mark => mark.at);
     const legs = marks.slice(1).map((to, i) => [marks[i], to] as const);
     const manifest = this.archive.getManifest();
     const { calibration, scale } = manifest.layout;
@@ -384,7 +393,7 @@ export class EditSession {
    * said what to do for, with the tracks unchanged since, is the second click
    * of a double-click: it does nothing and says nothing.
    */
-  async click(at: Point, scale: number): Promise<ClickResult> {
+  async click(at: Point, scale: number, alt = false): Promise<ClickResult> {
     const px = pixel(at);
     this._attempt();
 
@@ -393,7 +402,7 @@ export class EditSession {
     if (this._chain) return this._chain.extend(at, scale);
     if (this._tool === 'ruler') {
       if (this._gated('ruler')) return NONE;
-      this._marks = [...this._marks, { x: at.x, y: at.y }];
+      this._marks = [...this._marks, alt ? { at: { x: at.x, y: at.y }, on: null } : this._mark(at, scale)];
       this._changed();
       return NONE;
     }
@@ -1223,6 +1232,22 @@ export class EditSession {
     if (dpt === null) return pixel(at);
     const on = nearestOnTrack(tracks(this._context), at, SNAP_TRACK_WIDTHS * trackWidthPx(dpt));
     return on && pixel(on);
+  }
+
+  /**
+   * Where a ruler mark clicked at `at` lands. Within the grab radius of a
+   * sensor, on the sensor's position on the nearest track, or on the sensor
+   * where no track is under it. Otherwise on the nearest track, or where it
+   * is clicked. A track counts within {@link SNAP_TRACK_WIDTHS} track widths.
+   */
+  private _mark(at: Point, scale: number): Mark {
+    const sensor = hitTest(this._scene(), at, grab(scale), ['sensor']);
+    const from = sensor?.kind === 'sensor' ? this.sensor(sensor.id)! : at;
+    const lines = tracks(this._context);
+    const reach = SNAP_TRACK_WIDTHS * trackWidthPx(getDPT(this.archive.getManifest())!);
+    const on = positionOnTrack(lines, from, reach);
+    if (!on) return { at: { x: from.x, y: from.y }, on: null };
+    return { at: on.point, on: { track: lines[on.line], along: on.along } };
   }
 
   /** Whether node `node` of line `line` is still at `px`: lines and nodes have no id. */

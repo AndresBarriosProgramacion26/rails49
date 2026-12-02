@@ -3819,9 +3819,10 @@ describe('EditSession ruler (#415)', () => {
   /**
    * A session with the ruler selected, on {@link CALIBRATION} (100 px is 10 mm
    * at z = 0, so 10 px per mm at the reference height) under a camera at {@link H}.
+   * Without `rows` there is no track for a mark to land on.
    */
-  function ruler({ calibrated = true }: { calibrated?: boolean } = {}): EditSession {
-    const s = session({ calibrated });
+  function ruler({ calibrated = true, rows = false }: { calibrated?: boolean; rows?: boolean } = {}): EditSession {
+    const s = session({ calibrated, rows });
     s.archive.getManifest().layout.calibration.camera_height_mm = H;
     s.selectTool('ruler');
     return s;
@@ -3890,6 +3891,45 @@ describe('EditSession ruler (#415)', () => {
     });
   });
 
+  describe('snapping (#416)', () => {
+    it('lands a mark near a track on its nearest point', async () => {
+      const s = ruler({ rows: true });
+      // 120 px off the row at y = 100, inside the 134 px reach.
+      await s.click({ x: 500, y: -20 }, SCALE);
+      expect(s.ruler.marks).toEqual([{ x: expect.closeTo(500, 6), y: expect.closeTo(100, 6) }]);
+    });
+
+    it("lands a mark near a sensor on the sensor's position on its track", async () => {
+      const s = ruler({ rows: true });
+      // 5 px off the row at y = 200; a click near it lands under the sensor, not under the pointer.
+      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 205 }];
+      await s.click({ x: 910, y: 215 }, SCALE);
+      expect(s.ruler.marks).toEqual([{ x: expect.closeTo(900, 6), y: expect.closeTo(200, 6) }]);
+    });
+
+    it('lands a mark near a sensor with no track under it on the sensor', async () => {
+      const s = ruler();
+      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 500 }];
+      await s.click({ x: 908, y: 495 }, SCALE);
+      expect(s.ruler.marks).toEqual([{ x: 900, y: 500 }]);
+    });
+
+    it('keeps a mark clicked with Alt where it is clicked, on a track or a sensor too', async () => {
+      const s = ruler({ rows: true });
+      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 200 }];
+      await s.click({ x: 500, y: -20 }, SCALE, true);
+      await s.click({ x: 500, y: 103 }, SCALE, true);
+      await s.click({ x: 905, y: 202 }, SCALE, true);
+      expect(s.ruler.marks).toEqual([{ x: 500, y: -20 }, { x: 500, y: 103 }, { x: 905, y: 202 }]);
+    });
+
+    it('keeps a mark farther than the reach from every track where it is clicked', async () => {
+      const s = ruler({ rows: true });
+      await s.click({ x: 500, y: -40 }, SCALE);
+      expect(s.ruler.marks).toEqual([{ x: 500, y: -40 }]);
+    });
+  });
+
   describe('the height', () => {
     it('corrects the total by the camera height', async () => {
       const s = ruler();
@@ -3902,7 +3942,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('starts at the reference height', async () => {
-      const m = manifest(['img1.jpg'], true);
+      const m = manifest(['img1.jpg'], true, false);
       m.layout.calibration.camera_height_mm = H;
       m.layout.calibration.reference_height_mm = 50;
       const archive = new R49Archive();
@@ -3991,7 +4031,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('keeps the marks on another image of the archive', async () => {
-      const s = session({ images: ['a.jpg', 'b.jpg'] });
+      const s = session({ images: ['a.jpg', 'b.jpg'], rows: false });
       s.selectTool('ruler');
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
       s.selectImage('b.jpg');
