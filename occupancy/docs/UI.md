@@ -138,9 +138,10 @@ tool the track grabs nothing.
 The **ruler** (#415) does what `../SPEC.md` § The ruler says. Its marks and height are the session's
 state, like a chain, and never a manifest write, so they go through no history entry
 (`EditSession.ruler`, `setRulerHeight`, `removeLastMark`, `clearMarks`). A click under the ruler
-places a mark before anything is hit-tested, so it edits no sensor or reference point. A mark keeps
-the track it landed on, as the object, with its place along it (#416), and a leg follows a track
-when both its marks hold the same object. The view passes the click's `altKey` to `click`.
+places a mark before anything is hit-tested, so it edits no sensor or reference point. Where it
+lands and how a leg is measured are `../SPEC.md`'s. A mark keeps the track it landed on, as the
+object, with its place along it (#416), so an undo or redo, which can change the tracks, clears the
+marks. The view passes the click's `altKey` to `click`.
 `rr-editor-view` shows the height field under the DPT bar while the ruler is selected, sends
 Backspace and Escape to the session unless they are typed into a field or a dialog, and hands the
 viewer the marks, the legs and the total's label, which `rulerMarker.ts` draws.
