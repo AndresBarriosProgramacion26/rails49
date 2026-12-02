@@ -3930,6 +3930,92 @@ describe('EditSession ruler (#415)', () => {
     });
   });
 
+  describe('legs along a track (#416)', () => {
+    /** Radius of {@link QUARTER}, in image pixels: 80 mm at 10 px per mm. */
+    const R = 800;
+    /** A quarter circle from (100, 100) heading east to (900, 900) heading south, centred on (100, 900). */
+    const QUARTER: Track = {
+      nodes: [
+        { x: 100, y: 100, heading: 0 },
+        { x: 900, y: 900, heading: Math.PI / 2 },
+      ],
+    };
+
+    function onQuarter(): EditSession {
+      const s = ruler();
+      s.archive.getManifest().layout.tracks = [structuredClone(QUARTER)];
+      return s;
+    }
+
+    it('measures a leg between two marks on one track along its curve, not its chord', async () => {
+      const along = onQuarter();
+      await marks(along, { x: 100, y: 100 }, { x: 900, y: 900 });
+      // A quarter of 2π · 80 mm is 125.7 mm.
+      expect(along.ruler.totalMm).toBe(126);
+
+      const straight = onQuarter();
+      await straight.click({ x: 100, y: 100 }, SCALE, true);
+      await straight.click({ x: 900, y: 900 }, SCALE, true);
+      // The chord, 80 mm · √2.
+      expect(straight.ruler.totalMm).toBe(113);
+    });
+
+    it('draws the leg along the curve', async () => {
+      const s = onQuarter();
+      await marks(s, { x: 100, y: 100 }, { x: 900, y: 900 });
+      const [leg] = s.ruler.legs;
+      expect(leg.length).toBeGreaterThan(10);
+      expect(leg[0]).toEqual({ x: expect.closeTo(100, 6), y: expect.closeTo(100, 6) });
+      expect(leg.at(-1)).toEqual({ x: expect.closeTo(900, 6), y: expect.closeTo(900, 6) });
+      for (const p of leg) expect(Math.abs(Math.hypot(p.x - 100, p.y - 900) - R)).toBeLessThan(0.5);
+    });
+
+    it('runs either way along the track', async () => {
+      const s = onQuarter();
+      await marks(s, { x: 900, y: 900 }, { x: 100, y: 100 });
+      expect(s.ruler.totalMm).toBe(126);
+      expect(s.ruler.legs[0][0]).toEqual({ x: expect.closeTo(900, 6), y: expect.closeTo(900, 6) });
+    });
+
+    it('runs along the stored order on a closed track, and across where it starts and ends with one more mark', async () => {
+      // A circle of radius 800 px centred on (1000, 1000), traced clockwise from the top in four quarters.
+      const at = (deg: number) => {
+        const a = (deg * Math.PI) / 180;
+        return { x: 1000 + R * Math.sin(a), y: 1000 - R * Math.cos(a) };
+      };
+      const circle: Track = {
+        nodes: [0, 90, 180, 270, 360].map(deg => ({ ...at(deg), heading: (deg * Math.PI) / 180 })),
+      };
+      const s = ruler();
+      s.archive.getManifest().layout.tracks = [circle];
+      await marks(s, at(350), at(10));
+      // 340° of 80 mm radius the long way round, through the trace: 474.7 mm.
+      expect(s.ruler.totalMm).toBe(475);
+
+      s.clearMarks();
+      await s.click(at(350), SCALE);
+      await s.click(at(0), SCALE, true);
+      await s.click(at(10), SCALE);
+      // 20° across the place the trace starts and ends: 27.9 mm.
+      expect(s.ruler.totalMm).toBe(28);
+    });
+
+    it('keeps a leg between two tracks, or with a free mark at an end, straight', async () => {
+      const s = ruler({ rows: true });
+      // On the rows at y = 100 and y = 200: 316.2 px.
+      await marks(s, { x: 0, y: 100 }, { x: 300, y: 200 });
+      expect(s.ruler.legs[0]).toEqual([
+        { x: expect.closeTo(0, 6), y: expect.closeTo(100, 6) },
+        { x: expect.closeTo(300, 6), y: expect.closeTo(200, 6) },
+      ]);
+      expect(s.ruler.totalMm).toBe(32);
+      // From the row at y = 200 to a free mark: 400 px more.
+      await s.click({ x: 300, y: 600 }, SCALE, true);
+      expect(s.ruler.legs[1]).toHaveLength(2);
+      expect(s.ruler.totalMm).toBe(72);
+    });
+  });
+
   describe('the height', () => {
     it('corrects the total by the camera height', async () => {
       const s = ruler();

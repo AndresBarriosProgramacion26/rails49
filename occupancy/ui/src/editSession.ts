@@ -47,7 +47,7 @@ import {
 import type { TrackHover, TrackPreview } from './trackChain.js';
 import { fitOptions } from './trackFit.js';
 import type { Refusal } from './trackFit.js';
-import { nearestGap, nearestOnTrack, positionOnTrack, SNAP_TRACK_WIDTHS } from './track.js';
+import { lengthAlong, nearestGap, nearestOnTrack, pointsAlong, positionOnTrack, SNAP_TRACK_WIDTHS } from './track.js';
 import type { ClickHit, Track, TrackHit, TrackNode } from './track.js';
 import type { EditorTool } from './tools.js';
 import { refusalText } from './trackHint.js';
@@ -138,8 +138,12 @@ export type LayoutSettings = Partial<Pick<Layout, 'name' | 'scale' | 'descriptio
 export interface RulerView {
   /** The marks, in image pixels, in the order they were placed. */
   readonly marks: readonly Point[];
-  /** Each pair of neighbouring marks, joined by a straight leg. */
-  readonly legs: readonly (readonly [Point, Point])[];
+  /**
+   * The leg between each pair of neighbouring marks, as the points it is
+   * drawn through: along the track when both marks are on the same one,
+   * otherwise the two marks alone.
+   */
+  readonly legs: readonly (readonly Point[])[];
   /** The height the measurement is made at, in mm. */
   readonly heightMm: number;
   /** Why the height is refused, or null when it is not. */
@@ -253,13 +257,23 @@ export class EditSession {
   }
 
   /**
-   * The ruler's marks, legs and total. The total is the legs' length in
-   * pixels, over DPT at the ruler's height, times the scale's gauge, rounded
-   * to whole mm once.
+   * The ruler's marks, legs and total. A leg between two marks on the same
+   * track runs along it in the stored segments; any other leg is straight.
+   * The total is the legs' length in pixels, over DPT at the ruler's height,
+   * times the scale's gauge, rounded to whole mm once.
    */
   get ruler(): RulerView {
     const marks = this._marks.map(mark => mark.at);
-    const legs = marks.slice(1).map((to, i) => [marks[i], to] as const);
+    const measured = this._marks.slice(1).map((b, i) => {
+      const a = this._marks[i];
+      if (a.on && b.on && a.on.track === b.on.track) {
+        const { nodes } = a.on.track;
+        return { points: pointsAlong(nodes, a.on.along, b.on.along), px: lengthAlong(nodes, a.on.along, b.on.along) };
+      }
+      return { points: [a.at, b.at], px: Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) };
+    });
+    const legs = measured.map(leg => leg.points);
+    const px = measured.reduce((sum, leg) => sum + leg.px, 0);
     const manifest = this.archive.getManifest();
     const { calibration, scale } = manifest.layout;
     const h = calibration.camera_height_mm;
@@ -267,7 +281,6 @@ export class EditSession {
       h !== undefined && this._rulerHeight >= h ? `Must be below the camera height of ${h} mm.` : null;
     const dpt = getDPT(manifest);
     const dptAt = dpt === null ? null : dptAtHeight(dpt, calibration, this._rulerHeight);
-    const px = legs.reduce((sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
     const totalMm =
       legs.length === 0 || dptAt === null ? null : Math.round((px / dptAt) * gaugeMm(scale));
     return { marks, legs, heightMm: this._rulerHeight, heightRefusal, totalMm };

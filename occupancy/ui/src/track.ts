@@ -136,6 +136,30 @@ export function lengthAlong(nodes: readonly TrackNode[], a: number, b: number): 
   return length;
 }
 
+/**
+ * Points along the line through `nodes` from position `a` to position `b`,
+ * either way round, sampled every {@link SAMPLE_PX} or so, both ends included.
+ */
+export function pointsAlong(nodes: readonly TrackNode[], a: number, b: number): Point[] {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const parts = segments(nodes);
+  const at = (u: number) => {
+    const i = Math.min(Math.floor(u), parts.length - 1);
+    return pointAt(parts[i], u - i);
+  };
+  const points = [at(lo)];
+  for (const [i, s] of parts.entries()) {
+    const n = samples(s);
+    for (let k = 1; k <= n; k++) {
+      const u = i + k / n;
+      if (u > lo && u < hi) points.push(pointAt(s, k / n));
+    }
+  }
+  points.push(at(hi));
+  return a <= b ? points : points.reverse();
+}
+
 /** Steps of Simpson's rule over one segment's part: even, and far more than a smooth cubic needs. */
 const SIMPSON_STEPS = 32;
 
