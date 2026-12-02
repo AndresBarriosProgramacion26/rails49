@@ -3977,27 +3977,41 @@ describe('EditSession ruler (#415)', () => {
       expect(s.ruler.legs[0][0]).toEqual({ x: expect.closeTo(900, 6), y: expect.closeTo(900, 6) });
     });
 
-    it('runs along the stored order on a closed track, and across where it starts and ends with one more mark', async () => {
-      // A circle of radius 800 px centred on (1000, 1000), traced clockwise from the top in four quarters.
+    describe('on a closed track', () => {
+      /** The point at `deg` degrees clockwise from the top of a circle of radius {@link R} centred on (1000, 1000). */
       const at = (deg: number) => {
         const a = (deg * Math.PI) / 180;
         return { x: 1000 + R * Math.sin(a), y: 1000 - R * Math.cos(a) };
       };
-      const circle: Track = {
-        nodes: [0, 90, 180, 270, 360].map(deg => ({ ...at(deg), heading: (deg * Math.PI) / 180 })),
-      };
-      const s = ruler();
-      s.archive.getManifest().layout.tracks = [circle];
-      await marks(s, at(350), at(10));
-      // 340° of 80 mm radius the long way round, through the trace: 474.7 mm.
-      expect(s.ruler.totalMm).toBe(475);
 
-      s.clearMarks();
-      await s.click(at(350), SCALE);
-      await s.click(at(0), SCALE, true);
-      await s.click(at(10), SCALE);
-      // 20° across the place the trace starts and ends: 27.9 mm.
-      expect(s.ruler.totalMm).toBe(28);
+      /** A session on that circle, traced clockwise from the top in four quarters. */
+      function onCircle(): EditSession {
+        const s = ruler();
+        s.archive.getManifest().layout.tracks = [
+          { nodes: [0, 90, 180, 270, 360].map(deg => ({ ...at(deg), heading: (deg * Math.PI) / 180 })) },
+        ];
+        return s;
+      }
+
+      it('runs the shorter way round, across where the trace starts and ends', async () => {
+        const s = onCircle();
+        await marks(s, at(330), at(30));
+        // 60° of 80 mm radius is 83.8 mm; the chord is 80 mm and the long way 418.9 mm.
+        expect(s.ruler.totalMm).toBe(84);
+        const [first, last] = s.ruler.marks;
+        const [leg] = s.ruler.legs;
+        expect(leg[0]).toEqual({ x: expect.closeTo(first.x, 6), y: expect.closeTo(first.y, 6) });
+        expect(leg.at(-1)).toEqual({ x: expect.closeTo(last.x, 6), y: expect.closeTo(last.y, 6) });
+        for (const p of leg) expect(Math.abs(Math.hypot(p.x - 1000, p.y - 1000) - R)).toBeLessThan(0.5);
+        expect(Math.min(...leg.map(p => p.y))).toBeLessThan(201);
+      });
+
+      it('measures the long way round with a mark partway', async () => {
+        const s = onCircle();
+        await marks(s, at(330), at(180), at(30));
+        // 150° and 150°: 300° of 80 mm radius is 418.9 mm.
+        expect(s.ruler.totalMm).toBe(419);
+      });
     });
 
     it('keeps a leg between two tracks, or with a free mark at an end, straight', async () => {

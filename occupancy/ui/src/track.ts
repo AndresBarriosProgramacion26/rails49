@@ -160,6 +160,32 @@ export function pointsAlong(nodes: readonly TrackNode[], a: number, b: number): 
   return a <= b ? points : points.reverse();
 }
 
+/**
+ * The way along the line through `nodes` from position `a` to position `b`:
+ * the points it runs through and its length in image pixels. A line whose
+ * two ends lie within `closedPx` of each other is closed, and on it the way
+ * runs the shorter way round, across the gap between its ends where that is
+ * shorter. On any other line it is {@link pointsAlong} and {@link lengthAlong}.
+ */
+export function wayAlong(
+  nodes: readonly TrackNode[],
+  a: number,
+  b: number,
+  closedPx: number
+): { points: Point[]; px: number } {
+  const direct = { points: pointsAlong(nodes, a, b), px: lengthAlong(nodes, a, b) };
+  const first = nodes[0];
+  const end = nodes.length - 1;
+  const gap = Math.hypot(nodes[end].x - first.x, nodes[end].y - first.y);
+  if (gap > closedPx) return direct;
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const px = lengthAlong(nodes, hi, end) + gap + lengthAlong(nodes, 0, lo);
+  if (px >= direct.px) return direct;
+  const points = [...pointsAlong(nodes, hi, end), ...pointsAlong(nodes, 0, lo)];
+  return { points: a <= b ? points.reverse() : points, px };
+}
+
 /** Steps of Simpson's rule over one segment's part: even, and far more than a smooth cubic needs. */
 const SIMPSON_STEPS = 32;
 

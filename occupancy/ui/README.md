@@ -934,6 +934,7 @@ FORMAT.md § Node), and so is `wrapAngle`.
 | `positionOnTrack(tracks, at, maxPx)`, `TrackPosition` | The place on any track nearest `at` within `maxPx`, or null: its `line`, its `point`, and `along`, from 0 at the first node to `nodes.length − 1` at the last, whose whole part is the segment and fraction its `t` ([#416]) |
 | `lengthAlong(nodes, a, b)` | The arc length of the stored segments between places `a` and `b`, either way round, in image pixels, by Simpson's rule ([#416]) |
 | `pointsAlong(nodes, a, b)` | Points along the line from place `a` to place `b`, ends included, to draw a ruler leg through ([#416]) |
+| `wayAlong(nodes, a, b, closedPx)` | A ruler leg along the line from place `a` to place `b`: its `points` and its length `px`. On a line whose ends lie within `closedPx` of each other, the shorter way round ([#416]) |
 
 ### `trackFit.ts`
 
