@@ -335,12 +335,15 @@ describe('rr-editor-view', () => {
       pointerId = 1,
       button = 0,
       shiftKey = false,
+      altKey = false,
       client,
     }: {
       pointerId?: number;
       button?: number;
       /** Shift means "zoom to a rect wherever this drag began" (#44). */
       shiftKey?: boolean;
+      /** Alt keeps a ruler mark where it is clicked (#416). */
+      altKey?: boolean;
       /** Where the pointer is on the **glass** — only a pan reads it. */
       client?: { x: number; y: number };
     } = {}
@@ -354,6 +357,7 @@ describe('rr-editor-view', () => {
             new MouseEvent(name, {
               button,
               shiftKey,
+              altKey,
               clientX: client?.x ?? 0,
               clientY: client?.y ?? 0,
             }),
@@ -473,7 +477,7 @@ describe('rr-editor-view', () => {
    */
   async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler') {
     calibrate();
-    if (tool !== 'track') layRows();
+    if (tool === 'sensor' || tool === 'car') layRows();
     const el = await mount();
     el.session!.selectTool(tool);
     await el.updateComplete;
@@ -1387,6 +1391,37 @@ describe('rr-editor-view', () => {
       field.dispatchEvent(new Event('sl-input'));
       await el.updateComplete;
       expect(el.shadowRoot!.querySelector('.ruler-bar .refusal')!.textContent).to.contain('1000 mm');
+    });
+
+    it('lands a mark on a track, and keeps one clicked with Alt where it is clicked (#416)', async () => {
+      const el = await mountWithTool('ruler');
+      layRows();
+      await clickAt(el, { x: 10, y: 80 });
+      gesture(el, 'rr-pointer-down', { x: 40, y: 80 }, 1, { altKey: true });
+      gesture(el, 'rr-pointer-up', { x: 40, y: 80 }, 1, { altKey: true });
+      await flush();
+      const [onRow, free] = el.session!.ruler.marks;
+      expect(onRow.x).to.be.closeTo(10, 1e-6);
+      expect(onRow.y).to.be.closeTo(100, 1e-6);
+      expect(free).to.deep.equal({ x: 40, y: 80 });
+    });
+
+    it('draws a leg between two marks on one track along it (#416)', async () => {
+      const el = await mountWithTool('ruler');
+      archive.getManifest().layout.tracks = [
+        {
+          nodes: [
+            { x: 100, y: 100, heading: 0 },
+            { x: 900, y: 900, heading: Math.PI / 2 },
+          ],
+        },
+      ];
+      await clickAt(el, { x: 100, y: 100 });
+      await clickAt(el, { x: 900, y: 900 });
+      await viewer(el).updateComplete;
+      const leg = viewer(el).shadowRoot!.querySelector('.ruler .leg')!;
+      expect(leg.tagName).to.equal('polyline');
+      expect(leg.getAttribute('points')!.trim().split(/\s+/).length).to.be.above(10);
     });
 
     it('shows the height field under the ruler alone', async () => {

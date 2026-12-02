@@ -1215,7 +1215,7 @@ export class RREditorView extends LitElement {
     if (gesture.dragging || !this.session || this.readOnly) return;
     if (!isClick(gesture.origin, e.detail.point, this._slop(gesture))) return;
 
-    const result = await this.session.click(gesture.origin, gesture.scale);
+    const result = await this.session.click(gesture.origin, gesture.scale, e.detail.originalEvent.altKey);
     const live = this.session.chain;
     this._cursor = live && { ...live.end };
     await this._answer(result);
@@ -1531,12 +1531,12 @@ export class RREditorView extends LitElement {
     return html`<div class="track-hint">${trackHint(trace, refusal)}</div>`;
   }
 
-  /** The ruler's marks and the label of its total, or null under another tool. */
+  /** The ruler's marks, its legs and the label of its total, or null under another tool. */
   private _ruler(): RulerDrawing | null {
     const session = this.session!;
     if (session.tool !== 'ruler') return null;
-    const { marks, totalMm, heightMm } = session.ruler;
-    return { marks, label: totalMm === null ? null : `${totalMm} mm at ${heightMm} mm` };
+    const { marks, legs, totalMm, heightMm } = session.ruler;
+    return { marks, legs, label: totalMm === null ? null : `${totalMm} mm at ${heightMm} mm` };
   }
 
   /** The height the ruler measures at, and why it is refused, while the ruler is the tool. */

@@ -106,7 +106,7 @@ describe('nearestGap', () => {
 
 describe('lengthAlong', () => {
   /** Where `at` lands on the one track `nodes`, along it. */
-  function along(nodes: readonly TrackNode[], at: { x: number; y: number }): number {
+  function along(nodes: TrackNode[], at: { x: number; y: number }): number {
     return positionOnTrack([{ nodes }], at, 50)!.along;
   }
 

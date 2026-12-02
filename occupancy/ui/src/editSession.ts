@@ -399,7 +399,9 @@ export class EditSession {
   }
 
   /**
-   * A click at `at`. A live chain takes it as its next segment. Otherwise the
+   * A click at `at`. A live chain takes it as its next segment. Under the
+   * ruler it places a mark (`_mark`), or with `alt` one where it is clicked,
+   * and writes nothing. Otherwise the
    * car or track tool looks first (`carChain.ts`, `trackChain.ts`), then an
    * object under the pointer is edited whatever the tool, and empty image runs
    * the tool. A click within the grab radius of one the track tool edited or

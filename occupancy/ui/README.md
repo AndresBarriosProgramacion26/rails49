@@ -189,6 +189,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#409]: https://github.com/rails49/occupancy/issues/409
 > [#410]: https://github.com/rails49/occupancy/issues/410
 > [#415]: https://github.com/rails49/occupancy/issues/415
+> [#416]: https://github.com/rails49/occupancy/issues/416
 
 ## State and data flow
 
@@ -531,7 +532,7 @@ image pixel coordinates.
 | `pendingTrack` | `Track \| null` | The line drawn blue ([#324]): the one a track chain is tracing, or one a drag of its click or an insert is changing. The editor leaves that line out of `tracks` |
 | `trackCues` | `TrackCues \| null` | What the track tool draws over the tracks ([#324]): the ring on the traced line's end, hollow end dots when none is traced, and the preview or hover at the pointer. `null` under another tool |
 | `trackDetail` | `boolean` | Whether tracks show their rails and click dots, or the centerline alone. The editor sets it while the track tool is chosen |
-| `ruler` | `RulerDrawing \| null` | The ruler's marks and the label of its total ([#415]). `null` under another tool and in the live view |
+| `ruler` | `RulerDrawing \| null` | The ruler's marks, its legs and the label of its total ([#415], [#416]). `null` under another tool and in the live view |
 | `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks }`, ids for the first two, **indices** for the third and pixels for the fourth. Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
 | `zoom` | `Rect \| null` | The region of the **authored frame** on screen ([#44]). `null` is fit — the absence of a zoom, which is exactly what this element drew before the property existed. View state the editor owns; never in the manifest and never in the history. `null` in the live view |
 | `zoomPreview` | `Rect \| null` | The rect being dragged out — zoom's counterpart to `pendingCar`. Drawn in the overlay with a screen-constant stroke, never as an HTML box on the glass |
@@ -907,8 +908,8 @@ The ruler's SVG ([#415]). The exports must be used together.
 
 | Export | Type | Description |
 |---|---|---|
-| `renderRuler(ruler, size, frame)` | `(RulerDrawing, RulerSymbolSize, FrameSize) => SVGTemplateResult` | A dot per mark, a straight leg between neighbouring marks, and the label beside the last mark, flipped inwards at a frame edge (`placeLabel`) |
-| `RulerDrawing` | `{ marks, label }` | The marks in image pixels, and the total's label or `null` when none is shown |
+| `renderRuler(ruler, size, frame)` | `(RulerDrawing, RulerSymbolSize, FrameSize) => SVGTemplateResult` | A dot per mark, a polyline per leg, and the label beside the last mark, flipped inwards at a frame edge (`placeLabel`) |
+| `RulerDrawing` | `{ marks, legs, label }` | The marks in image pixels, each leg as the points it runs through ([#416]), and the total's label or `null` when none is shown |
 | `RulerSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
 | `rulerMarkerStyles` | `CSSResult` | The violet ink |
 
@@ -929,7 +930,10 @@ FORMAT.md § Node), and so is `wrapAngle`.
 | `hitClick(tracks, at, radius)` | The click under the pointer: the nearest one within `radius`, as a line and an index, or null |
 | `nearestGap(track, at)` | The gap whose part of the line is nearest `at`, as the index of the click it starts from |
 | `squareAt(clicks, i)` | Whether click `i` ends a straight gap, and is drawn as a square |
-| `nearestOnTrack(tracks, at, maxPx)`, `SNAP_TRACK_WIDTHS` | `@rails49/r49`'s nearest point on any track, when it lies within `maxPx`, or null; and the reach sensors and car ends snap within, 1.5 track widths |
+| `nearestOnTrack(tracks, at, maxPx)`, `SNAP_TRACK_WIDTHS` | `@rails49/r49`'s nearest point on any track, when it lies within `maxPx`, or null; and the reach sensors, car ends and ruler marks snap within, 1.5 track widths |
+| `positionOnTrack(tracks, at, maxPx)`, `TrackPosition` | The place on any track nearest `at` within `maxPx`, or null: its `line`, its `point`, and `along`, from 0 at the first node to `nodes.length − 1` at the last, whose whole part is the segment and fraction its `t` ([#416]) |
+| `lengthAlong(nodes, a, b)` | The arc length of the stored segments between places `a` and `b`, either way round, in image pixels, by Simpson's rule ([#416]) |
+| `pointsAlong(nodes, a, b)` | Points along the line from place `a` to place `b`, ends included, to draw a ruler leg through ([#416]) |
 
 ### `trackFit.ts`
 
@@ -1313,14 +1317,14 @@ it gets the objects the entry changed.
 | `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, and a track chain's line and trace |
 | `car(id)`, `sensor(id)` | The car on the image on screen, or the sensor, with this id; undefined once it is gone |
 | `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks |
-| `ruler` | The ruler's `RulerView` ([#415]): its `marks`, the straight `legs` between them, `heightMm`, `heightRefusal` for a height at or above the camera, and `totalMm`: the legs' length in pixels over `dptAtHeight`, times the scale's gauge, rounded to whole mm once; null below two marks or at a refused height |
+| `ruler` | The ruler's `RulerView` ([#415]): its `marks`, the `legs` between them as the points each runs through, along the track when both marks landed on the same one and straight otherwise ([#416]), `heightMm`, `heightRefusal` for a height at or above the camera, and `totalMm`: the legs' length in pixels over `dptAtHeight`, times the scale's gauge, rounded to whole mm once; null below two marks or at a refused height |
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The ruler's height, kept until the archive closes and starting at the reference height; Backspace and Escape, which act only while the ruler is the tool. None is recorded and none marks the archive edited |
 | `tracks` | The layout's tracks ([#284]) |
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |
 | `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing, or null ([#324]) |
-| `click(point, scale)` | Under the ruler, places a mark where it is clicked, on an object too, and writes nothing. Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
+| `click(point, scale, alt?)` | Under the ruler, places a mark and writes nothing: on the track position of a sensor within the grab radius, or on the sensor with no track near it; else on the nearest track within `SNAP_TRACK_WIDTHS`; else, and always with `alt`, where it is clicked ([#416]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]) |
 | `rightClick(point, scale)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |

@@ -5,8 +5,9 @@ import { placeLabel } from './geometry.js';
 import type { FrameSize } from './geometry.js';
 
 /**
- * Ruler rendering for SVG (#415): a dot at each mark, a straight leg between
- * neighbouring marks, and the total beside the last mark.
+ * Ruler rendering for SVG (#415): a dot at each mark, a leg between
+ * neighbouring marks, along the track where it follows one (#416), and the
+ * total beside the last mark.
  *
  * A module rather than a custom element, like the other markers. Its exports
  * must be used together: `rulerMarkerStyles` in the host's `static styles`,
@@ -23,6 +24,7 @@ export const rulerMarkerStyles: CSSResult = css`
   }
 
   .ruler .leg {
+    fill: none;
     stroke: var(--ruler-ink);
     stroke-linecap: round;
   }
@@ -41,9 +43,10 @@ export const rulerMarkerStyles: CSSResult = css`
   }
 `;
 
-/** What the ruler draws: its marks, and the total's label or null when none is shown. */
+/** What the ruler draws: its marks, its legs as the points each runs through, and the total's label or null when none is shown. */
 export interface RulerDrawing {
   readonly marks: readonly Point[];
+  readonly legs: readonly (readonly Point[])[];
   readonly label: string | null;
 }
 
@@ -57,18 +60,15 @@ export interface RulerSymbolSize {
 
 /** The ruler's legs and marks, and its label beside the last mark, flipped inwards at a frame edge. */
 export function renderRuler(ruler: RulerDrawing, size: RulerSymbolSize, frame: FrameSize): SVGTemplateResult {
-  const { marks, label } = ruler;
+  const { marks, legs, label } = ruler;
   const last = marks.at(-1);
   const placement = last && label !== null ? placeLabel(last, label, size.labelPx, size.dotPx, frame) : null;
   return svg`
     <g class="ruler">
-      ${marks.slice(1).map(
-        (to, i) => svg`<line
+      ${legs.map(
+        leg => svg`<polyline
           class="leg"
-          x1=${marks[i].x}
-          y1=${marks[i].y}
-          x2=${to.x}
-          y2=${to.y}
+          points=${leg.map(p => `${p.x},${p.y}`).join(' ')}
           stroke-width=${size.strokePx}
         />`
       )}
