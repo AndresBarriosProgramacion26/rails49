@@ -536,15 +536,23 @@ It prints, per count, the sensors scored and the processing time per frame: mean
 uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version>
 ```
 
-- It opens a full-screen window and flips it between black and white 101 times, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out. The window stays in the camera's view, and the camera's settings stay as they are in operation.
-- It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives, and times 10 `GET <base>/setup` requests for a request's round trip. A service whose camera is a stream answers 409 and stores none, and the sheet is written all the same.
-- It reads `latest?times=1` once a second for 60 s, then `GET <base>/setup` for the bench result.
+- It opens a full-screen window and flips it between black and white 11 times, or as many as `--flips` gives, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out, so 11 flips give at most 10 delays. The window stays in the camera's view, and the camera's settings stay as they are in operation.
+- It appends each flip's answer to a samples file in the output folder as it arrives, one line per flip: the delay in ms, or `null`. The first line is the first flip's. The file is named from the time the run started, as `flips-20261202-101530.txt`, and the program prints its path when the run starts.
+- Esc, closing the window, or Ctrl-C ends the flipping early. The window closes as soon as the flipping ends, and the person can put the screen down. The run then goes on with the delays measured so far.
+- It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives. With no delay, it says so and stores none. A service whose camera is a stream answers 409 and stores none, and the sheet is written all the same.
+- It times 10 `GET <base>/setup` requests for a request's round trip, reads `latest?times=1` once a second for 60 s, then `GET <base>/setup` for the bench result.
 - It writes the sheet to `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
+
+`--samples <file>` finishes a run from a samples file, with no window and no flipping. It stores the file's delays and writes the sheet as above:
+
+```sh
+uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version> --samples docs/hardware/flips-20261202-101530.txt
+```
 
 The sheet holds:
 
 - the setup: the camera's model and USB id, the firmware, the mode asked and got, the CPU and GPU, the classifier's engine, device and version, and the detector's model, engine and device where one runs. The service does not read the camera's firmware, so `--firmware` gives it, and the sheet marks it "as given", or says "not given";
-- the camera delay: the flips kept, mean, spread and longest, and the screen's name, whose own delay is in the figure; and the request's round trip;
+- the camera delay: the flips kept out of those made, the first left out; their mean, spread and longest, unless none was kept; the screen's name, whose own delay is in the figure; and the request's round trip;
 - the bench: its table and line, and the sensor count at which the line reaches the camera's frame interval, 1000 ms over the mean `camera.rate_fps` of the readings, where the prediction stops holding; or "not run";
 - the running service: the frame rate and the sensors, as the means of the readings, and the service delay and the report delay, each with its mean, spread, sample count and longest. The service delay is over every frame scored in the 60 s, from [`times`](LIVE.md#optional-fields), a frame in two readings counted once. The report delay is over every such frame's service delay added to every camera delay the flips gave. A service that gives no `times` has neither;
 - the date.

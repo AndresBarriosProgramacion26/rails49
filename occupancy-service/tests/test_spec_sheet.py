@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 from stub import Stub, answer, serving
 
-from occupancy_service.spec_sheet import write_sheet
+from occupancy_service import spec_sheet
+from occupancy_service.spec_sheet import finish_sheet, write_sheet
 
 # 99 delays of 80 to 178 ms: mean 129, 5th percentile 84.9, 95th 173.1. One flip of the 100
 # is not seen.
@@ -18,16 +19,19 @@ DELAYS.insert(50, None)
 
 
 class FakeScreen:
-    """Records each colour shown, white or not."""
+    """Records each colour shown, white or not. The person asks to stop at show ``stop_at``."""
 
-    def __init__(self) -> None:
+    def __init__(self, stop_at: int | None = None) -> None:
         self.shown: list[bool] = []
+        self.stop_at = stop_at
+        self.closed = False
 
-    def show(self, white: bool) -> None:
+    def show(self, white: bool) -> bool:
         self.shown.append(white)
+        return len(self.shown) != self.stop_at
 
     def close(self) -> None:
-        pass
+        self.closed = True
 
 
 def running() -> dict[str, Any]:
@@ -100,7 +104,13 @@ def sheet(
 ) -> tuple[Path, str]:
     with serving(stub) as base:
         path = write_sheet(
-            base, "Studio Display", firmware, tmp_path, screen or FakeScreen(), wait=lambda _: None
+            base,
+            "Studio Display",
+            firmware,
+            tmp_path,
+            screen or FakeScreen(),
+            wait=lambda _: None,
+            flips=len(DELAYS) + 1,
         )
     return path, path.read_text()
 
@@ -168,7 +178,7 @@ def test_the_round_trip_is_the_time_of_a_setup_request_in_ms(tmp_path: Path) -> 
 def test_flips_are_0_5_to_1_5_s_apart_and_readings_1_s(tmp_path: Path) -> None:
     waits: list[float] = []
     with serving(stub()) as base:
-        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), waits.append)
+        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), waits.append, flips=101)
 
     # One wait before the first flip, one after each of the 101 flips, one after each reading.
     flips, readings = waits[1:102], waits[102:]
@@ -268,7 +278,7 @@ def test_a_service_that_refuses_the_delays_for_another_reason_gets_no_sheet(
     with pytest.raises(urllib.error.HTTPError):
         sheet(served, tmp_path)
 
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.glob("*.md")) == []
 
 
 def test_with_no_stored_bench_result_the_sheet_says_not_run(tmp_path: Path) -> None:
@@ -305,3 +315,130 @@ def test_the_file_is_named_from_the_camera_the_mode_and_the_processor(tmp_path: 
         path
         == tmp_path / "hd-pro-webcam-c920-1920x1080-25fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md"
     )
+
+
+def samples_file(folder: Path) -> Path:
+    [path] = folder.glob("flips-*.txt")
+    return path
+
+
+def test_the_screen_flips_11_times_by_default(tmp_path: Path) -> None:
+    served = stub()
+
+    with serving(served) as base:
+        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), lambda _: None)
+
+    assert served.requests.count("/base/flip") == 11
+    assert served.camera_delays[0]["samples_ms"] == DELAYS[:10]
+
+
+def test_each_flip_is_written_to_the_samples_file_as_it_arrives(tmp_path: Path) -> None:
+    written: list[list[str]] = []
+
+    def wait(_: float) -> None:
+        written.append(samples_file(tmp_path).read_text().splitlines())
+
+    with serving(stub(delays=[100.0, None, 102.0])) as base:
+        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), wait, flips=4)
+
+    # One wait before the first flip, then one after each.
+    assert written[:5] == [
+        [],
+        ["500.0"],
+        ["500.0", "100.0"],
+        ["500.0", "100.0", "null"],
+        ["500.0", "100.0", "null", "102.0"],
+    ]
+
+
+def test_a_stop_keeps_and_stores_the_delays_so_far_and_closes_the_window_first(
+    tmp_path: Path,
+) -> None:
+    # The first show is the black before the first flip, so the fifth flip is asked to stop.
+    served, screen = stub(), FakeScreen(stop_at=6)
+    closed: list[bool] = []
+
+    with serving(served) as base:
+        path = write_sheet(
+            base, "Studio Display", None, tmp_path, screen, lambda _: closed.append(screen.closed)
+        )
+
+    assert served.requests.count("/base/flip") == 4
+    assert served.camera_delays[0]["samples_ms"] == [80.0, 81.0, 82.0]
+    assert "3 of 3 flips were seen" in section(path.read_text(), "Camera delay")
+    assert samples_file(tmp_path).read_text().splitlines() == ["500.0", "80.0", "81.0", "82.0"]
+    # Five waits while flipping, then 60 readings with the window closed.
+    assert closed == [False] * 5 + [True] * 60
+
+
+def test_ctrl_c_while_flipping_keeps_and_stores_the_delays_so_far(tmp_path: Path) -> None:
+    served = stub()
+    waits = 0
+
+    def wait(_: float) -> None:
+        nonlocal waits
+        waits += 1
+        if waits == 3:
+            raise KeyboardInterrupt
+
+    with serving(served) as base:
+        write_sheet(base, "Studio Display", None, tmp_path, FakeScreen(), wait)
+
+    assert served.requests.count("/base/flip") == 2
+    assert served.camera_delays[0]["samples_ms"] == [80.0]
+
+
+def test_a_stop_before_any_delay_stores_none_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served = stub()
+
+    with serving(served) as base:
+        path = write_sheet(
+            base, "Studio Display", None, tmp_path, FakeScreen(stop_at=3), lambda _: None
+        )
+
+    assert served.requests.count("/base/flip") == 1
+    assert served.camera_delays == []
+    assert "no delay was measured" in capsys.readouterr().err
+    text = path.read_text()
+    assert "0 of 0 flips were seen" in section(text, "Camera delay")
+    assert "| Report delay | not reported | | 0 | |" in text
+
+
+def test_a_samples_file_finishes_the_sheet_with_no_flipping(tmp_path: Path) -> None:
+    served = stub()
+
+    with serving(served) as base:
+        path = finish_sheet(
+            base, "Studio Display", None, tmp_path, [500.0, 80.0, None, 82.0], lambda _: None
+        )
+
+    assert "/base/flip" not in served.requests
+    assert served.camera_delays == [{"samples_ms": [80.0, 82.0], "screen": "Studio Display"}]
+    assert "| 2 | 81.0 ms |" in section(path.read_text(), "Camera delay")
+
+
+def test_the_command_line_takes_flips_and_samples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, Any]] = []
+    monkeypatch.setattr(spec_sheet, "TkScreen", FakeScreen)
+    monkeypatch.setattr(
+        spec_sheet,
+        "write_sheet",
+        lambda *_, flips: calls.append(("flips", flips)) or tmp_path / "sheet.md",
+    )
+    monkeypatch.setattr(
+        spec_sheet,
+        "finish_sheet",
+        lambda *args: calls.append(("answers", args[4])) or tmp_path / "sheet.md",
+    )
+    samples = tmp_path / "flips.txt"
+    samples.write_text("500.0\n80.0\nnull\n")
+
+    spec_sheet.main(["http://box/live", "--screen", "Studio Display"])
+    spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--flips", "5"])
+    spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--samples", str(samples)])
+
+    assert calls == [("flips", 11), ("flips", 5), ("answers", [500.0, 80.0, None])]

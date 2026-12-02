@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from email import message_from_bytes
 from email.message import EmailMessage
 from email.policy import default
@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
-_FLIPS = 101  # The first is answered with one level only, and dropped.
+_FLIPS = 11  # The first is answered with one level only, and dropped.
 _INTERVAL_S = (0.5, 1.5)
 _ROUND_TRIPS = 10
 _READINGS = 60  # One a second.
@@ -32,25 +32,36 @@ _OUT = Path("docs/hardware")
 class Screen(Protocol):
     """A screen the camera sees, all black or all white."""
 
-    def show(self, white: bool) -> None: ...
+    def show(self, white: bool) -> bool:
+        """Show white, or black. False once the person has asked to stop."""
+        ...
 
     def close(self) -> None: ...
 
 
 class TkScreen:
-    """A full-screen tkinter window."""
+    """A full-screen tkinter window. Esc, Ctrl-C in the window, or closing it asks to stop."""
 
     def __init__(self) -> None:
         import tkinter
 
+        self._stopped = False
         self._root = tkinter.Tk()
         self._root.attributes("-fullscreen", True)
         self._root.config(cursor="none")
+        self._root.protocol("WM_DELETE_WINDOW", self._stop)
+        self._root.bind("<Escape>", self._stop)
+        self._root.bind("<Control-c>", self._stop)
+        self._root.focus_force()
         self._root.update()
 
-    def show(self, white: bool) -> None:
+    def show(self, white: bool) -> bool:
         self._root.config(background="white" if white else "black")
         self._root.update()
+        return not self._stopped
+
+    def _stop(self, *_: object) -> None:
+        self._stopped = True
 
     def close(self) -> None:
         self._root.destroy()
@@ -63,18 +74,45 @@ def write_sheet(
     out: Path,
     screen: Screen,
     wait: Callable[[float], None] = time.sleep,
+    flips: int = _FLIPS,
 ) -> Path:
-    """Measure the camera's delay with flips of ``screen``, store it on the service, read the
-    running service for a minute, and write the sheet to ``out``. Returns the sheet's path. A
-    service stores no delay for a stream, and the sheet is written all the same."""
-    base = base_url.rstrip("/")
-    samples = _flips(base, screen, wait)
-    body = json.dumps({"samples_ms": samples, "screen": screen_name}).encode()
+    """Flip ``screen`` up to ``flips`` times to measure the camera's delay, close it, and finish
+    the sheet from the answers as ``finish_sheet`` does. Each answer is appended to a samples
+    file in ``out`` as it arrives. The person ends the flipping early through ``screen``, or with
+    Ctrl-C. Returns the sheet's path."""
+    out.mkdir(parents=True, exist_ok=True)
+    samples = out / f"flips-{datetime.now():%Y%m%d-%H%M%S}.txt"
+    print(f"spec-sheet: each flip's answer goes to {samples}", file=sys.stderr)
     try:
-        _send("PUT", f"{base}/camera-delay", body)
-    except urllib.error.HTTPError as refused:
-        if refused.code != _NOT_STORED:
-            raise
+        answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples)
+    finally:
+        screen.close()
+    return finish_sheet(base_url, screen_name, firmware, out, answers, wait)
+
+
+def finish_sheet(
+    base_url: str,
+    screen_name: str,
+    firmware: str | None,
+    out: Path,
+    answers: list[float | None],
+    wait: Callable[[float], None] = time.sleep,
+) -> Path:
+    """Store the camera's delays from ``answers``, the service's answer to each flip, on the
+    service; read the running service for a minute; and write the sheet to ``out``. Returns the
+    sheet's path. The first answer is dropped, and a ``null`` left out. With no delay left, none
+    is stored. A service stores no delay for a stream, and the sheet is written all the same."""
+    base = base_url.rstrip("/")
+    samples = [ms for ms in answers[1:] if ms is not None]
+    if samples:
+        body = json.dumps({"samples_ms": samples, "screen": screen_name}).encode()
+        try:
+            _send("PUT", f"{base}/camera-delay", body)
+        except urllib.error.HTTPError as refused:
+            if refused.code != _NOT_STORED:
+                raise
+    else:
+        print("spec-sheet: no delay was measured, so none is stored", file=sys.stderr)
     round_trips = [_round_trip(f"{base}/setup") for _ in range(_ROUND_TRIPS)]
     readings = []
     for _ in range(_READINGS):
@@ -88,7 +126,7 @@ def write_sheet(
         [
             *_title(latest, rate),
             *_setup(latest, firmware, rate),
-            *_camera_delay(samples, screen_name, round_trips),
+            *_camera_delay(samples, max(0, len(answers) - 1), screen_name, round_trips),
             *_bench(bench, rate),
             *_running(readings, samples),
         ]
@@ -99,17 +137,32 @@ def write_sheet(
     return path
 
 
-def _flips(base: str, screen: Screen, wait: Callable[[float], None]) -> list[float]:
-    """The camera's delay at each flip but the first, leaving out those it did not see."""
-    screen.show(False)
-    wait(_INTERVAL_S[1])
-    answers = []
-    for flip in range(_FLIPS):
-        started = time.monotonic()
-        screen.show(flip % 2 == 0)
-        answers.append(json.loads(_send("POST", f"{base}/flip", b""))["delay_ms"])
-        wait(max(0.0, random.uniform(*_INTERVAL_S) - (time.monotonic() - started)))
-    return [ms for ms in answers[1:] if ms is not None]
+def _flips(
+    base: str, screen: Screen, wait: Callable[[float], None], flips: int, path: Path
+) -> list[float | None]:
+    """The service's answer to each of up to ``flips`` flips, each written to ``path`` as a line
+    of JSON as it arrives. Ends early when the person asks ``screen`` to stop, or on Ctrl-C."""
+    answers: list[float | None] = []
+    with path.open("w") as file:
+        try:
+            screen.show(False)
+            wait(_INTERVAL_S[1])
+            for flip in range(flips):
+                started = time.monotonic()
+                if not screen.show(flip % 2 == 0):
+                    break
+                answers.append(json.loads(_send("POST", f"{base}/flip", b""))["delay_ms"])
+                file.write(f"{json.dumps(answers[-1])}\n")
+                file.flush()
+                wait(max(0.0, random.uniform(*_INTERVAL_S) - (time.monotonic() - started)))
+        except KeyboardInterrupt:
+            pass
+    return answers
+
+
+def _read_samples(path: Path) -> list[float | None]:
+    """The answers in a samples file that ``write_sheet`` wrote."""
+    return [json.loads(line) for line in path.read_text().splitlines()]
 
 
 def _send(method: str, url: str, data: bytes | None = None) -> bytes:
@@ -186,20 +239,27 @@ def _setup(latest: dict[str, Any], firmware: str | None, rate: float | None) -> 
     ]
 
 
-def _camera_delay(samples: list[float], screen: str, round_trips: list[float]) -> list[str]:
-    low, high = np.percentile(samples, [5, 95])
+def _camera_delay(
+    samples: list[float], flips: int, screen: str, round_trips: list[float]
+) -> list[str]:
+    table = []
+    if samples:
+        low, high = np.percentile(samples, [5, 95])
+        table = [
+            "| Flips | Mean | Spread | Longest |",
+            "| ---: | ---: | ---: | ---: |",
+            f"| {len(samples)} | {_ms(float(np.mean(samples)))} | {_ms(float(high - low))}"
+            f" | {_ms(max(samples))} |",
+            "",
+        ]
     return [
         "## Camera delay",
         "",
         f"From the screen flipping to the frame that shows it reaching the service. The screen"
         f" was {screen}, and the figure includes the screen's own delay. {len(samples)} of"
-        f" {_FLIPS - 1} flips were seen.",
+        f" {flips} flips were seen.",
         "",
-        "| Flips | Mean | Spread | Longest |",
-        "| ---: | ---: | ---: | ---: |",
-        f"| {len(samples)} | {_ms(float(np.mean(samples)))} | {_ms(float(high - low))}"
-        f" | {_ms(max(samples))} |",
-        "",
+        *table,
         f"A request's round trip to the service: mean {_ms(float(np.mean(round_trips)))},"
         f" longest {_ms(max(round_trips))}, over {len(round_trips)} requests.",
         "",
@@ -348,12 +408,26 @@ def main(argv: list[str] | None = None) -> None:
         default=_OUT,
         help=f"the folder to write the sheet to, {_OUT} by default",
     )
+    parser.add_argument(
+        "--flips",
+        type=int,
+        default=_FLIPS,
+        help=f"how many times the screen flips, {_FLIPS} by default; the first gives no delay",
+    )
+    parser.add_argument(
+        "--samples",
+        type=Path,
+        help="finish the sheet from this samples file of an earlier run, with no flipping",
+    )
     args = parser.parse_args(argv)
-    screen = TkScreen()
     try:
-        path = write_sheet(args.base_url, args.screen, args.firmware, args.out, screen)
+        if args.samples is None:
+            path = write_sheet(
+                args.base_url, args.screen, args.firmware, args.out, TkScreen(), flips=args.flips
+            )
+        else:
+            answers = _read_samples(args.samples)
+            path = finish_sheet(args.base_url, args.screen, args.firmware, args.out, answers)
     except OSError as error:
         sys.exit(f"spec-sheet: {error}")
-    finally:
-        screen.close()
     print(path)
