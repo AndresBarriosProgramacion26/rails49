@@ -62,6 +62,92 @@ export function nearestOnTrack(tracks: readonly Track[], at: Point, maxPx: numbe
   return on && on.distance <= maxPx ? on.point : null;
 }
 
+/**
+ * A place on a track: line `line`, at `along`, which runs from 0 at the first
+ * node to `nodes.length − 1` at the last. Its whole part is the segment, and
+ * its fraction the segment's `t`.
+ */
+export interface TrackPosition {
+  readonly line: number;
+  readonly along: number;
+  readonly point: Point;
+}
+
+/**
+ * The place on `tracks` nearest `at` and no farther than `maxPx`, or null.
+ * Each segment is sampled every {@link SAMPLE_PX}, and the nearest sample
+ * refined between its neighbours to where the distance stops falling.
+ */
+export function positionOnTrack(tracks: readonly Track[], at: Point, maxPx: number): TrackPosition | null {
+  let best: { line: number; i: number; s: Segment; t: number; step: number } | null = null;
+  let bestD = Infinity;
+  for (const [line, track] of tracks.entries()) {
+    for (const [i, s] of segments(track.nodes).entries()) {
+      const n = samples(s);
+      for (let k = 0; k <= n; k++) {
+        const p = pointAt(s, k / n);
+        const d = Math.hypot(p.x - at.x, p.y - at.y);
+        if (d < bestD) {
+          best = { line, i, s, t: k / n, step: 1 / n };
+          bestD = d;
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  // Bisect on the sign of the distance's slope, (P(t) − at) · P'(t).
+  const { line, i, s } = best;
+  let lo = Math.max(0, best.t - best.step);
+  let hi = Math.min(1, best.t + best.step);
+  for (let k = 0; k < 60; k++) {
+    const mid = (lo + hi) / 2;
+    const p = pointAt(s, mid);
+    const v = velocity(s, mid);
+    if ((p.x - at.x) * v.x + (p.y - at.y) * v.y < 0) lo = mid;
+    else hi = mid;
+  }
+  const t = (lo + hi) / 2;
+  const point = pointAt(s, t);
+  return Math.hypot(point.x - at.x, point.y - at.y) <= maxPx ? { line, along: i + t, point } : null;
+}
+
+/**
+ * The length of the line through `nodes` between positions `a` and `b`, in
+ * image pixels, either way round: the arc length of the stored segments
+ * between them, by Simpson's rule.
+ */
+export function lengthAlong(nodes: readonly TrackNode[], a: number, b: number): number {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  let length = 0;
+  for (const [i, s] of segments(nodes).entries()) {
+    const t0 = Math.min(Math.max(lo - i, 0), 1);
+    const t1 = Math.min(Math.max(hi - i, 0), 1);
+    if (t1 <= t0) continue;
+    const h = (t1 - t0) / SIMPSON_STEPS;
+    let sum = 0;
+    for (let k = 0; k <= SIMPSON_STEPS; k++) {
+      const weight = k === 0 || k === SIMPSON_STEPS ? 1 : k % 2 ? 4 : 2;
+      const v = velocity(s, t0 + k * h);
+      sum += weight * Math.hypot(v.x, v.y);
+    }
+    length += (sum * h) / 3;
+  }
+  return length;
+}
+
+/** Steps of Simpson's rule over one segment's part: even, and far more than a smooth cubic needs. */
+const SIMPSON_STEPS = 32;
+
+/** The derivative of `s` at `t`. */
+function velocity(s: Segment, t: number): Point {
+  const u = 1 - t;
+  return {
+    x: 3 * (u * u * (s.c0.x - s.p0.x) + 2 * u * t * (s.c1.x - s.c0.x) + t * t * (s.p1.x - s.c1.x)),
+    y: 3 * (u * u * (s.c0.y - s.p0.y) + 2 * u * t * (s.c1.y - s.c0.y) + t * t * (s.p1.y - s.c1.y)),
+  };
+}
+
 /** A pointer on a line: track `line`. */
 export interface TrackHit {
   readonly line: number;

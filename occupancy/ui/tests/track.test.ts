@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { hitClick, hitTrack, nearestGap, nearestOnTrack, offsetPoints, trackPath } from '../src/track.js';
+import {
+  hitClick,
+  hitTrack,
+  lengthAlong,
+  nearestGap,
+  nearestOnTrack,
+  offsetPoints,
+  positionOnTrack,
+  trackPath,
+} from '../src/track.js';
 import type { Track, TrackNode } from '../src/track.js';
 
 function node(x: number, y: number, heading: number): TrackNode {
@@ -92,5 +101,52 @@ describe('nearestGap', () => {
 
   it('names the last gap past the end of the line', () => {
     expect(nearestGap(track, { x: 400, y: 0 })).toBe(2);
+  });
+});
+
+describe('lengthAlong', () => {
+  /** Where `at` lands on the one track `nodes`, along it. */
+  function along(nodes: readonly TrackNode[], at: { x: number; y: number }): number {
+    return positionOnTrack([{ nodes }], at, 50)!.along;
+  }
+
+  it('measures a straight between two positions, either way round', () => {
+    const nodes = [node(0, 100, 0), node(300, 100, 0), node(1000, 100, 0)];
+    const a = along(nodes, { x: 120, y: 90 });
+    const b = along(nodes, { x: 870, y: 110 });
+    expect(lengthAlong(nodes, a, b)).toBeCloseTo(750, 6);
+    expect(lengthAlong(nodes, b, a)).toBeCloseTo(750, 6);
+  });
+
+  /** The format's curve follows a circle within 0.03% up to 90°. */
+  const TOLERANCE = 0.0003;
+
+  /** Radius of the arcs below, in image pixels, centred on (0, R). */
+  const R = 800;
+
+  /** The point on the circle at `deg` degrees turned from (0, 0), heading east and turning right. */
+  function onCircle(deg: number) {
+    const a = (deg * Math.PI) / 180;
+    return { x: R * Math.sin(a), y: R - R * Math.cos(a) };
+  }
+
+  /** Nodes on the circle at each of `degs`, with the circle's heading there. */
+  function arc(...degs: number[]): TrackNode[] {
+    return degs.map(deg => ({ ...onCircle(deg), heading: (deg * Math.PI) / 180 }));
+  }
+
+  it('measures an arc of known radius', () => {
+    const nodes = arc(0, 90);
+    expect(Math.abs(lengthAlong(nodes, 0, 1) / ((R * Math.PI) / 2) - 1)).toBeLessThan(TOLERANCE);
+    const a = along(nodes, onCircle(20));
+    const b = along(nodes, onCircle(75));
+    expect(Math.abs(lengthAlong(nodes, a, b) / ((R * 55 * Math.PI) / 180) - 1)).toBeLessThan(TOLERANCE);
+  });
+
+  it('measures across the pieces of an arc cut at most every 90°', () => {
+    const nodes = arc(0, 90, 180, 250);
+    const a = along(nodes, onCircle(30));
+    const b = along(nodes, onCircle(235));
+    expect(Math.abs(lengthAlong(nodes, b, a) / ((R * 205 * Math.PI) / 180) - 1)).toBeLessThan(TOLERANCE);
   });
 });
