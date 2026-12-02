@@ -163,6 +163,20 @@ How far a click of a run of straight gaps may lie off the run's line. See [SPEC 
 **Chain**:
 A run of clicks under the car tool or the track tool, each one going on from the last: the next car of a train, or more of a track. See [docs/UI.md § Chaining](docs/UI.md#chaining-33).
 
+### Measuring
+
+**Ruler**:
+The editor tool that measures a length on the layout in millimetres, along a chain of marks, at one height the person gives. Nothing it measures is stored.
+_Avoid_: measure tool, tape
+
+**Mark**:
+One point of the ruler. A mark near a sensor or a track lands on it.
+_Avoid_: click (a click is a track's)
+
+**Leg**:
+The line between two neighbouring marks: along the track when both marks are on the same track, straight otherwise.
+_Avoid_: gap (a gap is a track's), segment, path, route (a route is `control`'s)
+
 ### Occupancy
 
 **Sensor**:

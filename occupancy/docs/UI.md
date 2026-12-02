@@ -135,6 +135,14 @@ Lines and clicks have no id, so a menu carries the line's first node or the clic
 it is still there, and the reveal after an undo lights the changed clicks by pixel. Under any other
 tool the track grabs nothing.
 
+The **ruler** (#415) does what `../SPEC.md` § The ruler says. Its marks and height are the session's
+state, like a chain, and never a manifest write, so they go through no history entry
+(`EditSession.ruler`, `setRulerHeight`, `removeLastMark`, `clearMarks`). A click under the ruler
+places a mark before anything is hit-tested, so a mark can sit on a sensor or a reference point.
+`rr-editor-view` shows the height field under the DPT bar while the ruler is selected, sends
+Backspace and Escape to the session unless they are typed into a field or a dialog, and hands the
+viewer the marks and the total's label, which `rulerMarker.ts` draws.
+
 The picker takes **several files in one pick** (#262), and the pick — not the file — is the unit:
 `addPickedFiles` prepares and judges each file in filename order, hands what survives to
 `EditSession.addImages` as **one** history entry, and returns one notice naming everything it
@@ -420,7 +428,7 @@ rails49/detector's [`SPEC.md` § Parameters live in `config.yaml`](https://githu
   through an **undo**, which no disabled button can stop.
 * The **sensor** tool is gated with the car tool, one step beyond `SPEC.md` § Labeling Workflow — a
   sensor point needs no DPT to draw, but #31 asked for both. The **track** tool is gated because the
-  rule's constants are in gauges. `needsDpt` is per tool in
+  rule's constants are in gauges, and the **ruler** because a length in mm needs DPT (#415). `needsDpt` is per tool in
   `tools.ts` if that is revisited.
 * Sensors are **per layout**, carry **no provenance** (no model can propose where a human wants an
   answer), and their snowflake ids live in a namespace never compared with label ids. A sensor is
@@ -558,7 +566,7 @@ that happens to need it first. Rules it encodes, each wrong somewhere if reimple
 ## Markers are modules, not elements
 
 Custom elements break the SVG namespace when nested in `<svg>`, so `calibrationMarker.ts`,
-`sensorMarker.ts` and `carMarker.ts` are plain-export modules whose exports
+`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts` and `rulerMarker.ts` are plain-export modules whose exports
 (renderer, defs where needed, styles) **must be used together** — the module boundary is the
 encapsulation. Each object type is unmistakable in both shape and colour, a requirement rather than
 taste (`SPEC.md` § Reference points: authored by different tools, meaning different things); README

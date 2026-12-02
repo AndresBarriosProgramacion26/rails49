@@ -169,12 +169,12 @@ Points are placed with their own tool, distinct from the sensor tool and drawn d
 
 #### Camera height is what corrects the third dimension
 
-Decided in [ADR 0015](docs/adr/0015-camera-height-corrects-scale.md) ([issues #135](https://github.com/rails49/occupancy/issues/135), [#136](https://github.com/rails49/occupancy/issues/136), [#139](https://github.com/rails49/occupancy/issues/139)). Built in [#143](https://github.com/rails49/occupancy/pull/143) and [#144](https://github.com/rails49/occupancy/pull/144): the two fields, the fit above, the required-metadata dialog and the height check. Not built: `dptAtHeight(z)`, the DPT bar's height states, the capture advisory and the suggested height, all below.
+Decided in [ADR 0015](docs/adr/0015-camera-height-corrects-scale.md) ([issues #135](https://github.com/rails49/occupancy/issues/135), [#136](https://github.com/rails49/occupancy/issues/136), [#139](https://github.com/rails49/occupancy/issues/139)). Built in [#143](https://github.com/rails49/occupancy/pull/143) and [#144](https://github.com/rails49/occupancy/pull/144): the two fields, the fit above, the required-metadata dialog and the height check. `dptAtHeight(z)` is built for the [ruler](#the-ruler) ([#415](https://github.com/rails49/occupancy/issues/415)). Not built: the DPT bar's height states, the capture advisory and the suggested height, all below.
 
 Two optional fields:
 
 * `camera_height_mm`, the [camera height](GLOSSARY.md#calibration) `h`.
-* `reference_height_mm`, the [reference height](GLOSSARY.md#calibration) `z_ref`, defaulting to 0. DPT is reported there. `dptAtHeight(z)` serves any other height. The editor does not edit it yet.
+* `reference_height_mm`, the [reference height](GLOSSARY.md#calibration) `z_ref`, defaulting to 0. DPT is reported there. `dptAtHeight(z)` serves any other height below the camera: DPT · (h − z_ref) / (h − z). The editor does not edit it yet.
 
 The editor keeps one declared list of required layout metadata: layout `name` and `camera_height_mm` (`ui/src/requiredMetadata.ts`). `scale` is required by the schema, so it is never missing. The settings dialog stays open until every item is supplied, on New and on any Open that lacks one. An archive that carries them all opens straight through.
 
@@ -340,6 +340,17 @@ The editor has undo and redo ([ADR 0012](docs/adr/0012-undo-is-scoped-snapshots.
 * The history is never persisted or written into the `.r49`. New and Open replace it. Save records a marker, which gives a dirty flag. A dirty archive asks before New and Open, and a `beforeunload` guard asks before closing or reloading the tab ([issue #49](https://github.com/rails49/occupancy/issues/49)).
 
 Open: whether an accept-all of proposals is one entry or many, which waits on [the proposal interaction](#in-scope-still-unresolved).
+
+### The ruler
+
+The [ruler](GLOSSARY.md#measuring) measures a length on the layout in whole millimetres ([spec #414](https://github.com/rails49/occupancy/issues/414)). rails49/control needs a block's length and its stopping distances, and the person copies them there by hand.
+
+* It is a fifth editor tool, gated by DPT like the labeling tools, with the same reason.
+* Each click places a [mark](GLOSSARY.md#measuring) where it is clicked. Neighbouring marks are joined by a straight [leg](GLOSSARY.md#measuring). Snapping to sensors and tracks, and legs along a track, are the second step of the spec and not built.
+* The measurement is made at one height, typed in a field beside the ruler. It starts at the reference height when an archive opens and keeps the last value typed until the archive closes. A height at or above the camera height is refused beside the field.
+* Once there are two marks the total is drawn beside the last mark as "`<n>` mm at `<z>` mm". The total is the sum of the legs in pixels, over `dptAtHeight(z)`, times the scale's gauge, rounded to whole mm once at the end. Tilt and lens distortion are ignored, as for DPT.
+* Backspace removes the last mark and Escape clears the marks, while the ruler is the tool. Selecting another tool or closing the archive clears them; stepping to another image keeps them.
+* The ruler is view state. It never changes the manifest, so measuring does not mark the archive as edited and adds no undo entry.
 
 ### Assisted Labeling
 
