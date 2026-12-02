@@ -24,10 +24,9 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   check. Start each issue on a new branch `<issue>-<slug>` from `origin/main`,
   in a worktree: this checkout stays on `main`.
   Every code change passes the gate and the `code-review` skill before its PR.
-- `SPEC.md` describes the target. Where it or an ADR disagrees with the code
-  (for example `dptAtHeight(z)`, which `SPEC.md` § Camera height requires and
-  nothing builds), the gap is the planned migration; leave it unless the task
-  is that migration.
+- `SPEC.md` describes the target. Where it or an ADR disagrees with the code,
+  the gap is the planned migration; leave it unless the task is that
+  migration.
 - The `.r49` format is `@rails49/r49`'s, pinned once in `pnpm-workspace.yaml`.
   A format change is a release in `rails49/r49`, then a bump here
   (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
