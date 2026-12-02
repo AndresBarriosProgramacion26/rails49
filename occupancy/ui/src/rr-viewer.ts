@@ -16,6 +16,8 @@ import {
 import type { CarSymbolSize, CarWarning, PendingCar } from './carMarker.js';
 import { renderTrack, renderPendingTrack, renderTrackCues, trackMarkerStyles } from './trackMarker.js';
 import type { TrackCues, TrackSymbolSize } from './trackMarker.js';
+import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
+import type { RulerDrawing } from './rulerMarker.js';
 import type { Track } from './track.js';
 import {
   coupledEnds,
@@ -332,7 +334,7 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * objects stay a constant **world** size, and a grab radius stays a fingertip.
  *
  * **Properties:** `src`, `stream`, `videoSrc`, `calibrationPoints`, `sensors`,
- * `sensorStates`, `detections`, `cars`, `pendingCar`, `highlight`, `zoom`,
+ * `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`, `highlight`, `zoom`,
  * `zoomPreview`, `dpt`, `resolution`.
  *
  * @fires rr-pointer-down - Pointer pressed. Detail: {@link ViewerPointerDetail}
@@ -357,6 +359,7 @@ export class RrViewer extends LitElement {
     sensorMarkerStyles,
     carMarkerStyles,
     trackMarkerStyles,
+    rulerMarkerStyles,
     // Last, and shared by the calibration, sensor and car markers: the glow is
     // an annotation on whichever symbol a reveal points at, not a symbol of its
     // own.
@@ -487,6 +490,11 @@ export class RrViewer extends LitElement {
    * alone. The editor sets it while the track tool is chosen.
    */
   @property({ attribute: false }) trackDetail = false;
+  /**
+   * The ruler's marks and the label of its total (#415), or `null` under
+   * another tool. View state, like `pendingCar`.
+   */
+  @property({ attribute: false }) ruler: RulerDrawing | null = null;
   /**
    * The layout's DPT, or `null` when calibration does not resolve one.
    *
@@ -1069,6 +1077,19 @@ export class RrViewer extends LitElement {
                 this.sensorStates?.get(s.id) ?? null
               )
             )}
+
+            <!-- The ruler over every object it measures between. -->
+            ${this.ruler
+              ? renderRuler(
+                  this.ruler,
+                  {
+                    strokePx: this.symbolSize * TRACK_STROKE_RATIO,
+                    dotPx: this.symbolSize * CAR_HANDLE_SIZE_RATIO,
+                    labelPx: this.symbolSize * LABEL_SIZE_RATIO,
+                  },
+                  this.resolution
+                )
+              : ''}
 
             <!-- The zoom band in flight, over every object it crosses. -->
             ${this.zoomPreview ? this.renderZoomBand(this.zoomPreview) : ''}

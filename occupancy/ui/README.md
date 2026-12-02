@@ -54,7 +54,8 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   ├── calibrationMarker.ts ← module, not an element: the labelled crosshair
 │   │   ├── sensorMarker.ts     ← module: the labelled diamond, recoloured by L1 state
 │   │   ├── carMarker.ts        ← module: the authored chord + rectangle, and the L0 box
-│   │   └── trackMarker.ts      ← module: a track's centerline and its two rails
+│   │   ├── trackMarker.ts      ← module: a track's centerline and its two rails
+│   │   └── rulerMarker.ts      ← module: the ruler's marks, legs and total
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
@@ -187,6 +188,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#400]: https://github.com/rails49/occupancy/issues/400
 > [#409]: https://github.com/rails49/occupancy/issues/409
 > [#410]: https://github.com/rails49/occupancy/issues/410
+> [#415]: https://github.com/rails49/occupancy/issues/415
 
 ## State and data flow
 
@@ -393,7 +395,7 @@ touch devices have no Cmd+Z at all. The tooltip names the edit, and the image wh
 on one not on screen: "Undo delete car — img_3.jpg".
 
 The tools are `tools.ts`'s `TOOLS`. The session holds the active tool; the rail reads it, whether
-DPT resolves, and the image on screen from the session, and a press calls `session.selectTool`. **While DPT is unresolved the sensor and car tools are disabled, and
+DPT resolves, and the image on screen from the session, and a press calls `session.selectTool`. **While DPT is unresolved the sensor, car, track and ruler tools are disabled, and
 `GATE_REASON` is their tooltip.** It names **DPT** rather than the width rectangle: the rectangle
 is why the *car* tool is gated, but a sensor is a single point and would draw fine uncalibrated.
 Calibration itself is never gated: it is the tool that *produces* the DPT. The gate is on
@@ -529,6 +531,7 @@ image pixel coordinates.
 | `pendingTrack` | `Track \| null` | The line drawn blue ([#324]): the one a track chain is tracing, or one a drag of its click or an insert is changing. The editor leaves that line out of `tracks` |
 | `trackCues` | `TrackCues \| null` | What the track tool draws over the tracks ([#324]): the ring on the traced line's end, hollow end dots when none is traced, and the preview or hover at the pointer. `null` under another tool |
 | `trackDetail` | `boolean` | Whether tracks show their rails and click dots, or the centerline alone. The editor sets it while the track tool is chosen |
+| `ruler` | `RulerDrawing \| null` | The ruler's marks and the label of its total ([#415]). `null` under another tool and in the live view |
 | `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks }`, ids for the first two, **indices** for the third and pixels for the fourth. Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
 | `zoom` | `Rect \| null` | The region of the **authored frame** on screen ([#44]). `null` is fit — the absence of a zoom, which is exactly what this element drew before the property existed. View state the editor owns; never in the manifest and never in the history. `null` in the live view |
 | `zoomPreview` | `Rect \| null` | The rect being dragged out — zoom's counterpart to `pendingCar`. Drawn in the overlay with a screen-constant stroke, never as an HTML box on the glass |
@@ -672,6 +675,8 @@ covered today.
 
 | Export | Description |
 |---|---|
+| `gaugeMm(scale)` | The scale's model gauge in mm, from `@rails49/r49`'s data file |
+| `dptAtHeight(dpt, calibration, z)` | DPT at height `z` mm: DPT · (h − z_ref) / (h − z) (`SPEC.md` § Camera height). Null at or above the camera; without a camera height, null anywhere but the reference height ([#415]) |
 | `trackWidthPx(dpt)` | Track width in image pixels — which **is** DPT, since `getDPT` returns px/mm × gauge_mm. A sensor is drawn two of these across |
 | `sensorDiameterPx(dpt, imagePxPerScreenPx)` | The diameter a sensor is **drawn** at: two track widths, or the screen-constant size with no DPT. The renderer and the hit-test share it, so what you see is what you can grab |
 | `SYMBOL_SIZE_SCREEN_PX` | Size of a screen-constant symbol (markers, crosshairs, labels), in screen pixels |
@@ -895,6 +900,17 @@ A track's SVG ([#284], [#317]). The exports must be used together.
 | `TrackSymbolSize` | `{ dpt, strokePx, dotPx, detail, hollowEnds? }` | The DPT the rails are spaced by, screen-constant stroke and dot sizes, whether to draw the rails and dots or the centerline alone, and whether a line's two end dots are hollow |
 | `TrackCues` | `{ tracing, preview, hover }` | Whether a line is traced, `TrackChain.preview`'s `TrackPreview`, and `trackHover`'s `TrackHover` |
 | `trackMarkerStyles` | `CSSResult` | The green ink, blue for the line being traced or changed, red for a refused preview |
+
+### `rulerMarker.ts`
+
+The ruler's SVG ([#415]). The exports must be used together.
+
+| Export | Type | Description |
+|---|---|---|
+| `renderRuler(ruler, size, frame)` | `(RulerDrawing, RulerSymbolSize, FrameSize) => SVGTemplateResult` | A dot per mark, a straight leg between neighbouring marks, and the label beside the last mark, flipped inwards at a frame edge (`placeLabel`) |
+| `RulerDrawing` | `{ marks, label }` | The marks in image pixels, and the total's label or `null` when none is shown |
+| `RulerSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
+| `rulerMarkerStyles` | `CSSResult` | The violet ink |
 
 ### `track.ts`
 
@@ -1203,6 +1219,11 @@ the camera button is pressed on a service page, for `rr-app` to add the service'
 * **Track hint** (`.track-hint`, [#298], [#313]). Under the DPT bar while the track tool is selected and DPT
   resolves: `trackHint`'s sentence for the line being traced, or the session's `refusal`. While the
   preview follows the pointer, the reason the rule refuses a click there, or none ([#324]).
+* **Ruler bar** (`.ruler-bar`, [#415]). Under the DPT bar while the ruler is selected: the height the
+  ruler measures at, as typed, and the session's `heightRefusal` beside it. Text that is not a number
+  changes nothing. Under the ruler Backspace removes the last mark and Escape clears the marks,
+  unless the key is typed into a field or a dialog. The viewer gets the marks and
+  "`<total>` mm at `<height>` mm" once there is a total.
 * **DPT readout** (`.dpt-bar`). `calibrationFit()`'s DPT to one decimal, or "Not calibrated" with a
   warning style when it is `null` — a real v4 state, reported rather than blocked on, and now with the click
   that fixes it. Two further states:
@@ -1291,13 +1312,15 @@ it gets the objects the entry changed.
 | `archive`, `history` | The archive and its undo stack |
 | `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, and a track chain's line and trace |
 | `car(id)`, `sensor(id)` | The car on the image on screen, or the sensor, with this id; undefined once it is gone |
-| `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded |
+| `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks |
+| `ruler` | The ruler's `RulerView` ([#415]): its `marks`, the straight `legs` between them, `heightMm`, `heightRefusal` for a height at or above the camera, and `totalMm`: the legs' length in pixels over `dptAtHeight`, times the scale's gauge, rounded to whole mm once; null below two marks or at a refused height |
+| `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The ruler's height, kept until the archive closes and starting at the reference height; Backspace and Escape, which act only while the ruler is the tool. None is recorded and none marks the archive edited |
 | `tracks` | The layout's tracks ([#284]) |
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |
 | `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing, or null ([#324]) |
-| `click(point, scale)` | Writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
+| `click(point, scale)` | Under the ruler, places a mark where it is clicked, on an object too, and writes nothing. Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]) |
 | `rightClick(point, scale)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |
@@ -1971,7 +1994,7 @@ The editor's tools, in one list that drives both the rail's buttons and the sess
 
 | Export | Description |
 |---|---|
-| `EditorTool` | `'calibration' \| 'sensor' \| 'car' \| 'track'` |
+| `EditorTool` | `'calibration' \| 'sensor' \| 'car' \| 'track' \| 'ruler'` |
 | `TOOLS` | Each tool's icon, label and `needsDpt` |
 | `GATE_REASON` | The disabled tools' tooltip while DPT is unresolved |
 

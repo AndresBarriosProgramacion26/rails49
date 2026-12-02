@@ -29,7 +29,8 @@ import type { PendingCar } from './carMarker.js';
 import type { Track } from './track.js';
 import { trackHint } from './trackHint.js';
 import type { TrackCues } from './trackMarker.js';
-import { isInsideOpenDialog } from './keyboard.js';
+import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
+import type { RulerDrawing } from './rulerMarker.js';
 import { classChoices, rootClass } from './vocabulary.js';
 import type { ClassChoice } from './vocabulary.js';
 import { lookTheme, TURN_HEIGHT_PX } from '@rails49/look';
@@ -55,8 +56,9 @@ import type {
 
 import '@shoelace-style/shoelace/dist/components/checkbox/checkbox.js';
 import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
+import '@shoelace-style/shoelace/dist/components/input/input.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import type { SlCheckbox } from '@shoelace-style/shoelace';
+import type { SlCheckbox, SlInput } from '@shoelace-style/shoelace';
 import './rr-viewer.js';
 import './rr-thumbnail-bar.js';
 import './rr-calibration-dialog.js';
@@ -416,6 +418,8 @@ export class RREditorView extends LitElement {
    * leaves the image.
    */
   @state() private _trackPointer: { readonly at: Point; readonly scale: number } | null = null;
+  /** The ruler's height field as typed, so a re-render keeps a half-typed number. */
+  @state() private _rulerHeightText = '';
   /**
    * The objects a reveal is pointing at, or `null` when none is. Held as ids
    * and pixels and resolved on every render, so a later edit cannot leave the
@@ -536,6 +540,7 @@ export class RREditorView extends LitElement {
     }
 
     .track-hint,
+    .ruler-bar,
     .read-only {
       flex-shrink: 0;
       padding: 0.5rem 1rem;
@@ -543,6 +548,20 @@ export class RREditorView extends LitElement {
       background: var(--sl-color-neutral-100);
       color: var(--sl-color-neutral-700);
       border-bottom: 1px solid var(--sl-color-neutral-200);
+    }
+
+    .ruler-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .ruler-bar sl-input {
+      width: 7rem;
+    }
+
+    .ruler-bar .refusal {
+      color: var(--sl-color-danger-800);
     }
 
     /* Directly above the thumbnail bar, whose badges are the same flag read for
@@ -571,6 +590,7 @@ export class RREditorView extends LitElement {
       .dpt-bar,
       .frame-warning,
       .track-hint,
+      .ruler-bar,
       .complete-bar {
         padding: 0.3rem 1rem;
       }
@@ -593,6 +613,7 @@ export class RREditorView extends LitElement {
       this._reading = null;
       // Zoom rects mean nothing on the next archive.
       this._fitZoom();
+      this._rulerHeightText = this.session ? String(this.session.ruler.heightMm) : '';
     }
     if (!this.session?.chain) this._cursor = null;
   }
@@ -959,6 +980,8 @@ export class RREditorView extends LitElement {
   }
 
   /**
+   * Under the ruler, Backspace removes its last mark and Escape clears its
+   * marks (#415), unless the key is typed into a field or a dialog.
    * Escape ends a live chain (#284). Otherwise it fits — a desktop accelerator
    * for the overlay control, never a substitute for it: the labeling device is
    * a phone, which has no Escape at all.
@@ -970,6 +993,17 @@ export class RREditorView extends LitElement {
    * no menu consumed.
    */
   private readonly _onKeyDown = (event: KeyboardEvent) => {
+    const session = this.session;
+    if (session?.tool === 'ruler' && !isTypingTarget(event) && !isInsideOpenDialog(event)) {
+      if (event.key === 'Backspace') {
+        session.removeLastMark();
+        return;
+      }
+      if (event.key === 'Escape' && session.ruler.marks.length > 0) {
+        session.clearMarks();
+        return;
+      }
+    }
     if (event.key !== 'Escape') return;
     if (this.session?.chain) {
       // An Escape that closes a dialog is the dialog's.
@@ -1497,6 +1531,41 @@ export class RREditorView extends LitElement {
     return html`<div class="track-hint">${trackHint(trace, refusal)}</div>`;
   }
 
+  /** The ruler's marks and the label of its total, or null under another tool. */
+  private _ruler(): RulerDrawing | null {
+    const session = this.session!;
+    if (session.tool !== 'ruler') return null;
+    const { marks, totalMm, heightMm } = session.ruler;
+    return { marks, label: totalMm === null ? null : `${totalMm} mm at ${heightMm} mm` };
+  }
+
+  /** The height the ruler measures at, and why it is refused, while the ruler is the tool. */
+  private _renderRulerBar() {
+    const session = this.session!;
+    if (session.tool !== 'ruler') return '';
+    const { heightRefusal } = session.ruler;
+    return html`<div class="ruler-bar">
+      <span>Measure at height</span>
+      <sl-input
+        size="small"
+        type="text"
+        inputmode="decimal"
+        aria-label="Height in mm"
+        .value=${this._rulerHeightText}
+        @sl-input=${this._onRulerHeight}
+      ></sl-input>
+      <span>mm</span>
+      ${heightRefusal ? html`<span class="refusal">${heightRefusal}</span>` : ''}
+    </div>`;
+  }
+
+  /** A height typed into the ruler's field. Text that is not a number changes nothing. */
+  private _onRulerHeight(e: Event) {
+    this._rulerHeightText = (e.target as SlInput).value;
+    const mm = Number.parseFloat(this._rulerHeightText);
+    if (Number.isFinite(mm)) this.session?.setRulerHeight(mm);
+  }
+
   /** Zoom to fit, present only while zoomed. */
   private _renderFitControl() {
     if (this._zoom === null) return '';
@@ -1535,6 +1604,8 @@ export class RREditorView extends LitElement {
 
             ${this._renderTrackHint(trackCues)}
 
+            ${this._renderRulerBar()}
+
             <div class="viewer-wrap">
               <rr-viewer
                 .src=${src}
@@ -1547,6 +1618,7 @@ export class RREditorView extends LitElement {
                 .pendingTrack=${this._pendingTrack()}
                 .trackDetail=${this.session.tool === 'track'}
                 .trackCues=${trackCues}
+                .ruler=${this._ruler()}
                 .highlight=${this._highlight && this._resolveHighlight(this._highlight)}
                 .zoom=${this._zoom}
                 .zoomPreview=${this._zoomPreview}

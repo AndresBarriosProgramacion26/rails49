@@ -18,7 +18,7 @@ import type { RRCalibrationDialog } from '../src/rr-calibration-dialog.js';
 import type { RRSensorDialog } from '../src/rr-sensor-dialog.js';
 import type { RRContextMenu } from '../src/rr-context-menu.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
-import type { SlCheckbox } from '@shoelace-style/shoelace';
+import type { SlCheckbox, SlInput } from '@shoelace-style/shoelace';
 import type { Rect } from '../src/geometry.js';
 import { MIDDLE_CLICK } from '../src/trackChain.js';
 import { refusalText } from '../src/trackHint.js';
@@ -471,7 +471,7 @@ describe('rr-editor-view', () => {
    * A calibrated editor with `tool` live, as the rail would choose it. The car
    * and sensor tools get {@link layRows} to land on.
    */
-  async function mountWithTool(tool: 'sensor' | 'car' | 'track') {
+  async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler') {
     calibrate();
     if (tool !== 'track') layRows();
     const el = await mount();
@@ -1313,6 +1313,88 @@ describe('rr-editor-view', () => {
       expect(pending(el)).to.equal(null);
       expect(menuItems(el)).to.deep.equal([]);
       expect(el.session!.tracks).to.have.length(1);
+    });
+  });
+
+  describe('ruler (#415)', () => {
+    // An earlier test in this file leaves a context menu open, and an open menu
+    // swallows Escape.
+    beforeEach(fixtureCleanup);
+
+    function viewer(el: RREditorView) {
+      return el.shadowRoot!.querySelector('rr-viewer')!;
+    }
+
+    async function press(el: RREditorView, key: string) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true }));
+      await el.updateComplete;
+    }
+
+    it('draws the total and its height beside the last mark', async () => {
+      const el = await mountWithTool('ruler');
+      await clickAt(el, { x: 10, y: 10 });
+      await viewer(el).updateComplete;
+      expect(viewer(el).shadowRoot!.querySelector('.ruler text')).to.not.exist;
+
+      // 30 px and 40 px at 10 px per mm: a leg of 5 mm.
+      await clickAt(el, { x: 40, y: 50 });
+      await viewer(el).updateComplete;
+
+      const label = viewer(el).shadowRoot!.querySelector('.ruler text')!;
+      expect(label.textContent!.trim()).to.equal('5 mm at 0 mm');
+      const at = { x: Number(label.getAttribute('x')), y: Number(label.getAttribute('y')) };
+      const from = (p: Point) => Math.hypot(at.x - p.x, at.y - p.y);
+      expect(from({ x: 40, y: 50 })).to.be.below(from({ x: 10, y: 10 }));
+    });
+
+    it('removes the last mark on Backspace and clears them on Escape', async () => {
+      const el = await mountWithTool('ruler');
+      await clickAt(el, { x: 10, y: 10 });
+      await clickAt(el, { x: 40, y: 50 });
+      await clickAt(el, { x: 40, y: 90 });
+
+      await press(el, 'Backspace');
+      expect(el.session!.ruler.marks).to.deep.equal([{ x: 10, y: 10 }, { x: 40, y: 50 }]);
+      await press(el, 'Escape');
+      expect(el.session!.ruler.marks).to.deep.equal([]);
+    });
+
+    it('leaves the marks alone for a Backspace typed into the height field', async () => {
+      const el = await mountWithTool('ruler');
+      await clickAt(el, { x: 10, y: 10 });
+      const field = el.shadowRoot!.querySelector<SlInput>('.ruler-bar sl-input')!;
+      await field.updateComplete;
+      field.shadowRoot!.querySelector('input')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, composed: true })
+      );
+      await el.updateComplete;
+      expect(el.session!.ruler.marks).to.deep.equal([{ x: 10, y: 10 }]);
+    });
+
+    it('sets the height from the field, and refuses one at the camera beside it', async () => {
+      archive.getManifest().layout.calibration.camera_height_mm = 1000;
+      const el = await mountWithTool('ruler');
+      const field = el.shadowRoot!.querySelector<SlInput>('.ruler-bar sl-input')!;
+      expect(field.value).to.equal('0');
+
+      field.value = '100';
+      field.dispatchEvent(new Event('sl-input'));
+      await el.updateComplete;
+      expect(el.session!.ruler.heightMm).to.equal(100);
+      expect(el.shadowRoot!.querySelector('.ruler-bar .refusal')).to.not.exist;
+
+      field.value = '1000';
+      field.dispatchEvent(new Event('sl-input'));
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('.ruler-bar .refusal')!.textContent).to.contain('1000 mm');
+    });
+
+    it('shows the height field under the ruler alone', async () => {
+      const el = await mountWithTool('ruler');
+      expect(el.shadowRoot!.querySelector('.ruler-bar')).to.exist;
+      el.session!.selectTool('sensor');
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('.ruler-bar')).to.not.exist;
     });
   });
 
