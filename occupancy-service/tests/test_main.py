@@ -304,6 +304,36 @@ def test_the_detector_model_flags_give_l0(
     assert answer["l0"]["detections"][0]["class"] == "fake"
 
 
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [
+        ((), {"state": "unknown", "reason": "no track"}),
+        (("--combine-l0",), {"state": "occupied", "confidence": 0.75}),
+    ],
+    ids=["off", "on"],
+)
+def test_combine_l0_combines_the_detectors_l0_into_l1(
+    tmp_path: Path,
+    camera: FakeFfmpeg,
+    monkeypatch: pytest.MonkeyPatch,
+    flags: tuple[str, ...],
+    expected: dict[str, Any],
+) -> None:
+    # "off" is 10 pixels from the track, past the limit, and inside the box of the car that the
+    # fake package finds at the frame's centre.
+    archive = write_archive(tmp_path / "archive", {"off": (160.0, 130.0)})
+    with_fake_package(tmp_path, monkeypatch)
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"")
+    with started(
+        tmp_path, camera, archive, None, "--detector-model", str(model), *flags
+    ) as service:
+        answer = wait_for(
+            lambda: (latest := service.latest()).get("l0") and latest["frame_id"] and latest, 30
+        )
+    assert answer["l1"]["off"] == expected
+
+
 def test_with_no_detector_model_the_installed_package_is_not_used(
     tmp_path: Path, camera: FakeFfmpeg, archive: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

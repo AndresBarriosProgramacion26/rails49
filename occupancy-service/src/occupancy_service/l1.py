@@ -89,9 +89,10 @@ class L1Settings:
 
     With ``detector_model`` set, the detector loads from that path, runs on ``detector_engine``
     and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s), and waits
-    ``detect_every`` seconds after each run. A result is combined with the newest L0 no older
-    than ``l0_limit`` seconds, and a box is ``margin_g`` gauges longer than its detection at both
-    ends. None, the default, imports no detector.
+    ``detect_every`` seconds after each run. With ``combine_l0``, a result is combined with the
+    newest L0 no older than ``l0_limit`` seconds, and a box is ``margin_g`` gauges longer than its
+    detection at both ends. Without it, L1 is the classifier's alone. None, the default, imports no
+    detector.
     """
 
     archive: str | os.PathLike[str] | None
@@ -109,6 +110,7 @@ class L1Settings:
     detector_engine: str = "auto"
     detector_device: str | None = "auto"
     detect_every: float = 1.0
+    combine_l0: bool = False
     l0_limit: float = 5.0
     margin_g: float = 2.0
 
@@ -129,8 +131,8 @@ class L1Result:
     ``frame`` is None with no frame to serve, and then ``scores`` and ``patches`` are empty. A
     sensor with no score or no patch has no entry in them. A patch is height × width × RGB, 8 bits.
     ``wrong_frame_size`` says ``frame`` is not at ``camera.resolution``. ``drift`` is the newest
-    reading, from a frame of its own, and None with the check turned off. ``l0`` is the newest L0
-    no older than the limit, from a frame of its own, and None with none.
+    reading, from a frame of its own, and None with the check turned off. ``l0`` is the newest L0,
+    however old, from a frame of its own, and None with none.
     """
 
     frame: Frame | None
@@ -758,11 +760,16 @@ class L1Loop:
             drift = self._drift_reading()
             return self._geometry.dpt, self._geometry.size or (0, 0), _homography(drift)
 
-    def _fresh_l0(self) -> L0 | None:
-        if self._l0_loop is None:
+    def _newest_l0(self) -> L0 | None:
+        return None if self._l0_loop is None else self._l0_loop.newest()[0]
+
+    def _to_combine(self, scored: _Scored, l0: L0 | None) -> L0 | None:
+        """``l0`` when it is combined with ``scored``: with ``combine_l0`` on, ``l0`` no older than
+        ``l0_limit``, and ``scored``'s frame at ``camera.resolution``."""
+        settings = self._settings
+        if not settings.combine_l0 or l0 is None or scored.wrong_frame_size:
             return None
-        l0 = self._l0_loop.newest()[0]
-        return l0 if l0 is not None and is_fresh(l0, self._settings.l0_limit) else None
+        return l0 if is_fresh(l0, settings.l0_limit) else None
 
     def _combined(self, scored: _Scored, l0: L0 | None) -> Mapping[str, L1Entry]:
         """The classifier's L1 of ``scored`` with what ``l0`` says, under that result's manifest,
@@ -916,10 +923,10 @@ class L1Loop:
         else:
             live_reason = None
         geometry = scored.geometry if scored is not None else self._geometry
-        l0 = None if self._manifest is None else self._fresh_l0()
+        l0 = None if self._manifest is None else self._newest_l0()
         drift = self._drift_reading()
         if live_reason is None and scored is not None:
-            l1 = self._combined(scored, None if scored.wrong_frame_size else l0)
+            l1 = self._combined(scored, self._to_combine(scored, l0))
         else:
             l1 = {
                 id: L1Entry("unknown", reason=geometry.unknown.get(id, live_reason))

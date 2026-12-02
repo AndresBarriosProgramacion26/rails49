@@ -77,7 +77,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
-| `l0` | object | The newest L0 that is fresh enough to count. See [L0](#l0). |
+| `l0` | object | The newest L0, however old. `l0_age_ms` in [`timings`](#timings) says how old. See [L0](#l0). |
 | `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model. Present only on a service set up to run one. |
 | `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. Absent while no model has loaded. |
 | `processor` | object | The machine the service runs on: `{ "cpu": <string>, "gpu": <string> }`, the model names of its CPU and GPU, each non-empty. `gpu` is absent where there is none. Neither holds a host name. |
@@ -110,7 +110,7 @@ Each field of `timings` is optional, and each is a number from 0. All but the de
 
 The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for the camera it runs on. `predicted_delay_ms` is present only with them, and only on a service that also holds a bench result for the setup it runs on. This service's rule for when a stored result is for its camera or its setup is in its [README](README.md#stored-results).
 
-These figures are the classifier's path. An `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
+These figures are the classifier's path. On a service that combines L0 with its classifier, an `occupied` that only the detector gives comes at the detector's rate, `l0_rate_fps`, and takes about `detect_ms`.
 
 ### Camera
 
@@ -139,7 +139,7 @@ These figures are the classifier's path. An `occupied` that only the detector gi
 | `class` | non-empty string | What the detector says the car is. |
 | `confidence` | number from 0 to 1 | How sure the detector is. |
 
-Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no fresh L0: no detector, none yet, or the newest older than the service's limit.
+Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no L0: no detector, or none yet. `l0` says nothing of whether L1 counts it: whether and how the service combines L0 with its classifier is in its [README](README.md#l0).
 
 #### L1 cases
 

@@ -211,7 +211,11 @@ def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path)
     found = detection(160, 140, length=10, angle=0.0)
     source = FakeSource()
     settings = L1Settings(
-        _archive(tmp_path), drift_every=0.01, stalled_after=60.0, detect_every=0.01
+        _archive(tmp_path),
+        drift_every=0.01,
+        stalled_after=60.0,
+        detect_every=0.01,
+        combine_l0=True,
     )
     loop = L1Loop(
         settings,
@@ -300,7 +304,9 @@ def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_fr
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
-    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    settings = L1Settings(
+        archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01, combine_l0=True
+    )
     loop = L1Loop(
         settings,
         source,
@@ -325,7 +331,9 @@ def test_a_result_keeps_the_alignment_its_frame_was_scored_through(tmp_path: Pat
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
     checks = FakeChecks(aligned())
-    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    settings = L1Settings(
+        archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01, combine_l0=True
+    )
     loop = L1Loop(
         settings,
         source,

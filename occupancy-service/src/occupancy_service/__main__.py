@@ -101,6 +101,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--detector-engine", help="what runs the detector's model, or auto")
     parser.add_argument("--detector-device", help="the device that engine runs it on, or auto")
     parser.add_argument(
+        "--combine-l0",
+        action="store_true",
+        help="combine the detector's L0 with the classifier's L1. Absent: L1 is the classifier's",
+    )
+    parser.add_argument(
         "--power-topic",
         help="control's track power row on the broker: scoring pauses while it reads off",
     )
@@ -133,7 +138,12 @@ def _built(
         )
         archive = None if PLACEHOLDER in args.archive else args.archive
         loop = L1Loop(
-            L1Settings(archive, **_given(engine=args.engine, device=args.device), **detector),
+            L1Settings(
+                archive,
+                **_given(engine=args.engine, device=args.device),
+                **detector,
+                combine_l0=args.combine_l0,
+            ),
             capture,
             camera=capture.use,
         )

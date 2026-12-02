@@ -39,6 +39,7 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 | `--detector-model` | `L1Settings.detector_model` | None: no detector |
 | `--detector-engine` | `L1Settings.detector_engine` | `auto` |
 | `--detector-device` | `L1Settings.detector_device` | `auto` |
+| `--combine-l0` | `L1Settings.combine_l0` | Off: L1 is the classifier's alone |
 | `--power-topic` | `PowerSettings.topic`, on the `--broker` | None: never [paused](#track-power) |
 
 `auto` lets the service pick, and any other value is used as given. For the classifier:
@@ -81,7 +82,7 @@ The `openvino` engine needs the `openvino` extra (`uv sync --extra openvino`). T
 
 Each frame is judged through the newest [alignment](#drift). A sensor's position goes through the homography, its track direction through the homography's local linear part, and the classifier cuts its patch there, so `latest?patches=1` serves the patch it judged. No frame is warped. DPT, and with it the patch's scale, stays the reference image's. With no alignment, as with the check off or `unmeasured`, frames are used as if the camera had not moved.
 
-At or above the model's threshold a sensor is `occupied`, and below it `clear`. There is no smoothing across frames. With the detector, [L0](#l0) is combined with this, and can make a sensor `occupied`, or answer `no track` and `no model`. A sensor is `unknown`, with one of these reasons, the first that applies:
+At or above the model's threshold a sensor is `occupied`, and below it `clear`. There is no smoothing across frames. With the detector and `combine_l0`, [L0](#l0) is combined with this, and can make a sensor `occupied`, or answer `no track` and `no model`. A sensor is `unknown`, with one of these reasons, the first that applies:
 
 | Reason | When |
 | :--- | :--- |
@@ -101,15 +102,17 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 
 The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. With that empty, the default, the service runs as it would without the detector. The [image](#box) installs it at a pinned version.
 
-The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why.
+The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why. `latest` keeps that L0, and with `combine_l0` L1 stops counting it at `l0_limit`.
 
 The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (1 s). `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run and no L0. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
 
-Each classifier result is combined with the newest L0 no older than `l0_limit` (5 s), when the result is read, so a reload takes effect with no new run. Past the limit the detector says nothing, and `latest` has no `l0`. Results that are not the classifier's, such as `no frames` or `drift`, are not combined.
+With `combine_l0` off, the default, L1 is the classifier's alone, as with no detector. With it on (`--combine-l0`), each classifier result is combined with the newest L0 no older than `l0_limit` (5 s), when the result is read, so a reload takes effect with no new run. Past the limit the detector says nothing. Results that are not the classifier's, such as `no frames` or `drift`, are not combined. On or off, `latest` has the newest L0, however old, and `l0_age_ms` says how old; `l0_limit` applies to combining only.
 
 L0 is kept in reference pixels. Each detection's centre goes through the inverse of the newest [alignment](#drift), its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels.
 
 The detector says a sensor is occupied when the sensor's position in the reference image lies strictly inside a box. A box keeps a detection's centre and angle, takes the car width, `DPT × 3000 / 1435`, in place of the predicted width, and is `margin_g` (2 G) longer at both ends, with the reference image's DPT. Where several boxes cover it, the highest confidence wins. A sensor in the frame and in no box is clear, and the detector says nothing of a sensor outside the frame. A sensor is in the frame when the alignment puts it there. [`conformance/l1.json`](LIVE.md#l1-cases) holds these cases, for rails49/occupancy#337 to share.
+
+With `combine_l0` on:
 
 | Classifier | Detector | L1 |
 | :--- | :--- | :--- |

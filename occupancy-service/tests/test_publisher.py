@@ -499,7 +499,7 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_pa
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0.3)
+    settings = L1Settings(archive, detect_every=0.3, combine_l0=True)
     loop = L1Loop(settings, source, FakeScorer({"a": 0.1}), detector=detector)
     with (
         subscribed(broker) as subscriber,

@@ -481,7 +481,7 @@ def test_a_frame_scored_over_2_s_ago_no_longer_counts(tmp_path: Path) -> None:
 
 def test_latest_names_l0s_own_frame_when_the_detector_is_slower(tmp_path: Path) -> None:
     detector = FakeDetector([detection(160, 120, length=48, angle=0.25, confidence=0.7)])
-    settings = {"detect_every": 60}
+    settings = {"detect_every": 60, "combine_l0": True}
     with live(folder_archive(tmp_path), {"s1": 0.1}, None, settings, detector) as service:
         first = service.source.show()
         wait_for(lambda: "l0" in read_latest(service).fields)
@@ -525,9 +525,9 @@ def test_latest_has_an_empty_l0_when_the_detector_finds_nothing(tmp_path: Path) 
     assert fields["l0"]["detections"] == []
 
 
-def test_latest_drops_l0_at_the_limit(tmp_path: Path) -> None:
+def test_latest_keeps_an_l0_past_the_limit_and_does_not_combine_it(tmp_path: Path) -> None:
     detector = FakeDetector([detection(160, 120)])
-    settings = {"detect_every": 60, "l0_limit": 0.3}
+    settings = {"detect_every": 60, "combine_l0": True, "l0_limit": 0.3}
     with live(folder_archive(tmp_path), {"s1": 0.1}, None, settings, detector) as service:
         service.source.show()
         wait_for(lambda: "l0" in read_latest(service).fields)
@@ -535,13 +535,24 @@ def test_latest_drops_l0_at_the_limit(tmp_path: Path) -> None:
         def stale() -> dict[str, Any] | None:
             wait_until_served(service, service.source.show())
             fields = read_latest(service).fields
-            return None if "l0" in fields else fields
+            return fields if fields["l1"] == {"s1": {"state": "clear"}} else None
 
         fields = wait_for(stale)
         assert check(service.base) == []
 
-    assert fields["l1"] == {"s1": {"state": "clear"}}
+    assert len(fields["l0"]["detections"]) == 1
     assert fields["timings"]["l0_age_ms"] > 300
+
+
+def test_latest_has_l0_and_the_classifiers_l1_with_combine_l0_off(tmp_path: Path) -> None:
+    detector = FakeDetector([detection(160, 120)])
+    with live(folder_archive(tmp_path), {"s1": 0.1}, detector=detector) as service:
+        service.source.show()
+        fields = wait_for(lambda: (f := read_latest(service).fields).get("l0") and f)
+        assert check(service.base) == []
+
+    assert len(fields["l0"]["detections"]) == 1
+    assert fields["l1"] == {"s1": {"state": "clear"}}
 
 
 def test_latest_has_no_detector_and_no_l0_with_no_model_path(tmp_path: Path) -> None:
