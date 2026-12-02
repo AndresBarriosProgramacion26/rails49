@@ -415,8 +415,9 @@ export class EditSession {
     this._trackEdit = null;
     if (this._chain) return this._chain.extend(at, scale);
     if (this._tool === 'ruler') {
-      if (this._gated('ruler')) return NONE;
-      this._marks = [...this._marks, alt ? { at: { x: at.x, y: at.y }, on: null } : this._mark(at, scale)];
+      const dpt = getDPT(this.archive.getManifest());
+      if (dpt === null) return NONE;
+      this._marks = [...this._marks, alt ? { at: { x: at.x, y: at.y }, on: null } : this._mark(at, scale, dpt)];
       this._changed();
       return NONE;
     }
@@ -1261,13 +1262,14 @@ export class EditSession {
    * Where a ruler mark clicked at `at` lands. Within the grab radius of a
    * sensor, on the sensor's position on the nearest track, or on the sensor
    * where no track is under it. Otherwise on the nearest track, or where it
-   * is clicked. A track counts within {@link SNAP_TRACK_WIDTHS} track widths.
+   * is clicked. A track counts within {@link SNAP_TRACK_WIDTHS} track widths
+   * at `dpt`.
    */
-  private _mark(at: Point, scale: number): Mark {
-    const sensor = hitTest(this._scene(), at, grab(scale), ['sensor']);
-    const from = sensor?.kind === 'sensor' ? this.sensor(sensor.id)! : at;
+  private _mark(at: Point, scale: number, dpt: number): Mark {
+    const hit = hitTest(this._scene(), at, grab(scale), ['sensor']);
+    const from = (hit?.kind === 'sensor' && this.sensor(hit.id)) || at;
     const lines = tracks(this._context);
-    const reach = SNAP_TRACK_WIDTHS * trackWidthPx(getDPT(this.archive.getManifest())!);
+    const reach = SNAP_TRACK_WIDTHS * trackWidthPx(dpt);
     const on = positionOnTrack(lines, from, reach);
     if (!on) return { at: { x: from.x, y: from.y }, on: null };
     return { at: on.point, on: { track: lines[on.line], along: on.along } };
