@@ -71,7 +71,8 @@ class L0Loop:
     another size, there is no run. Each detection is kept in reference pixels: its centre goes
     through the homography's inverse, its angle through the inverse's local linear part, and its
     length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
-    holds up only this thread."""
+    holds up only this thread. ``clear`` drops the newest L0, and a run in progress then keeps
+    none."""
 
     def __init__(
         self,
@@ -86,6 +87,7 @@ class L0Loop:
         self._every = every
         self._lock = threading.Lock()
         self._l0: L0 | None = None
+        self._clears = 0
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
         self._stopping = threading.Event()
@@ -107,6 +109,11 @@ class L0Loop:
             self._thread.join(_JOIN_WAIT)
             self._thread = None
 
+    def clear(self) -> None:
+        with self._lock:
+            self._l0 = None
+            self._clears += 1
+
     def newest(self) -> tuple[L0 | None, L0Stats]:
         """The newest L0, however old, and the stats at this moment."""
         with self._lock:
@@ -116,6 +123,8 @@ class L0Loop:
             return l0, L0Stats(self._detect_ms, rate, age_ms)
 
     def _detect(self, frame: Frame) -> None:
+        with self._lock:
+            clears = self._clears
         dpt, size, homography = self._view()
         if dpt is None:
             return
@@ -133,7 +142,8 @@ class L0Loop:
             back = inverse(homography)
             detections = tuple(_in_reference(d, back) for d in detections)
         with self._lock:
-            self._l0 = L0(frame, detections)
+            if self._clears == clears:
+                self._l0 = L0(frame, detections)
             self._detect_ms = detect_ms
             self._runs.add(time.monotonic())
 

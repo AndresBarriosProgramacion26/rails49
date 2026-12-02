@@ -89,10 +89,10 @@ class L1Settings:
 
     With ``detector_model`` set, the detector loads from that path, runs on ``detector_engine``
     and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s), and waits
-    ``detect_every`` seconds after each run. With ``combine_l0``, a result is combined with the
-    newest L0 no older than ``l0_limit`` seconds, and a box is ``margin_g`` gauges longer than its
-    detection at both ends. Without it, L1 is the classifier's alone. None, the default, imports no
-    detector.
+    ``detect_every`` seconds after each run. ``detector_model`` None, the default, imports no
+    detector. With ``combine_l0``, a result is combined with the newest L0 no older than
+    ``l0_limit`` seconds, and a box is ``margin_g`` gauges longer than its detection at both ends.
+    Without it, L1 is the classifier's alone.
     """
 
     archive: str | os.PathLike[str] | None
@@ -606,6 +606,8 @@ class L1Loop:
             self._archive_path = path
             self._manifest = None if opened is None else opened.manifest
             self._geometry = geometry
+            if self._l0_loop is not None:
+                self._l0_loop.clear()
             if self._drift is not None:
                 self._drift.use(opened, geometry.dpt)
             self._advance()
@@ -763,7 +765,7 @@ class L1Loop:
     def _newest_l0(self) -> L0 | None:
         return None if self._l0_loop is None else self._l0_loop.newest()[0]
 
-    def _to_combine(self, scored: _Scored, l0: L0 | None) -> L0 | None:
+    def _l0_to_combine(self, scored: _Scored, l0: L0 | None) -> L0 | None:
         """``l0`` when it is combined with ``scored``: with ``combine_l0`` on, ``l0`` no older than
         ``l0_limit``, and ``scored``'s frame at ``camera.resolution``."""
         settings = self._settings
@@ -906,6 +908,8 @@ class L1Loop:
         if self._source.status().state == "lost":
             # Nothing from before the loss is served once the camera is back.
             self._camera_ok_since, self._scored = None, None
+            if self._l0_loop is not None:
+                self._l0_loop.clear()
         elif self._camera_ok_since is None:
             self._camera_ok_since = now
         scored = self._scored
@@ -926,7 +930,7 @@ class L1Loop:
         l0 = None if self._manifest is None else self._newest_l0()
         drift = self._drift_reading()
         if live_reason is None and scored is not None:
-            l1 = self._combined(scored, self._to_combine(scored, l0))
+            l1 = self._combined(scored, self._l0_to_combine(scored, l0))
         else:
             l1 = {
                 id: L1Entry("unknown", reason=geometry.unknown.get(id, live_reason))

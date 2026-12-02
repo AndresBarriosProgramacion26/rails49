@@ -139,7 +139,7 @@ These figures are the classifier's path. On a service that combines L0 with its 
 | `class` | non-empty string | What the detector says the car is. |
 | `confidence` | number from 0 to 1 | How sure the detector is. |
 
-Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no L0: no detector, or none yet. `l0` says nothing of whether L1 counts it: whether and how the service combines L0 with its classifier is in its [README](README.md#l0).
+Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no L0: no detector, no archive, or no run since the archive was loaded or the camera came back. `l0` says nothing of whether L1 counts it: whether and how the service combines L0 with its classifier is in its [README](README.md#l0).
 
 #### L1 cases
 

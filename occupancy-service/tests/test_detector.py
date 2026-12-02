@@ -234,7 +234,7 @@ def test_a_detector_that_raises_leaves_its_l0_uncombined_past_the_limit(tmp_path
     assert stats.detector is not None and stats.detector.state == "ok"
 
 
-def test_a_reload_changes_the_next_l1_with_no_new_detector_run(tmp_path: Path) -> None:
+def test_a_reload_drops_l0_until_the_detector_runs_again(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.show()
@@ -247,13 +247,52 @@ def test_a_reload_changes_the_next_l1_with_no_new_detector_run(tmp_path: Path) -
             newest(loop, lambda r: r.frame is not None and r.l0 is not None).l1["s1"].state
             == "occupied"
         )
-        write_archive(tmp_path / "a", {"s1": (250, 120)})
         loop.reload()
         frame = source.show()
         result = newest(loop, lambda r: r.frame == frame)
 
+    assert result.l0 is None
     assert result.l1["s1"] == L1Entry("clear")
     assert detector.runs == 1
+
+
+def test_a_run_in_progress_at_a_reload_keeps_no_l0(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    detector = FakeDetector([detection(160, 120)], gate=release)
+    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+
+    try:
+        with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+            assert detector.started.acquire(timeout=5)
+            loop.reload()
+            release.set()
+            wait_for(lambda: (stats := loop.stats().l0) is not None and stats.detect_ms)
+            result = loop.latest()
+    finally:
+        release.set()
+
+    assert result.l0 is None
+    assert result.l1["s1"] == L1Entry("clear")
+
+
+def test_a_camera_loss_drops_l0(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector([detection(160, 120)])
+    settings = L1Settings(archive, detect_every=60)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        newest(loop, lambda r: r.l0 is not None)
+        source.state = "lost"
+        lost = loop.latest()
+        source.state = "ok"
+        back = loop.latest()
+
+    assert (lost.l0, back.l0) == (None, None)
 
 
 def test_no_l0_with_no_dpt(tmp_path: Path) -> None:
