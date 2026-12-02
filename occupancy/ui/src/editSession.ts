@@ -262,7 +262,7 @@ export class EditSession {
    * track whose ends lie within {@link SNAP_TRACK_WIDTHS} track widths of
    * each other; any other leg is straight. The total is the legs' length in
    * pixels, over DPT at the ruler's height, times the scale's gauge, rounded
-   * to whole mm once.
+   * to whole mm once. Each read measures every leg again.
    */
   get ruler(): RulerView {
     const manifest = this.archive.getManifest();
@@ -284,6 +284,11 @@ export class EditSession {
     const totalMm =
       legs.length === 0 || dptAt === null ? null : Math.round((px / dptAt) * gaugeMm(scale));
     return { marks, legs, heightMm: this._rulerHeight, heightRefusal, totalMm };
+  }
+
+  /** How many marks the ruler holds. Unlike {@link ruler}, it measures nothing. */
+  get markCount(): number {
+    return this._marks.length;
   }
 
   /** The chain in progress, or null when none is. */

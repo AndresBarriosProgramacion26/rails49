@@ -1318,7 +1318,8 @@ it gets the objects the entry changed.
 | `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, and a track chain's line and trace |
 | `car(id)`, `sensor(id)` | The car on the image on screen, or the sensor, with this id; undefined once it is gone |
 | `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks |
-| `ruler` | The ruler's `RulerView` ([#415], [#416]): its `marks`, the `legs` between them as the points each runs through, `heightMm`, `heightRefusal`, and `totalMm` or null. What each holds: `SPEC.md` § The ruler |
+| `ruler` | The ruler's `RulerView` ([#415], [#416]): its `marks`, the `legs` between them as the points each runs through, `heightMm`, `heightRefusal`, and `totalMm` or null. What each holds: `SPEC.md` § The ruler. Each read measures every leg again |
+| `markCount` | How many marks the ruler holds, without measuring them |
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The height field, Backspace and Escape (`SPEC.md` § The ruler). The last two act only while the ruler is the tool. None is recorded |
 | `tracks` | The layout's tracks ([#284]) |
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |

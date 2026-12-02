@@ -11,6 +11,7 @@ import type {
   EditSession,
   MenuSubject,
   Reveal,
+  RulerView,
 } from './editSession.js';
 import {
   boundsOfPoints,
@@ -999,7 +1000,7 @@ export class RREditorView extends LitElement {
         session.removeLastMark();
         return;
       }
-      if (event.key === 'Escape' && session.ruler.marks.length > 0) {
+      if (event.key === 'Escape' && session.markCount > 0) {
         session.clearMarks();
         return;
       }
@@ -1532,18 +1533,16 @@ export class RREditorView extends LitElement {
   }
 
   /** The ruler's marks, its legs and the label of its total, or null under another tool. */
-  private _ruler(): RulerDrawing | null {
-    const session = this.session!;
-    if (session.tool !== 'ruler') return null;
-    const { marks, legs, totalMm, heightMm } = session.ruler;
+  private _ruler(ruler: RulerView | null): RulerDrawing | null {
+    if (!ruler) return null;
+    const { marks, legs, totalMm, heightMm } = ruler;
     return { marks, legs, label: totalMm === null ? null : `${totalMm} mm at ${heightMm} mm` };
   }
 
   /** The height the ruler measures at, and why it is refused, while the ruler is the tool. */
-  private _renderRulerBar() {
-    const session = this.session!;
-    if (session.tool !== 'ruler') return '';
-    const { heightRefusal } = session.ruler;
+  private _renderRulerBar(ruler: RulerView | null) {
+    if (!ruler) return '';
+    const { heightRefusal } = ruler;
     return html`<div class="ruler-bar">
       <span>Measure at height</span>
       <sl-input
@@ -1586,6 +1585,7 @@ export class RREditorView extends LitElement {
     const currentImage = this.session?.image;
     const src = currentImage ? this._imageUrls.get(currentImage.filename)?.full : null;
     const trackCues = this.session && manifest ? this._trackCues(manifest) : null;
+    const ruler = this.session?.tool === 'ruler' ? this.session.ruler : null;
 
     return html`
       <div class="main-content">
@@ -1604,7 +1604,7 @@ export class RREditorView extends LitElement {
 
             ${this._renderTrackHint(trackCues)}
 
-            ${this._renderRulerBar()}
+            ${this._renderRulerBar(ruler)}
 
             <div class="viewer-wrap">
               <rr-viewer
@@ -1618,7 +1618,7 @@ export class RREditorView extends LitElement {
                 .pendingTrack=${this._pendingTrack()}
                 .trackDetail=${this.session.tool === 'track'}
                 .trackCues=${trackCues}
-                .ruler=${this._ruler()}
+                .ruler=${this._ruler(ruler)}
                 .highlight=${this._highlight && this._resolveHighlight(this._highlight)}
                 .zoom=${this._zoom}
                 .zoomPreview=${this._zoomPreview}
