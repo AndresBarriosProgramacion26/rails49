@@ -11,8 +11,10 @@ import {
   clampToViewport,
   couplerPoints,
   dragHandles,
+  dptAtHeight,
   dragTo,
   estimateLabelWidthPx,
+  gaugeMm,
   hitTest,
   isClick,
   isCoincident,
@@ -66,6 +68,41 @@ describe('trackWidthPx', () => {
     // comparable on the photograph — which is the point of drawing either at a
     // world size rather than a screen one.
     expect(carWidthPx(20) / trackWidthPx(20)).to.be.closeTo(2.0906, 1e-4);
+  });
+});
+
+describe('gaugeMm', () => {
+  it("is the prototype's 1435 mm over the scale's ratio", () => {
+    // 1435 / 160 and 1435 / 87.
+    expect(gaugeMm('N')).to.equal(8.96875);
+    expect(gaugeMm('HO')).to.be.closeTo(16.494, 1e-3);
+  });
+});
+
+describe('dptAtHeight', () => {
+  it('grows as the height nears the camera', () => {
+    // 20 · (1000 − 0) / (1000 − 100) = 22.22: a thing 100 mm up images 1000/900 as large.
+    expect(dptAtHeight(20, { points: [], camera_height_mm: 1000 }, 100)).to.be.closeTo(22.222, 1e-3);
+    // Below the reference height it shrinks: 20 · 1000 / 1100.
+    expect(dptAtHeight(20, { points: [], camera_height_mm: 1000 }, -100)).to.be.closeTo(18.182, 1e-3);
+  });
+
+  it('is DPT itself at the reference height, and scales from it', () => {
+    const calibration = { points: [], camera_height_mm: 1000, reference_height_mm: 50 };
+    expect(dptAtHeight(20, calibration, 50)).to.equal(20);
+    // 20 · (1000 − 50) / (1000 − 0) = 19.
+    expect(dptAtHeight(20, calibration, 0)).to.equal(19);
+  });
+
+  it('is null at or above the camera', () => {
+    expect(dptAtHeight(20, { points: [], camera_height_mm: 1000 }, 1000)).to.be.null;
+    expect(dptAtHeight(20, { points: [], camera_height_mm: 1000 }, 1200)).to.be.null;
+  });
+
+  it('is DPT at the reference height alone without a camera height', () => {
+    expect(dptAtHeight(20, { points: [], reference_height_mm: 50 }, 50)).to.equal(20);
+    expect(dptAtHeight(20, { points: [] }, 0)).to.equal(20);
+    expect(dptAtHeight(20, { points: [] }, 100)).to.be.null;
   });
 });
 
