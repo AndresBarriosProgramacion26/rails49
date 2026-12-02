@@ -351,9 +351,8 @@ export class EditSession {
   selectTool(tool: EditorTool) {
     if (tool === this._tool) return;
     this._tool = tool;
-    this._chain = null;
+    this._endChainAndMarks();
     this._refusal = null;
-    this._marks = [];
     this._changed();
   }
 
@@ -1187,13 +1186,18 @@ export class EditSession {
   private _settle() {
     if (this._gated(this._tool)) {
       this._tool = 'calibration';
-      this._chain = null;
-      this._marks = [];
+      this._endChainAndMarks();
     }
     const image = this.image;
     if (image?.filename !== this._filename) this._filename = image?.filename ?? null;
     if (image) this._index = this.imageIndex;
     if (this._chain && !this._chain.settle()) this._chain = null;
+  }
+
+  /** Ends a live chain and clears the ruler's marks: what a change of tool drops. */
+  private _endChainAndMarks() {
+    this._chain = null;
+    this._marks = [];
   }
 
   private _changed(reveal: Reveal | null = null) {
