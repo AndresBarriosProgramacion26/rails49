@@ -4165,5 +4165,26 @@ describe('EditSession ruler (#415)', () => {
       await s.redo();
       expect(points(s)).toHaveLength(3);
     });
+
+    it('clears the marks on undo and redo, which can change the tracks they landed on', async () => {
+      const s = ruler();
+      s.selectTool('track');
+      await s.click({ x: 100, y: 1000 }, SCALE);
+      await s.click({ x: 900, y: 1000 }, SCALE);
+      s.endChain();
+      s.selectTool('ruler');
+      await marks(s, { x: 100, y: 1000 }, { x: 900, y: 1000 });
+      expect(s.ruler.totalMm).toBe(80);
+
+      await s.undo();
+      expect(s.tracks).toEqual([]);
+      expect(s.tool).toBe('ruler');
+      expect(s.ruler.marks).toEqual([]);
+
+      await marks(s, { x: 100, y: 1000 }, { x: 900, y: 1000 });
+      await s.redo();
+      expect(s.tracks).toHaveLength(1);
+      expect(s.ruler.marks).toEqual([]);
+    });
   });
 });

@@ -1334,7 +1334,7 @@ it gets the objects the entry changed.
 | `addImage`, `deleteImage`, `reorderImages` | The image list. Deleting the image on screen shows its neighbour. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
 | `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |
 | `requiredImageSize` | The size an added image must be, or null while nothing is positioned and the next image sets `camera.resolution` instead ([#254], [#260]). The editor asks before it adds, and words the refusal |
-| `undo`, `redo` | Select the image the entry is on, apply it, and report what changed |
+| `undo`, `redo` | Select the image the entry is on, apply it, and report what changed. An entry applied clears the ruler's marks |
 | `subscribe(listener)` | Returns a function that stops it |
 | `subscribeNotices(listener)` | Calls the listener with each toast the track tool asks for: a refusal's reason (`refusalText`), or what to do instead of a click that did nothing. Returns a function that stops it ([#324]) |
 

@@ -999,11 +999,11 @@ export class EditSession {
   }
 
   /**
-   * Undoes one entry: selects the image it is on, applies it, and tells the
-   * listeners what changed (`SPEC.md` § Undo and redo). A live chain takes
-   * every undo: at its start the chain ends and nothing is undone; further
-   * along the undo removes its last segment, and the chain goes on from the
-   * dot before it. Refused while a drag is open.
+   * Undoes one entry: selects the image it is on, applies it, clears the
+   * ruler's marks, and tells the listeners what changed (`SPEC.md` § Undo
+   * and redo). A live chain takes every undo: at its start the chain ends and
+   * nothing is undone; further along the undo removes its last segment, and
+   * the chain goes on from the dot before it. Refused while a drag is open.
    */
   async undo() {
     if (this._drag) return;
@@ -1023,7 +1023,10 @@ export class EditSession {
     this._changed(entry && { highlights: entry.highlights });
   }
 
-  /** Selects the image `pending` is on, before `apply` lands it. */
+  /**
+   * Selects the image `pending` is on, before `apply` lands it. An entry that
+   * lands clears the ruler's marks.
+   */
   private async _apply(
     pending: HistoryEntry | null,
     apply: () => Promise<HistoryEntry | null>
@@ -1031,6 +1034,7 @@ export class EditSession {
     const target = revealTarget(pending);
     if (target) this._select(target);
     const entry = await apply();
+    if (entry) this._marks = [];
     this._settle();
     return entry;
   }
