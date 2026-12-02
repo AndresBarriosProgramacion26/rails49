@@ -310,6 +310,14 @@ Both gesture switches were turned off together, so which of bits 0 and 3 belongs
 
 **Controlling the camera from macOS.** macOS has no V4L2. libusb control transfers to the VideoControl interface (camera terminal 1, processing unit 3, extension unit 2) work without claiming the interface, which macOS's UVC driver owns. pyusb's `Device.ctrl_transfer` tries to claim it and fails with "Access denied", so call the libusb backend's `ctrl_transfer` with the open device handle instead.
 
+**Capture size changes on Linux (#87).** Measured on 2026-12-02 on the box, a 2018 Mac mini with Ubuntu, release 2026.12.1, firmware 4.4.7.1 as last read on 2026-11-08. The camera lists 1920x1080, 3840x2160 and 1280x720 for MJPEG. The hang of 2026-11-12, where the camera sent no frame after capture changed size twice until it was unplugged, did not reproduce:
+
+- `ffmpeg -video_size 8064x6048`, a size the camera does not list, gets 3840x2160 frames at the camera's full rate. Killed with SIGKILL and started again at once at 3840x2160, it read frames each time, in 3 tries.
+- A 3840x2160 `ffmpeg` killed with SIGKILL, then `-list_formats compressed` at once, then 3840x2160 again, read frames each time, in 3 tries.
+- The service's `Capture`, switched with `use` between 8064x6048 and no archive, was `ok` at 19.5 to 20 fps with 3840x2160 frames 6 s after each of 20 switches each way, in two runs of 10.
+
+What hung the camera on 2026-11-12 is not known.
+
 ---
 
 ## Sources
