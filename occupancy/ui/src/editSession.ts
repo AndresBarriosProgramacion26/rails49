@@ -10,7 +10,16 @@ import type {
   Sensor,
   WorldPoint,
 } from '@rails49/r49';
-import { carUnderPointer, dragHandles, dragTo, hitTest, samePoint, trackWidthPx } from './geometry.js';
+import {
+  carUnderPointer,
+  dptAtHeight,
+  dragHandles,
+  dragTo,
+  gaugeMm,
+  hitTest,
+  samePoint,
+  trackWidthPx,
+} from './geometry.js';
 import type { DragHandle, HitKind, HitScene, HitTarget, Size } from './geometry.js';
 import { EditHistory, revealTarget } from './history.js';
 import type { HistoryEntry, HistoryGesture, HistoryHighlight, HistoryTarget } from './history.js';
@@ -125,6 +134,20 @@ export interface Reveal {
 /** The layout fields the settings dialog edits, apart from the camera height. */
 export type LayoutSettings = Partial<Pick<Layout, 'name' | 'scale' | 'description' | 'contact'>>;
 
+/** What the ruler shows: its marks, the legs between them, and the total. */
+export interface RulerView {
+  /** The marks, in image pixels, in the order they were placed. */
+  readonly marks: readonly Point[];
+  /** Each pair of neighbouring marks, joined by a straight leg. */
+  readonly legs: readonly (readonly [Point, Point])[];
+  /** The height the measurement is made at, in mm. */
+  readonly heightMm: number;
+  /** Why the height is refused, or null when it is not. */
+  readonly heightRefusal: string | null;
+  /** The legs' length in whole mm at that height, or null below two marks or at a refused height. */
+  readonly totalMm: number | null;
+}
+
 /** Called after every change; with what changed after an undo or redo. */
 export type SessionListener = (reveal: Reveal | null) => void;
 
@@ -155,6 +178,10 @@ export class EditSession {
   private _trackEdit: { at: Point; tracks: readonly Track[] } | null = null;
   /** The line a drag of one of its clicks, or an insert into it, holds, or null. */
   private _held: number | null = null;
+  /** The ruler's marks: session state, never written to the manifest. */
+  private _marks: Point[] = [];
+  /** The height the ruler measures at, in mm: the reference height until one is typed. */
+  private _rulerHeight: number;
   private readonly _listeners = new Set<SessionListener>();
   private readonly _noticeListeners = new Set<(message: string) => void>();
   private readonly _context: ChainContext = {
@@ -173,6 +200,7 @@ export class EditSession {
     this.archive = archive;
     this.history.attach(archive);
     this._filename = archive.getManifest().images[0]?.filename ?? null;
+    this._rulerHeight = archive.getManifest().layout.calibration.reference_height_mm ?? 0;
   }
 
   /** Calls `listener` after every change. Returns a function that stops it. */
@@ -213,6 +241,27 @@ export class EditSession {
   /** Whether DPT resolves: the calibration gate. */
   get calibrated(): boolean {
     return getDPT(this.archive.getManifest()) !== null;
+  }
+
+  /**
+   * The ruler's marks, legs and total. The total is the legs' length in
+   * pixels, over DPT at the ruler's height, times the scale's gauge, rounded
+   * to whole mm once.
+   */
+  get ruler(): RulerView {
+    const marks = this._marks;
+    const legs = marks.slice(1).map((to, i) => [marks[i], to] as const);
+    const manifest = this.archive.getManifest();
+    const { calibration, scale } = manifest.layout;
+    const h = calibration.camera_height_mm;
+    const heightRefusal =
+      h !== undefined && this._rulerHeight >= h ? `Must be below the camera height of ${h} mm.` : null;
+    const dpt = getDPT(manifest);
+    const dptAt = dpt === null ? null : dptAtHeight(dpt, calibration, this._rulerHeight);
+    const px = legs.reduce((sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
+    const totalMm =
+      legs.length === 0 || dptAt === null ? null : Math.round((px / dptAt) * gaugeMm(scale));
+    return { marks, legs, heightMm: this._rulerHeight, heightRefusal, totalMm };
   }
 
   /** The chain in progress, or null when none is. */
@@ -276,12 +325,33 @@ export class EditSession {
     return this._sensors().find(sensor => sensor.id === id);
   }
 
-  /** Makes `tool` the active one. Ends a live chain. A gated tool drops back to calibration. */
+  /** Makes `tool` the active one. Ends a live chain and clears the ruler. A gated tool drops back to calibration. */
   selectTool(tool: EditorTool) {
     if (tool === this._tool) return;
     this._tool = tool;
     this._chain = null;
     this._refusal = null;
+    this._marks = [];
+    this._changed();
+  }
+
+  /** Removes the ruler's last mark (Backspace), while the ruler is the tool. */
+  removeLastMark() {
+    if (this._tool !== 'ruler' || this._marks.length === 0) return;
+    this._marks = this._marks.slice(0, -1);
+    this._changed();
+  }
+
+  /** Clears the ruler's marks (Escape), while the ruler is the tool. */
+  clearMarks() {
+    if (this._tool !== 'ruler' || this._marks.length === 0) return;
+    this._marks = [];
+    this._changed();
+  }
+
+  /** Sets the height the ruler measures at, in mm. It stays until the archive closes. */
+  setRulerHeight(mm: number) {
+    this._rulerHeight = mm;
     this._changed();
   }
 
@@ -321,6 +391,12 @@ export class EditSession {
     const last = this._trackEdit;
     this._trackEdit = null;
     if (this._chain) return this._chain.extend(at, scale);
+    if (this._tool === 'ruler') {
+      if (this._gated('ruler')) return NONE;
+      this._marks = [...this._marks, { x: at.x, y: at.y }];
+      this._changed();
+      return NONE;
+    }
 
     const chainTool = CHAIN_TOOLS[this._tool];
     const chainHit = chainTool && !this._gated(this._tool) ? chainTool(this._context, at, scale) : null;
@@ -1081,13 +1157,14 @@ export class EditSession {
 
   /**
    * Brings the session's own state in step with the manifest: a gated tool
-   * drops back to calibration and ends the chain, a chain that cannot go on
+   * drops back to calibration, ends the chain and clears the ruler, a chain that cannot go on
    * ends, and an image that is gone is replaced by its neighbour.
    */
   private _settle() {
     if (this._gated(this._tool)) {
       this._tool = 'calibration';
       this._chain = null;
+      this._marks = [];
     }
     const image = this.image;
     if (image?.filename !== this._filename) this._filename = image?.filename ?? null;

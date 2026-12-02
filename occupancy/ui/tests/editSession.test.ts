@@ -3811,3 +3811,219 @@ describe('EditSession track cues (#324)', () => {
     });
   });
 });
+
+describe('EditSession ruler (#415)', () => {
+  /** The camera height the ruler tests run under, in mm. */
+  const H = 1000;
+
+  /**
+   * A session with the ruler selected, on {@link CALIBRATION} (100 px is 10 mm
+   * at z = 0, so 10 px per mm at the reference height) under a camera at {@link H}.
+   */
+  function ruler({ calibrated = true }: { calibrated?: boolean } = {}): EditSession {
+    const s = session({ calibrated });
+    s.archive.getManifest().layout.calibration.camera_height_mm = H;
+    s.selectTool('ruler');
+    return s;
+  }
+
+  async function marks(s: EditSession, ...at: readonly Point[]) {
+    for (const p of at) await s.click(p, SCALE);
+  }
+
+  describe('the gate', () => {
+    it('is a tool that needs DPT', () => {
+      expect(TOOLS.find(spec => spec.tool === 'ruler')).toMatchObject({ needsDpt: true });
+    });
+
+    it('stays on calibration without DPT, and places no mark', async () => {
+      const s = ruler({ calibrated: false });
+      expect(s.tool).toBe('calibration');
+      expect(await s.click({ x: 10, y: 10 }, SCALE)).toMatchObject({ kind: 'place-reference-point' });
+      expect(s.ruler.marks).toEqual([]);
+    });
+
+    it('is selected with DPT', () => {
+      expect(ruler().tool).toBe('ruler');
+    });
+  });
+
+  describe('straight legs', () => {
+    it('places each mark where it is clicked, and joins neighbours with a leg', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
+      expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 }]);
+      expect(s.ruler.legs).toEqual([
+        [{ x: 0, y: 0 }, { x: 300, y: 400 }],
+        [{ x: 300, y: 400 }, { x: 300, y: 1000 }],
+      ]);
+    });
+
+    it('places a mark on a sensor or a reference point rather than editing it', async () => {
+      const s = ruler();
+      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 500, y: 100 }];
+      expect(await s.click({ x: 500, y: 100 }, SCALE)).toEqual({ kind: 'none' });
+      expect(await s.click({ x: 100, y: 0 }, SCALE)).toEqual({ kind: 'none' });
+      expect(s.ruler.marks).toEqual([{ x: 500, y: 100 }, { x: 100, y: 0 }]);
+    });
+
+    it('shows no total below two marks', async () => {
+      const s = ruler();
+      expect(s.ruler.totalMm).toBeNull();
+      await marks(s, { x: 0, y: 0 });
+      expect(s.ruler.totalMm).toBeNull();
+    });
+
+    it('totals the legs in mm at the reference height', async () => {
+      const s = ruler();
+      // 500 px + 600 px at 10 px per mm.
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
+      expect(s.ruler.heightMm).toBe(0);
+      expect(s.ruler.totalMm).toBe(110);
+    });
+
+    it('rounds once, at the end', async () => {
+      const s = ruler();
+      // Three legs of 0.4 mm: 1 mm in all, where rounding each leg gives 0.
+      await marks(s, { x: 0, y: 0 }, { x: 4, y: 0 }, { x: 8, y: 0 }, { x: 12, y: 0 });
+      expect(s.ruler.totalMm).toBe(1);
+    });
+  });
+
+  describe('the height', () => {
+    it('corrects the total by the camera height', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
+      // 1100 px at 10 px per mm is 110 mm at z = 0; at 100 mm under a 1000 mm
+      // camera a length images 1000/900 as large, so it is 110 · 0.9 = 99 mm.
+      s.setRulerHeight(100);
+      expect(s.ruler.heightMm).toBe(100);
+      expect(s.ruler.totalMm).toBe(99);
+    });
+
+    it('starts at the reference height', async () => {
+      const m = manifest(['img1.jpg'], true);
+      m.layout.calibration.camera_height_mm = H;
+      m.layout.calibration.reference_height_mm = 50;
+      const archive = new R49Archive();
+      archive.setManifest(m);
+      const s = new EditSession(archive);
+      s.selectTool('ruler');
+      await marks(s, { x: 0, y: 0 }, { x: 600, y: 800 });
+      // 1000 px at 10 px per mm at z = 0 is 100 mm; at 50 mm it is 100 · 950/1000.
+      expect(s.ruler.heightMm).toBe(50);
+      expect(s.ruler.totalMm).toBe(95);
+      s.setRulerHeight(0);
+      expect(s.ruler.totalMm).toBe(100);
+    });
+
+    it('refuses a height at or above the camera, and shows no total while it stands', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
+      s.setRulerHeight(H);
+      expect(s.ruler.heightRefusal).toBe('Must be below the camera height of 1000 mm.');
+      expect(s.ruler.totalMm).toBeNull();
+      s.setRulerHeight(H + 1);
+      expect(s.ruler.totalMm).toBeNull();
+      s.setRulerHeight(0);
+      expect(s.ruler.heightRefusal).toBeNull();
+      expect(s.ruler.totalMm).toBe(50);
+    });
+
+    it('keeps the typed height across tools and images', async () => {
+      const s = session({ images: ['a.jpg', 'b.jpg'] });
+      s.selectTool('ruler');
+      s.setRulerHeight(30);
+      s.selectTool('track');
+      s.selectImage('b.jpg');
+      s.selectTool('ruler');
+      expect(s.ruler.heightMm).toBe(30);
+    });
+
+    it('tells the listeners when it changes', () => {
+      const s = ruler();
+      const heard = vi.fn();
+      s.subscribe(heard);
+      s.setRulerHeight(10);
+      expect(heard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('removing and keeping marks', () => {
+    it('removes the last mark on Backspace', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
+      s.removeLastMark();
+      expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }]);
+      expect(s.ruler.totalMm).toBe(50);
+      s.removeLastMark();
+      s.removeLastMark();
+      s.removeLastMark();
+      expect(s.ruler.marks).toEqual([]);
+    });
+
+    it('clears every mark on Escape', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
+      s.clearMarks();
+      expect(s.ruler.marks).toEqual([]);
+      expect(s.ruler.totalMm).toBeNull();
+    });
+
+    it('acts on neither key under another tool', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
+      const heard = vi.fn();
+      s.subscribe(heard);
+      s.selectTool('track');
+      heard.mockClear();
+      s.removeLastMark();
+      s.clearMarks();
+      expect(heard).not.toHaveBeenCalled();
+    });
+
+    it('clears the marks when another tool is selected', async () => {
+      const s = ruler();
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
+      s.selectTool('sensor');
+      s.selectTool('ruler');
+      expect(s.ruler.marks).toEqual([]);
+    });
+
+    it('keeps the marks on another image of the archive', async () => {
+      const s = session({ images: ['a.jpg', 'b.jpg'] });
+      s.selectTool('ruler');
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
+      s.selectImage('b.jpg');
+      expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }]);
+      expect(s.ruler.totalMm).toBe(50);
+    });
+  });
+
+  describe('the archive and the history', () => {
+    it('leaves the archive unedited and the undo history as it was', async () => {
+      const s = ruler();
+      await s.placeReferencePoint({ x: 500, y: 500 }, { x: 50, y: 50, z: 0 });
+      s.selectTool('ruler');
+      s.history.markSaved();
+      const before = structuredClone(s.archive.getManifest());
+      const entries = s.history.size;
+
+      await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
+      s.setRulerHeight(20);
+      s.removeLastMark();
+      s.clearMarks();
+      await marks(s, { x: 10, y: 10 }, { x: 20, y: 20 });
+
+      expect(s.archive.getManifest()).toEqual(before);
+      expect(s.history.size).toBe(entries);
+      expect(s.history.isDirty).toBe(false);
+      expect(s.history.undoLabel).toBe('place calibration point');
+
+      await s.undo();
+      expect(points(s)).toHaveLength(2);
+      await s.redo();
+      expect(points(s)).toHaveLength(3);
+    });
+  });
+});

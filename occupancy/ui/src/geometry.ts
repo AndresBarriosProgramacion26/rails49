@@ -1,5 +1,6 @@
 import { carWidthPx } from '@rails49/detector';
-import type { ReferencePoint, CarLabel, Point, Sensor } from '@rails49/r49';
+import r49Data from '@rails49/r49/data.json';
+import type { Calibration, ReferencePoint, CarLabel, Point, Sensor, ValidScales } from '@rails49/r49';
 
 /**
  * The editor's geometry, as pure functions.
@@ -52,6 +53,25 @@ export function trackWidthPx(dpt: number): number {
  * must be grabbable.
  */
 export const SYMBOL_SIZE_SCREEN_PX = 36;
+
+/** A scale's model gauge in mm: the prototype gauge over the scale's ratio, from `@rails49/r49`'s data file. */
+export function gaugeMm(scale: ValidScales): number {
+  return r49Data.standard_gauge / r49Data.scale_to_ratio[scale];
+}
+
+/**
+ * DPT at height `z` mm, from the DPT at the reference height (`SPEC.md` §
+ * Camera height): DPT · (h − z_ref) / (h − z), with `h` the camera height and
+ * `z_ref` the reference height. Null at or above the camera. Without a camera
+ * height only the reference height has a DPT.
+ */
+export function dptAtHeight(dpt: number, calibration: Calibration, z: number): number | null {
+  const h = calibration.camera_height_mm;
+  const zRef = calibration.reference_height_mm ?? 0;
+  if (h === undefined) return z === zRef ? dpt : null;
+  if (z >= h) return null;
+  return (dpt * (h - zRef)) / (h - z);
+}
 
 /**
  * The layout's DPT in a picture's own pixels, which is what `detect` takes. The

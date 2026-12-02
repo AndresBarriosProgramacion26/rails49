@@ -2,9 +2,9 @@
  * Which tool a click in the viewer means.
  *
  * A closed union rather than a string, because the editor dispatches on it and
- * a fourth tool must be a case to add rather than a fall-through.
+ * a new tool must be a case to add rather than a fall-through.
  */
-export type EditorTool = 'calibration' | 'sensor' | 'car' | 'track';
+export type EditorTool = 'calibration' | 'sensor' | 'car' | 'track' | 'ruler';
 
 /**
  * One tool's presentation, and whether calibration gates it.
@@ -39,6 +39,7 @@ export const TOOLS: readonly ToolSpec[] = [
   { tool: 'track', icon: 'bezier2', label: 'Track', needsDpt: true },
   { tool: 'sensor', icon: 'broadcast-pin', label: 'Sensor', needsDpt: true },
   { tool: 'car', icon: 'train-front', label: 'Car', needsDpt: true },
+  { tool: 'ruler', icon: 'rulers', label: 'Ruler', needsDpt: true },
 ];
 
 /**

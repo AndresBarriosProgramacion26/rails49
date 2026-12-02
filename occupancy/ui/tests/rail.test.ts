@@ -227,10 +227,10 @@ describe('Tools', () => {
     expect(groups(await mount())).toContain('Tools');
   });
 
-  it('offers calibration point, track, sensor and car, in the order they are used', async () => {
+  it('offers calibration point, track, sensor, car and ruler, in the order they are used', async () => {
     const el = await mount();
     const tools = [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
-    expect(tools).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-car']);
+    expect(tools).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-car', 'tool-ruler']);
   });
 
   it('marks the active tool, because a click means something different per tool', async () => {
@@ -255,7 +255,7 @@ describe('Tools', () => {
     it('disables the labeling tools while DPT is unresolved, and says why', async () => {
       const el = await mount();
 
-      for (const tool of ['sensor', 'car']) {
+      for (const tool of ['sensor', 'car', 'ruler']) {
         expect(command(el, `tool-${tool}`).disabled, tool).toBe(true);
         expect(command(el, `tool-${tool}`).reason, tool).toBe(GATE_REASON);
       }
@@ -274,7 +274,7 @@ describe('Tools', () => {
       calibrate();
       const el = await mount();
 
-      for (const tool of ['sensor', 'car']) {
+      for (const tool of ['sensor', 'car', 'ruler']) {
         expect(command(el, `tool-${tool}`).disabled, tool).toBe(false);
         expect(command(el, `tool-${tool}`).reason, tool).toBe('');
       }
