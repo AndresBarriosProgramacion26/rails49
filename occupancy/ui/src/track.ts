@@ -50,9 +50,9 @@ export function offsetPoints(nodes: readonly TrackNode[], offset: number): Point
 }
 
 /**
- * How far from a track, in track widths, a sensor or a car end still
- * lands on it. Parallel tracks sit farther apart than this, so the nearest
- * track is the one under the pointer.
+ * How far from a track, in track widths, a sensor, a car end or a ruler
+ * mark still lands on it. Parallel tracks sit farther apart than this, so
+ * the nearest track is the one under the pointer.
  */
 export const SNAP_TRACK_WIDTHS = 1.5;
 
