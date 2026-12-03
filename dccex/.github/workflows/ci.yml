@@ -9,8 +9,8 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         if: hashFiles('pyproject.toml') != ''
       - run: uv sync
         if: hashFiles('pyproject.toml') != ''
@@ -43,8 +43,8 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync
       - name: the image, built and served
         run: uv run --frozen pytest -q -m docker
@@ -72,8 +72,8 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync
       - name: the page's own functions, run
         run: uv run --frozen pytest -q -m node
@@ -103,15 +103,15 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync
       - name: the cache key, from the runner image
         id: image
         run: echo "key=mosquitto-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: the mosquitto packages, restored
         id: debs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
@@ -129,7 +129,7 @@ jobs:
           sudo dpkg -i ~/mosquitto-debs/*.deb
       - name: the mosquitto packages, saved
         if: steps.debs.outputs.cache-hit != 'true' && steps.mosquitto.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
