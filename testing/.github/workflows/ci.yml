@@ -9,8 +9,8 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         if: hashFiles('pyproject.toml') != ''
       - run: uv sync
         if: hashFiles('pyproject.toml') != ''
@@ -19,11 +19,11 @@ jobs:
       - id: pnpm
         if: hashFiles('pnpm-lock.yaml') != ''
         run: grep -q '"packageManager"' package.json || echo "version=10" >> "$GITHUB_OUTPUT"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: hashFiles('pnpm-lock.yaml') != ''
         with:
           version: ${{ steps.pnpm.outputs.version }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: hashFiles('package.json') != ''
         with:
           node-version: 22
@@ -38,7 +38,7 @@ jobs:
         run: echo "key=mosquitto-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: mosquitto packages, restored
         id: debs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
@@ -56,7 +56,7 @@ jobs:
           sudo dpkg -i ~/mosquitto-debs/*.deb
       - name: mosquitto packages, saved
         if: steps.debs.outputs.cache-hit != 'true' && steps.mosquitto.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
