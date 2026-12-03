@@ -5,9 +5,9 @@ empty broker with nothing else running, no store answering and no command
 station on the other end of the port, this connects, publishes its own two
 retained rows — the railroad dark and the station unreached — and stays up,
 retrying the mirror and the store on backoffs of their own; it exits on a
-signal, and on a script's text changing under it (ADR-0015 d.3). Nothing here
-is ordered by anything else coming up first, which is why compose carries no
-`depends_on`.
+signal, on a script's text changing under it (ADR-0015 d.3), and on losing a
+broker it had reached (#426). Nothing here is ordered by anything else coming
+up first, which is why compose carries no `depends_on`.
 
 **A store, and no railroad on the command line.** Which railroad this app runs
 comes off `tc49/layout/state/railroad` rather than off a flag, because the
@@ -73,10 +73,16 @@ that writes to the station and no write is marshalled across one
 (`DccEx._send`, `tc49.lib.mqtt`,
 [docs/dccex/README.md](../../docs/dccex/README.md)).
 
-The railroad is stood down before the process ends, on the signal, on the stop
-and on a new script (`DccEx.shutdown`, ADR-0015 d.3). It comes **before** the
-link is let go — cancelling `DccEx.run` closes the writer, and zeros sent after
-that have nowhere to go.
+**A broker that restarts ends the process.** The client does not rejoin
+(`rejoin=False`, as control's `docs/BUS.md` has every app). The next drain
+raises `BrokerLost`, the process ends non-zero with "lost, exiting" on stderr,
+and `restart: unless-stopped` brings it up cold. A broker not reached yet is
+still waited for.
+
+The railroad is stood down before the process ends, on the signal, on the
+stop, on a new script and on a lost broker (`DccEx.shutdown`, ADR-0015 d.3).
+It comes **before** the link is let go — cancelling `DccEx.run` closes the
+writer, and zeros sent after that have nowhere to go.
 
 `DccEx` is handed a `Bus` and nothing else in the package changes: which
 binding it got is this file's business, and a desired value that cannot be
@@ -330,6 +336,10 @@ async def _driving(
     than raising, because a new script is an ordinary thing to happen to a
     running railroad and not a fault (ADR-0015 d.3); what a fault in it does
     is come out of the `await` below, where nothing swallows it.
+
+    A lost broker is the fourth. The drain raises `BrokerLost` through the
+    same `finally`, and on out of `main`. The stand-down's publishes do not
+    raise, whether or not the client is connected.
     """
     link = asyncio.create_task(app.run())
     watching = asyncio.create_task(app.following())
@@ -346,6 +356,10 @@ async def _driving(
 
 
 def main() -> None:
+    """The command line, then `serve` until the process ends: on a signal,
+    on a new script, or on `BrokerLost` once the broker it reached is gone.
+    Only the interrupt is caught here, and `BrokerLost` is a `SystemExit`, so
+    the process ends non-zero with its sentence on stderr."""
     parser = command_line(
         prog="python -m dccex",
         description="Run the dccex translator against a broker: the device"
@@ -421,7 +435,7 @@ def main() -> None:
     # of this process running yet. Closed on the way out, which loses nothing
     # either way: every line is flushed as it is written.
     journal = Journal(args.journal) if args.journal else None
-    bus = MqttBus(host, port, client_id=f"{CLIENT_PREFIX}{args.id}")
+    bus = MqttBus(host, port, client_id=f"{CLIENT_PREFIX}{args.id}", rejoin=False)
     try:
         with contextlib.suppress(KeyboardInterrupt):
             serve(

@@ -734,9 +734,9 @@ when it returns. Putting this app on
 a daemon thread under a synchronous owner would mean marshalling with
 `call_soon_threadsafe` — a cross-thread write where none exists today.
 
-A signal is what ends the process, and the railroad is stood down on the way
-out: the same `shutdown()` whoever constructed the app calls, before the link
-is let go.
+A signal is what ends the process, and so does a broker that restarts under
+it (`__main__.py`). The railroad is stood down on the way out: the same
+`shutdown()` whoever constructed the app calls, before the link is let go.
 
 ## Checking it against a real station
 

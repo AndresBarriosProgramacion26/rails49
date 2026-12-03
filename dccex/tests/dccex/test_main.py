@@ -11,11 +11,13 @@ sits under.
 The store is a fake of `control`'s routes on loopback (`tests/stores.py`) and
 the railroad is named on the broker by a client standing in for `layout`,
 because between them they decide which script this process runs — and a
-script's text changing under it is one of the two ways this process ends
+script's text changing under it is one of the ways this process ends
 (ADR-0015 d.3).
 
 The loop runs on a thread here and is ended with the event `serve` takes; in
 the deployment it is the main thread, asyncio owns it, and a signal ends it.
+The tests of a broker that restarts run `python -m dccex` in a process of its
+own (`Process`), because what they test is the client `main` builds.
 What a test waits on is the station's end of the wire — a message arriving
 there is the app having drained the broker's queue on the loop thread and
 written to the socket.
@@ -23,13 +25,15 @@ written to the socket.
 
 import json
 import socket
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from rails49_testing.broker import Broker
+from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 from tc49.lib.bus import Payload
 from tc49.lib.mqtt import MqttBus
@@ -664,3 +668,162 @@ def _kept(path: Path, limit_s: float = TIMEOUT_S) -> list[dict[str, object]]:
             break
         time.sleep(0.01)
     return [json.loads(said) for said in path.read_text().splitlines()]
+
+
+# -- a broker that restarts under it (#426) ---------------------------------
+
+POINT_104 = "tc49/layout/state/device/point/104"
+
+REPORTS_104 = '@on("start")\ndef s(t):\n    t.point("104", "closed")\n'
+
+LOST_S = 5.0
+"""How long the process is given to end once the broker is gone. The loss is
+seen at the next drain, within the deployed period of a tenth of a second."""
+
+
+class Process:
+    """`python -m dccex` in a process of its own, as compose runs it.
+
+    The thread `App` runs builds its own client. This one runs `main`, whose
+    client is the one under test: it does not rejoin a broker that restarted.
+    What it writes to stdout and stderr goes to a file the test reads.
+    """
+
+    def __init__(
+        self, broker: Broker, station: Station, store: Store, log: Path
+    ) -> None:
+        self._command = [
+            sys.executable,
+            "-m",
+            "dccex",
+            "--broker",
+            f"127.0.0.1:{broker.port}",
+            "--store",
+            store.url,
+            "--station",
+            f"127.0.0.1:{station.port}",
+        ]
+        self._log = log
+        self._process: subprocess.Popen[bytes] | None = None
+
+    def start(self) -> None:
+        with self._log.open("wb") as out:
+            self._process = subprocess.Popen(
+                self._command, stdout=out, stderr=subprocess.STDOUT
+            )
+
+    @property
+    def running(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def said(self) -> str:
+        return self._log.read_text() if self._log.exists() else ""
+
+    def ends(self, limit_s: float = LOST_S) -> bool:
+        """Whether it ended on its own within `limit_s`."""
+        return until(lambda: not self.running, limit_s)
+
+    def stop(self) -> None:
+        """SIGTERM, which `main` turns into the interrupt that ends it, and a
+        kill if that does not."""
+        process = self._process
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+@pytest.fixture
+def process(
+    broker: Broker, station: Station, store: Store, tmp_path: Path
+) -> Iterator[Process]:
+    running = Process(broker, station, store, tmp_path / "dccex.log")
+    try:
+        yield running
+    finally:
+        running.stop()
+
+
+def test_it_ends_when_its_broker_restarts(
+    broker: Broker, store: Store, process: Process
+) -> None:
+    """It ends and says so, and its container's restart brings it up cold
+    (control#1210)."""
+    store.opens()
+    process.start()
+    assert until(lambda: "up as" in process.said(), TIMEOUT_S), process.said()
+
+    broker.stop()
+    broker.start()
+
+    assert process.ends(), f"it rejoined the restarted broker:\n{process.said()}"
+    assert "lost, exiting" in process.said()
+
+
+def test_a_broker_restart_stands_the_railroad_down(
+    broker: Broker, station: Station, store: Store, process: Process
+) -> None:
+    """The way out is the stand-down every exit takes: zero to the locomotive
+    it drove, then the track off."""
+    store.opens()
+    hand = wanting(broker)
+    hand.publish(RAILROAD, {"name": "bench"})
+    hand.publish(WANTED_TRACTION, {"addr": "10", "speed": 0.5})
+    hand.close()
+    station.opens()
+    process.start()
+    assert station.waits_for(HALF_SPEED_10), process.said()
+
+    broker.stop()
+    broker.start()
+
+    assert process.ends(), f"it rejoined the restarted broker:\n{process.said()}"
+    assert station.waits_for(TRACK_OFF), "the rails were left live"
+    heard = station.heard()
+    assert heard.index(HALTED_10) < heard.index(TRACK_OFF), "cut over a held speed"
+
+
+def test_the_restarted_app_reports_a_point_again(
+    broker: Broker, station: Station, store: Store, process: Process, tmp_path: Path
+) -> None:
+    """The row a rejoined app left missing: the script reported the point
+    before the restart, and a cold process reports it again on its first
+    connect."""
+    store.holds("bench", REPORTS_104)
+    store.opens()
+    hand = wanting(broker)
+    hand.publish(RAILROAD, {"name": "bench"})
+    hand.close()
+    station.opens()
+    process.start()
+    before, _ = watching(broker)
+    assert drained(before, lambda: POINT_104 in before.last_values), process.said()
+    before.close()
+
+    broker.stop()
+    broker.start()
+    assert process.ends(), f"it rejoined the restarted broker:\n{process.said()}"
+
+    # What compose does next: the container up again, and `layout`, cold too,
+    # naming the railroad on the empty broker.
+    hand = wanting(broker)
+    hand.publish(RAILROAD, {"name": "bench"})
+    hand.close()
+    again = Station()
+    restarted = Process(broker, again, store, tmp_path / "again.log")
+    try:
+        again.opens()
+        restarted.start()
+        after, _ = watching(broker)
+        assert drained(
+            after, lambda: POINT_104 in after.last_values, timeout=3 * TIMEOUT_S
+        ), f"the point was not reported again:\n{restarted.said()}"
+        assert after.last_values[POINT_104]["position"] == "closed"
+        after.close()
+    finally:
+        restarted.stop()
+        again.close()
