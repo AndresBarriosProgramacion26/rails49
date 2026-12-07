@@ -3983,6 +3983,12 @@ bo.styles = [
         padding: 0.1rem 0.5rem;
         border-radius: 4px;
       }
+
+      /* A flex box draws no line for the newlines around Shoelace's slot. */
+      sl-tooltip::part(body) {
+        display: flex;
+        white-space: pre-line;
+      }
     `
 ];
 bo = xi([

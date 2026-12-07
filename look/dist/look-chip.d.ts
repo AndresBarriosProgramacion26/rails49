@@ -2,7 +2,8 @@ import { StatusText } from './status-text.ts';
 /**
  * A fault on the band, in red: "station not reachable". A long one, or one
  * on a narrow band, is cut short with "…". A tap, a hover or keyboard focus
- * shows the whole sentence, or `label` where there is more to say.
+ * shows the whole sentence, or `label` where there is more to say. The
+ * tooltip keeps the line breaks in `label`.
  *
  * @slot - The fault.
  */

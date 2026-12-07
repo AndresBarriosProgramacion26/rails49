@@ -10,7 +10,8 @@ import { StatusText } from "./status-text.js";
 /**
  * A fault on the band, in red: "station not reachable". A long one, or one
  * on a narrow band, is cut short with "…". A tap, a hover or keyboard focus
- * shows the whole sentence, or `label` where there is more to say.
+ * shows the whole sentence, or `label` where there is more to say. The
+ * tooltip keeps the line breaks in `label`.
  *
  * @slot - The fault.
  */
@@ -34,6 +35,12 @@ let LookChip = class LookChip extends StatusText {
         background: var(--stop);
         padding: 0.1rem 0.5rem;
         border-radius: 4px;
+      }
+
+      /* A flex box draws no line for the newlines around Shoelace's slot. */
+      sl-tooltip::part(body) {
+        display: flex;
+        white-space: pre-line;
       }
     `,
     ]; }
