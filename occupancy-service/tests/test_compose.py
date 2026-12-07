@@ -184,6 +184,32 @@ def test_a_build_at_a_commit_is_named_by_it_and_carries_it(role: str) -> None:
     assert found["build"]["args"]["OCCUPANCY_SERVICE_COMMIT"] == commit
 
 
+@pytest.mark.parametrize("model", [None, ""], ids=["unset", "empty"])
+def test_with_no_detector_settings_no_detector_loads_and_it_runs_every_second(
+    model: str | None,
+) -> None:
+    detector = {} if model is None else {"OCCUPANCY_DETECTOR_MODEL": model}
+    done = config(SETTINGS | detector)
+    assert done.returncode == 0, done.stderr
+    assert "OCCUPANCY_DETECTOR_MODEL" not in done.stderr
+    command = json.loads(done.stdout)["services"]["service"]["command"]
+    assert [c for c in command if c.startswith("--detect")] == [
+        "--detector-model=",
+        "--detect-every=1",
+    ]
+
+
+def test_the_detector_settings_name_a_model_in_the_archives_folder_and_its_interval() -> None:
+    detector = {"OCCUPANCY_DETECTOR_MODEL": "detector.onnx", "OCCUPANCY_DETECT_EVERY": "10"}
+    done = config(SETTINGS | detector)
+    assert done.returncode == 0, done.stderr
+    command = json.loads(done.stdout)["services"]["service"]["command"]
+    assert [c for c in command if c.startswith("--detect")] == [
+        "--detector-model=/archives/detector.onnx",
+        "--detect-every=10",
+    ]
+
+
 def test_compose_leaves_the_detector_version_to_the_dockerfile(project: dict[str, Any]) -> None:
     assert "DETECTOR_VERSION" not in project["services"]["service"]["build"]["args"]
 

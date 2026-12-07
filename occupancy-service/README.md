@@ -36,9 +36,10 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 | `--engine` | `L1Settings.engine` | `auto` |
 | `--device` | `L1Settings.device` | `auto` |
 | `--frame-rate` | `CaptureSettings.frame_rate`, for a device only | `20` |
-| `--detector-model` | `L1Settings.detector_model` | None: no detector |
+| `--detector-model` | `L1Settings.detector_model` | None: no detector. Empty is the same |
 | `--detector-engine` | `L1Settings.detector_engine` | `auto` |
 | `--detector-device` | `L1Settings.detector_device` | `auto` |
+| `--detect-every SECONDS` | `L1Settings.detect_every` | `1` |
 | `--combine-l0` | `L1Settings.combine_l0` | Off: L1 is the classifier's alone |
 | `--power-topic` | `PowerSettings.topic`, on the `--broker` | None: never [paused](#track-power) |
 
@@ -104,7 +105,7 @@ The detector is `rails49-detector`, which is AGPL and installed separately: no d
 
 The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why. With `combine_l0`, L1 stops counting that L0 at `l0_limit`.
 
-The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (1 s). `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run. A reload of the archive and a camera loss drop the newest L0, and a run in progress then keeps none. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
+The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (1 s). A very large `detect_every` gives one run, on the first frame. `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run. A reload of the archive and a camera loss drop the newest L0, and a run in progress then keeps none. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
 
 With `combine_l0` off, the default, L1 is the classifier's alone, as with no detector. With it on, each classifier result is combined with the newest L0 no older than `l0_limit` (5 s), when the result is read. Past the limit the detector says nothing. Results that are not the classifier's, such as `no frames` or `drift`, are not combined. On or off, `latest` has the newest L0, as [LIVE.md](LIVE.md#optional-fields) says: `l0_limit` applies to combining only.
 
@@ -401,6 +402,8 @@ scripts/deploy.sh <user>@<box>
 | `OCCUPANCY_CAMERA` | The camera: its path under `/dev/v4l/by-id/`, or an MJPEG stream URL ([below](#a-camera-that-is-not-a-usb-webcam)) | `occupancy.env` | None |
 | `TC49_UID`, `TC49_GID` | The user and group the service runs as, so the files it saves are the person's (`id -u`, `id -g`) | `occupancy.env` | None |
 | `VIDEO_GID`, `RENDER_GID` | The host's `video` and `render` groups, for the camera and the GPU (`getent group video`, `getent group render`) | `occupancy.env` | None |
+| `OCCUPANCY_DETECTOR_MODEL` | The [detector](#l0)'s model, a file name in the archives folder, passed as `--detector-model=/archives/<name>`. Empty is no detector | `occupancy.env` | Empty |
+| `OCCUPANCY_DETECT_EVERY` | The seconds the detector waits after each run, passed as `--detect-every` | `occupancy.env` | `1` |
 | `OCCUPANCY_SERVICE_COMMIT` | The commit the images are named by and carry as `org.opencontainers.image.revision` | `scripts/deploy.sh` | `dev`, and an empty revision |
 
 Compose names a missing setting and the file it belongs in, and starts nothing.
@@ -419,7 +422,7 @@ mv layout.r49 layout.zip && unzip layout.zip -d layout.r49
 
 The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. Moving to a new commit is a PR that changes that line.
 
-The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector stays off until the service's `command` has `--detector-model`, which rails49/occupancy-service#13 sets. The image holds no model.
+The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector stays off until `OCCUPANCY_DETECTOR_MODEL` names a model. The image holds no model: it goes in the archives folder. To turn the detector on or off, or change its interval, edit `occupancy.env` and run `docker compose ... up -d` again.
 
 The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 

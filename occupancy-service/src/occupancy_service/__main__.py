@@ -55,6 +55,11 @@ def _broker(text: str) -> tuple[str, int]:
     return host, int(port)
 
 
+def _model(text: str) -> Path | None:
+    """Empty is no model, as when the flag is absent."""
+    return Path(text) if text else None
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m occupancy_service",
@@ -95,11 +100,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--detector-model",
-        type=Path,
-        help="the detector's model, which needs rails49-detector installed. Absent: no detector",
+        type=_model,
+        help="the detector's model, which needs rails49-detector installed. Absent or empty: no "
+        "detector",
     )
     parser.add_argument("--detector-engine", help="what runs the detector's model, or auto")
     parser.add_argument("--detector-device", help="the device that engine runs it on, or auto")
+    parser.add_argument(
+        "--detect-every",
+        type=float,
+        metavar="SECONDS",
+        help="the seconds the detector waits after each run",
+    )
     parser.add_argument(
         "--combine-l0",
         action="store_true",
@@ -121,6 +133,23 @@ def _one_line(error: BaseException) -> str:
     return " ".join(str(error).split()) or type(error).__name__
 
 
+def _l1_settings(args: argparse.Namespace) -> L1Settings:
+    """The loop's settings, from the flags."""
+    detector = _given(
+        detector_model=args.detector_model,
+        detector_engine=args.detector_engine,
+        detector_device=args.detector_device,
+        detect_every=args.detect_every,
+    )
+    archive = None if PLACEHOLDER in args.archive else args.archive
+    return L1Settings(
+        archive,
+        **_given(engine=args.engine, device=args.device),
+        **detector,
+        combine_l0=args.combine_l0,
+    )
+
+
 def _built(
     args: argparse.Namespace,
 ) -> tuple[Capture, L1Loop, Publisher, RailroadFollower | None, LiveServer]:
@@ -131,22 +160,7 @@ def _built(
         capture = Capture(
             CaptureSettings(None, device=args.camera, **_given(frame_rate=args.frame_rate))
         )
-        detector = _given(
-            detector_model=args.detector_model,
-            detector_engine=args.detector_engine,
-            detector_device=args.detector_device,
-        )
-        archive = None if PLACEHOLDER in args.archive else args.archive
-        loop = L1Loop(
-            L1Settings(
-                archive,
-                **_given(engine=args.engine, device=args.device),
-                **detector,
-                combine_l0=args.combine_l0,
-            ),
-            capture,
-            camera=capture.use,
-        )
+        loop = L1Loop(_l1_settings(args), capture, camera=capture.use)
     except Exception as error:  # What r49.load raises for a URL is the HTTP library's to choose.
         raise _Refused(f"cannot read the archive {args.archive}: {_one_line(error)}") from error
     host, port = args.broker

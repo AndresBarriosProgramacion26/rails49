@@ -27,6 +27,7 @@ from rails49_testing.broker import Broker, mosquitto, no_broker
 from rails49_testing.ports import free_port
 from rails49_testing.subscriber import Received, Subscriber
 
+from occupancy_service.__main__ import _l1_settings, _parser
 from occupancy_service.live_check import check
 
 SENSORS = {"s1": (160.0, 120.0), "s2": (200.0, 120.0)}
@@ -334,14 +335,25 @@ def test_combine_l0_combines_the_detectors_l0_into_l1(
     assert answer["l1"]["off"] == expected
 
 
+@pytest.mark.parametrize("flags", [(), ("--detector-model=",)], ids=["absent", "empty"])
 def test_with_no_detector_model_the_installed_package_is_not_used(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    camera: FakeFfmpeg,
+    archive: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flags: tuple[str, ...],
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    with started(tmp_path, camera, archive) as service:
+    with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
     assert "detector" not in answer
     assert "l0" not in answer
+
+
+@pytest.mark.parametrize(("flags", "seconds"), [((), 1.0), (("--detect-every", "10"), 10.0)])
+def test_detect_every_sets_the_detectors_interval(flags: tuple[str, ...], seconds: float) -> None:
+    args = _parser().parse_args(["--archive", "a", "--camera", "c", "--broker", "b:1", *flags])
+    assert _l1_settings(args).detect_every == seconds
 
 
 def test_a_detector_model_that_does_not_load_does_not_refuse_the_process(
