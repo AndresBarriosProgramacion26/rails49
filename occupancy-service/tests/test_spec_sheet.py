@@ -419,20 +419,20 @@ def test_a_samples_file_finishes_the_sheet_with_no_flipping(tmp_path: Path) -> N
     assert "| 2 | 81.0 ms |" in section(path.read_text(), "Camera delay")
 
 
-def test_the_command_line_takes_flips_and_samples(
+def test_the_command_line_takes_flips_samples_and_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[str, Any]] = []
+    calls: list[tuple[str, Any, int]] = []
     monkeypatch.setattr(spec_sheet, "TkScreen", FakeScreen)
     monkeypatch.setattr(
         spec_sheet,
         "write_sheet",
-        lambda *_, flips: calls.append(("flips", flips)) or tmp_path / "sheet.md",
+        lambda *_, flips, window: calls.append(("flips", flips, window)) or tmp_path / "sheet.md",
     )
     monkeypatch.setattr(
         spec_sheet,
         "finish_sheet",
-        lambda *args: calls.append(("answers", args[4])) or tmp_path / "sheet.md",
+        lambda *args, window: calls.append(("answers", args[4], window)) or tmp_path / "sheet.md",
     )
     samples = tmp_path / "flips.txt"
     samples.write_text("500.0\n80.0\nnull\n")
@@ -440,5 +440,104 @@ def test_the_command_line_takes_flips_and_samples(
     spec_sheet.main(["http://box/live", "--screen", "Studio Display"])
     spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--flips", "5"])
     spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--samples", str(samples)])
+    spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--window", "5"])
 
-    assert calls == [("flips", 11), ("flips", 5), ("answers", [500.0, 80.0, None])]
+    assert calls == [
+        ("flips", 11, 60),
+        ("flips", 5, 60),
+        ("answers", [500.0, 80.0, None], 60),
+        ("flips", 11, 5),
+    ]
+
+
+def test_with_flips_and_the_default_window_the_sheet_is_laid_out_as_before(
+    tmp_path: Path,
+) -> None:
+    _, text = sheet(stub(), tmp_path)
+
+    assert re.findall(r"^## (.+)$", text, re.MULTILINE) == [
+        "Setup",
+        "Camera delay",
+        "Bench",
+        "Running service",
+    ]
+    assert section(text, "Camera delay").startswith(
+        "\nFrom the screen flipping to the frame that shows it reaching the service. The screen"
+        " was Studio Display, and the figure includes the screen's own delay. 99 of 100 flips"
+        " were seen.\n\n| Flips | Mean | Spread | Longest |\n"
+    )
+    assert section(text, "Running service") == (
+        "\n`latest` was read 60 times, one a second. The frame rate and the sensors are the means"
+        " of those readings. The service delay is over every frame scored in that time. The"
+        " report delay is over every such frame's service delay added to every camera delay"
+        " above.\n"
+        "\n"
+        "| Figure | Mean | Spread | Samples | Longest |\n"
+        "| :--- | ---: | ---: | ---: | ---: |\n"
+        "| Frame rate | 24.5 fps | | 60 | |\n"
+        "| Sensors | 42 | | 60 | |\n"
+        "| Service delay | 52.0 ms | 9.0 ms | 61 | 500.0 ms |\n"
+        "| Report delay | 181.0 ms | 91.0 ms | 6039 | 678.0 ms |\n"
+    )
+
+
+def test_a_window_of_5_s_reads_latest_5_times(tmp_path: Path) -> None:
+    served = stub()
+    waits: list[float] = []
+
+    with serving(served) as base:
+        path = write_sheet(
+            base, "Studio Display", None, tmp_path, FakeScreen(), waits.append, window=5
+        )
+
+    assert served.requests.count("/base/latest?times=1") == 5
+    # One wait before the first flip and one after each of the 11, then one after each reading.
+    assert waits[12:] == [1] * 5
+    assert "`latest` was read 5 times" in section(path.read_text(), "Running service")
+
+
+def test_with_no_flips_the_sheet_has_no_camera_delay_and_no_report_delay(
+    tmp_path: Path,
+) -> None:
+    served = stub()
+
+    with serving(served) as base:
+        path = finish_sheet(base, None, None, tmp_path, None, lambda _: None)
+    text = path.read_text()
+
+    assert "/base/flip" not in served.requests
+    assert served.camera_delays == []
+    delay = section(text, "Camera delay")
+    assert "The camera delay was not measured." in delay
+    assert "Flips" not in delay
+    service = section(text, "Running service")
+    assert "| Frame rate | 24.5 fps | | 60 | |" in service
+    assert "| Service delay | 52.0 ms | 9.0 ms | 61 | 500.0 ms |" in service
+    assert "report delay" not in service.lower()
+
+
+def test_no_flips_opens_no_window_and_needs_no_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def no_window() -> None:
+        raise AssertionError("a window was opened")
+
+    monkeypatch.setattr(spec_sheet, "TkScreen", no_window)
+    monkeypatch.setattr(
+        spec_sheet,
+        "finish_sheet",
+        lambda *args, window: calls.append((args[1], args[4], window)) or tmp_path / "sheet.md",
+    )
+
+    spec_sheet.main(["http://box/live", "--no-flips", "--window", "900"])
+
+    assert calls == [(None, None, 900)]
+
+
+def test_without_no_flips_the_screen_is_required(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        spec_sheet.main(["http://box/live"])
+
+    assert "--screen" in capsys.readouterr().err

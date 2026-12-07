@@ -23,7 +23,7 @@ import numpy as np
 _FLIPS = 11  # The first is answered with one level only, and dropped.
 _INTERVAL_S = (0.5, 1.5)
 _ROUND_TRIPS = 10
-_READINGS = 60  # One a second.
+_WINDOW_S = 60  # Read once a second.
 _TIMEOUT_S = 10
 _NOT_STORED = 409  # The service's answer to a camera delay measured on a stream.
 _OUT = Path("docs/hardware")
@@ -75,11 +75,12 @@ def write_sheet(
     screen: Screen,
     wait: Callable[[float], None] = time.sleep,
     flips: int = _FLIPS,
+    window: int = _WINDOW_S,
 ) -> Path:
     """Flip ``screen`` up to ``flips`` times to measure the camera's delay, close it, and finish
-    the sheet from the answers as ``finish_sheet`` does. Each answer is appended to a samples
-    file in ``out`` as it arrives. The person ends the flipping early through ``screen``, or with
-    Ctrl-C. Returns the sheet's path."""
+    the sheet from the answers as ``finish_sheet`` does, reading for ``window`` seconds. Each
+    answer is appended to a samples file in ``out`` as it arrives. The person ends the flipping
+    early through ``screen``, or with Ctrl-C. Returns the sheet's path."""
     out.mkdir(parents=True, exist_ok=True)
     samples = out / f"flips-{datetime.now():%Y%m%d-%H%M%S}.txt"
     print(f"spec-sheet: each flip's answer goes to {samples}", file=sys.stderr)
@@ -87,23 +88,26 @@ def write_sheet(
         answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples)
     finally:
         screen.close()
-    return finish_sheet(base_url, screen_name, firmware, out, answers, wait)
+    return finish_sheet(base_url, screen_name, firmware, out, answers, wait, window)
 
 
 def finish_sheet(
     base_url: str,
-    screen_name: str,
+    screen_name: str | None,
     firmware: str | None,
     out: Path,
-    answers: list[float | None],
+    answers: list[float | None] | None,
     wait: Callable[[float], None] = time.sleep,
+    window: int = _WINDOW_S,
 ) -> Path:
     """Store the camera's delays from ``answers``, the service's answer to each flip, on the
-    service; read the running service for a minute; and write the sheet to ``out``. Returns the
-    sheet's path. The first answer is dropped, and a ``null`` left out. With no delay left, none
-    is stored. A service stores no delay for a stream, and the sheet is written all the same."""
+    service; read the running service for ``window`` seconds; and write the sheet to ``out``.
+    Returns the sheet's path. The first answer is dropped, and a ``null`` left out. With no delay
+    left, none is stored. A service stores no delay for a stream, and the sheet is written all
+    the same. With ``answers`` None, no screen flipped: the sheet says the camera delay was not
+    measured, and gives no report delay."""
     base = base_url.rstrip("/")
-    samples = [ms for ms in answers[1:] if ms is not None]
+    samples = None if answers is None else [ms for ms in answers[1:] if ms is not None]
     if samples:
         body = json.dumps({"samples_ms": samples, "screen": screen_name}).encode()
         try:
@@ -111,11 +115,11 @@ def finish_sheet(
         except urllib.error.HTTPError as refused:
             if refused.code != _NOT_STORED:
                 raise
-    else:
+    elif samples is not None:
         print("spec-sheet: no delay was measured, so none is stored", file=sys.stderr)
     round_trips = [_round_trip(f"{base}/setup") for _ in range(_ROUND_TRIPS)]
     readings = []
-    for _ in range(_READINGS):
+    for _ in range(window):
         readings.append(_latest(base))
         wait(1)
     bench = json.loads(_send("GET", f"{base}/setup")).get("bench")
@@ -126,7 +130,12 @@ def finish_sheet(
         [
             *_title(latest, rate),
             *_setup(latest, firmware, rate),
-            *_camera_delay(samples, max(0, len(answers) - 1), screen_name, round_trips),
+            *_camera_delay(
+                samples,
+                0 if answers is None else max(0, len(answers) - 1),
+                screen_name,
+                round_trips,
+            ),
             *_bench(bench, rate),
             *_running(readings, samples),
         ]
@@ -240,8 +249,9 @@ def _setup(latest: dict[str, Any], firmware: str | None, rate: float | None) -> 
 
 
 def _camera_delay(
-    samples: list[float], flips: int, screen: str, round_trips: list[float]
+    samples: list[float] | None, flips: int, screen: str | None, round_trips: list[float]
 ) -> list[str]:
+    """The camera delay over ``samples``, or, with None, that it was not measured."""
     table = []
     if samples:
         low, high = np.percentile(samples, [5, 95])
@@ -255,9 +265,13 @@ def _camera_delay(
     return [
         "## Camera delay",
         "",
-        f"From the screen flipping to the frame that shows it reaching the service. The screen"
-        f" was {screen}, and the figure includes the screen's own delay. {len(samples)} of"
-        f" {flips} flips were seen.",
+        (
+            "The camera delay was not measured."
+            if samples is None
+            else "From the screen flipping to the frame that shows it reaching the service. The"
+            f" screen was {screen}, and the figure includes the screen's own delay."
+            f" {len(samples)} of {flips} flips were seen."
+        ),
         "",
         *table,
         f"A request's round trip to the service: mean {_ms(float(np.mean(round_trips)))},"
@@ -303,10 +317,10 @@ def _bench(bench: dict[str, Any] | None, rate: float | None) -> list[str]:
     ]
 
 
-def _running(readings: list[dict[str, Any]], samples: list[float]) -> list[str]:
+def _running(readings: list[dict[str, Any]], samples: list[float] | None) -> list[str]:
     """The running service over ``readings`` of ``latest``. A frame in two readings counts once.
     ``samples`` are the camera's delays, and a report delay is one of them plus one frame's
-    service time."""
+    service time. With ``samples`` None, there is no report delay."""
     timings = [r.get("timings", {}) for r in readings]
     by_frame: dict[str, float] = {}
     for answer in readings:
@@ -328,20 +342,26 @@ def _running(readings: list[dict[str, Any]], samples: list[float]) -> list[str]:
             f" | {values.size} | {_ms(float(values.max()))} |"
         )
 
+    report = [] if samples is None else [delay("Report delay", np.add.outer(service, samples))]
     return [
         "## Running service",
         "",
         f"`latest` was read {len(readings)} times, one a second. The frame rate and the sensors"
         " are the means of those readings. The service delay is over every frame scored in that"
-        " time. The report delay is over every such frame's service delay added to every camera"
-        " delay above.",
+        " time."
+        + (
+            ""
+            if samples is None
+            else " The report delay is over every such frame's service delay added to every"
+            " camera delay above."
+        ),
         "",
         "| Figure | Mean | Spread | Samples | Longest |",
         "| :--- | ---: | ---: | ---: | ---: |",
         reading("Frame rate", "rate_fps", " fps"),
         reading("Sensors", "sensors", ""),
         delay("Service delay", service),
-        delay("Report delay", np.add.outer(service, samples)),
+        *report,
         "",
     ]
 
@@ -399,7 +419,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("base_url", help="the URL that latest, flip and setup sit under")
     parser.add_argument(
-        "--screen", required=True, help="the name of this computer's screen, which flips"
+        "--screen", help="the name of this computer's screen, which flips; needed unless --no-flips"
     )
     parser.add_argument("--firmware", help="the camera's firmware version, as read elsewhere")
     parser.add_argument(
@@ -419,15 +439,40 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         help="finish the sheet from this samples file of an earlier run, with no flipping",
     )
+    parser.add_argument(
+        "--window",
+        type=int,
+        default=_WINDOW_S,
+        help=f"how many seconds to read the running service, once a second, {_WINDOW_S} by default",
+    )
+    parser.add_argument(
+        "--no-flips",
+        action="store_true",
+        help="flip no screen, and leave the camera delay and the report delay unmeasured",
+    )
     args = parser.parse_args(argv)
     try:
-        if args.samples is None:
+        if args.no_flips:
+            path = finish_sheet(
+                args.base_url, args.screen, args.firmware, args.out, None, window=args.window
+            )
+        elif args.screen is None:
+            parser.error("--screen is required without --no-flips")
+        elif args.samples is None:
             path = write_sheet(
-                args.base_url, args.screen, args.firmware, args.out, TkScreen(), flips=args.flips
+                args.base_url,
+                args.screen,
+                args.firmware,
+                args.out,
+                TkScreen(),
+                flips=args.flips,
+                window=args.window,
             )
         else:
             answers = _read_samples(args.samples)
-            path = finish_sheet(args.base_url, args.screen, args.firmware, args.out, answers)
+            path = finish_sheet(
+                args.base_url, args.screen, args.firmware, args.out, answers, window=args.window
+            )
     except OSError as error:
         sys.exit(f"spec-sheet: {error}")
     print(path)
