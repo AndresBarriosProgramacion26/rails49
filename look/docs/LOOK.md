@@ -87,7 +87,8 @@ Typeface and type scale are Shoelace's theme's.
   presses and track power keep their size.
 - A tap, a hover or keyboard focus shows a reading's, a chip's or a dot's
   whole text in a tooltip, or its `label` where there is more to say: a chip
-  *invalid drawing* with the store's refusal as its `label`.
+  *invalid drawing* with the store's refusal as its `label`. A chip's `label`
+  keeps its line breaks, one line each in the tooltip.
 - A press with two states shows each by its glyph and tooltip, not by a
   colour.
 - Switching views is the rail's first group.
