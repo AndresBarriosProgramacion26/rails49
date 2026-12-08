@@ -60,7 +60,7 @@ jobs:
             else
               url=$(gh pr create -R "rails49/$repo" --head look/bump --title "Bump look to $TAG" --body "$body")
             fi
-            if gh pr merge "$url" --auto --squash; then
+            if gh pr merge "$url" --auto --rebase; then
               echo "$url" >> "$RUNNER_TEMP/prs"
             else
               echo "::error::$url: auto-merge could not be turned on"
