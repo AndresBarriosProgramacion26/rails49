@@ -308,7 +308,8 @@ jobs:
 
   # The tag on the installation's commit, and the pre-release carrying the
   # manifest, with each runner's Docker Engine version, the archive and the
-  # install script. Both are made with the rails49-release app's token, not
+  # install script, and notes that end with what the release leaves out
+  # (`scripts/not-in-release.sh`). Both are made with the rails49-release app's token, not
   # the job's (#76). Then the releases a box no longer needs are deleted with
   # their tags, as the same app, which holds Contents write (#120).
   release:
@@ -317,7 +318,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: scripts/old-releases.sh
+          sparse-checkout: |
+            scripts/old-releases.sh
+            scripts/not-in-release.sh
           sparse-checkout-cone-mode: false
       - id: app
         uses: actions/create-github-app-token@v3
@@ -344,6 +347,7 @@ jobs:
           done | jq -s add > docker.json
           jq --slurpfile docker docker.json '.docker = $docker[0]' release/manifest.json > manifest.json
           notes=$(jq -r '.stacks | to_entries[] | "- \(.key) \(.value.commit)"' manifest.json)
+          notes+=$'\n\n'"$(scripts/not-in-release.sh)"
           gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
             --prerelease --title "$RELEASE" --notes "$notes" \
             manifest.json release/box-files.tar.gz release/install.sh

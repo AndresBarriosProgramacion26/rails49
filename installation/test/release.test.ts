@@ -341,6 +341,15 @@ describe("the release workflow", () => {
     expect(checkout.with["sparse-checkout"]).toContain("scripts/old-releases.sh");
   });
 
+  it("ends the pre-release's notes with what the release leaves out", () => {
+    const steps: Node[] = workflow.jobs.release.steps;
+    const publish = steps.find((step) => step.run?.includes("gh release create"));
+    expect(publish.run).toMatch(/^\s*notes\+?=.*\$\(scripts\/not-in-release\.sh\)/m);
+    expect(publish.run).toContain('--notes "$notes"');
+    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+    expect(checkout.with["sparse-checkout"]).toContain("scripts/not-in-release.sh");
+  });
+
   it("runs no curl with both -f and --fail-with-body", () => {
     // The runners' curl 8.5 refuses the pair; run 43238469782's check failed on it.
     const runs = Object.values<Node>(workflow.jobs).flatMap((job) =>
@@ -480,5 +489,117 @@ describe("the changes between two releases", () => {
       "rails49/control#7 backup: a switch",
       "rails49/control#9 trains: length from cars",
     ]);
+  });
+});
+
+const LIBRARIES = ["look", "r49", "detector", "classifier"];
+
+/**
+ * `scripts/not-in-release.sh` with a `gh` on the PATH that answers
+ * `api <path> ... --jq <filter>` by running the filter over `api[path]`, and
+ * fails for a path it has no answer for. Each library is at its tag `v0.1.0`
+ * and no bump PR is open, unless `api` says otherwise.
+ */
+function notInRelease(api: Record<string, unknown>) {
+  const answers: Record<string, unknown> = { graphql: { data: { search: { nodes: [] } } } };
+  for (const library of LIBRARIES) {
+    answers[`repos/rails49/${library}/tags`] = [{ name: "v0.1.0" }];
+    answers[`repos/rails49/${library}/compare/v0.1.0...main`] = { ahead_by: 0 };
+  }
+  Object.assign(answers, api);
+  const scratch = mkdtempSync(join(tmpdir(), "not-in-release-"));
+  try {
+    const name = (path: string) => path.replace(/[/.]/g, "_");
+    mkdirSync(join(scratch, "bin"));
+    writeFileSync(
+      join(scratch, "bin", "gh"),
+      `#!/usr/bin/env bash\nf="${scratch}/api-$(printf %s "$2" | tr '/.' '__').json"\n[ -f "$f" ] || { echo "HTTP 404: Not Found ($2)" >&2; exit 1; }\nwhile [ "$1" != --jq ]; do shift; done\njq -r "$2" "$f"\n`,
+      { mode: 0o755 },
+    );
+    for (const [path, json] of Object.entries(answers)) {
+      if (json !== undefined) writeFileSync(join(scratch, `api-${name(path)}.json`), JSON.stringify(json));
+    }
+    const run = spawnSync("bash", [script("not-in-release.sh")], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${join(scratch, "bin")}:${process.env.PATH}` },
+    });
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+    return run.stdout.split("\n").filter(Boolean);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+describe("what a release leaves out", () => {
+  it("is each library whose main is ahead of its newest tag, with the count and the tag", () => {
+    const lines = notInRelease({
+      "repos/rails49/r49/tags": [{ name: "v0.3.0" }, { name: "v0.10.0" }, { name: "v0.4.0" }],
+      "repos/rails49/r49/compare/v0.10.0...main": { ahead_by: 5 },
+      "repos/rails49/detector/compare/v0.1.0...main": { ahead_by: 1 },
+    });
+    expect(lines).toEqual([
+      "## Not in this release",
+      "- r49: 5 commits on `main` since v0.10.0",
+      "- detector: 1 commit on `main` since v0.1.0",
+    ]);
+  });
+
+  it("leaves out a library whose main is at its newest tag", () => {
+    const lines = notInRelease({
+      "repos/rails49/look/tags": [{ name: "v0.18.0" }, { name: "v0.17.0" }],
+      "repos/rails49/look/compare/v0.18.0...main": { ahead_by: 0 },
+      "repos/rails49/classifier/compare/v0.1.0...main": { ahead_by: 2 },
+    });
+    expect(lines).toEqual(["## Not in this release", "- classifier: 2 commits on `main` since v0.1.0"]);
+  });
+
+  it("is each open Renovate PR in the org, with its repository, title, link, and a failed check", () => {
+    const pr = (repository: string, number: number, title: string, state: string | null) => ({
+      repository: { nameWithOwner: `rails49/${repository}` },
+      number,
+      title,
+      url: `https://github.com/rails49/${repository}/pull/${number}`,
+      commits: { nodes: [{ commit: { statusCheckRollup: state && { state } } }] },
+    });
+    const lines = notInRelease({
+      graphql: {
+        data: {
+          search: {
+            nodes: [
+              pr("dccex", 41, "Bump look to v0.18.0", "FAILURE"),
+              pr("occupancy", 430, "Bump r49 to 0.4.0", "PENDING"),
+              pr("occupancy-service", 150, "Bump occupancy to 0123abc", null),
+            ],
+          },
+        },
+      },
+    });
+    expect(lines).toEqual([
+      "## Not in this release",
+      "- [rails49/dccex#41](https://github.com/rails49/dccex/pull/41) Bump look to v0.18.0: its check failed",
+      "- [rails49/occupancy#430](https://github.com/rails49/occupancy/pull/430) Bump r49 to 0.4.0",
+      "- [rails49/occupancy-service#150](https://github.com/rails49/occupancy-service/pull/150) Bump occupancy to 0123abc",
+    ]);
+  });
+
+  it("names a lookup that failed in a line of its own, and still exits 0", () => {
+    const lines = notInRelease({
+      "repos/rails49/look/tags": undefined,
+      "repos/rails49/detector/compare/v0.1.0...main": undefined,
+      "repos/rails49/classifier/compare/v0.1.0...main": { ahead_by: 3 },
+      graphql: undefined,
+    });
+    expect(lines).toEqual([
+      "## Not in this release",
+      "- look: the lookup failed: HTTP 404: Not Found (repos/rails49/look/tags)",
+      "- detector: the lookup failed: HTTP 404: Not Found (repos/rails49/detector/compare/v0.1.0...main)",
+      "- classifier: 3 commits on `main` since v0.1.0",
+      "- Renovate PRs: the lookup failed: HTTP 404: Not Found (graphql)",
+    ]);
+  });
+
+  it("says so in one line when nothing merged is left out", () => {
+    expect(notInRelease({})).toEqual(["## Not in this release", "Nothing merged is left out."]);
   });
 });
