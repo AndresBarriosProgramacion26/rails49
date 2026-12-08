@@ -164,7 +164,7 @@ def test_own_vocabulary_topics_and_payloads(broker: Broker) -> None:
 def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(broker: Broker) -> None:
     source = FakeResults({"a": OCCUPIED, "b": CLEAR, "c": NO_FRAMES})
     with subscribed(broker) as subscriber, publishing(source, settings_for(broker, "control")):
-        subscriber.wait_for(lambda m: payload(m) == {"addr": "b", "occupancy": "clear"})
+        wait_for(lambda: {payload(m)["addr"] for m in subscriber.on(CONTROL)} == set("abc"))
         by_addr = {payload(message)["addr"]: payload(message) for message in subscriber.messages}
         assert by_addr == {
             "a": {"addr": "a", "occupancy": "occupied"},
