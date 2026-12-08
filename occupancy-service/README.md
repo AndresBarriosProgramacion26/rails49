@@ -11,7 +11,7 @@ uv sync
 bin/install-hooks.sh    # refuse commits on main, and run the gate before each push
 ```
 
-Renovate moves every rails49 pin here, by the rules in [rails49/.github](https://github.com/rails49/.github)'s `renovate-config.json`: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`, `DETECTOR_VERSION` in `deploy/service.Dockerfile`, and `OCCUPANCY_COMMIT` in `compose.yaml`. It opens a bump PR when one of them is behind its source, and the PR merges itself when the gate passes. Do not move them by hand.
+A bump PR moves each rails49 pin here: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`, `DETECTOR_VERSION` in `deploy/service.Dockerfile`, and `OCCUPANCY_COMMIT` in `compose.yaml`. The rules: rails49/.github's [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md).
 
 ## Run
 
