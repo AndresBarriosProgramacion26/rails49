@@ -14,7 +14,8 @@ safe operation rests with the user.
 on npm, the package occupancy's UI depends on
 ([occupancy ADR 0019](https://github.com/rails49/occupancy/blob/main/docs/adr/0019-detection-and-training-move-to-rails49-detector.md)).
 `lib/detector-py` is `rails49-detector` on PyPI, the same runtime with no Torch,
-for the occupancy service. No model has been released.
+for the occupancy service. A model is published as a model tag, apart from
+these packages ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 
 ## Development
 
@@ -72,22 +73,10 @@ publish is fixed by re-running its job.
 PyPI needs a trusted publisher for `rails49-detector` before the first publish:
 repository `rails49/detector`, workflow `release.yml`, environment `release`.
 
-CI holds no model, so a release carries the runtimes alone. Releases without a
-model are `0.0.x`. The first release with a model is `0.1.0`, and it waits for
-a model measured on held-out images: nothing automated decides that a model is
+A release `vX.Y.Z` carries code only. A model is published as a model tag,
+apart from it, as [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
+describes. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).
-
-### Attaching a model to a release
-
-A person who has decided a model is good enough exports it and attaches the FP32 file and its JSON file to the GitHub Release:
-
-```sh
-cd detector
-uv run python export_onnx.py --weights runs/<name>/weights/best.pt --float
-gh release upload vX.Y.Z models/detector.onnx models/detector.json
-```
-
-The occupancy service loads the two files from one directory.
 
 ## Contributing
 

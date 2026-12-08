@@ -40,7 +40,8 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   runtimes each hold the value once, and `conformance/` holds the cases
   (`SPEC.md` § The JSON file beside a model).
 - `@rails49/detector` and `rails49-detector` are published from one tag at one
-  version, and which version may carry a model is set in `README.md` § Releasing.
+  version, and carry code only. A model is published as a model tag, apart from
+  that release ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 - A change to what `lib/detector` does at run time is a change to
   `lib/detector-py` too, and to `conformance/`.
 - `lib/detector/src/generated.ts` is generated too (`docs/SYSTEM.md` §
@@ -48,11 +49,10 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 - Try a change in occupancy with occupancy's `bin/with-detector.sh`
   (`README.md`), not `pnpm link`: a link loads detector's own
   `onnxruntime-web`, a second copy beside the UI's.
-- There is no model release yet. The current model trains on the ceiling
-  captures in `rails49/r49`'s `archives/iot49/`, less the images
-  `dataset/holdout.json` holds out. No number from these images predicts
-  accuracy (`SPEC.md` § Accuracy). There is no automated model gate, and no
-  substitute for one (ADR 0007).
+- The current model trains on the ceiling captures in `rails49/r49`'s
+  `archives/iot49/`, less the images `dataset/holdout.json` holds out. No
+  number from these images predicts accuracy (`SPEC.md` § Accuracy). There is
+  no automated model gate, and no substitute for one (ADR 0007).
 - Import `onnxruntime-web/wasm`, never the package root
   ([occupancy ADR 0006](https://github.com/rails49/occupancy/blob/main/docs/adr/0006-the-onnx-runtime-ships-from-origin.md)).
 

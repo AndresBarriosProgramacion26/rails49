@@ -89,8 +89,9 @@ from the same tag as `rails49-detector`.
 
 ## Model files
 
-Model files are gitignored. Nothing under `detector/models/` is tracked: the
-package version names the model, and no model has been released.
+Model files are gitignored. Nothing under `detector/models/` is tracked: a
+model is published as a model tag
+([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 `bin/test.sh` downloads no model.
 
 Neither package holds a model. `@rails49/detector`'s `loadDetector` takes
@@ -98,6 +99,3 @@ the `.ort` file and its JSON file from the caller, which fetches both.
 `rails49-detector`'s `Detector` takes the path of an ONNX file and reads the
 JSON file beside it. Both refuse a JSON file that does not state the format
 they read (`SPEC.md` § The JSON file beside a model).
-
-`rails49-detector`'s wheel holds no model. A person attaches one to a release
-(`README.md` § Attaching a model to a release).

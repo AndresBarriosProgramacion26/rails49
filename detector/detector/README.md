@@ -3,11 +3,12 @@
 Fine-tunes an oriented-box detector on rolling stock and exports it for the
 browser and the occupancy service, in its own `uv` environment.
 
-No model has been released. The corpus is
+The corpus is
 [`rails49/r49`](https://github.com/rails49/r49)'s `archives/`; the current model
 trains on the ceiling captures in its `archives/iot49/`.
 No number this produces is a generalization estimate (`SPEC.md` § Accuracy).
-When a model is released, the package version names it.
+A model is published as a model tag, apart from the packages' release
+([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 
 ## The path
 
