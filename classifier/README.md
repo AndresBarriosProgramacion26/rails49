@@ -20,6 +20,7 @@ occupied = results["s1"].p_occupied >= model.threshold
 `src/classifier/runtime.py` describes the arguments and results.
 
 - A model is an ONNX file and the JSON file beside it, as `uv run train` writes them. The JSON file's `format` must be the one the runtime reads, `classifier.FORMAT`, or the model is refused at load.
+- A model is published as a model tag, `classifier.onnx` and `classifier.json`, as rails49/.github's [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md) describes.
 - `Classifier(path, engine="openvino", device="GPU")` runs on OpenVINO. Install the `openvino` extra.
 
 The training code needs the `train` extra.

@@ -37,13 +37,16 @@ PyPI needs a trusted publisher before the first tag. Add a pending publisher at
 | Workflow name | `release.yml` |
 | Environment name | `release` |
 
-## The model
+## A model
 
-A release that changes the model states, in its notes, false clear and false
-occupied at the model's threshold, with 95% intervals from resampling
-placements. They are counted per (held-out image, position) along all labeled
-track, and given overall, by region and by distance from the image center. The
-goals are false clear ≤ 0.1% and false occupied ≤ 1%. A model that misses them
-can still be released. The notes say that the numbers hold for one layout and
-one set of stock, and that the corpus has too few independent train ends to
-confirm 0.1% false clear.
+A model is published apart from the package, as a model tag with
+`classifier.onnx` and `classifier.json`. The steps are in rails49/.github's
+[`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md).
+
+A model tag's notes state false clear and false occupied at the model's
+threshold, with 95% intervals from resampling placements. They are counted per
+(held-out image, position) along all labeled track, and given overall, by
+region and by distance from the image center. The goals are false clear ≤ 0.1%
+and false occupied ≤ 1%. A model that misses them can still be published. The
+notes say that the numbers hold for one layout and one set of stock, and that
+the corpus has too few independent train ends to confirm 0.1% false clear.
