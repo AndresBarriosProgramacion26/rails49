@@ -87,7 +87,7 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --extra openvino --no-editable
 
-ARG DETECTOR_VERSION=0.0.2
+ARG DETECTOR_VERSION=0.0.3
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$DETECTOR_VERSION" ]; then \
