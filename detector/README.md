@@ -58,6 +58,11 @@ Release with generated notes.
    git push origin vX.Y.Z
    ```
 
+The tag is what ships the detector to the box: a bump PR from the shared Renovate
+preset (`renovate-config.json` in [rails49/.github](https://github.com/rails49/.github))
+then moves its pin in each repository that pins it, and merges itself when that
+repository's gate passes.
+
 The [release workflow](.github/workflows/release.yml) publishes nothing for a
 tag that is not `vX.Y.Z`, not on `main`, or not both packages' version. It
 publishes the tarball `bin/check-package.sh` checked and the files
