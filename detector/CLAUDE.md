@@ -34,9 +34,11 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   A format change is a release in `rails49/r49`, then a bump here (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
 - `config.json` and `lib/config/src/` are generated. Edit `config.yaml` and run
   `pnpm config:generate`. `detector.classes` is append-only (ADR 0009).
-- The model filename is written only in `lib/detector`: its `./model` exports
-  entry and `DETECTOR_MODEL_FILE` (`lib/detector/tests/model.test.ts`).
-  Occupancy's UI resolves the entry and imports the constant.
+- `@rails49/detector` holds code only. Occupancy's UI names the `.ort` file
+  and passes `loadDetector` the JSON file beside it.
+- The JSON file beside a model states its `format`. The exporter and both
+  runtimes each hold the value once, and `conformance/` holds the cases
+  (`SPEC.md` § The JSON file beside a model).
 - `@rails49/detector` and `rails49-detector` are published from one tag at one
   version, and which version may carry a model is set in `README.md` § Releasing.
 - A change to what `lib/detector` does at run time is a change to

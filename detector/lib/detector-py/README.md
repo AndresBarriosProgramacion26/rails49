@@ -20,7 +20,9 @@ detector.car_width_px(dpt)
 
 The wheel holds no model. A model is an ONNX file with a JSON file of the same stem
 beside it, attached to the GitHub Release of
-[rails49/detector](https://github.com/rails49/detector) that made it.
+[rails49/detector](https://github.com/rails49/detector) that made it. The JSON
+file states its `format`. `Detector` reads `detector-1` and refuses another, or
+none.
 
 The engine is onnxruntime by default. For OpenVINO, install
 `rails49-detector[openvino]` and pass the engine and a device name:

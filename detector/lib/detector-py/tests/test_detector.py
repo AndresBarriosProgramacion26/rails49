@@ -169,6 +169,21 @@ def test_a_json_file_missing_a_field_is_refused(tmp_path):
         Detector(path)
 
 
+def test_a_json_file_of_another_format_is_refused(tmp_path):
+    path = write_model(tmp_path, fixed_output([CAR]), format="detector-0")
+    with pytest.raises(ValueError, match='format "detector-0".*format "detector-1"'):
+        Detector(path)
+
+
+def test_a_json_file_with_no_format_is_refused(tmp_path):
+    path = write_model(tmp_path, fixed_output([CAR]))
+    fields = json.loads(path.with_suffix(".json").read_text())
+    del fields["format"]
+    path.with_suffix(".json").write_text(json.dumps(fields))
+    with pytest.raises(ValueError, match='no format.*format "detector-1"'):
+        Detector(path)
+
+
 def test_a_json_file_with_an_unknown_field_is_refused(tmp_path):
     path = write_model(tmp_path, fixed_output([CAR]), extra=1)
     with pytest.raises(TypeError, match="extra"):

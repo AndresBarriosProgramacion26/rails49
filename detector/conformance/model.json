@@ -1,4 +1,5 @@
 {
+  "format": "detector-1",
   "canvas": 32,
   "dpt": 16,
   "tile_overlap_mm": 1000,

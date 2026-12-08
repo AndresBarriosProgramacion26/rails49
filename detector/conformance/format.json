@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "name": "the format both runtimes read", "format": "detector-1" },
+    { "name": "another format", "format": "detector-0", "error": ["\"detector-0\"", "\"detector-1\""] },
+    { "name": "no format", "error": ["no format", "\"detector-1\""] }
+  ]
+}

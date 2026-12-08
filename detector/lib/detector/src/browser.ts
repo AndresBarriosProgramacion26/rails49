@@ -4,6 +4,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { DETECTOR_CANVAS } from './generated.ts';
 import { decodeDetections, type TileOutput } from './decode.ts';
+import { assertModelFormat } from './format.ts';
 import { assertCanvasInput } from './inputShape.ts';
 import { tileToReport } from './report.ts';
 import { paintFrame, tileInput } from './preprocess.ts';
@@ -70,7 +71,7 @@ function assertWasmPathsConfigured(): void {
 }
 
 /**
- * Load a detector from model bytes or a URL.
+ * Load a detector from model bytes or a URL, and the JSON file beside it.
  *
  * A factory rather than a constructor plus an `await load()`, because the
  * half-built state is the whole problem: a session object holding a nullable
@@ -82,10 +83,15 @@ function assertWasmPathsConfigured(): void {
  * holds `Detector | null` where the distinction is real and drives what the
  * user sees.
  *
- * @throws Unless the model's input is `DETECTOR_CANVAS` × `DETECTOR_CANVAS`
- *         (`assertCanvasInput`).
+ * @param source The `.ort` file: its URL or its bytes.
+ * @param json   The JSON file beside the model, parsed. The caller fetches it
+ *               from beside the `.ort`.
+ * @throws Unless the JSON file states the format this runtime reads
+ *         (`assertModelFormat`), and unless the model's input is
+ *         `DETECTOR_CANVAS` × `DETECTOR_CANVAS` (`assertCanvasInput`).
  */
-export async function loadDetector(source: string | Blob | ArrayBuffer): Promise<Detector> {
+export async function loadDetector(source: string | Blob | ArrayBuffer, json: unknown): Promise<Detector> {
+  assertModelFormat(json);
   assertWasmPathsConfigured();
 
   // A URL and bytes are separate overloads, so the branch is real rather than a

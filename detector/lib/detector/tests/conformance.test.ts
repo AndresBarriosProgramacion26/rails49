@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { decodeDetections } from '../src/decode.ts';
+import { assertModelFormat } from '../src/format.ts';
 import { carWidthPx } from '../src/geometry.ts';
 import { tileInput } from '../src/preprocess.ts';
 import { tileToReport } from '../src/report.ts';
@@ -48,6 +49,29 @@ function pixels({ rgb, width, height }: RgbFrame): Pixels {
   }
   return { data, width, height };
 }
+
+const formatCases = cases<{ cases: { name: string; format?: string; error?: string[] }[] }>('format');
+
+function modelJson(c: { format?: string }): unknown {
+  const { format: _, ...fields } = cases<Record<string, unknown>>('model');
+  return 'format' in c ? { ...fields, format: c.format } : fields;
+}
+
+describe("the format the model's JSON file states", () => {
+  it.each(formatCases.cases.filter(c => !c.error))('$name', c => {
+    expect(() => assertModelFormat(modelJson(c))).not.toThrow();
+  });
+
+  it.each(formatCases.cases.filter(c => c.error))('$name', c => {
+    let message = '';
+    try {
+      assertModelFormat(modelJson(c));
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const word of c.error!) expect(message).toContain(word);
+  });
+});
 
 const layoutCases = cases<{
   tolerance: number;

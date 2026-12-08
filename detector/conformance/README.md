@@ -7,6 +7,7 @@ runners are `lib/detector/tests/conformance.test.ts` and
 | File | Covers | Tolerance |
 | :--- | :--- | :--- |
 | `model.json` | The configuration every case assumes, in the form of the JSON file beside a model. | |
+| `format.json` | The `format` a JSON file states: the one both runtimes read loads; another, or none, is refused. | `error` lists words the refusal's message holds |
 | `layout.json` | Scale, resampled size, tile positions and car width. | `tolerance` on floats, absolute; sizes and positions are exact |
 | `tile_input.json` | A tile as the model's input: planar, scaled to `0…1`, padded with level 114. | `tolerance` per value, absolute |
 | `decode.json` | Output to L0: threshold, long axis, frame pixels, tiles joined, duplicates removed, refusals. | `tolerance` per field, absolute; `class` and the count are exact |
@@ -15,6 +16,9 @@ runners are `lib/detector/tests/conformance.test.ts` and
 `model.json` is not `config.yaml`, so that a change of target DPT leaves the
 cases alone. Its canvas is 32 to keep the tensors small. The TypeScript runner
 puts its values in place of the generated constants.
+
+A case in `format.json` stands for `model.json` with its `format` replaced by
+the case's, or removed when the case has none.
 
 A case in `decode.json` has `expected` or `error`. `error` is a word the refusal's
 message holds: `output` or `class`. A tile's `index` is its position in the

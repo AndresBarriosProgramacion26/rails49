@@ -41,7 +41,8 @@ uv run python export_onnx.py --float
 
 `train.py` writes to `runs/`, `export_onnx.py` to `models/`. Both are
 gitignored. Beside each model `export_onnx.py` writes `<model stem>.json`, the
-values `rails49-detector` reads (`SPEC.md` § The JSON file beside a model).
+format and the values both runtimes read (`SPEC.md` § The JSON file beside a
+model).
 
 ## Three export findings that are easy to rediscover the hard way
 

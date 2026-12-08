@@ -93,11 +93,11 @@ Model files are gitignored. Nothing under `detector/models/` is tracked: the
 package version names the model, and no model has been released.
 `bin/test.sh` downloads no model.
 
-The detector package's build copies `detector/models/detector_int8.ort` into
-`dist/`, which its `./model` exports entry names
-([occupancy ADR 0019](https://github.com/rails49/occupancy/blob/main/docs/adr/0019-detection-and-training-move-to-rails49-detector.md)).
-With no model the build copies nothing, and the packed package has no
-`./model` entry.
+Neither package holds a model. `@rails49/detector`'s `loadDetector` takes
+the `.ort` file and its JSON file from the caller, which fetches both.
+`rails49-detector`'s `Detector` takes the path of an ONNX file and reads the
+JSON file beside it. Both refuse a JSON file that does not state the format
+they read (`SPEC.md` § The JSON file beside a model).
 
 `rails49-detector`'s wheel holds no model. A person attaches one to a release
 (`README.md` § Attaching a model to a release).

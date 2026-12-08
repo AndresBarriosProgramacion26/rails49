@@ -6,6 +6,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+FORMAT = "detector-1"
+"""The value of `format` in the JSON file that this runtime reads."""
+
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -33,8 +36,19 @@ class ModelConfig:
 
     @classmethod
     def load(cls, path: Path) -> ModelConfig:
-        """Read the file at `path`, which must hold every field and no other."""
+        """Read the file at `path`, which must hold every field and no other.
+
+        Raises:
+            ValueError: If its `format` is not `FORMAT`, or it has none.
+        """
         fields = json.loads(path.read_text())
+        found = fields.pop("format", None)
+        if found != FORMAT:
+            stated = "no format" if found is None else f"format {json.dumps(found)}"
+            raise ValueError(
+                f"{path.name} states {stated}, but rails49-detector reads format "
+                f"{json.dumps(FORMAT)}"
+            )
         return cls(**{**fields, "classes": tuple(fields["classes"])})
 
     def tile_overlap_px(self) -> float:

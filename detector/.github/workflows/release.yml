@@ -57,7 +57,7 @@ jobs:
         with:
           enable-cache: true
 
-      # CI holds no model, so this publishes the runtimes alone.
+      # The packages hold code only, no model.
       - name: Build and check the packages
         # Skips onnxruntime-node's CUDA download, as in ci.yml (#85).
         env:

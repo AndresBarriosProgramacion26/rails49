@@ -86,13 +86,15 @@ It follows `@rails49/detector`: the input layout, tiles padded on the right and 
 
 Reducing goes through `pyvips` with Lanczos3 and gap 2, then sharp's centre crop, and is within 2 per channel of sharp. Enlarging goes through the same call and only has to be deterministic, because training never enlarges.
 
-It refuses a model whose input is not the canvas square, an output that is not `[1, n, 7]`, a class index outside the list, a frame of another shape or type, and a DPT that is not positive. `engine` is `"onnxruntime"` or, with the `openvino` extra, `"openvino"`. `device` is an OpenVINO device name, `"CPU"` when not given; onnxruntime refuses one. Only the chosen engine is imported. OpenVINO runs at f32 on every device, so that the two engines agree.
+It refuses a model whose JSON file does not state its format, a model whose input is not the canvas square, an output that is not `[1, n, 7]`, a class index outside the list, a frame of another shape or type, and a DPT that is not positive. `engine` is `"onnxruntime"` or, with the `openvino` extra, `"openvino"`. `device` is an OpenVINO device name, `"CPU"` when not given; onnxruntime refuses one. Only the chosen engine is imported. OpenVINO runs at f32 on every device, so that the two engines agree.
 
 Whether a model is good enough to release stays a person's call ([ADR 0007](docs/adr/0007-no-automated-model-gate.md)).
 
 ### The JSON file beside a model
 
-`export_onnx.py` writes `<model stem>.json` beside each model it produces, and every value the Python runtime uses comes from it: `canvas`, `dpt`, `tile_overlap_mm`, `confidence_threshold`, `nms_iou`, `classes`, `standard_width` and `standard_gauge`. The occupancy service loads the FP32 `detector.onnx` that `--float` stops at, and its `detector.json`.
+`export_onnx.py` writes `<model stem>.json` beside each model it produces, and every value the Python runtime uses comes from it: `canvas`, `dpt`, `tile_overlap_mm`, `confidence_threshold`, `nms_iou`, `classes`, `standard_width` and `standard_gauge`. The occupancy service loads the FP32 `detector.onnx` that `--float` stops at, and its `detector.json`. The `.ort` shares the JSON file beside the INT8 ONNX file.
+
+The file also states its `format`. Both runtimes read one format, `detector-1`, and refuse a file that states another, or none, at load, with an error naming the format found and the one expected. The browser's caller fetches the file beside the `.ort` and passes it to `loadDetector`. The cases are in `conformance/format.json`.
 
 ### Licensing: the project is AGPL-3.0
 

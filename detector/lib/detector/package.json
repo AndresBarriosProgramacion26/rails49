@@ -1,7 +1,7 @@
 {
   "name": "@rails49/detector",
   "version": "0.0.2",
-  "description": "The rails49 occupancy detector: its browser runtime, car geometry and, once one is measured, the model",
+  "description": "The rails49 occupancy detector: its browser runtime and car geometry",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -17,8 +17,7 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
-    },
-    "./model": "./dist/detector_int8.ort"
+    }
   },
   "files": [
     "dist"
@@ -27,7 +26,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/copy-model.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -26,8 +26,9 @@ All three were verified end-to-end on the released DOTA weights during the
 feasibility research (rails49/occupancy#3); this script is that path, run on trained
 weights instead. Expect ~3.3 MiB out.
 
-A JSON file beside each model, `<model stem>.json`, holds the values a runtime
-needs (`write_runtime_config`). `.ort` shares the one beside the INT8 ONNX file.
+A JSON file beside each model, `<model stem>.json`, holds the format and the
+values a runtime needs (`write_runtime_config`). `.ort` shares the one beside
+the INT8 ONNX file.
 
 With `--float` the script stops after the FP32 `detector.onnx`, which the
 occupancy service loads through `rails49-detector`. With `--onnx-only` it stops
@@ -67,6 +68,8 @@ from ultralytics import YOLO
 HERE = Path(__file__).parent
 REPO = HERE.parent
 R49_DATA = REPO / "node_modules" / "@rails49" / "r49" / "dist" / "data.json"
+# The format both runtimes read, as `conformance/model.json` states it.
+FORMAT = "detector-1"
 
 
 def _detector_config() -> dict:
@@ -119,6 +122,7 @@ def write_runtime_config(model: Path) -> Path:
     detector = config["detector"]
     path = model.with_suffix(".json")
     fields = {
+        "format": FORMAT,
         "canvas": detector["canvas"],
         "dpt": detector["dpt"],
         "tile_overlap_mm": detector["tile_overlap_mm"],

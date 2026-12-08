@@ -108,6 +108,7 @@ def test_the_file_beside_a_model_holds_config_yaml_and_the_gauge(tmp_path):
     config = yaml.safe_load((REPO / "config.yaml").read_text())
     detector = config["detector"]
     assert json.loads(written.read_text()) == {
+        "format": "detector-1",
         "canvas": detector["canvas"],
         "dpt": detector["dpt"],
         "tile_overlap_mm": detector["tile_overlap_mm"],
@@ -125,6 +126,12 @@ def test_the_file_beside_a_model_has_the_fields_the_run_time_loads(tmp_path):
     written = write_runtime_config(tmp_path / "detector.onnx")
     shared = json.loads((REPO / "conformance" / "model.json").read_text())
     assert set(json.loads(written.read_text())) == set(shared)
+
+
+def test_the_file_beside_a_model_states_the_format_both_runtimes_read(tmp_path):
+    written = write_runtime_config(tmp_path / "detector.onnx")
+    shared = json.loads((REPO / "conformance" / "model.json").read_text())
+    assert json.loads(written.read_text())["format"] == shared["format"]
 
 
 def fake_training(tmp_path, monkeypatch):
