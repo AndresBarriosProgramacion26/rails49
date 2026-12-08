@@ -12,10 +12,10 @@ A tag `vX.Y.Z` on `main` publishes `rails49-classifier` to PyPI with version
    git push origin vX.Y.Z
    ```
 
-The tag is what ships the classifier to the box: a bump PR from the shared Renovate
-preset (`renovate-config.json` in [rails49/.github](https://github.com/rails49/.github))
-then moves its pin in each repository that pins it, and merges itself when that
-repository's gate passes.
+After the tag, a bump PR moves the classifier's pin in each repository that
+[`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
+lists, and merges itself on a green gate. The next installation release
+carries it to the box.
 
 The [release workflow](../.github/workflows/release.yml) publishes nothing for a
 tag that is not `vX.Y.Z`, not on `main`, or not the package's version. It
