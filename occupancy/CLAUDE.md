@@ -27,14 +27,13 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 - `SPEC.md` describes the target. Where it or an ADR disagrees with the code,
   the gap is the planned migration; leave it unless the task is that
   migration.
-- The `.r49` format is `@rails49/r49`'s, pinned once in `pnpm-workspace.yaml`.
-  A format change is a release in `rails49/r49`; Renovate then opens a bump
-  PR here that merges itself on a green gate
-  (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
-- The detector is `@rails49/detector`, pinned in `pnpm-workspace.yaml`'s
-  catalog. A detector change is a release in `rails49/detector`; Renovate then
-  opens a bump PR here that merges itself on a green gate (ADR 0019). What
-  the pinned version holds: `docs/SYSTEM.md` § The model.
+- The `.r49` format is `@rails49/r49`'s
+  (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)),
+  and the detector is `@rails49/detector` (ADR 0019), each pinned once in
+  `pnpm-workspace.yaml`'s catalog. A change to either is a release in its
+  repository, then a bump PR here
+  ([PINS.md](https://github.com/rails49/.github/blob/main/docs/PINS.md)).
+  What the pinned detector holds: `docs/SYSTEM.md` § The model.
 - Everything the app fetches comes from origin (ADR 0006). Import
   `onnxruntime-web/wasm`, never the package root.
 - The model filename is `@rails49/detector`'s: its `./model` exports entry and
