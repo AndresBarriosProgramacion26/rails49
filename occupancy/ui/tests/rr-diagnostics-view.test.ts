@@ -98,6 +98,7 @@ async function archiveOf(count: number, calibrated = true, prefix = 'img') {
   const archive = new R49Archive();
   archive.setManifest({
     version: 4,
+    id: 'archive',
     layout: {
       name: 'Diagnostics Test',
       scale: 'N',

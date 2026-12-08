@@ -6,6 +6,7 @@ import type { Layout, ManifestData } from '@rails49/r49';
 function manifest(over: Partial<Layout> = {}): ManifestData {
   return {
     version: 4,
+    id: 'archive',
     layout: {
       name: 'West Yard',
       scale: 'HO',

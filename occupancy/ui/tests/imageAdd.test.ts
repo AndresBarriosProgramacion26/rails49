@@ -26,6 +26,7 @@ const DECLARED = { width: 640, height: 480 };
 function manifest(positioned: boolean): ManifestData {
   return {
     version: MANIFEST_VERSION,
+    id: 'archive',
     layout: {
       name: 'Served',
       scale: 'N',

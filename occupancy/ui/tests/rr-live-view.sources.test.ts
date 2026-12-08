@@ -150,6 +150,7 @@ describe('rr-live-view with sources of its own', () => {
     archive = new R49Archive();
     archive.setManifest({
       version: 4,
+      id: 'archive',
       layout: {
         name: 'Sources Test',
         scale: 'N',
@@ -995,6 +996,7 @@ describe('rr-live-view with sources of its own', () => {
     const TRACK = { nodes: [{ x: 0, y: 20, heading: 0 }, { x: 100, y: 20, heading: 0 }] };
     const MANIFEST = {
       version: 4,
+      id: 'archive',
       layout: {
         name: 'Served',
         scale: 'N',

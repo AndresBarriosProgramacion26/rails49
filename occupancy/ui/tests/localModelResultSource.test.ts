@@ -40,6 +40,7 @@ function oneSensorArchive() {
   const archive = new R49Archive();
   archive.setManifest({
     version: 4,
+    id: 'archive',
     layout: {
       name: 'Sources Test',
       scale: 'N',

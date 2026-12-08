@@ -25,6 +25,7 @@ describe('rr-app', () => {
     archive = new R49Archive();
     archive.setManifest({
       version: 4,
+      id: 'archive',
       layout: { name: 'Test', scale: 'N', calibration: { points: [] }, sensors: [] },
       camera: { resolution: { width: 1920, height: 1080 } },
       images: []
@@ -210,6 +211,7 @@ describe('rr-app', () => {
     async function mountWithEdit() {
       archive.setManifest({
         version: 4,
+        id: 'archive',
         layout: { name: 'Test', scale: 'N', calibration: { points: [] }, sensors: [] },
         camera: { resolution: { width: 1920, height: 1080 } },
         images: [
@@ -388,6 +390,15 @@ describe('rr-app', () => {
       expect(ask).not.toHaveBeenCalled();
       expect(currentArchive(el)).not.toBe(archive);
     });
+
+    it('gives each new archive an id of its own (#428)', async () => {
+      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      await (el as any)._onFileNew();
+      const first = currentArchive(el).getManifest().id;
+      await (el as any)._onFileNew();
+      expect(first).toMatch(/^[0-9A-Za-z]{11}$/);
+      expect(currentArchive(el).getManifest().id).not.toBe(first);
+    });
   });
 
   describe('the guard on closing the tab (#49)', () => {
@@ -538,6 +549,7 @@ describe('rr-app', () => {
     /** The manifest the service serves. One test gives it an image to delete. */
     let served: {
       version: number;
+      id: string;
       layout: unknown;
       camera: unknown;
       images: { filename: string; labeled_complete: boolean; labels: [] }[];
@@ -545,6 +557,7 @@ describe('rr-app', () => {
     beforeEach(() => {
       served = {
         version: 4,
+        id: 'archive',
         layout: { name: 'Served', scale: 'N', calibration: { points: [] }, sensors: [] },
         camera: { resolution: { width: 640, height: 480 } },
         images: [],
@@ -1084,6 +1097,7 @@ describe('rr-app', () => {
 
         const manifest = manifestOf(el);
         expect(manifest.layout.name).toBe('Riverton');
+        expect(manifest.id).toMatch(/^[0-9A-Za-z]{11}$/);
         expect(manifest.layout.scale).toBe('N');
         expect(manifest.camera.resolution).toEqual({ width: 1280, height: 720 });
         expect(manifest.images).toEqual([]);

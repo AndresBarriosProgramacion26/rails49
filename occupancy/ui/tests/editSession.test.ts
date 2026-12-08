@@ -43,6 +43,7 @@ const ROWS: readonly Track[] = Array.from({ length: 8 }, (_, i) => ({
 function manifest(filenames: readonly string[], calibrated: boolean, rows = true): ManifestData {
   return {
     version: MANIFEST_VERSION,
+    id: 'archive',
     layout: {
       name: 'Test Layout',
       scale: 'N',

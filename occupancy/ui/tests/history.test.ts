@@ -13,6 +13,7 @@ function bytes(seed: number, length = 64): Uint8Array {
 function emptyManifest(): ManifestData {
   return {
     version: MANIFEST_VERSION,
+    id: 'archive',
     layout: {
       name: 'Test Layout',
       scale: 'HO',

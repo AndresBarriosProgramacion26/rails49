@@ -23,6 +23,7 @@ beforeEach(() => {
   archive = new R49Archive();
   archive.setManifest({
     version: 4,
+    id: 'archive',
     layout: {
       name: 'Test',
       scale: 'N',

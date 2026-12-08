@@ -40,6 +40,7 @@ const DETECTION = {
 function manifest(x = 10) {
   return {
     version: 4,
+    id: 'archive',
     layout: {
       name: 'Served Layout',
       scale: 'N',

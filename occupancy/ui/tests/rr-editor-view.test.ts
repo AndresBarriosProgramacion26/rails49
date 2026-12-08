@@ -99,6 +99,7 @@ describe('rr-editor-view', () => {
     archive = new R49Archive();
     archive.setManifest({
       version: 4,
+      id: 'archive',
       layout: { name: 'Test Layout', scale: 'N', calibration: { points: [] }, sensors: [] },
       camera: { resolution: { width: 100, height: 100 } },
       images: [
@@ -2372,6 +2373,7 @@ describe('rr-editor-view', () => {
         const next = new R49Archive();
         next.setManifest({
           version: 4,
+          id: 'archive',
           layout: { name: 'Next', scale: 'N', calibration: { points: [] }, sensors: [] },
           camera: { resolution: { width: 100, height: 100 } },
           images: [{ filename: 'other.jpg', labeled_complete: false, labels: [] }],
@@ -2402,6 +2404,7 @@ describe('rr-editor-view', () => {
         const next = new R49Archive();
         next.setManifest({
           version: 4,
+          id: 'archive',
           layout: { name: 'Next', scale: 'N', calibration: { points: [] }, sensors: [] },
           camera: { resolution: { width: 100, height: 100 } },
           images: [{ filename: 'img1.jpg', labeled_complete: false, labels: [] }],
@@ -3072,6 +3075,7 @@ describe('rr-editor-view', () => {
       const fresh = new R49Archive();
       fresh.setManifest({
         version: 4,
+        id: 'archive',
         layout: { name: 'Other', scale: 'N', calibration: { points: [] }, sensors: [] },
         camera: { resolution: { width: 1000, height: 1000 } },
         images: [],

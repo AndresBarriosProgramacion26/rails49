@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
-import { R49Archive, MANIFEST_VERSION, type Layout, type ManifestData } from '@rails49/r49';
+import { R49Archive, MANIFEST_VERSION, make_id, type Layout, type ManifestData } from '@rails49/r49';
 import '@rails49/look';
 import '@rails49/look/look.css';
 import { lookTheme, type LookPressDetail, type LookViewDetail } from '@rails49/look';
@@ -82,14 +82,15 @@ export const NO_FRAME_MESSAGE =
   "The occupancy service's camera sends no picture, so no archive can be started. Reload this page once it does.";
 
 /**
- * A new archive with nothing in it: scale N, no calibration, no sensors and no
- * images, at `resolution`. New makes one, and so does a service page with no
- * archive (#382).
+ * A new archive with nothing in it but an id of its own: scale N, no
+ * calibration, no sensors and no images, at `resolution`. New makes one, and so
+ * does a service page with no archive (#382).
  */
 function freshArchive(name: string, resolution: Size): R49Archive {
   const archive = new R49Archive();
   archive.setManifest({
     version: MANIFEST_VERSION,
+    id: make_id(),
     layout: {
       name,
       scale: 'N',

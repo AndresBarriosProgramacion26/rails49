@@ -27,6 +27,7 @@ import { archiveBase } from '../src/liveContract.js';
 function manifest(): ManifestData {
   return {
     version: 4,
+    id: 'archive',
     layout: { name: 'west-yard', scale: 'N', calibration: { points: [] }, sensors: [] },
     camera: { resolution: { width: 1920, height: 1080 } },
     images: [],

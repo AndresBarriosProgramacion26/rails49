@@ -105,6 +105,7 @@ describe('rr-live-view', () => {
     archive = new R49Archive();
     archive.setManifest({
       version: 4,
+      id: 'archive',
       layout: {
         name: 'Live Test',
         scale: 'N',

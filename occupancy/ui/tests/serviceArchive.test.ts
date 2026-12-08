@@ -26,6 +26,7 @@ const BASE = '/live';
 function manifest(filenames: readonly string[] = []): ManifestData {
   return {
     version: 4,
+    id: 'archive',
     layout: { name: 'west-yard', scale: 'N', calibration: { points: [] }, sensors: [] },
     camera: { resolution: { width: 1920, height: 1080 } },
     images: filenames.map(filename => ({ filename, labeled_complete: false, labels: [] })),
@@ -457,21 +458,6 @@ describe('saveToService', () => {
       'PUT /live/archive/img_3.jpg',
       'PUT /live/archive/manifest.json',
     ]);
-  });
-
-  it('mints an archive id on the way out, once', async () => {
-    stubFetch({ 'GET /live/archive/manifest.json': () => jsonAnswer(manifest()) });
-    const archive = await open();
-    expect(archive.getManifest().id).to.be.undefined;
-
-    stubFetch({ 'PUT /live/archive/manifest.json': () => wrote('"v2"') });
-    await saveToService(archive, BASE, '"v1"');
-    const id = archive.getManifest().id;
-    expect(id).to.be.a('string');
-
-    stubFetch({ 'PUT /live/archive/manifest.json': () => wrote('"v3"') });
-    await saveToService(archive, BASE, '"v2"');
-    expect(archive.getManifest().id).toBe(id);
   });
 
   it('sends the manifest it holds, as JSON', async () => {

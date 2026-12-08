@@ -140,6 +140,7 @@ describe('rr-live-view playing a video file', () => {
     archive = new R49Archive();
     archive.setManifest({
       version: 4,
+      id: 'archive',
       layout: {
         name: 'Video Test',
         scale: 'N',
