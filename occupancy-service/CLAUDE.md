@@ -13,6 +13,7 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`.
 - The HTTP contract for live data: `LIVE.md`.
 - The `.r49` format is `rails49-r49`'s, pinned to one version (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
+- Bump PRs move `OCCUPANCY_COMMIT`, `DETECTOR_VERSION` and the `rails49-*` PyPI pins (`renovate.json`, README § Install). Do not move them by hand.
 
 ## Agent skills
 

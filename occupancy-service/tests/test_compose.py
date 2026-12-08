@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -212,6 +213,18 @@ def test_the_detector_settings_name_a_model_in_the_archives_folder_and_its_inter
 
 def test_compose_leaves_the_detector_version_to_the_dockerfile(project: dict[str, Any]) -> None:
     assert "DETECTOR_VERSION" not in project["services"]["service"]["build"]["args"]
+
+
+# The matchStrings of the OCCUPANCY_COMMIT rule in rails49/.github's renovate-config.json.
+RENOVATE_OCCUPANCY_COMMIT = r"OCCUPANCY_COMMIT: (?P<currentDigest>[0-9a-f]{40})"
+
+
+def test_a_bump_pr_finds_the_occupancy_commit_the_page_is_built_from(
+    project: dict[str, Any],
+) -> None:
+    text = (ROOT / "compose.yaml").read_text()
+    found = [m["currentDigest"] for m in re.finditer(RENOVATE_OCCUPANCY_COMMIT, text)]
+    assert found == [project["services"]["page"]["build"]["args"]["OCCUPANCY_COMMIT"]]
 
 
 @pytest.mark.parametrize(

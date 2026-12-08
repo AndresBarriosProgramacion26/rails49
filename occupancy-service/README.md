@@ -11,6 +11,8 @@ uv sync
 bin/install-hooks.sh    # refuse commits on main, and run the gate before each push
 ```
 
+Renovate moves every rails49 pin here, by the rules in [rails49/.github](https://github.com/rails49/.github)'s `renovate-config.json`: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`, `DETECTOR_VERSION` in `deploy/service.Dockerfile`, and `OCCUPANCY_COMMIT` in `compose.yaml`. It opens a bump PR when one of them is behind its source, and the PR merges itself when the gate passes. Do not move them by hand.
+
 ## Run
 
 ```sh
@@ -420,9 +422,9 @@ The page can save only to an archive that is a folder named `*.r49`. A zip is se
 mv layout.r49 layout.zip && unzip layout.zip -d layout.r49
 ```
 
-The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. Moving to a new commit is a PR that changes that line.
+The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
 
-The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector stays off until `OCCUPANCY_DETECTOR_MODEL` names a model. The image holds no model: it goes in the archives folder. To turn the detector on or off, or change its interval, edit `occupancy.env` and run `docker compose ... up -d` again.
+The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. A bump PR moves it when `rails49-detector` publishes a version. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector stays off until `OCCUPANCY_DETECTOR_MODEL` names a model. The image holds no model: it goes in the archives folder. To turn the detector on or off, or change its interval, edit `occupancy.env` and run `docker compose ... up -d` again.
 
 The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 
