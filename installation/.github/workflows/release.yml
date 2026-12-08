@@ -309,9 +309,10 @@ jobs:
   # The tag on the installation's commit, and the pre-release carrying the
   # manifest, with each runner's Docker Engine version, the archive and the
   # install script, and notes that end with what the release leaves out
-  # (`scripts/not-in-release.sh`). Both are made with the rails49-release app's token, not
-  # the job's (#76). Then the releases a box no longer needs are deleted with
-  # their tags, as the same app, which holds Contents write (#120).
+  # (`scripts/not-in-release.sh`). Both are made with the rails49-release
+  # app's token, not the job's (#76). Then the releases a box no longer needs
+  # are deleted with their tags, as the same app, which holds Contents write
+  # (#120).
   release:
     needs: [plan, files, check]
     runs-on: ubuntu-24.04

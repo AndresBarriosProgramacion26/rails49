@@ -786,11 +786,10 @@ that month: `2026.11.0`, then `2026.11.1`.
 The routine: merge; tag a library that changed; run the release; read the
 pre-release's notes; update the box. A release builds each stack from the
 head of its `main`. Every other rails49 repository reaches the box only
-through a pin in one of the stacks, and a bump PR moves each pin
-([rails49/.github#94](https://github.com/rails49/.github/issues/94)): look's
-release opens look's from the branch `look/bump`, and Renovate opens the rest.
-The libraries, look, r49, detector and classifier, publish a version on a
-`v*` tag, and tagging stays a person's decision.
+through a pin in one of the stacks, and a bump PR moves each pin, as
+rails49/.github's
+[`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
+says.
 
 **1. Run the workflow.** Actions → release → Run workflow, or:
 
@@ -842,13 +841,13 @@ op read "op://rails49/rails49-release/credential" |
 ```
 
 The pre-release's notes list each stack's commit, then a "Not in this
-release" section from `scripts/not-in-release.sh`. It lists each library whose
-`main` is ahead of its newest tag, with the number of commits and the tag, and
-each open bump PR in the rails49 org, Renovate's and look's, with its
-repository, title and link, and "its check failed" where it did. Each is a change merged in rails49 that
-this release does not carry. With neither, the section says "Nothing merged is
-left out." A lookup that fails is a line in the section, and the release goes
-on.
+release" section from `scripts/not-in-release.sh`. It lists each library
+whose `main` is ahead of its newest tag, with the number of commits and the
+tag, and each open bump PR in the rails49 org, Renovate's and look's, with its
+repository, title and link, and "its check failed" where it did. Each is a
+change merged in rails49 that this release does not carry. With neither, the
+section says "Nothing merged is left out." A lookup that fails is a line in
+the section, and the release goes on.
 
 Then, as the same app, it deletes every release GitHub no longer needs to
 keep, with its tag: all but the latest 5 full releases and the pre-releases
@@ -861,8 +860,8 @@ ghcr, as public packages that cost nothing to store
 **2. Check it by hand.** Read the notes first. For a line under "Not in this
 release", tag the library or see the PR merged, then run the release again.
 On a 2018 Mac mini with Ubuntu 26.04 and a Raspberry Pi 4, which are installed
-already, turn on "Pre-releases" on the status page
-and press "Update to pre-release <number>". Run trains on it for as long as it
+already, turn on "Pre-releases" on the status page and press "Update to
+pre-release <number>". Run trains on it for as long as it
 takes ([rails49/.github#70](https://github.com/rails49/.github/issues/70)
 decision 8). Install it as well on a fresh Ubuntu Server on amd64 and a fresh
 Raspberry Pi OS 64-bit, following only [Install](#install) from a phone with
