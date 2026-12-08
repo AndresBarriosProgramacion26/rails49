@@ -181,7 +181,7 @@ Content-Type: application/json
       { "centre": { "x": 412.5, "y": 630 }, "length": 160, "width": 41.5, "angle": 0.02, "class": "passenger", "confidence": 0.88 }
     ]
   },
-  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector-0.3.onnx" },
+  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector.onnx" },
   "classifier": { "engine": "openvino", "device": "GPU", "version": "0.1.0" },
   "processor": { "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "Intel(R) UHD Graphics 630 (iGPU)" },
   "scores": { "C3.A": 0.93, "C3.B": 0.02 },

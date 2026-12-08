@@ -4,7 +4,6 @@ docker daemon."""
 
 import json
 import os
-import re
 import subprocess
 import time
 import urllib.error
@@ -16,6 +15,7 @@ from typing import Any
 
 import pytest
 from fake_l1 import write_archive
+from pins import DOCKERFILE, pinned
 from rails49_testing.ports import free_port
 
 SERVICE = os.environ.get("OCCUPANCY_SERVICE_IMAGE")
@@ -24,14 +24,6 @@ COMMIT = os.environ.get("OCCUPANCY_SERVICE_COMMIT")
 ROOT = Path(__file__).resolve().parent.parent
 CHECK_ARCHIVE = ROOT / "deploy" / "check.r49"
 CHECK_WAIT = 60  # Seconds the release check waits before it looks: rails49/.github#71 decision 12.
-
-
-def pinned(arg: str) -> str:
-    """The version the service's Dockerfile pins in ``arg``."""
-    text = (ROOT / "deploy" / "service.Dockerfile").read_text()
-    found = re.search(rf"^ARG {arg}=(\S+)$", text, re.MULTILINE)
-    assert found, f"service.Dockerfile pins no {arg}"
-    return found.group(1)
 
 
 def run(*args: str) -> str:
@@ -104,6 +96,77 @@ def test_the_service_images_ffmpeg_has_each_part_capture_runs(part: str) -> None
     command = ["docker", "run", "--rm", "--entrypoint", "ffmpeg", SERVICE, "-hide_banner"]
     found = subprocess.run([*command, "-h", part], capture_output=True, text=True, check=True)
     assert "Unknown" not in found.stdout + found.stderr, found.stdout + found.stderr
+
+
+MODEL_PINS = ("CLASSIFIER_ONNX", "CLASSIFIER_JSON", "DETECTOR_ONNX", "DETECTOR_JSON")
+
+
+@pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+def test_the_service_image_holds_each_pinned_model_file_and_no_other() -> None:
+    assert SERVICE is not None
+    pins = [pin for pin in map(pinned, MODEL_PINS) if pin]
+    expected = {
+        pin.partition("#")[0].rpartition("/")[2]: pin.partition("#sha256=")[2] for pin in pins
+    }
+    names = run("run", "--rm", "--entrypoint", "ls", SERVICE, "/opt/models").split()
+    assert sorted(names) == sorted(expected)
+    paths = [f"/opt/models/{name}" for name in expected]
+    sums = run("run", "--rm", "--entrypoint", "sha256sum", SERVICE, *paths)
+    found = {
+        Path(path).name: sha256 for sha256, path in (line.split() for line in sums.splitlines())
+    }
+    assert found == expected
+
+
+@pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+def test_the_service_image_carries_the_detector_models_license_and_model_tag() -> None:
+    assert SERVICE is not None
+    pin = pinned("DETECTOR_ONNX")
+    doc = "/usr/share/doc/rails49-detector-model"
+    if not pin:
+        found = run("run", "--rm", "--entrypoint", "sh", SERVICE, "-c", f"ls {doc} || true")
+        assert found == ""
+        return
+    text = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/LICENSE")
+    assert text.split()[:4] == ["GNU", "AFFERO", "GENERAL", "PUBLIC"]
+    source = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/SOURCE").strip()
+    repository, _, rest = pin.partition("/releases/download/")
+    assert source == f"{repository}/releases/tag/{rest.partition('/')[0]}"
+
+
+@pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+def test_a_model_pin_whose_sha256_does_not_match_fails_the_build() -> None:
+    pin = pinned("CLASSIFIER_JSON").partition("#")[0] + "#sha256=" + "0" * 64
+    command = ["docker", "build", "--progress=plain", "--target=models"]
+    command += ["--build-arg", f"CLASSIFIER_JSON={pin}", "-f", str(DOCKERFILE), str(ROOT)]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode != 0
+    assert "classifier.json does not match the sha256 of its pin" in done.stderr
+
+
+# The loop with the image's classifier model, at its fixed path, on a gray frame.
+CLASSIFY = """
+import sys
+from pathlib import Path
+sys.path.insert(0, "/tests")
+from fake_l1 import FakeSource, running, wait_for, write_archive
+from occupancy_service.l1 import L1Loop, L1Settings
+archive = write_archive(Path("/tmp/archive"), {"s1": (160, 120)})
+source = FakeSource()
+frame = source.show()
+with running(L1Loop(L1Settings(archive), source)) as loop:
+    result = wait_for(lambda: (r := loop.latest()).frame == frame and r, 60)
+    print(loop.stats().classifier.engine, result.l1["s1"].state)
+"""
+
+
+@pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+def test_the_service_image_classifies_with_its_classifier_model() -> None:
+    assert SERVICE is not None
+    mount = f"type=bind,source={ROOT / 'tests'},target=/tests,readonly"
+    found = run("run", "--rm", "--mount", mount, "--entrypoint", "python", SERVICE, "-c", CLASSIFY)
+    # The pinned model calls a flat gray frame occupied, as the L1 tests show.
+    assert found.split() == ["openvino", "occupied"]
 
 
 # Capture with the image's ffmpeg, from the tests' MJPEG server, both inside the container.

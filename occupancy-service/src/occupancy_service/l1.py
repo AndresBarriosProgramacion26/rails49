@@ -19,7 +19,7 @@ import r49
 from classifier.cut import Shape
 from classifier.runtime import Engine
 
-from occupancy_service import detector_model, engine_choice
+from occupancy_service import detector_model, engine_choice, models
 from occupancy_service.capture import (
     CaptureStatus,
     Frame,
@@ -79,7 +79,8 @@ _DETECTOR_MAY_ANSWER = (_NO_TRACK, _NO_MODEL)
 class L1Settings:
     """``archive`` is what ``r49.load`` takes as a path, and None or a path with nothing at it is
     no archive. A sensor farther than ``no_track_limit_g`` gauges from every track is
-    ``unknown``. ``engine`` and ``device`` are as
+    ``unknown``. ``model`` is the classifier's ONNX file, by default where the image holds it
+    (``models.CLASSIFIER``). ``engine`` and ``device`` are as
     ``classifier.Classifier`` takes them, or ``auto``, as ``engine_choice`` picks them.
     Scoring has stalled after ``stalled_after`` seconds with the camera fine and no new result.
     The drift check fits an alignment every ``drift_every`` seconds. Every sensor is ``unknown``
@@ -87,7 +88,8 @@ class L1Settings:
     turns the check off. The fit needs ``drift_min_blocks`` usable blocks of
     ``drift_block_size`` pixels, in images ``drift_working_width`` pixels wide.
 
-    With ``detector_model`` set, the detector loads from that path, runs on ``detector_engine``
+    With ``detector_model`` set, the detector loads from that path (the command line sets
+    ``models.DETECTOR`` when the image holds a file there), runs on ``detector_engine``
     and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s), and waits
     ``detect_every`` seconds after each run. ``detector_model`` None, the default, imports no
     detector. With ``combine_l0``, a result is combined with the newest L0 no older than
@@ -99,7 +101,7 @@ class L1Settings:
     no_track_limit_g: float = 0.3
     engine: ClassifierEngine = "auto"
     device: str = "auto"
-    model: Path = classifier.MODEL
+    model: Path = models.CLASSIFIER
     stalled_after: float = 1.0
     drift_every: float = 3.0
     drift_tolerance_g: float | None = 0.25

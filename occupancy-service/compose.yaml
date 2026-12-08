@@ -41,8 +41,7 @@ services:
       - --power-topic=tc49/layout/state/power
       - --address=0.0.0.0
       - --port=8000
-      # A file in the archives folder. Unset or empty passes an empty flag: no detector.
-      - --detector-model=${OCCUPANCY_DETECTOR_MODEL:+/archives/${OCCUPANCY_DETECTOR_MODEL:-}}
+      # The detector runs when the image holds its model (deploy/service.Dockerfile).
       - --detect-every=${OCCUPANCY_DETECT_EVERY:-1}
     labels:
       - traefik.enable=true

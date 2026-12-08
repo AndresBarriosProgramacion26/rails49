@@ -70,11 +70,34 @@ class Service:
         return True
 
 
+# ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` set first to the
+# test's models, which the environment names.
+CHILD = """
+import os
+from pathlib import Path
+from occupancy_service import models
+models.CLASSIFIER = Path(os.environ["TEST_CLASSIFIER_MODEL"])
+models.DETECTOR = Path(os.environ["TEST_DETECTOR_MODEL"])
+from occupancy_service.__main__ import main
+main()
+"""
+
+
+@pytest.fixture(autouse=True)
+def detector_model(classifier_model: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The child's classifier is the pinned one, and it has no detector model: the path this
+    returns, where a test may put one."""
+    detector = tmp_path / "models" / "detector.onnx"
+    monkeypatch.setenv("TEST_CLASSIFIER_MODEL", str(classifier_model))
+    monkeypatch.setenv("TEST_DETECTOR_MODEL", str(detector))
+    return detector
+
+
 def command(archive: Path | str, broker_port: int, port: int, *extra: str) -> list[str]:
     return [
         sys.executable,
-        "-m",
-        "occupancy_service",
+        "-c",
+        CHILD,
         "--archive",
         str(archive),
         "--camera",
@@ -189,7 +212,7 @@ def test_latest_names_the_engine_and_device_of_the_flags(
     flags = ("--engine", "openvino", "--device", "CPU")
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
-    assert answer["classifier"] == {"engine": "openvino", "device": "CPU", "version": "0.1.0"}
+    assert answer["classifier"] == {"engine": "openvino", "device": "CPU", "version": "0.2.0"}
     assert "the classifier runs on openvino CPU" in service.stderr.read_text()
 
 
@@ -266,8 +289,8 @@ def test_a_model_that_does_not_load_does_not_refuse_the_process(
 FAKE_PACKAGE = """
 class Detector:
     def __init__(self, model, engine="onnxruntime", device=None):
-        if not model.exists():
-            raise FileNotFoundError(model)
+        if model.read_bytes() != b"fake":
+            raise ValueError(f"{model.name} is not a fake model")
         self.engine = engine
 
     def detect(self, frame, dpt):
@@ -286,13 +309,22 @@ def with_fake_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PYTHONPATH", str(folder))
 
 
-def test_the_detector_model_flags_give_l0(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path, monkeypatch: pytest.MonkeyPatch
+def with_detector_model(path: Path, content: bytes = b"fake") -> None:
+    """A file at ``path`` that the fake package loads, or with other ``content`` refuses."""
+    path.parent.mkdir()
+    path.write_bytes(content)
+
+
+def test_a_detector_model_in_the_image_gives_l0_on_the_detector_flags(
+    tmp_path: Path,
+    camera: FakeFfmpeg,
+    archive: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    detector_model: Path,
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    model = tmp_path / "model.onnx"
-    model.write_bytes(b"")
-    flags = ("--detector-model", str(model), "--detector-engine", "fake", "--detector-device", "X")
+    with_detector_model(detector_model)
+    flags = ("--detector-engine", "fake", "--detector-device", "X")
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("l0") and latest, 30)
         assert check(service.base, timeout=5) == []
@@ -300,7 +332,7 @@ def test_the_detector_model_flags_give_l0(
         "state": "ok",
         "engine": "fake",
         "device": "X",
-        "model": "model.onnx",
+        "model": "detector.onnx",
     }
     assert answer["l0"]["detections"][0]["class"] == "fake"
 
@@ -317,6 +349,7 @@ def test_combine_l0_combines_the_detectors_l0_into_l1(
     tmp_path: Path,
     camera: FakeFfmpeg,
     monkeypatch: pytest.MonkeyPatch,
+    detector_model: Path,
     flags: tuple[str, ...],
     expected: dict[str, Any],
 ) -> None:
@@ -324,30 +357,29 @@ def test_combine_l0_combines_the_detectors_l0_into_l1(
     # fake package finds at the frame's centre.
     archive = write_archive(tmp_path / "archive", {"off": (160.0, 130.0)})
     with_fake_package(tmp_path, monkeypatch)
-    model = tmp_path / "model.onnx"
-    model.write_bytes(b"")
-    with started(
-        tmp_path, camera, archive, None, "--detector-model", str(model), *flags
-    ) as service:
+    with_detector_model(detector_model)
+    with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(
             lambda: (latest := service.latest()).get("l0") and latest["frame_id"] and latest, 30
         )
     assert answer["l1"]["off"] == expected
 
 
-@pytest.mark.parametrize("flags", [(), ("--detector-model=",)], ids=["absent", "empty"])
-def test_with_no_detector_model_the_installed_package_is_not_used(
-    tmp_path: Path,
-    camera: FakeFfmpeg,
-    archive: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    flags: tuple[str, ...],
+def test_with_no_detector_model_in_the_image_the_installed_package_is_not_used(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    with started(tmp_path, camera, archive, None, *flags) as service:
+    with started(tmp_path, camera, archive) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
     assert "detector" not in answer
     assert "l0" not in answer
+
+
+def test_no_flag_names_a_detector_model() -> None:
+    with pytest.raises(SystemExit):
+        _parser().parse_args(
+            ["--archive", "a", "--camera", "c", "--broker", "b:1", "--detector-model=m"]
+        )
 
 
 @pytest.mark.parametrize(("flags", "seconds"), [((), 1.0), (("--detect-every", "10"), 10.0)])
@@ -357,23 +389,27 @@ def test_detect_every_sets_the_detectors_interval(flags: tuple[str, ...], second
 
 
 def test_a_detector_model_that_does_not_load_does_not_refuse_the_process(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    camera: FakeFfmpeg,
+    archive: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    detector_model: Path,
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    flags = ("--detector-model", str(tmp_path / "missing.onnx"))
-    with started(tmp_path, camera, archive, None, *flags) as service:
+    with_detector_model(detector_model, b"broken")
+    with started(tmp_path, camera, archive) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
         assert check(service.base, timeout=5) == []
     assert answer["detector"]["state"] == "failed"
-    assert "missing.onnx" in answer["detector"]["reason"]
+    assert "detector.onnx is not a fake model" in answer["detector"]["reason"]
     assert "l0" not in answer
 
 
 def test_a_detector_model_with_no_package_does_not_refuse_the_process(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path, detector_model: Path
 ) -> None:
-    flags = ("--detector-model", str(tmp_path / "model.onnx"))
-    with started(tmp_path, camera, archive, None, *flags) as service:
+    with_detector_model(detector_model)
+    with started(tmp_path, camera, archive) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
     assert answer["detector"] == {"state": "failed", "reason": "rails49-detector is not installed"}
 

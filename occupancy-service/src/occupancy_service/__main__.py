@@ -9,11 +9,11 @@ import logging
 import signal
 import sys
 import time
-from pathlib import Path
 from typing import Any, get_args
 
 from classifier.runtime import Engine
 
+from occupancy_service import models
 from occupancy_service.capture import Capture, CaptureSettings
 from occupancy_service.engine_choice import AUTO
 from occupancy_service.l1 import L1Loop, L1Settings
@@ -55,11 +55,6 @@ def _broker(text: str) -> tuple[str, int]:
     return host, int(port)
 
 
-def _model(text: str) -> Path | None:
-    """Empty is no model, as when the flag is absent."""
-    return Path(text) if text else None
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m occupancy_service",
@@ -98,12 +93,6 @@ def _parser() -> argparse.ArgumentParser:
         type=float,
         help="the frames per second to ask a device. A stream's source sets its own",
     )
-    parser.add_argument(
-        "--detector-model",
-        type=_model,
-        help="the detector's model, which needs rails49-detector installed. Absent or empty: no "
-        "detector",
-    )
     parser.add_argument("--detector-engine", help="what runs the detector's model, or auto")
     parser.add_argument("--detector-device", help="the device that engine runs it on, or auto")
     parser.add_argument(
@@ -134,9 +123,9 @@ def _one_line(error: BaseException) -> str:
 
 
 def _l1_settings(args: argparse.Namespace) -> L1Settings:
-    """The loop's settings, from the flags."""
+    """The loop's settings, from the flags. The detector runs when the image holds its model."""
     detector = _given(
-        detector_model=args.detector_model,
+        detector_model=models.DETECTOR if models.DETECTOR.exists() else None,
         detector_engine=args.detector_engine,
         detector_device=args.detector_device,
         detect_every=args.detect_every,

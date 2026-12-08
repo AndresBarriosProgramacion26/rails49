@@ -116,16 +116,19 @@ def live(
     checks: FakeChecks | None = None,
     processor: Processor | None = None,
     setup: Path | None = None,
-    model: bool = False,
+    model: Path | None = None,
     **settings: Any,
 ) -> Iterator[Live]:
-    """With ``model`` the packaged model loads on onnxruntime, and the fake scorer is not used."""
+    """With ``model`` the classifier loads that file on onnxruntime, and the fake scorer is not
+    used."""
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
     server_settings = ServerSettings(address="127.0.0.1", port=0, **settings)
-    engine: dict[str, Any] = {"engine": "onnxruntime"} if model else {}
+    engine: dict[str, Any] = {} if model is None else {"engine": "onnxruntime", "model": model}
     l1 = L1Settings(archive, **(l1_settings or {}), **engine)
-    loop = L1Loop(l1, source, None if model else scorer, make_drift_check=checks, detector=detector)
+    loop = L1Loop(
+        l1, source, scorer if model is None else None, make_drift_check=checks, detector=detector
+    )
     with running(loop):
         server = LiveServer(
             server_settings, loop, last_messages, railroad, pattern, None, processor, setup
@@ -1058,11 +1061,11 @@ def store_bench(folder: Path, **setup: Any) -> bytes:
 
 
 def test_latest_predicts_the_report_delay_from_the_stored_camera_delay_and_bench_result(
-    tmp_path: Path,
+    tmp_path: Path, classifier_model: Path
 ) -> None:
     archive, folder = folder_archive(tmp_path), tmp_path / "setup"
     store_bench(folder)
-    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+    with live(archive, processor=PROCESSOR, setup=folder, model=classifier_model) as service:
         plug_in(service)
         wait_until_served(service, service.source.show())
         service.put_camera_delay(SAMPLES)
@@ -1078,10 +1081,12 @@ def test_latest_predicts_the_report_delay_from_the_stored_camera_delay_and_bench
     assert setup["camera_delay"]["count"] == 5
 
 
-def test_with_no_stored_camera_delay_there_is_no_prediction(tmp_path: Path) -> None:
+def test_with_no_stored_camera_delay_there_is_no_prediction(
+    tmp_path: Path, classifier_model: Path
+) -> None:
     archive, folder = folder_archive(tmp_path), tmp_path / "setup"
     store_bench(folder)
-    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+    with live(archive, processor=PROCESSOR, setup=folder, model=classifier_model) as service:
         plug_in(service)
         wait_until_served(service, service.source.show())
         timings = read_latest(service).fields["timings"]
@@ -1092,9 +1097,13 @@ def test_with_no_stored_camera_delay_there_is_no_prediction(tmp_path: Path) -> N
     assert setup == {"bench": BENCH}
 
 
-def test_with_no_stored_bench_result_there_is_no_prediction(tmp_path: Path) -> None:
+def test_with_no_stored_bench_result_there_is_no_prediction(
+    tmp_path: Path, classifier_model: Path
+) -> None:
     archive = folder_archive(tmp_path)
-    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup", model=True) as service:
+    with live(
+        archive, processor=PROCESSOR, setup=tmp_path / "setup", model=classifier_model
+    ) as service:
         plug_in(service)
         wait_until_served(service, service.source.show())
         service.put_camera_delay(SAMPLES)
@@ -1119,11 +1128,11 @@ def test_with_no_stored_bench_result_there_is_no_prediction(tmp_path: Path) -> N
     ids=["frame size", "cpu", "gpu", "engine", "device", "classifier version"],
 )
 def test_a_bench_result_stored_for_another_setup_is_not_used_and_is_left(
-    tmp_path: Path, other: dict[str, Any]
+    tmp_path: Path, other: dict[str, Any], classifier_model: Path
 ) -> None:
     archive, folder = folder_archive(tmp_path), tmp_path / "setup"
     stored = store_bench(folder, **other)
-    with live(archive, processor=PROCESSOR, setup=folder, model=True) as service:
+    with live(archive, processor=PROCESSOR, setup=folder, model=classifier_model) as service:
         plug_in(service)
         wait_until_served(service, service.source.show())
         service.put_camera_delay(SAMPLES)
@@ -1154,12 +1163,14 @@ def test_a_bench_result_is_not_used_while_no_model_has_loaded(tmp_path: Path) ->
     ids=["not json", "no setup", "no fit"],
 )
 def test_a_bench_file_that_cannot_be_read_is_not_used_and_is_left(
-    tmp_path: Path, held: str
+    tmp_path: Path, held: str, classifier_model: Path
 ) -> None:
     folder = tmp_path / "setup"
     folder.mkdir()
     (folder / "bench.json").write_text(held)
-    with live(folder_archive(tmp_path), processor=PROCESSOR, setup=folder, model=True) as service:
+    with live(
+        folder_archive(tmp_path), processor=PROCESSOR, setup=folder, model=classifier_model
+    ) as service:
         plug_in(service)
         wait_until_served(service, service.source.show())
         service.put_camera_delay(SAMPLES)
@@ -1484,10 +1495,12 @@ def test_the_checker_passes_with_the_camera_on_and_off(tmp_path: Path) -> None:
         assert check(service.base, timeout=5) == []  # A frame it cannot serve.
 
 
-def test_the_checker_passes_on_a_zip_with_the_packaged_model(tmp_path: Path) -> None:
+def test_the_checker_passes_on_a_zip_with_the_pinned_model(
+    tmp_path: Path, classifier_model: Path
+) -> None:
     archive = zip_archive(tmp_path)
     source = FakeSource()
-    with running(L1Loop(L1Settings(archive), source)) as loop:
+    with running(L1Loop(L1Settings(archive, model=classifier_model), source)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:
@@ -1498,10 +1511,14 @@ def test_the_checker_passes_on_a_zip_with_the_packaged_model(tmp_path: Path) -> 
             server.stop()
 
 
-def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Path) -> None:
+def test_the_classifier_names_its_version_once_the_model_has_loaded(
+    tmp_path: Path, classifier_model: Path
+) -> None:
     archive = folder_archive(tmp_path)
     source = FakeSource()
-    with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
+    with running(
+        L1Loop(L1Settings(archive, model=classifier_model, engine="onnxruntime"), source)
+    ) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:
@@ -1512,7 +1529,7 @@ def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Pa
         finally:
             server.stop()
 
-    assert fields["classifier"] == {"engine": "onnxruntime", "device": "CPU", "version": "0.1.0"}
+    assert fields["classifier"] == {"engine": "onnxruntime", "device": "CPU", "version": "0.2.0"}
 
 
 def test_with_no_model_loaded_there_is_no_classifier_version(tmp_path: Path) -> None:

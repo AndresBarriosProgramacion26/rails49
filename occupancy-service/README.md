@@ -19,7 +19,7 @@ A bump PR moves each rails49 pin here: the `rails49-*` PyPI pins in `pyproject.t
 uv run python -m occupancy_service --archive <path> --camera /dev/video0 --broker <host>:<port>
 ```
 
-This starts `Capture`, `L1Loop`, `Publisher` and `LiveServer`, and logs to stderr. With `--detector-model`, `L1Loop` also runs the [detector](#l0). The camera's size is the open archive's `camera.resolution`, and with no archive the largest MJPEG size `ffmpeg -list_formats` gives for the camera. Each archive `L1Loop` opens, after a save too, sets it, and a new size starts `ffmpeg` again.
+This starts `Capture`, `L1Loop`, `Publisher` and `LiveServer`, and logs to stderr. With a detector model in the image, `L1Loop` also runs the [detector](#l0). The camera's size is the open archive's `camera.resolution`, and with no archive the largest MJPEG size `ffmpeg -list_formats` gives for the camera. Each archive `L1Loop` opens, after a save too, sets it, and a new size starts `ffmpeg` again.
 
 `--camera` is a V4L2 device path, or the URL of an MJPEG stream: any value with `://` in it. A stream is not asked for a size or a rate: its source sets both, so `--frame-rate` does not apply to it, and its frames must already be at the archive's `camera.resolution`. See [A camera that is not a USB webcam](#a-camera-that-is-not-a-usb-webcam).
 
@@ -38,7 +38,6 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 | `--engine` | `L1Settings.engine` | `auto` |
 | `--device` | `L1Settings.device` | `auto` |
 | `--frame-rate` | `CaptureSettings.frame_rate`, for a device only | `20` |
-| `--detector-model` | `L1Settings.detector_model` | None: no detector. Empty is the same |
 | `--detector-engine` | `L1Settings.detector_engine` | `auto` |
 | `--detector-device` | `L1Settings.detector_device` | `auto` |
 | `--detect-every SECONDS` | `L1Settings.detect_every` | `1` |
@@ -66,7 +65,7 @@ None of these refuses it. The process starts, and the parts report and recover a
 - A camera that is absent: sensors read `no frames`.
 - A broker that is absent: it is retried, and `latest` answers meanwhile.
 - A model that does not load: sensors read `no model`.
-- A detector model that does not load, or a `--detector-model` with `rails49-detector` not installed: `latest` says so in [`detector`](LIVE.md#optional-fields), and L1 comes from the classifier alone.
+- A detector model that does not load, or a detector model with `rails49-detector` not installed: `latest` says so in [`detector`](LIVE.md#optional-fields), and L1 comes from the classifier alone.
 
 SIGTERM and SIGINT both stop the parts and exit 0. `service stopped` goes out for every sensor while a broker is connected, and no `ffmpeg` is left behind.
 
@@ -79,7 +78,7 @@ uv run live-check --save http://localhost:8000/live    # also rewrites manifest.
 
 ## L1
 
-`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest, and only the drift check reads an image. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s settings, and the engine, device and model, which default to `auto` and the model in the `rails49-classifier` wheel. `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
+`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest, and only the drift check reads an image. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s settings, and the engine, device and model, which default to `auto` and the [model in the image](#models). `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
 
 The `openvino` engine needs the `openvino` extra (`uv sync --extra openvino`). The dev group holds it too, so the tests run it on the CPU. onnxruntime runs only on the CPU, and any other device reads `no model`.
 
@@ -103,7 +102,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 
 ## L0
 
-The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. With that empty, the default, the service runs as it would without the detector. The [image](#box) installs it at a pinned version.
+The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. The command line sets it when the image holds a [detector model](#models). With none, the default, the service runs as it would without the detector. The [image](#box) installs it at a pinned version.
 
 The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why. With `combine_l0`, L1 stops counting that L0 at `l0_limit`.
 
@@ -404,7 +403,6 @@ scripts/deploy.sh <user>@<box>
 | `OCCUPANCY_CAMERA` | The camera: its path under `/dev/v4l/by-id/`, or an MJPEG stream URL ([below](#a-camera-that-is-not-a-usb-webcam)) | `occupancy.env` | None |
 | `TC49_UID`, `TC49_GID` | The user and group the service runs as, so the files it saves are the person's (`id -u`, `id -g`) | `occupancy.env` | None |
 | `VIDEO_GID`, `RENDER_GID` | The host's `video` and `render` groups, for the camera and the GPU (`getent group video`, `getent group render`) | `occupancy.env` | None |
-| `OCCUPANCY_DETECTOR_MODEL` | The [detector](#l0)'s model, a file name in the archives folder, passed as `--detector-model=/archives/<name>`. Empty is no detector | `occupancy.env` | Empty |
 | `OCCUPANCY_DETECT_EVERY` | The seconds the detector waits after each run, passed as `--detect-every` | `occupancy.env` | `1` |
 | `OCCUPANCY_SERVICE_COMMIT` | The commit the images are named by and carry as `org.opencontainers.image.revision` | `scripts/deploy.sh` | `dev`, and an empty revision |
 
@@ -424,7 +422,7 @@ mv layout.r49 layout.zip && unzip layout.zip -d layout.r49
 
 The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
 
-The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. A bump PR moves it when `rails49-detector` publishes a version. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector stays off until `OCCUPANCY_DETECTOR_MODEL` names a model. The image holds no model: it goes in the archives folder. To turn the detector on or off, or change its interval, edit `occupancy.env` and run `docker compose ... up -d` again.
+The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. A bump PR moves it when `rails49-detector` publishes a version. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector runs when the image holds a [detector model](#models). To change its interval, edit `occupancy.env` and run `docker compose ... up -d` again.
 
 The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 
@@ -434,6 +432,16 @@ Two steps belong to the box and are not code here:
 
 - On a box with a box name, an `A` record for the `occupancy` label. The door gets a certificate per router, and holds no wildcard.
 - `occupancy` in `BOX_UIS` in `/etc/rails49/box.env`, so the installation's page links the UI.
+
+### Models
+
+The service image holds the models: the classifier's, and the detector's when its pins are set. `deploy/service.Dockerfile` pins each file as rails49/.github [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md) says, with its download URL in a model tag and its sha256: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. For each pin the build runs `deploy/fetch-model.sh`, which downloads the file, checks its sha256, and puts it in `/opt/models` under its own name. A file that does not match its pin fails the build. A bump PR moves a model's pins when its repository publishes a model tag.
+
+The service loads the classifier from `/opt/models/classifier.onnx` and the detector from `/opt/models/detector.onnx`, each with its JSON file beside it (`occupancy_service.models`). No flag or setting names another model. With the detector pins empty, the image holds no detector model and the detector is off. With them set, the detector model's license, the AGPL, is at `/usr/share/doc/rails49-detector-model/LICENSE`, and the URL of its model tag in `SOURCE` beside it.
+
+To try a model that has no model tag, point its pins at the files on a branch, as MODELS.md says, and deploy that branch with `scripts/deploy.sh <user>@<box> <branch>`.
+
+Outside the image, `sh deploy/fetch-model.sh <pin> /opt/models` puts a pinned file where the service looks for it.
 
 ## A camera that is not a USB webcam
 
@@ -494,11 +502,11 @@ With its default settings, mediamtx serves the stream to anyone on the LAN. Its 
 bin/test.sh             # Ruff, Black, Pyright and pytest
 ```
 
-`tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds.
+`tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds. Its check that a model pin with the wrong sha256 fails the build builds the image's `models` stage.
 
 The `images` workflow (`.github/workflows/images.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads `compose.yaml`, `compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
 
-The L1 tests use a fake capture source and the packaged model, on the CPU. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The row's tests show it a frame with a white band where a train stands, scored by a fake scorer that reads the frame. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`.
+The L1 tests use a fake capture source and the classifier model that `deploy/service.Dockerfile` pins, on the CPU. They fetch it with `deploy/fetch-model.sh` once per pin into pytest's cache, `.pytest_cache`, which needs the network on the first run. The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The row's tests show it a frame with a white band where a train stands, scored by a fake scorer that reads the frame. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`, and with the paths of `occupancy_service.models` set to the test's models before the service starts.
 
 ### The alignment bench
 

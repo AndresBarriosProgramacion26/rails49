@@ -4,8 +4,32 @@
 # DETECTOR_VERSION installs that version of rails49-detector (AGPL) from PyPI,
 # with its license text and source URL in /usr/share/doc/rails49-detector.
 # Set empty, the image holds no detector code.
+#
+# The model pins, one per file, as rails49/.github docs/MODELS.md gives them.
+# The build downloads each file, checks its sha256, and puts it in /opt/models
+# (occupancy_service.models). An empty detector pin builds an image with no
+# detector model, and the detector off. A detector model's license and its
+# model tag URL go in /usr/share/doc/rails49-detector-model.
+ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.onnx#sha256=1fa4dbb0bb14166055b9ede269c3e3b5caf08cb329b7d2f7de15aa971a7f8d54
+ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.json#sha256=1b81e099ffa11b1943af266000b89dda9dbd5636979bc3583331564eeee5b274
+ARG DETECTOR_ONNX=
+ARG DETECTOR_JSON=
 
 FROM ghcr.io/astral-sh/uv:0.12.6 AS uv
+
+FROM ubuntu:24.04 AS models
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG CLASSIFIER_ONNX
+ARG CLASSIFIER_JSON
+ARG DETECTOR_ONNX
+ARG DETECTOR_JSON
+RUN --mount=type=bind,source=deploy/fetch-model.sh,target=/fetch-model.sh \
+    for pin in "$CLASSIFIER_ONNX" "$CLASSIFIER_JSON" "$DETECTOR_ONNX" "$DETECTOR_JSON"; do \
+    sh /fetch-model.sh "$pin" /out/opt/models || exit 1; \
+    done
 
 # ffmpeg with only what capture.py runs: MJPEG from a V4L2 device, or over HTTP
 # or RTSP, copied to MJPEG on stdout. It is LGPL, with its license text and
@@ -43,6 +67,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg /out /
+COPY --from=models /out /
 
 ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -72,6 +97,14 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     /usr/share/doc/rails49-detector/ \
     && echo "https://github.com/rails49/detector/tree/v$DETECTOR_VERSION" \
     > /usr/share/doc/rails49-detector/SOURCE; \
+    fi
+
+ARG DETECTOR_ONNX
+RUN if [ -n "$DETECTOR_ONNX" ]; then \
+    mkdir -p /usr/share/doc/rails49-detector-model \
+    && cp /usr/share/doc/rails49-detector/LICENSE /usr/share/doc/rails49-detector-model/ \
+    && echo "${DETECTOR_ONNX%/*}" | sed 's|/releases/download/|/releases/tag/|' \
+    > /usr/share/doc/rails49-detector-model/SOURCE; \
     fi
 
 # The container runs as the person's uid, which has no home here.

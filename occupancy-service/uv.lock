@@ -201,8 +201,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "paho-mqtt", specifier = ">=2.1" },
     { name = "pillow", specifier = ">=12.0" },
-    { name = "rails49-classifier", specifier = "==0.1.0" },
-    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", specifier = "==0.1.0" },
+    { name = "rails49-classifier", specifier = "==0.2.0" },
+    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", specifier = "==0.2.0" },
     { name = "rails49-r49", specifier = "==0.4.0" },
 ]
 provides-extras = ["openvino"]
@@ -212,7 +212,7 @@ dev = [
     { name = "black", specifier = ">=25.1" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.3" },
-    { name = "rails49-classifier", extras = ["openvino"], specifier = "==0.1.0" },
+    { name = "rails49-classifier", extras = ["openvino"], specifier = "==0.2.0" },
     { name = "rails49-testing", git = "https://github.com/rails49/testing?branch=main" },
     { name = "ruff", specifier = ">=0.11" },
 ]
@@ -614,14 +614,14 @@ wheels = [
 
 [[package]]
 name = "rails49-classifier"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/2f/0ca28ec9a388e93e78b171a0e184440debf2b0113cf5491e253975149558/rails49_classifier-0.1.0-py3-none-any.whl", hash = "sha256:128dbef08d715428078419f5e50fcee27159d9eab40d034117d6d897e423304b", size = 5683557, upload-time = "2026-11-05T11:47:35.688Z" },
+    { url = "https://files.pythonhosted.org/packages/41/54/5edb7b13bec953e078364234d8d3a147bd85e75518b7921fd3990e9e6645/rails49_classifier-0.2.0-py3-none-any.whl", hash = "sha256:8ce536870c1c36f5f73b3bba06815d3da6f7ae49b75fd4ddb65a269ccbc5c9de", size = 25599, upload-time = "2026-12-08T19:58:41.228Z" },
 ]
 
 [package.optional-dependencies]

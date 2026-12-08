@@ -1,5 +1,6 @@
-"""sensor-bench on a small recorded-frames folder, with the packaged model on the CPU."""
+"""sensor-bench on a small recorded-frames folder, with the pinned model on the CPU."""
 
+import dataclasses
 import json
 import math
 import sys
@@ -10,10 +11,20 @@ import pytest
 import r49
 from fake_l1 import FakeScorer, jpeg, write_archive
 
-from occupancy_service import sensor_bench
+from occupancy_service import l1, sensor_bench
 from occupancy_service.engine_choice import Choice
 from occupancy_service.sensor_bench import fit, main, sensors_along
 from occupancy_service.setup import read_processor
+
+
+@pytest.fixture(autouse=True)
+def pinned_model(classifier_model: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command loads the pinned classifier model, where the image would hold it."""
+
+    def load(settings: l1.L1Settings) -> tuple[l1.Scorer, Choice]:
+        return l1.load_scorer(dataclasses.replace(settings, model=classifier_model))
+
+    monkeypatch.setattr(sensor_bench, "load_scorer", load)
 
 
 def _recorded(folder: Path, frames: int = 2) -> Path:
@@ -113,7 +124,7 @@ def test_the_engine_and_device_given_are_the_ones_it_runs_on_and_stores(tmp_path
 def test_by_default_it_scores_300_frames_at_each_of_0_10_100_and_1000_sensors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    scorer = FakeScorer({})  # The packaged model would take minutes over this many patches.
+    scorer = FakeScorer({})  # The pinned model would take minutes over this many patches.
     monkeypatch.setattr(
         sensor_bench, "load_scorer", lambda _: (scorer, Choice("onnxruntime", "CPU"))
     )

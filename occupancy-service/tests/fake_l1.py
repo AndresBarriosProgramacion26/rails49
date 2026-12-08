@@ -159,7 +159,7 @@ class FakeScorer:
     """Scores each sensor from ``scores``, with None for a sensor it holds no number for or that is
     outside the frame, and logs the sensors and DPTs it is asked about. A patch is the frame's 2 × 2
     pixels from the sensor's position. With ``gate`` it waits there before it answers. Its patch
-    shape is the packaged model's. It reports ``cut_ms`` and ``classify_ms`` as its stage times."""
+    shape is the pinned model's. It reports ``cut_ms`` and ``classify_ms`` as its stage times."""
 
     threshold = 0.5
     shape = Shape(across_g=3.0, along_g=6.0, dpt=16.0)
@@ -197,7 +197,7 @@ class FakeScorer:
 
 class PaintedScorer:
     """Gives 0.9 where the frame is white at a sensor's point and 0.1 elsewhere, and logs the
-    sensors it is asked about. Its patch shape is the packaged model's."""
+    sensors it is asked about. Its patch shape is the pinned model's."""
 
     threshold = 0.5
     shape = FakeScorer.shape
