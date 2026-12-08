@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ORT_WASM_BINARY } from '../ortAssets.js';
-import { DETECTOR_MODEL_FILE } from '../modelAssets.js';
 
 // Why the deploy directory needs a guard that checks for *absence* is in
 // `bin/check-deploy-dir.sh`'s header and in `docs/SYSTEM.md` § Deploy (#122); the
@@ -54,10 +53,9 @@ beforeEach(() => {
   fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html>');
   fs.mkdirSync(path.join(dir, 'ort'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-  // Imported, never spelled out: these filenames are named once, in
-  // `ortAssets.ts` and `modelAssets.ts`. The guard script repeats the ORT one
-  // because a shell script cannot import — a test has no such excuse, and a
-  // literal here would quietly stop constructing a passing bundle the day the
+  // Imported, never spelled out: this filename is named once, in
+  // `ortAssets.ts`. The guard script repeats it because a shell script cannot
+  // import — a test has no such excuse, and a literal here would quietly stop constructing a passing bundle the day the
   // name changed.
   fs.writeFileSync(path.join(dir, 'ort', ORT_WASM_BINARY), '\0asm');
 });
@@ -79,7 +77,7 @@ describe('bin/check-deploy-dir.sh', () => {
     // A build with no model succeeds and ships a no-model
     // banner (#85). The inventory is what *may* appear, not what must.
     fs.mkdirSync(path.join(dir, 'models'));
-    fs.writeFileSync(path.join(dir, 'models', DETECTOR_MODEL_FILE), 'x');
+    fs.writeFileSync(path.join(dir, 'models', 'detector_int8.ort'), 'x');
 
     expect(check(dir).status).toBe(0);
   });

@@ -33,7 +33,7 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Build the UI | `pnpm build` |
 | Propose cars with Claude on the images not labeled complete | `bin/propose-cars.py [<service base URL>]` (see below) |
 | Run the gate against an unreleased detector | `bin/with-detector.sh` (needs a [rails49/detector](https://github.com/rails49/detector/blob/main/README.md) checkout at `../detector`; puts the pinned version back on exit) |
-| Run the UI against an unreleased detector | `bin/with-detector.sh pnpm --filter @occupancy/ui dev` (shows detections only if `../detector/detector/models` holds an exported model) |
+| Run the UI against an unpublished model | Serve the exported files (`python3 -m http.server 8000`), point the pins in `ui/modelCopy.ts` at them (`http://localhost:8000/detector_int8.ort#sha256=<sha256>`), then `pnpm build` and `pnpm --filter @occupancy/ui preview`. The gate refuses such a pin. |
 | Score the drift check on the fixtures | `pnpm --filter @occupancy/drift-bench bench` (needs `rails49/r49` cloned at `../r49`; about 10 minutes) |
 | Deploy to Cloudflare Pages | `bin/deploy.sh` |
 
@@ -216,6 +216,7 @@ The code in this repository is MIT. See [LICENSE](LICENSE).
 
 The deployed site also serves `@rails49/detector`, its model weights and
 browser runtime, under AGPL-3.0. Their source is
-[rails49/detector](https://github.com/rails49/detector). Why only that part is
+[rails49/detector](https://github.com/rails49/detector). The license text and
+the model tag URL are in `models/` beside the model. Why only that part is
 AGPL: [rails49/detector ADR 0015](https://github.com/rails49/detector/blob/main/docs/adr/0015-only-the-yolo-detector-is-agpl.md).
 

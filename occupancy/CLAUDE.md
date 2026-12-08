@@ -33,13 +33,13 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   `pnpm-workspace.yaml`'s catalog. A change to either is a release in its
   repository, then a bump PR here
   ([PINS.md](https://github.com/rails49/.github/blob/main/docs/PINS.md)).
-  What the pinned detector holds: `docs/SYSTEM.md` § The model.
+  Where the model comes from: `docs/SYSTEM.md` § The model.
 - Everything the app fetches comes from origin (ADR 0006). Import
   `onnxruntime-web/wasm`, never the package root.
-- The model filename is `@rails49/detector`'s: its `./model` exports entry and
-  `DETECTOR_MODEL_FILE`. `ui/modelAssets.ts` re-exports the constant to fetch
-  the model, and the build resolves the entry to copy it. No UI file names the
-  filename (`ui/tests/modelAssets.test.ts`).
+- The model's files are named by their pins in `ui/modelCopy.ts`, in the shape
+  rails49/.github `docs/MODELS.md` gives; Renovate moves them. The build
+  downloads and checks each pinned file, and `ui/modelAssets.ts` gives the
+  browser its URL. No other UI file names them (`ui/tests/modelAssets.test.ts`).
 - The deploy budget in `bin/check-deploy-dir.sh` is in apparent bytes. `du`
   reports more; measure the way the script does.
 - `bin/deploy.sh` needs Cloudflare credentials. Ask the user to run it.

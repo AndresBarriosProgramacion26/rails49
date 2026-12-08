@@ -44,8 +44,8 @@ fi
 # A list rather than a rule, following `ui/tests/publicDir.test.ts` and
 # `ui/tests/modelAssets.test.ts`. Every cheaper rule has to guess which content
 # counts, and what shipped was ordinary by every cheap measure. Membership, not
-# equality: `ui/models/` is absent on a clone with no local detector, and the
-# app ships a no-model banner instead (#85).
+# equality: `models/` is absent from a build whose model pins are empty, and the
+# app shows a no-model banner instead (#85).
 #
 # One level is where it stops, and that is a real limit rather than an
 # oversight: `shoelace/assets/icons/` is 2000 files two levels down, so a deeper

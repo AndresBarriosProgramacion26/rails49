@@ -8,7 +8,6 @@ import {
   ORT_WASM_GLUE,
   ortCopyTargets,
 } from '../ortAssets.js';
-import { DETECTOR_MODEL_URL } from '../modelAssets.js';
 
 // The deployed site must be crossOriginIsolated for ORT to use more than one
 // WASM thread (#15), and COEP: require-corp is only safe once every subresource
@@ -158,7 +157,7 @@ describe('ORT wasm assets', () => {
     const previous = ort.env.wasm.wasmPaths;
     ort.env.wasm.wasmPaths = undefined;
     try {
-      await expect(loadDetector(DETECTOR_MODEL_URL)).rejects.toThrow(/wasmPaths/);
+      await expect(loadDetector('/models/detector_int8.ort', { format: 'detector-1' })).rejects.toThrow(/wasmPaths/);
     } finally {
       ort.env.wasm.wasmPaths = previous;
     }

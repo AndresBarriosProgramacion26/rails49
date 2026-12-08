@@ -61,15 +61,20 @@ The drift tolerance is `MAX_DRIFT_TRACK_FRACTION`, a constant in
 
 ## The model
 
-The model ships inside `@rails49/detector`, so the package version names it
-([rails49/detector `docs/SYSTEM.md` § Model files](https://github.com/rails49/detector/blob/main/docs/SYSTEM.md#model-files)).
-`0.0.2` carries none. The package exposes the model as its `./model` exports
-entry (ADR 0019). Vite resolves that entry and copies the file into the bundle
-only if it exists. A package with no `./model` entry, or an entry with no file
-behind it, builds without one, and the live view shows a no-model banner and
-reports every sensor `unknown`. The filename is written only in the package;
-the UI names none (`ui/tests/modelAssets.test.ts`). `bin/test.sh` downloads no
+The model is a model tag of rails49/detector, apart from the package. Two pins
+in `ui/modelCopy.ts` name it: `DETECTOR_ORT` for `detector_int8.ort` and
+`DETECTOR_JSON` for `detector.json`, each a download URL and a sha256
+(rails49/.github [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+The build (`detectorModel` in `ui/vite.config.ts`) downloads each pinned file,
+stops if its sha256 differs, and puts it in `models/`, with the detector's
+license (`LICENSE`, from the installed `@rails49/detector`) and the model tag
+URL (`SOURCE`) beside it. The browser fetches `detector.json`, then hands it and
+the `.ort` URL to `loadDetector`. Empty pins build without a model, and the live
+view shows a no-model banner and reports every sensor `unknown`. `bin/test.sh`
+builds with the pins, so CI downloads the pinned model. `pnpm dev` serves no
 model. `README.md` has the command that runs the UI against a local model.
+occupancy-service builds the box's copy of the UI from `OCCUPANCY_COMMIT`, with
+these pins.
 
 ## Deploy
 

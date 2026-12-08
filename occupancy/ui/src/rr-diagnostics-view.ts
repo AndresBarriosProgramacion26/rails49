@@ -49,13 +49,12 @@ type RunState =
  *
  * **This is the first thing that measures the artifact that ships.** Nothing
  * else scores the quantized model this app loads against labels; how it is
- * trained and quantized is rails49/detector's. (Its filename is deliberately
- * not written here — the detector package is the one place that names it, and
- * `tests/modelAssets.test.ts` fails if any view does.) What this view reports
- * is agreement between one model and
- * one archive's labels — **not** an accuracy figure, and not a generalization
- * estimate, which rails49/detector's `SPEC.md` § Accuracy makes a property of a
- * held-out protocol over a corpus that does not exist yet.
+ * trained and quantized is rails49/detector's. (Its filename is not written
+ * here — the pins in `modelCopy.ts` are the one place that names it.) What
+ * this view reports is agreement between one model and one archive's labels —
+ * **not** an accuracy figure, and not a generalization estimate, which
+ * rails49/detector's `SPEC.md` § Accuracy makes a property of a held-out
+ * protocol over a corpus that does not exist yet.
  *
  * Two surfaces, one behind the other: the report answers "how is it doing on
  * this archive", and reviewing a row opens the queue on that image's
@@ -202,8 +201,8 @@ export class RRDiagnosticsView extends LitElement {
       this._run = {
         kind: 'failed',
         message:
-          `No detector could be loaded from ${DETECTOR_SOURCE}. No model has been published ` +
-          `yet; to use one, link a rails49/detector checkout that has one, then rebuild the UI. ` +
+          `No detector could be loaded from ${DETECTOR_SOURCE}. A build loads the model its ` +
+          `pins in ui/modelCopy.ts name; to use another, set them and rebuild the UI. ` +
           `(${err instanceof Error ? err.message : String(err)})`,
       };
       return;

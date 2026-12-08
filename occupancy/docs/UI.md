@@ -606,7 +606,8 @@ because `tests/ortAssets.test.ts` reads the `wasmPaths` assignment as source tex
 
 `ui/src/detectorSession.ts` is the sole place that calls `loadDetector`. It points
 `ort.env.wasm.wasmPaths` at `/ort/` — the same path everywhere, deployed or not (#15) — then
-loads `DETECTOR_MODEL_URL`. **Two views open a session through it**: the live view's local result
+fetches `DETECTOR_JSON_URL` and loads `DETECTOR_MODEL_URL` with it, or rejects at once where the
+build pins no model. **Two views open a session through it**: the live view's local result
 source (`localModelResultSource.ts`, #330), which runs it per camera frame, and
 `rr-diagnostics-view` over an archive's stills.
 
@@ -622,15 +623,15 @@ the live view keeps its loop running and reports every sensor `unknown`, because
 total and that is a state SPEC names, while the diagnostics view has no partial answer to give and
 says so. Folding that into the loader would take the choice away from both.
 
-**Which model ships is named by the detector package, and the UI names no model file** (#234,
-ADR 0019). It used to be two literals in two files that run in different worlds — a build-time copy
-target in `vite.config.ts` and a run-time fetch here — and the gap between them is invisible to the
+**Which model ships is named by its pins in `ui/modelCopy.ts`** (#430). It used to
+be two literals in two files that run in different worlds — a build-time copy target in
+`vite.config.ts` and a run-time fetch here — and the gap between them is invisible to the
 typechecker *and* to the build: a rename touched one and 404'd the moment the camera came up. The
-build now copies whatever `@rails49/detector/model` resolves to (`ui/modelCopy.ts` names the entry
-and the bundle directory), and the fetch goes to `modelAssets.ts`'s `DETECTOR_MODEL_URL`, built from
-the package's `DETECTOR_MODEL_FILE`. They are two modules so that `vite.config.ts` loads no package
-code. `tests/modelAssets.test.ts` fails if any of these files names
-the filename, and builds the UI with a stand-in at the package's entry to check it lands at the URL.
+build's `detectorModel` plugin puts each pinned file at `bundlePath(pin)`, and `modelAssets.ts` builds
+`DETECTOR_MODEL_URL` and `DETECTOR_JSON_URL` from the same function. `modelCopy.ts` imports nothing,
+so `vite.config.ts` and the browser can both read it. `tests/modelAssets.test.ts` builds the UI
+against a local HTTP server to check that a sha256 that differs stops the build, and that the files,
+the license and the model tag URL land in `models/`.
 
 **The CNN is retained but not loaded, and the bundle no longer carries it.** The classifier
 is in rails49/detector ([SPEC § CNN crops, for the classifier](https://github.com/rails49/detector/blob/main/SPEC.md#cnn-crops-for-the-classifier)), but `ui` does not depend on it and Vite
@@ -672,10 +673,9 @@ would otherwise fall back to — so an unset path fails on a hashed filename wit
 **Do not reintroduce it there** — the duplication was a standing hazard, and nothing in the reduced
 editor needs inference.
 
-Vite copies the model into the bundle only if `@rails49/detector/model` resolves to a file, so
-builds and typechecks must keep working with no model present — a release may carry none
-(`docs/SYSTEM.md` § The model), and a linked checkout may have none. Without it the live view starts, shows the no-model banner and reports every sensor
-`unknown`.
+The build puts a model in the bundle only where the pins name one, so builds and typechecks must
+keep working with empty pins (`docs/SYSTEM.md` § The model). Without a model the live view starts,
+shows the no-model banner and reports every sensor `unknown`.
 
 ## L1 lives in `occupancy.ts` (#231)
 

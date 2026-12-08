@@ -4,7 +4,7 @@ import { R49Archive } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
-import { DETECTOR_MODEL_URL } from '../modelAssets.js';
+import { DETECTOR_MODEL_URL, MODEL_JSON, answerModelJson } from './pinnedModel.js';
 
 // What the detector would find, when it loads. The loop is driven by
 // requestAnimationFrame off a <video> jsdom never gives a readyState to, so
@@ -16,14 +16,15 @@ const detections: Detection[] = [
   { centre: { x: 480, y: 270 }, length: 200, width: 42, angle: 0, class: 'stock', confidence: 0.9 },
 ];
 
-const loadDetector = vi.fn(async (_source: string) => ({
+const loadDetector = vi.fn(async (_source: string, _json: unknown) => ({
   detect: vi.fn(async () => detections),
   dispose: vi.fn(async () => {}),
 }));
 
 vi.mock('@rails49/detector/browser', () => ({
-  loadDetector: (source: string) => loadDetector(source),
+  loadDetector: (source: string, json: unknown) => loadDetector(source, json),
 }));
+vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 // `driftSession`'s IO is mocked rather than exercised: it decodes blobs through
 // `createImageBitmap` and reads pixels back out of a canvas, and jsdom does
@@ -96,6 +97,7 @@ describe('rr-live-view', () => {
   let archive: R49Archive;
 
   beforeEach(() => {
+    answerModelJson();
     loadDetector.mockClear();
     loadDetector.mockImplementation(async () => ({
       detect: vi.fn(async () => detections),
@@ -149,10 +151,10 @@ describe('rr-live-view', () => {
   });
 
   it('loads the detector the bundle ships, and no classifier', async () => {
-    await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    await waitFor(el, () => loadDetector.mock.calls.length > 0);
 
-    // The URL, not a filename: the filename is the detector package's (#234).
-    expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL);
+    expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL, MODEL_JSON);
   });
 
   it('passes the layout sensors and their states down, never markers', async () => {
@@ -177,20 +179,18 @@ describe('rr-live-view', () => {
     loadDetector.mockRejectedValue(new Error(`404 on ${DETECTOR_MODEL_URL}`));
 
     const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
-    // The load goes through `openDetector` since #87, so the rejection reaches
-    // the catch one microtask later than it used to and `updateComplete` alone
-    // can resolve before `_modelError` is set. Flush, then let Lit render.
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await el.updateComplete;
+    // The load goes through `openDetector`, which fetches the JSON file first,
+    // so the rejection lands some turns after the first render.
+    await waitFor(el, () => (el.shadowRoot!.textContent ?? '').includes('No detector loaded'));
 
     const notice = el.shadowRoot!.textContent ?? '';
     expect(notice).to.contain('unknown');
-    expect(notice).to.contain('rails49/detector');
+    expect(notice).to.contain('ui/modelCopy.ts');
   });
 
   it('reports every sensor unknown / no-model when the build shipped no model', async () => {
-    // A clone with no local model builds without one (`modelAssets.test.ts`),
-    // so the fetch 404s. The loop runs anyway, and L1 says why it cannot
+    // A build with empty pins has no model (`modelAssets.test.ts`), so
+    // `openDetector` rejects. The loop runs anyway, and L1 says why it cannot
     // answer rather than reporting the sensors clear.
     archive.getManifest().layout.sensors.push({ id: 'S2abcdefghi', x: 20, y: 80 });
     loadDetector.mockRejectedValue(new Error(`404 on ${DETECTOR_MODEL_URL}`));

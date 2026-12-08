@@ -20,7 +20,10 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { loadDetector } from '@rails49/detector/browser';
 import type { Detector } from '@rails49/detector/browser';
-import { DETECTOR_MODEL_URL } from '../modelAssets.js';
+import { DETECTOR_JSON_URL, DETECTOR_MODEL_URL } from '../modelAssets.js';
+
+/** Why a build that pins no model loads none. */
+const NO_MODEL = 'this build has no detector model: its pins in ui/modelCopy.ts are empty';
 
 /** Set once per page, not once per session — `ort.env` is module-global. */
 let configured = false;
@@ -50,7 +53,7 @@ function configureRuntime(): void {
 }
 
 /**
- * Load the shipped detector.
+ * Load the shipped detector, with the JSON file beside it.
  *
  * Rejects rather than resolving null: an unloaded detector is unrepresentable
  * by design (`loadDetector` is a factory for that reason), and what a *view*
@@ -65,8 +68,11 @@ function configureRuntime(): void {
  */
 export async function openDetector(): Promise<Detector> {
   configureRuntime();
-  return loadDetector(DETECTOR_MODEL_URL);
+  if (!DETECTOR_MODEL_URL || !DETECTOR_JSON_URL) throw new Error(NO_MODEL);
+  const response = await fetch(DETECTOR_JSON_URL);
+  if (!response.ok) throw new Error(`${DETECTOR_JSON_URL}: HTTP ${response.status}`);
+  return loadDetector(DETECTOR_MODEL_URL, await response.json());
 }
 
 /** Where a failed load was pointed, for an error message that can be acted on. */
-export const DETECTOR_SOURCE = DETECTOR_MODEL_URL;
+export const DETECTOR_SOURCE = DETECTOR_MODEL_URL ?? 'nowhere';

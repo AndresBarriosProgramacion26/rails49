@@ -3,7 +3,7 @@ import { R49Archive } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
 import { localModelResultSource } from '../src/localModelResultSource.js';
 import type { SourceFrame } from '../src/liveSources.js';
-import { DETECTOR_MODEL_URL } from '../modelAssets.js';
+import { DETECTOR_MODEL_URL, MODEL_JSON, answerModelJson } from './pinnedModel.js';
 
 // The model's half of the live loop, away from the view (#330). `occupancy()` is
 // the real one: it is pure, it is what makes L1 total, and stubbing it would
@@ -16,11 +16,12 @@ const detections: Detection[] = [
 
 const detect = vi.fn(async (_source: unknown, _frame: unknown, _dpt: number) => detections);
 const dispose = vi.fn(async () => {});
-const loadDetector = vi.fn(async (_source: string) => ({ detect, dispose }));
+const loadDetector = vi.fn(async (_source: string, _json: unknown) => ({ detect, dispose }));
 
 vi.mock('@rails49/detector/browser', () => ({
-  loadDetector: (source: string) => loadDetector(source),
+  loadDetector: (source: string, json: unknown) => loadDetector(source, json),
 }));
+vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 /** What a frame source hands over; nothing here reads a pixel. */
 const frame: SourceFrame = {
@@ -65,6 +66,7 @@ describe('localModelResultSource', () => {
   let logged: { mockRestore(): void };
 
   beforeEach(() => {
+    answerModelJson();
     detect.mockReset();
     detect.mockImplementation(async () => detections);
     dispose.mockClear();
@@ -80,8 +82,7 @@ describe('localModelResultSource', () => {
     const source = localModelResultSource(archive);
 
     expect(await source.open()).toBeNull();
-    // The URL, not a filename: the filename is the detector package's (#234).
-    expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL);
+    expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL, MODEL_JSON);
   });
 
   it('reports why the model is missing, as the message to show', async () => {
@@ -277,6 +278,7 @@ describe('localModelResultSource', () => {
     loadDetector.mockImplementation(() => new Promise(resolve => (land = resolve)));
     const source = localModelResultSource(archive);
     const opening = source.open();
+    await vi.waitFor(() => expect(land).toBeTypeOf('function'));
 
     source.close();
     land({ detect, dispose });

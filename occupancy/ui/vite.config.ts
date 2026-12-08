@@ -1,12 +1,12 @@
-import { defineConfig, type UserConfig, type ViteDevServer } from 'vite';
+import { defineConfig, type Plugin, type UserConfig, type ViteDevServer } from 'vite';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import type { InlineConfig } from 'vitest';
 import fs from 'fs';
-import { createRequire } from 'module';
+import { createHash } from 'crypto';
 import path from 'path';
 import { ORT_WASM_BINARY, ortCopyTargets } from './ortAssets.js';
-import { DETECTOR_MODEL_DEST, DETECTOR_MODEL_ENTRY } from './modelCopy.js';
+import { DETECTOR_JSON, DETECTOR_MODEL_DEST, DETECTOR_ORT, bundlePath, modelTagUrl, splitPin } from './modelCopy.js';
 
 interface VitestConfig extends UserConfig {
   test?: InlineConfig;
@@ -81,85 +81,101 @@ const serveProtoFixtures = {
 };
 
 /**
- * The `vite-plugin-static-copy` target for the detector, or `null` with no
- * local model.
+ * Download a pinned file and check it against the pin's sha256.
  *
- * Resolved through the detector package's `./model` entry, so the filename is
- * the package's (ADR 0019). A published package with no model has no `./model`
- * entry (`ERR_PACKAGE_PATH_NOT_EXPORTED`), and a linked checkout with no model
- * has the entry but not the file (`MODULE_NOT_FOUND`). Either way the build
- * goes on without it and the live view reports every sensor `unknown` /
- * `no-model`. Any other failure stops the build.
- *
- * `src` is relative to `ui/`, which is what the plugin resolves against.
+ * Throws on a failed download or a sha256 that differs, which stops the build.
  */
-export function detectorCopyTarget(
-  resolve: (id: string) => string = createRequire(import.meta.url).resolve,
-): { src: string; dest: string } | null {
-  let file: string;
-  try {
-    file = resolve(DETECTOR_MODEL_ENTRY);
-  } catch (err) {
-    const code = (err as { code?: unknown }).code;
-    if (code === 'MODULE_NOT_FOUND' || code === 'ERR_PACKAGE_PATH_NOT_EXPORTED') return null;
-    throw err;
-  }
-  return { src: path.relative(__dirname, file), dest: DETECTOR_MODEL_DEST };
+async function downloadPinned(pin: string): Promise<Buffer> {
+  const { url, sha256 } = splitPin(pin);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const actual = createHash('sha256').update(bytes).digest('hex');
+  if (actual !== sha256) throw new Error(`${url}: sha256 is ${actual}, the pin names ${sha256}`);
+  return bytes;
 }
 
-const detectorTarget = detectorCopyTarget();
+/** The detector's license, the AGPL, as the installed `@rails49/detector` ships it. */
+const DETECTOR_LICENSE = path.join(__dirname, 'node_modules/@rails49/detector/LICENSE');
 
-export const config: VitestConfig = {
-  base: '/',
-  plugins: [
-    viteStaticCopy({
-      targets: [
-        {
-          src: 'node_modules/@shoelace-style/shoelace/dist/assets',
-          dest: 'shoelace',
-        },
-        ...ortCopyTargets,
-        // The detector, and nothing else: the CNN is retained but no longer
-        // loaded (#7, #85), so shipping it would be 11 MB nothing fetches. The
-        // filename is the detector package's, and `modelAssets.ts` builds the
-        // URL the `loadDetector` call fetches from it.
-        ...(detectorTarget ? [detectorTarget] : []),
-      ],
-    }) as any,
-    dropUnfetchableOrtWasm,
-    serveProtoFixtures,
-    ...(process.env.HTTP ? [] : [basicSsl()]),
-  ],
-  resolve: {
-    dedupe: ['lit', 'lit-html', 'lit-element'],
-  },
-  server: {
-    host: true,
-    fs: {
-      allow: ['..'],
+/**
+ * Put the pinned detector files in the bundle, at `bundlePath`, with the
+ * detector's license and the model tag URL beside them (rails49/.github
+ * `docs/MODELS.md`). Empty pins add nothing. Build only: `pnpm dev` serves no
+ * model.
+ */
+export function detectorModel(pins: { ort: string; json: string }): Plugin {
+  const set = [pins.ort, pins.json].filter(Boolean);
+  let files: { fileName: string; source: Buffer | string }[] = [];
+  return {
+    name: 'rr-detector-model',
+    apply: 'build',
+    async buildStart() {
+      files = [];
+      if (set.length === 0) return;
+      for (const pin of set) files.push({ fileName: bundlePath(pin), source: await downloadPinned(pin) });
+      files.push({ fileName: `${DETECTOR_MODEL_DEST}/LICENSE`, source: fs.readFileSync(DETECTOR_LICENSE) });
+      const tags = [...new Set(set.map(modelTagUrl))];
+      files.push({ fileName: `${DETECTOR_MODEL_DEST}/SOURCE`, source: tags.join('\n') + '\n' });
     },
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
+    generateBundle() {
+      for (const file of files) this.emitFile({ type: 'asset', ...file });
     },
-  },
-  test: {
-    environment: 'jsdom',
-    include: ['tests/**/*.test.ts'],
-    setupFiles: ['tests/setup.ts'],
-    // A run holds at most 4 GB of JS heap in all.
-    maxWorkers: 4,
-    poolOptions: { forks: { execArgv: ['--max-old-space-size=1024'] } },
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          'onnx-vendor': ['onnxruntime-web/wasm'],
+  };
+}
+
+/** The config, with the detector pins it builds with. */
+export function viteConfig(pins = { ort: DETECTOR_ORT, json: DETECTOR_JSON }): VitestConfig {
+  return {
+    base: '/',
+    plugins: [
+      viteStaticCopy({
+        targets: [
+          {
+            src: 'node_modules/@shoelace-style/shoelace/dist/assets',
+            dest: 'shoelace',
+          },
+          ...ortCopyTargets,
+        ],
+      }) as any,
+      detectorModel(pins),
+      dropUnfetchableOrtWasm,
+      serveProtoFixtures,
+      ...(process.env.HTTP ? [] : [basicSsl()]),
+    ],
+    resolve: {
+      dedupe: ['lit', 'lit-html', 'lit-element'],
+    },
+    server: {
+      host: true,
+      fs: {
+        allow: ['..'],
+      },
+      headers: {
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      include: ['tests/**/*.test.ts'],
+      setupFiles: ['tests/setup.ts'],
+      // A run holds at most 4 GB of JS heap in all.
+      maxWorkers: 4,
+      poolOptions: { forks: { execArgv: ['--max-old-space-size=1024'] } },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'onnx-vendor': ['onnxruntime-web/wasm'],
+          },
         },
       },
     },
-  },
-};
+  };
+}
+
+export const config = viteConfig();
 
 export default defineConfig(config);

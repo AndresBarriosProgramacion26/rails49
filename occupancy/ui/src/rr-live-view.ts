@@ -1055,8 +1055,7 @@ export class RRLiveView extends LitElement {
    * Why the source cannot answer at all, in the words that fit who it is.
    *
    * The local case names the one job that failed and the command that fixes it:
-   * the model is this build's, so "link a rails49/detector checkout" is
-   * actionable. A service's failure is its own — a manifest that would not read
+   * the model is this build's, so "set the pins and rebuild" is actionable. A service's failure is its own — a manifest that would not read
    * — and inventing a local cause for it would send the reader to the wrong
    * place (#331).
    */
@@ -1069,9 +1068,9 @@ export class RRLiveView extends LitElement {
       </div>`;
     }
     return html`<div class="notice">
-      No detector loaded, so every sensor reads <strong>unknown</strong>. No model has been
-      published yet; to run one, link a rails49/detector checkout that has one, then rebuild
-      the UI. (${this._sourceError})
+      No detector loaded, so every sensor reads <strong>unknown</strong>. A build loads the
+      model its pins in ui/modelCopy.ts name; to run another, set them and rebuild the UI.
+      (${this._sourceError})
     </div>`;
   }
 

@@ -16,6 +16,7 @@ import type {
 import type { SensorState } from '../src/occupancy.js';
 import { occupancyService } from '../src/occupancyService.js';
 import { jsonAnswer, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
+import { answerModelJson } from './pinnedModel.js';
 
 // The live view against **fake** sources (#330), which is the half
 // `rr-live-view.test.ts` cannot reach: that file drives the camera and the
@@ -41,6 +42,7 @@ const loadDetector = vi.fn(async (_source: string) => ({
 vi.mock('@rails49/detector/browser', () => ({
   loadDetector: (source: string) => loadDetector(source),
 }));
+vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 // As in `rr-live-view.test.ts`: the IO is stubbed and the arithmetic is real,
 // so a measurement past the layout's tolerance still has to travel through
@@ -141,6 +143,7 @@ describe('rr-live-view with sources of its own', () => {
   let archive: R49Archive;
 
   beforeEach(() => {
+    answerModelJson();
     loadDetector.mockClear();
     check.mockClear();
     check.mockImplementation(async () => ({ displacementPx: 0, refIndex: 0 }));
@@ -1207,7 +1210,7 @@ describe('rr-live-view with sources of its own', () => {
 
   it('runs on the camera and the shipped model when given none', async () => {
     const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
-    await el.updateComplete;
+    await waitFor(el, () => loadDetector.mock.calls.length > 0);
 
     expect(loadDetector).toHaveBeenCalledTimes(1);
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;

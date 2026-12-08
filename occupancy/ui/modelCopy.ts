@@ -1,20 +1,40 @@
 /**
- * Where the build finds the model, and where in the bundle it puts it.
+ * The detector model the bundle ships: its pins, and where in the bundle each
+ * file goes.
  *
- * The build-time half of `modelAssets.ts`, split out because `vite.config.ts`
- * imports it and loads no package code. This module imports nothing.
+ * A pin is one file of a model tag and its sha256, in the shape rails49/.github
+ * `docs/MODELS.md` gives, and Renovate moves it. The build (`vite.config.ts`)
+ * downloads each pinned file, checks its sha256, and puts it at `bundlePath`,
+ * with the detector's license and the model tag URL beside it. The browser
+ * (`modelAssets.ts`) fetches it from the same path. An empty pin builds with no
+ * model, and the live view reports every sensor `unknown` / `no-model`.
+ *
+ * `vite.config.ts` and the browser both import this module, so it imports
+ * nothing.
  */
 
-/**
- * The package entry the build resolves to find the model (ADR 0019).
- *
- * A package version without a model has no `./model` entry (0.0.x has none).
- * The copy is conditional on the entry resolving, so a build with no model
- * succeeds and the live view reports every sensor `unknown` / `no-model`
- * rather than failing to start. That is what keeps `bin/test.sh` runnable
- * without downloading anything.
- */
-export const DETECTOR_MODEL_ENTRY = '@rails49/detector/model';
+/** The detector's browser model, `detector_int8.ort`. */
+export const DETECTOR_ORT = '';
 
-/** The bundle directory the build copies the model into. */
+/** The JSON file beside it, `detector.json`. */
+export const DETECTOR_JSON = '';
+
+/** The bundle directory the model's files go into. */
 export const DETECTOR_MODEL_DEST = 'models';
+
+/** The URL a pin downloads, and the sha256 it names. */
+export function splitPin(pin: string): { url: string; sha256: string } {
+  const [url, sha256] = pin.split('#sha256=');
+  return { url, sha256 };
+}
+
+/** Where in the bundle a pinned file goes: the model directory, under the file's own name. */
+export function bundlePath(pin: string): string {
+  const { url } = splitPin(pin);
+  return `${DETECTOR_MODEL_DEST}/${url.slice(url.lastIndexOf('/') + 1)}`;
+}
+
+/** The model tag's page, which the bundle names beside the model. */
+export function modelTagUrl(pin: string): string {
+  return splitPin(pin).url.replace(/\/releases\/download\/([^/]+)\/[^/]+$/, '/releases/tag/$1');
+}
