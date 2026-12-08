@@ -13,7 +13,9 @@ from classifier.export import export
 DPT = 17.9375
 
 
-def write_archive(path: Path, px_per_mm: float = 2, p1_y: float = 100) -> None:
+def write_archive(
+    path: Path, px_per_mm: float = 2, p1_y: float = 100, folder: bool = False
+) -> None:
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
     car = {
@@ -25,6 +27,7 @@ def write_archive(path: Path, px_per_mm: float = 2, p1_y: float = 100) -> None:
     }
     manifest = {
         "version": 4,
+        "id": "a",
         "layout": {
             "scale": "N",
             "calibration": {
@@ -48,15 +51,25 @@ def write_archive(path: Path, px_per_mm: float = 2, p1_y: float = 100) -> None:
             {"filename": "open.jpg", "labels": [car]},
         ],
     }
+    files = {
+        "manifest.json": json.dumps(manifest).encode(),
+        "done.jpg": jpeg.getvalue(),
+        "open.jpg": jpeg.getvalue(),
+    }
+    if folder:
+        path.mkdir()
+        for name, data in files.items():
+            (path / name).write_bytes(data)
+        return
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("manifest.json", json.dumps(manifest))
-        z.writestr("done.jpg", jpeg.getvalue())
-        z.writestr("open.jpg", jpeg.getvalue())
+        for name, data in files.items():
+            z.writestr(name, data)
 
 
-def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path):
+@pytest.mark.parametrize("folder", [False, True], ids=["zip", "folder"])
+def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, folder: bool):
     archive = tmp_path / "layout.r49"
-    write_archive(archive)
+    write_archive(archive, folder=folder)
     out = tmp_path / "out"
 
     export([archive], out, [DPT / 2])

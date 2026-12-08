@@ -1089,7 +1089,7 @@ requires-dist = [
     { name = "onnxscript", marker = "extra == 'train'", specifier = ">=0.7.2" },
     { name = "openvino", marker = "extra == 'openvino'", specifier = ">=2026.4" },
     { name = "pillow", marker = "extra == 'train'", specifier = ">=12.0" },
-    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.2.0" },
+    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.4.0" },
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.15.0" },
     { name = "torchvision", marker = "extra == 'train'", specifier = ">=0.29.2" },
 ]
@@ -1106,14 +1106,14 @@ dev = [
 
 [[package]]
 name = "rails49-r49"
-version = "0.2.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ca/87/46443f3184a3eb1c3a35a2869a6b1945455ce0a98ccade419ad42c7de028/rails49_r49-0.2.0.tar.gz", hash = "sha256:1fae024211a171048947d51914e119201395b85125f986efd2eb03459e09627b", size = 51599, upload-time = "2026-11-03T11:42:31.362Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bc/ce/82016c5128a1075d9a1926cb92f805b2ee772d2761fab1ef91198c69e13a/rails49_r49-0.4.0.tar.gz", hash = "sha256:e33061e11fb81f4d8868aeabd4152bf364728a1ec815c3024b8592d21ef12923", size = 58053, upload-time = "2026-11-10T09:28:35.005Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3c/18/5a0ad21e3f402b319f3e58b8bd81cf0bc44996398353722f1de952f8920e/rails49_r49-0.2.0-py3-none-any.whl", hash = "sha256:bf58eadfb8bbc0e395dee982e1992fae41fc32fa183246e18f6f1f88e492f7cf", size = 16074, upload-time = "2026-11-03T11:42:29.924Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/19/273f4980385428c35fbd9e8606710ca81b3103c786b365f6cdf07719c2c1/rails49_r49-0.4.0-py3-none-any.whl", hash = "sha256:fe575f03aea22191ee9a2e4fd3b9f98c4335ea5796e1029a651e2cf65411719b", size = 18514, upload-time = "2026-11-10T09:28:33.817Z" },
 ]
 
 [[package]]

@@ -23,6 +23,7 @@ def manifest(
         json.dumps(
             {
                 "version": 4,
+                "id": "a",
                 "layout": {
                     "scale": "N",
                     "calibration": {
