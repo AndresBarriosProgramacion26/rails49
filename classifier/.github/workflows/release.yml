@@ -1,6 +1,6 @@
 # A pushed tag vX.Y.Z publishes rails49-classifier to PyPI through trusted
-# publishing, then makes a GitHub Release that names the model. The steps a
-# person takes are in docs/releasing.md.
+# publishing, then makes a GitHub Release. The steps a person takes are in
+# docs/releasing.md.
 name: release
 
 on:
@@ -79,6 +79,4 @@ jobs:
 
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          model=$(basename src/classifier/model/*.onnx .onnx)
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "Model: $model"
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

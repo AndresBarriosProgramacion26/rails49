@@ -7,7 +7,7 @@ import torch
 from PIL import Image
 from torch import nn
 
-from classifier import Classifier, Sensor
+from classifier import FORMAT, Classifier, Sensor
 from classifier.cut import Shape
 from classifier.train import Setup, run
 
@@ -73,6 +73,7 @@ def test_training_writes_beside_each_model_the_json_file_that_run_time_reads(tmp
     for archive in ("a", "b"):
         assert (out / f"tiny-{archive}.onnx").exists()
         assert json.loads((out / f"tiny-{archive}.json").read_text()) == {
+            "format": FORMAT,
             "across_g": 2.0,
             "along_g": 4.0,
             "dpt": 8.0,

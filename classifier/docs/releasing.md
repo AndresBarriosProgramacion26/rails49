@@ -1,7 +1,7 @@
 # Releasing the package
 
 A tag `vX.Y.Z` on `main` publishes `rails49-classifier` to PyPI with version
-`X.Y.Z`, then makes a GitHub Release with generated notes that name the model.
+`X.Y.Z`, then makes a GitHub Release with generated notes.
 
 1. In a pull request, set the version in `pyproject.toml`.
 2. Merge it.
@@ -39,12 +39,8 @@ PyPI needs a trusted publisher before the first tag. Add a pending publisher at
 
 ## The model
 
-The wheel holds one model, in `src/classifier/model/`: an ONNX file and the JSON
-file `uv run train` writes beside it. To change it, replace both files and set
-`MODEL` in `src/classifier/runtime.py`.
-
 A release that changes the model states, in its notes, false clear and false
-occupied at the packaged threshold, with 95% intervals from resampling
+occupied at the model's threshold, with 95% intervals from resampling
 placements. They are counted per (held-out image, position) along all labeled
 track, and given overall, by region and by distance from the image center. The
 goals are false clear ≤ 0.1% and false occupied ≤ 1%. A model that misses them

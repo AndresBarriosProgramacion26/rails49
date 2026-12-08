@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 import pytest
+from graphs import write_model
 from PIL import Image, ImageDraw
 
 from classifier import Classifier, Sensor
@@ -93,10 +94,12 @@ def test_each_patch_pixel_has_the_value_the_shared_case_states(case: dict[str, A
 
 
 @pytest.mark.parametrize("case", SHARED["cases"], ids=ids)
-def test_a_sensor_gets_the_patch_the_shared_case_states_or_none(case: dict[str, Any]):
+def test_a_sensor_gets_the_patch_the_shared_case_states_or_none(
+    case: dict[str, Any], tmp_path: Path
+):
     sensor = Sensor("s", **case["sensor"])
 
-    result = Classifier().score(shared_frame(), [sensor], case["dpt"])["s"]
+    result = Classifier(write_model(tmp_path)).score(shared_frame(), [sensor], case["dpt"])["s"]
 
     if case["samples"] is None:
         assert result.patch is None and result.p_occupied is None

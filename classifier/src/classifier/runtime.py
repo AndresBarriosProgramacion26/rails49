@@ -16,8 +16,8 @@ import numpy.typing as npt
 
 from .cut import Shape, cut
 
-MODEL = Path(__file__).parent / "model" / "2x-ceiling-2026-10-29.onnx"
-"""The packaged model."""
+FORMAT = 1
+"""The format of the JSON file beside a model that this runtime reads."""
 
 Engine = Literal["onnxruntime", "openvino"]
 _Run = Callable[[npt.NDArray[np.floating]], Any]
@@ -44,14 +44,16 @@ class Result:
 
 
 class Classifier:
-    """Scores frames with the ONNX file ``model``. ``engine`` is imported when
+    """Scores frames with the ONNX file ``model``. A model whose JSON file does not
+    state ``FORMAT`` is refused with a ``ValueError``. ``engine`` is imported when
     chosen. ``device`` is an OpenVINO device name; onnxruntime runs on the CPU.
     OpenVINO runs in 32-bit floats, as onnxruntime does."""
 
-    def __init__(
-        self, model: Path = MODEL, engine: Engine = "onnxruntime", device: str = "CPU"
-    ) -> None:
+    def __init__(self, model: Path, engine: Engine = "onnxruntime", device: str = "CPU") -> None:
         settings = json.loads(model.with_suffix(".json").read_text())
+        found = settings.get("format")
+        if found != FORMAT:
+            raise ValueError(f"{model} states format {found!r}; this runtime reads format {FORMAT}")
         self._threshold: float = settings["threshold"]
         self._shape = Shape(settings["across_g"], settings["along_g"], settings["dpt"])
         self._run = _scorer(model, engine, device)

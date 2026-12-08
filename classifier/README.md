@@ -5,25 +5,27 @@ The classifier sometimes reports a car that is not there, and sometimes misses o
 
 ## Python package
 
-`rails49-classifier` cuts patches from a frame and scores them with an ONNX model. It runs without Torch.
+`rails49-classifier` cuts patches from a frame and scores them with an ONNX model. It runs without Torch. The wheel holds no model.
 
 ```python
+from pathlib import Path
+
 from classifier import Classifier, Sensor
 
-model = Classifier()  # The packaged model, on onnxruntime.
+model = Classifier(Path("model.onnx"))  # On onnxruntime.
 results = model.score(frame, [Sensor("s1", x=812.0, y=440.5, heading=0.3)], dpt=16.0)
 occupied = results["s1"].p_occupied >= model.threshold
 ```
 
 `src/classifier/runtime.py` describes the arguments and results.
 
-- `Classifier(path)` loads another model.
-- `Classifier(engine="openvino", device="GPU")` runs on OpenVINO. Install the `openvino` extra.
+- A model is an ONNX file and the JSON file beside it, as `uv run train` writes them. The JSON file's `format` must be the one the runtime reads, `classifier.FORMAT`, or the model is refused at load.
+- `Classifier(path, engine="openvino", device="GPU")` runs on OpenVINO. Install the `openvino` extra.
 
 The training code needs the `train` extra.
 
 ## Development
 
 - `bin/test.sh` runs the checks and tests a change must pass.
-- `bin/check-wheel.sh <out>` builds the wheel into `<out>` and scores a frame with it, installed alone with no extras.
+- `bin/check-wheel.sh <out>` builds the wheel into `<out>`, checks it holds no model, and scores a frame with it and a generated model, installed alone with no extras.
 - `docs/releasing.md` describes a release.
