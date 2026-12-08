@@ -13,11 +13,18 @@
  * nothing.
  */
 
-/** The detector's browser model, `detector_int8.ort`. */
+/** The detector's browser model, `DETECTOR_ORT_FILE`. */
 export const DETECTOR_ORT = '';
 
-/** The JSON file beside it, `detector.json`. */
+/** The JSON file beside it, `DETECTOR_JSON_FILE`. */
 export const DETECTOR_JSON = '';
+
+/** The detector's two pins, as the build takes them. */
+export type DetectorPins = { ort: string; json: string };
+
+/** The names a detector model tag gives its two files (rails49/.github `docs/MODELS.md`). */
+export const DETECTOR_ORT_FILE = 'detector_int8.ort';
+export const DETECTOR_JSON_FILE = 'detector.json';
 
 /** The bundle directory the model's files go into. */
 export const DETECTOR_MODEL_DEST = 'models';

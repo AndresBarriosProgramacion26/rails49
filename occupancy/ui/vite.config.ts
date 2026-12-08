@@ -6,7 +6,15 @@ import fs from 'fs';
 import { createHash } from 'crypto';
 import path from 'path';
 import { ORT_WASM_BINARY, ortCopyTargets } from './ortAssets.js';
-import { DETECTOR_JSON, DETECTOR_MODEL_DEST, DETECTOR_ORT, bundlePath, modelTagUrl, splitPin } from './modelCopy.js';
+import {
+  DETECTOR_JSON,
+  DETECTOR_MODEL_DEST,
+  DETECTOR_ORT,
+  bundlePath,
+  modelTagUrl,
+  splitPin,
+  type DetectorPins,
+} from './modelCopy.js';
 
 interface VitestConfig extends UserConfig {
   test?: InlineConfig;
@@ -104,18 +112,18 @@ const DETECTOR_LICENSE = path.join(__dirname, 'node_modules/@rails49/detector/LI
  * `docs/MODELS.md`). Empty pins add nothing. Build only: `pnpm dev` serves no
  * model.
  */
-export function detectorModel(pins: { ort: string; json: string }): Plugin {
-  const set = [pins.ort, pins.json].filter(Boolean);
+export function detectorModel(pins: DetectorPins): Plugin {
+  const pinned = [pins.ort, pins.json].filter(Boolean);
   let files: { fileName: string; source: Buffer | string }[] = [];
   return {
     name: 'rr-detector-model',
     apply: 'build',
     async buildStart() {
       files = [];
-      if (set.length === 0) return;
-      for (const pin of set) files.push({ fileName: bundlePath(pin), source: await downloadPinned(pin) });
+      if (pinned.length === 0) return;
+      for (const pin of pinned) files.push({ fileName: bundlePath(pin), source: await downloadPinned(pin) });
       files.push({ fileName: `${DETECTOR_MODEL_DEST}/LICENSE`, source: fs.readFileSync(DETECTOR_LICENSE) });
-      const tags = [...new Set(set.map(modelTagUrl))];
+      const tags = [...new Set(pinned.map(modelTagUrl))];
       files.push({ fileName: `${DETECTOR_MODEL_DEST}/SOURCE`, source: tags.join('\n') + '\n' });
     },
     generateBundle() {
@@ -125,7 +133,7 @@ export function detectorModel(pins: { ort: string; json: string }): Plugin {
 }
 
 /** The config, with the detector pins it builds with. */
-export function viteConfig(pins = { ort: DETECTOR_ORT, json: DETECTOR_JSON }): VitestConfig {
+export function viteConfig(pins: DetectorPins = { ort: DETECTOR_ORT, json: DETECTOR_JSON }): VitestConfig {
   return {
     base: '/',
     plugins: [

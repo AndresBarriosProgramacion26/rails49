@@ -1055,9 +1055,10 @@ export class RRLiveView extends LitElement {
    * Why the source cannot answer at all, in the words that fit who it is.
    *
    * The local case names the one job that failed and the command that fixes it:
-   * the model is this build's, so "set the pins and rebuild" is actionable. A service's failure is its own — a manifest that would not read
-   * — and inventing a local cause for it would send the reader to the wrong
-   * place (#331).
+   * the model is this build's, so "set the pins and rebuild" is actionable. A
+   * service's failure is its own — a manifest that would not read — and
+   * inventing a local cause for it would send the reader to the wrong place
+   * (#331).
    */
   private _renderSourceError() {
     if (this._sourceError === null) return '';

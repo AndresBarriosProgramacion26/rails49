@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DETECTOR_JSON_URL, DETECTOR_MODEL_URL, MODEL_JSON } from './pinnedModel.js';
 
 // `tests/ortAssets.test.ts` pins this module as **source text** — that the
 // `wasmPaths` assignment exists, that it names `/ort/`, and that no view
@@ -18,9 +19,6 @@ vi.mock('@rails49/detector/browser', () => ({
   loadDetector: (source: string, json: unknown) => loadDetector(source, json),
 }));
 
-const MODEL_URL = '/models/detector_int8.ort';
-const JSON_URL = '/models/detector.json';
-const MODEL_JSON = { format: 'detector-1' };
 
 /** What the browser gets for the JSON file beside the model. */
 const fetchJson = vi.fn(async (_url: string) => new Response(JSON.stringify(MODEL_JSON)));
@@ -35,8 +33,8 @@ const fetchJson = vi.fn(async (_url: string) => new Response(JSON.stringify(MODE
 async function freshSession(pinned = true) {
   vi.resetModules();
   vi.doMock('../modelAssets.js', () => ({
-    DETECTOR_MODEL_URL: pinned ? MODEL_URL : null,
-    DETECTOR_JSON_URL: pinned ? JSON_URL : null,
+    DETECTOR_MODEL_URL: pinned ? DETECTOR_MODEL_URL : null,
+    DETECTOR_JSON_URL: pinned ? DETECTOR_JSON_URL : null,
   }));
   const ort = await import('onnxruntime-web/wasm');
   ort.env.wasm.wasmPaths = undefined;
@@ -84,15 +82,15 @@ describe('detectorSession', () => {
 
     await openDetector();
 
-    expect(fetchJson).toHaveBeenCalledWith(JSON_URL);
-    expect(loadDetector).toHaveBeenCalledWith(MODEL_URL, MODEL_JSON);
+    expect(fetchJson).toHaveBeenCalledWith(DETECTOR_JSON_URL);
+    expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL, MODEL_JSON);
   });
 
   it('rejects when the JSON file does not load', async () => {
     const { openDetector } = await freshSession();
     fetchJson.mockResolvedValueOnce(new Response('', { status: 404 }));
 
-    await expect(openDetector()).rejects.toThrow(`${JSON_URL}: HTTP 404`);
+    await expect(openDetector()).rejects.toThrow(`${DETECTOR_JSON_URL}: HTTP 404`);
     expect(loadDetector).not.toHaveBeenCalled();
   });
 
@@ -110,7 +108,7 @@ describe('detectorSession', () => {
     // URL actually fetched rather than a description of it.
     const { DETECTOR_SOURCE } = await freshSession();
 
-    expect(DETECTOR_SOURCE).to.equal(MODEL_URL);
+    expect(DETECTOR_SOURCE).to.equal(DETECTOR_MODEL_URL);
   });
 
   it('says it looked nowhere where the build pins no model', async () => {

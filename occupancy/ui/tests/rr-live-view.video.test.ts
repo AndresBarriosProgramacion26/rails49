@@ -6,7 +6,7 @@ import type { Detection } from '@rails49/detector';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
 import type { FrameSource, ResultContext, ResultSource, SourceFrame } from '../src/liveSources.js';
-import { answerModelJson } from './pinnedModel.js';
+import { answerModelJson, detectorFinding, loadDetector } from './pinnedModel.js';
 
 // The live view playing a **video file** (#286), through the real
 // `videoFileFrameSource`: the camera is swapped out for a file somebody picked,
@@ -26,14 +26,7 @@ const detections: Detection[] = [
   { centre: { x: 50, y: 50 }, length: 60, width: 42, angle: 0, class: 'stock', confidence: 0.9 },
 ];
 
-const loadDetector = vi.fn(async (_source: string) => ({
-  detect: vi.fn(async () => detections),
-  dispose: vi.fn(async () => {}),
-}));
-
-vi.mock('@rails49/detector/browser', () => ({
-  loadDetector: (source: string) => loadDetector(source),
-}));
+vi.mock('@rails49/detector/browser', () => import('./pinnedModel.js'));
 vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 const check = vi.fn(async () => ({ displacementPx: 0, refIndex: 0 }));
@@ -131,10 +124,7 @@ describe('rr-live-view playing a video file', () => {
     loadDetector.mockClear();
     // The implementation too, not just the calls: one case below holds the load
     // open, and `mockClear` would leave that hanging for every case after it.
-    loadDetector.mockImplementation(async () => ({
-      detect: vi.fn(async () => detections),
-      dispose: vi.fn(async () => {}),
-    }));
+    loadDetector.mockImplementation(async () => detectorFinding(detections));
     check.mockClear();
     check.mockImplementation(async () => ({ displacementPx: 0, refIndex: 0 }));
     openDriftCheck.mockClear();

@@ -623,13 +623,11 @@ the live view keeps its loop running and reports every sensor `unknown`, because
 total and that is a state SPEC names, while the diagnostics view has no partial answer to give and
 says so. Folding that into the loader would take the choice away from both.
 
-**Which model ships is named by its pins in `ui/modelCopy.ts`** (#430). It used to
-be two literals in two files that run in different worlds — a build-time copy target in
-`vite.config.ts` and a run-time fetch here — and the gap between them is invisible to the
-typechecker *and* to the build: a rename touched one and 404'd the moment the camera came up. The
-build's `detectorModel` plugin puts each pinned file at `bundlePath(pin)`, and `modelAssets.ts` builds
-`DETECTOR_MODEL_URL` and `DETECTOR_JSON_URL` from the same function. `modelCopy.ts` imports nothing,
-so `vite.config.ts` and the browser can both read it. `tests/modelAssets.test.ts` builds the UI
+**Which model ships is named by its pins in `ui/modelCopy.ts`** (#430). The build's
+`detectorModel` plugin puts each pinned file at `bundlePath(pin)`, and `modelAssets.ts` builds
+`DETECTOR_MODEL_URL` and `DETECTOR_JSON_URL` from the same function, so the build-time copy and the
+run-time fetch name the same files. `modelCopy.ts` imports nothing, so `vite.config.ts` and the
+browser can both read it. It also names the two files a model tag gives, which the tests import. `tests/modelAssets.test.ts` builds the UI
 against a local HTTP server to check that a sha256 that differs stops the build, and that the files,
 the license and the model tag URL land in `models/`.
 

@@ -9,7 +9,13 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { bundleUrl } from '../modelAssets.js';
-import { DETECTOR_JSON, DETECTOR_ORT } from '../modelCopy.js';
+import {
+  DETECTOR_JSON,
+  DETECTOR_JSON_FILE,
+  DETECTOR_ORT,
+  DETECTOR_ORT_FILE,
+  type DetectorPins,
+} from '../modelCopy.js';
 
 // The build downloads the detector's files by the pins in `ui/modelCopy.ts`
 // (rails49/.github `docs/MODELS.md`). These tests build the UI with pins that
@@ -42,7 +48,7 @@ beforeAll(async () => {
 afterAll(() => server.close());
 
 /** Build the UI as `pnpm build` does, with these pins, into a directory of its own. */
-async function buildWith(pins: { ort: string; json: string }, outDir: string) {
+async function buildWith(pins: DetectorPins, outDir: string) {
   const { build } = await import('vite');
   const { viteConfig } = await import('../vite.config.js');
   const config = viteConfig(pins);
@@ -109,8 +115,8 @@ describe('the pins', () => {
       /^https:\/\/github\.com\/rails49\/detector\/releases\/download\/model-\d{4}-\d{2}-\d{2}[a-z]?\/[^#\s'"]+#sha256=[0-9a-f]{64}$/;
     expect(DETECTOR_ORT === '' || shape.test(DETECTOR_ORT), DETECTOR_ORT).toBe(true);
     expect(DETECTOR_JSON === '' || shape.test(DETECTOR_JSON), DETECTOR_JSON).toBe(true);
-    if (DETECTOR_ORT) expect(DETECTOR_ORT).toMatch(/\/detector_int8\.ort#/);
-    if (DETECTOR_JSON) expect(DETECTOR_JSON).toMatch(/\/detector\.json#/);
+    if (DETECTOR_ORT) expect(DETECTOR_ORT).toContain(`/${DETECTOR_ORT_FILE}#`);
+    if (DETECTOR_JSON) expect(DETECTOR_JSON).toContain(`/${DETECTOR_JSON_FILE}#`);
   });
 
   it('give the browser the path the build puts each file at, or none', () => {

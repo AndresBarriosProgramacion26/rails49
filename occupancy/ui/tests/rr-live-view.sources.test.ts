@@ -16,7 +16,7 @@ import type {
 import type { SensorState } from '../src/occupancy.js';
 import { occupancyService } from '../src/occupancyService.js';
 import { jsonAnswer, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
-import { answerModelJson } from './pinnedModel.js';
+import { answerModelJson, detectorFinding, loadDetector } from './pinnedModel.js';
 
 // The live view against **fake** sources (#330), which is the half
 // `rr-live-view.test.ts` cannot reach: that file drives the camera and the
@@ -34,14 +34,7 @@ const sensorStates = new Map<string, SensorState>([
   ['S1abcdefghi', { state: 'occupied', confidence: 0.9, detection: detections[0] }],
 ]);
 
-const loadDetector = vi.fn(async (_source: string) => ({
-  detect: vi.fn(async () => detections),
-  dispose: vi.fn(async () => {}),
-}));
-
-vi.mock('@rails49/detector/browser', () => ({
-  loadDetector: (source: string) => loadDetector(source),
-}));
+vi.mock('@rails49/detector/browser', () => import('./pinnedModel.js'));
 vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 // As in `rr-live-view.test.ts`: the IO is stubbed and the arithmetic is real,
@@ -145,6 +138,7 @@ describe('rr-live-view with sources of its own', () => {
   beforeEach(() => {
     answerModelJson();
     loadDetector.mockClear();
+    loadDetector.mockImplementation(async () => detectorFinding(detections));
     check.mockClear();
     check.mockImplementation(async () => ({ displacementPx: 0, refIndex: 0 }));
     openDriftCheck.mockClear();

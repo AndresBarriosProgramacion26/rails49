@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DETECTOR_MODEL_URL, MODEL_JSON } from './pinnedModel.js';
 import {
   CLOUDFLARE_MAX_FILE_BYTES,
   ORT_WASM_BINARY,
@@ -157,7 +158,7 @@ describe('ORT wasm assets', () => {
     const previous = ort.env.wasm.wasmPaths;
     ort.env.wasm.wasmPaths = undefined;
     try {
-      await expect(loadDetector('/models/detector_int8.ort', { format: 'detector-1' })).rejects.toThrow(/wasmPaths/);
+      await expect(loadDetector(DETECTOR_MODEL_URL, MODEL_JSON)).rejects.toThrow(/wasmPaths/);
     } finally {
       ort.env.wasm.wasmPaths = previous;
     }

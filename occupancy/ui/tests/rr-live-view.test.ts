@@ -4,7 +4,7 @@ import { R49Archive } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
-import { DETECTOR_MODEL_URL, MODEL_JSON, answerModelJson } from './pinnedModel.js';
+import { DETECTOR_MODEL_URL, MODEL_JSON, answerModelJson, detectorFinding, loadDetector } from './pinnedModel.js';
 
 // What the detector would find, when it loads. The loop is driven by
 // requestAnimationFrame off a <video> jsdom never gives a readyState to, so
@@ -16,14 +16,7 @@ const detections: Detection[] = [
   { centre: { x: 480, y: 270 }, length: 200, width: 42, angle: 0, class: 'stock', confidence: 0.9 },
 ];
 
-const loadDetector = vi.fn(async (_source: string, _json: unknown) => ({
-  detect: vi.fn(async () => detections),
-  dispose: vi.fn(async () => {}),
-}));
-
-vi.mock('@rails49/detector/browser', () => ({
-  loadDetector: (source: string, json: unknown) => loadDetector(source, json),
-}));
+vi.mock('@rails49/detector/browser', () => import('./pinnedModel.js'));
 vi.mock('../modelAssets.js', () => import('./pinnedModel.js'));
 
 // `driftSession`'s IO is mocked rather than exercised: it decodes blobs through
@@ -99,10 +92,7 @@ describe('rr-live-view', () => {
   beforeEach(() => {
     answerModelJson();
     loadDetector.mockClear();
-    loadDetector.mockImplementation(async () => ({
-      detect: vi.fn(async () => detections),
-      dispose: vi.fn(async () => {}),
-    }));
+    loadDetector.mockImplementation(async () => detectorFinding(detections));
 
     archive = new R49Archive();
     archive.setManifest({
