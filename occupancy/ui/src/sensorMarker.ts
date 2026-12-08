@@ -2,13 +2,13 @@ import { svg, css } from 'lit';
 import type { SVGTemplateResult, CSSResult } from 'lit';
 import type { Sensor } from '@rails49/r49';
 import type { SensorState, UnknownReason } from './occupancy.js';
-import { placeLabel } from './geometry.js';
+import { estimateLabelWidthPx } from './geometry.js';
 import type { FrameSize } from './geometry.js';
 import { HIGHLIGHT_CLASS } from './highlight.js';
 
 /**
- * Sensor rendering for SVG: a ringed diamond labelled with its name, or with
- * its id when it has none.
+ * Sensor rendering for SVG: a ringed diamond with its name, or its id when it
+ * has none, to its right and level with it.
  *
  * A module rather than a custom element, like `marker.ts` and
  * `calibrationMarker.ts` — custom elements break the SVG namespace when nested
@@ -93,12 +93,12 @@ export const sensorMarkerStyles: CSSResult = css`
     stroke-width: 3;
     paint-order: stroke;
     /* Monospace is what makes the label's width estimable without measuring
-       it — placeLabel counts characters. Changing this face changes what the
-       edge flip is deciding against. */
+       it — estimateLabelWidthPx counts characters. Changing this face changes
+       what the edge flip is deciding against. */
     font-family: var(--sl-font-mono, monospace);
-    /* text-anchor and dominant-baseline are deliberately absent: the edge flip
+    /* text-anchor and dominant-baseline are deliberately absent: renderSensor
        sets both per element, and a rule here would beat the presentation
-       attribute and pin every label to one corner. */
+       attribute. */
   }
 `;
 
@@ -122,6 +122,9 @@ export const sensorMarkerStyles: CSSResult = css`
  * non-scaling strokes at a small size merge into a blob.
  */
 const MIN_CORE_RADIUS_PX = 1.5;
+
+/** Gap between the diamond's side corner and its name, in font sizes. */
+const LABEL_GAP_EM = 0.3;
 
 export function sensorLabelText(sensor: Sensor): string {
   const name = sensor.name?.trim();
@@ -195,14 +198,14 @@ export function stateText(state: SensorState): string {
 }
 
 /**
- * A sensor as a ringed diamond labelled with its name or id.
+ * A sensor as a ringed diamond, with its name or id to its right.
  *
  * @param sensor The sensor, in image pixels.
  * @param size The diamond's diameter and the label's font size, both in image
  *   pixels and deliberately unrelated — see {@link SensorSymbolSize}.
  * @param frame The image's bounds, `rr-viewer`'s `resolution`. Only the label
- *   reads it, to flip inwards at an edge instead of being clipped; the diamond
- *   is drawn on its pixel wherever that pixel is.
+ *   reads it, to go on the diamond's left near the right edge instead of being
+ *   clipped; the diamond is drawn on its pixel wherever that pixel is.
  * @param highlighted Whether a reveal is pointing at this sensor (#37) — the
  *   shared glow from `highlight.ts`, on the group so the label is lit with it.
  * @param state This sensor's L1 state, or `null` where nothing is reading it —
@@ -210,13 +213,16 @@ export function stateText(state: SensorState): string {
  *   whole {@link SensorState} rather than the bare tag so `unknown` can say
  *   *why* in its tooltip: "outside the frame" and "no model loaded" want
  *   different things done about them, and the colour cannot tell them apart.
+ * @param named Whether to draw the name. The editor shows names only under the
+ *   Sensor tool (#420).
  */
 export function renderSensor(
   sensor: Sensor,
   size: SensorSymbolSize,
   frame: FrameSize,
   highlighted = false,
-  state: SensorState | null = null
+  state: SensorState | null = null,
+  named = true
 ): SVGTemplateResult {
   const { x, y } = sensor;
   const arm = size.diameterPx / 2;
@@ -225,10 +231,10 @@ export function renderSensor(
   const core = Math.max(size.diameterPx * 0.12, MIN_CORE_RADIUS_PX);
 
   const label = sensorLabelText(sensor);
-  // The gap follows the label, not the diamond: it separates text from symbol,
-  // and a world-scaled gap would put the name inside a large sensor and a track
-  // away from a small one.
-  const placement = placeLabel({ x, y }, label, size.labelPx, size.labelPx * 0.7, frame);
+  // The gap starts at the diamond's corner: the diamond grows with zoom and the
+  // text does not.
+  const reach = arm + size.labelPx * LABEL_GAP_EM;
+  const flipLeft = x + reach + estimateLabelWidthPx(label, size.labelPx) > frame.width;
 
   return svg`
     <g
@@ -239,15 +245,17 @@ export function renderSensor(
       ${state ? svg`<title>${stateText(state)}</title>` : ''}
       <polygon points="${x},${y - arm} ${x + arm},${y} ${x},${y + arm} ${x - arm},${y}" />
       <circle cx="${x}" cy="${y}" r="${core}" />
-      <text
-        x="${placement.x}"
-        y="${placement.y}"
-        text-anchor="${placement.textAnchor}"
-        dominant-baseline="${placement.dominantBaseline}"
-        font-size="${size.labelPx}"
-      >
-        ${label}
-      </text>
+      ${named
+        ? svg`<text
+            x="${flipLeft ? x - reach : x + reach}"
+            y="${y}"
+            text-anchor="${flipLeft ? 'end' : 'start'}"
+            dominant-baseline="middle"
+            font-size="${size.labelPx}"
+          >
+            ${label}
+          </text>`
+        : ''}
     </g>
   `;
 }

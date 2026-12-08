@@ -334,8 +334,8 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * objects stay a constant **world** size, and a grab radius stays a fingertip.
  *
  * **Properties:** `src`, `stream`, `videoSrc`, `calibrationPoints`, `sensors`,
- * `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`, `highlight`, `zoom`,
- * `zoomPreview`, `dpt`, `resolution`.
+ * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
+ * `highlight`, `zoom`, `zoomPreview`, `dpt`, `resolution`.
  *
  * @fires rr-pointer-down - Pointer pressed. Detail: {@link ViewerPointerDetail}
  * @fires rr-pointer-move - Pointer moved. Detail: {@link ViewerPointerDetail}
@@ -401,6 +401,12 @@ export class RrViewer extends LitElement {
    * beside it.
    */
   @property({ attribute: false }) sensors: readonly Sensor[] = [];
+  /**
+   * Whether sensors are drawn with their names (#420). A sensor that
+   * {@link highlight} points at is named either way. The editor turns names on
+   * only under the Sensor tool; the live view leaves them on.
+   */
+  @property({ attribute: false }) sensorNames = true;
   /**
    * L1 for the sensors above, keyed by `id`, or `null` where nothing is reading
    * them (#85).
@@ -1068,15 +1074,17 @@ export class RrViewer extends LitElement {
               )
             )}
 
-            ${this.sensors.map(s =>
-              renderSensor(
+            ${this.sensors.map(s => {
+              const highlighted = this.highlight?.sensors.includes(s.id) ?? false;
+              return renderSensor(
                 s,
                 this.sensorSize(),
                 this.resolution,
-                this.highlight?.sensors.includes(s.id) ?? false,
-                this.sensorStates?.get(s.id) ?? null
-              )
-            )}
+                highlighted,
+                this.sensorStates?.get(s.id) ?? null,
+                this.sensorNames || highlighted
+              );
+            })}
 
             <!-- The ruler over every object it measures between. -->
             ${this.ruler

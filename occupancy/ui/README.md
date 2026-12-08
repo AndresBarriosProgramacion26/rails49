@@ -191,6 +191,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#415]: https://github.com/rails49/occupancy/issues/415
 > [#416]: https://github.com/rails49/occupancy/issues/416
 > [#419]: https://github.com/rails49/occupancy/issues/419
+> [#420]: https://github.com/rails49/occupancy/issues/420
 
 ## State and data flow
 
@@ -525,6 +526,7 @@ image pixel coordinates.
 | `videoSrc` | `string \| null` | A video file to play, as an object URL (live mode, [#286]). Muted and autoplaying, with no native `controls` — the overlay takes every pointer, so the transport is the live view's. At most one of `src`, `stream` and this is ever set |
 | `calibrationPoints` | `readonly ReferencePoint[]` | Crosshairs to draw. The live view passes the service's points while Details is open ([#409]), and none otherwise |
 | `sensors` | `readonly Sensor[]` | Diamonds to draw. Per **layout**, so the same list draws over every image; the live view passes the same list |
+| `sensorNames` | `boolean` | Whether sensors are drawn with their names ([#420]). A sensor `highlight` points at is named either way. Default `true`; the editor sets it while the sensor tool is chosen |
 | `sensorStates` | `ReadonlyMap<string, SensorState> \| null` | L1 per sensor, keyed by `id`. **`null` is the editor** — nothing is reading these sensors, which is not the same as reading them and finding nothing |
 | `detections` | `readonly Detection[]` | L0 for this frame: dashed oriented boxes at the model's **own** predicted width. Empty in the editor |
 | `cars` | `readonly CarLabel[]` | Car spans to draw: a chord inside its width rectangle. Per **image**, so switching images swaps the whole list; empty in the live view |
@@ -763,8 +765,9 @@ a calibration crosshair still names its exact pixel on the edge.
 untestable — which is the reason this module exists. Every editor label is monospace and its content
 is known, so `estimateLabelWidthPx` is character count × 0.6em, erring slightly wide, which is the
 safe direction for a flip test. It is not a box the glyphs are guaranteed to sit inside. The rule
-lives here rather than in a renderer because the sensor symbol carries a name in the same frame
-against the same edges: its geometry differs, this decision does not.
+lives here rather than in a renderer because the crosshair, car warnings and the ruler total carry
+labels in the same frame against the same edges. A sensor's name is placed beside its diamond
+instead ([#420]).
 
 ---
 
@@ -793,7 +796,7 @@ Points carry **no `id`** — nothing references one individually — so `index` 
 
 **`frame` is only the label's business.** The label sits up and to the right by default and would be
 clipped on a point near the top or right edge, so it flips inwards; the decision is `geometry.ts`'s
-`placeLabel`, shared with `sensorMarker.ts` rather than inlined here, and made from an
+`placeLabel`, shared with `carMarker.ts` and `rulerMarker.ts` rather than inlined here, and made from an
 *estimated* label width because nothing can measure text. `text-anchor` and `dominant-baseline` are
 therefore set **per element** and are deliberately absent from `calibrationMarkerStyles` — a
 stylesheet rule beats a presentation attribute and would pin every label to one corner. The crosshair
@@ -841,7 +844,7 @@ must be used together** — styles in the host's `static styles`, the renderer o
 
 | Export | Type | Description |
 |---|---|---|
-| `renderSensor(sensor, size, frame, highlighted?)` | `(Sensor, SensorSymbolSize, FrameSize, boolean?) => SVGTemplateResult` | A diamond centered on the sensor, a filled core at the exact pixel, and a `text` label. `frame` is `rr-viewer`'s `resolution`; `highlighted` adds `highlight.ts`'s class |
+| `renderSensor(sensor, size, frame, highlighted?, state?, named?)` | `(Sensor, SensorSymbolSize, FrameSize, boolean?, SensorState \| null?, boolean?) => SVGTemplateResult` | A diamond centered on the sensor, a filled core at the exact pixel, and, unless `named` is `false`, a `text` label to the diamond's right. `frame` is `rr-viewer`'s `resolution`; `highlighted` adds `highlight.ts`'s class; `state` recolours it by L1 |
 | `SensorSymbolSize` | `{ diameterPx, labelPx }` | **Two independent sizes.** `diameterPx` is a *world* size — two track widths, so the diamond shrinks with the photograph; `labelPx` is a *screen* size, from the viewer's `symbolSize` |
 | `sensorLabelText(sensor)` | `(Sensor) => string` | The sensor's `name`, or its `id` when it has none |
 | `sensorMarkerStyles` | `CSSResult` | Diamond and label colors, the translucent fill, non-scaling strokes |
@@ -862,8 +865,12 @@ the pixel the sensor *is*, and 12% of a 36-pixel diamond is not a visible dot.
 auto-generated (`../SPEC.md` § Occupancy Output): an invented "Sensor 3" is indistinguishable from a
 name a human chose and stops matching as sensors come and go. A blank name is treated as no name.
 
-`frame` is the label's business only, exactly as for the crosshair, and through the same
-`placeLabel`.
+`frame` is the label's business only, exactly as for the crosshair, but not through `placeLabel`
+([#420]). The name sits to the right of the diamond, its middle level with the sensor, starting
+0.3 × the font size past the diamond's right corner: the diamond grows with zoom and the text does
+not, so a gap from the centre would put the text inside the diamond. Where the estimated width
+would run past the right edge, the name goes on the left with the same gap. There is no vertical
+flip.
 
 ---
 
@@ -1030,7 +1037,7 @@ becomes fatal. The whole symbol changes ink rather than gaining a badge (the lab
 annotated), the offending class is drawn beside the car's midpoint because a typo is the likely
 cause, and the car is still drawn whole because the archive still opens. This is the one text a car
 carries, hence the one place `carMarker.ts` needs a frame — the label flips inwards at an edge
-through the same `placeLabel` the sensor's name uses.
+through the same `placeLabel` the crosshair's label uses.
 
 **The band is dashed, and it draws the whole car.** A chain in flight is view state and must never
 read as a label that has been written, hence the dashes; and it shows the derived width rectangle

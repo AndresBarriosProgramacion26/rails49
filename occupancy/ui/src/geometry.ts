@@ -271,9 +271,8 @@ export function estimateLabelWidthPx(text: string, fontSizePx: number): number {
  * flipping there would trade a clipped tail for a clipped head, losing the
  * leading digits that identify the point.
  *
- * Shared rather than inlined in a renderer because the sensor symbol (#31)
- * carries a name in the same frame against the same edges. Its geometry differs;
- * this decision does not.
+ * Shared by the calibration crosshair, car warnings and the ruler total. A
+ * sensor's name is placed beside its diamond instead (#420).
  *
  * @param at The symbol's anchor, in image pixels.
  * @param text The label's exact content — the width estimate reads it.

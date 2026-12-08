@@ -583,7 +583,9 @@ carries the exact exports and glyphs. Two rules that don't show in the README ta
 * `marker.ts` is **gone** (#85). Its glyph set — `track`, `train`, `coupling` — was the CNN's label
   vocabulary, and nothing could produce a `MarkerData` once the live view stopped classifying
   points. Do not reintroduce it: L0 is a box and L1 is a state on the sensor that already exists.
-* Labels flip inwards at a frame edge through the shared `placeLabel`.
+* Labels flip inwards at a frame edge through the shared `placeLabel`. A sensor's name does not
+  use it: the name sits to the right of the diamond, level with the sensor, and goes on the left
+  near the right edge (#420).
 * `highlight.ts` spans all three: one white glow, on the group, for whichever object a reveal
   points at. Its class and its styles are used together like every other pair here. White because
   each type's own ink is a requirement, so a coloured highlight would read as a fourth kind of

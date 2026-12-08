@@ -294,7 +294,7 @@ The editor guides an order:
 2. Trace the track, once per archive.
 3. Label all cars, per image.
 
-Sensors can be placed at any time after the track they sit on is traced.
+Sensors can be placed at any time after the track they sit on is traced. A sensor's name, or its id when it has none, is drawn to the right of its diamond and level with it. The editor shows sensor names only while the Sensor tool is active, and for a sensor that undo or redo is highlighting. The live view always shows them.
 
 Stages are gated on existence, never on completion. Calibration gates car labeling, because car width is derived from DPT and the width rectangle is the only feedback that a label covers its car. It gates tracing too, because the fit's constants are in gauges. Every stage can be re-entered. Nothing can verify that all cars are labeled, so the only claim of completeness is the person's, recorded as `labeled_complete`.
 

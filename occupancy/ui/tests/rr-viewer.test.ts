@@ -480,6 +480,27 @@ describe('rr-viewer', () => {
       expect(drawn[1].querySelector('text')!.textContent).to.contain('Yard throat');
     });
 
+    it('draws the diamonds without names when sensorNames is off (#420)', async () => {
+      const el = await fixture<RrViewer>(html`
+        <rr-viewer .sensors=${sensors} .sensorNames=${false} .resolution=${resolution}></rr-viewer>
+      `);
+      expect(el.shadowRoot!.querySelectorAll('.sensor').length).to.equal(2);
+      expect(el.shadowRoot!.querySelectorAll('.sensor text').length).to.equal(0);
+    });
+
+    it('names a highlighted sensor even with sensorNames off (#420)', async () => {
+      const el = await fixture<RrViewer>(html`
+        <rr-viewer
+          .sensors=${sensors}
+          .sensorNames=${false}
+          .highlight=${{ cars: [], sensors: ['S2abcdefghi'], calibration: [], trackClicks: [] }}
+          .resolution=${resolution}
+        ></rr-viewer>
+      `);
+      const named = [...el.shadowRoot!.querySelectorAll('.sensor')].filter(g => g.querySelector('text'));
+      expect(named.map(g => g.getAttribute('data-sensor-id'))).to.deep.equal(['S2abcdefghi']);
+    });
+
     it('draws them distinctly from calibration crosshairs, and alongside them', async () => {
       const el = await fixture<RrViewer>(html`
         <rr-viewer

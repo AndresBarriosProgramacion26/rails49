@@ -1612,6 +1612,7 @@ export class RREditorView extends LitElement {
                 .resolution=${manifest.camera.resolution}
                 .calibrationPoints=${manifest.layout.calibration.points}
                 .sensors=${manifest.layout.sensors}
+                .sensorNames=${this.session.tool === 'sensor'}
                 .cars=${currentImage?.labels ?? []}
                 .pendingCar=${this._pendingCar()}
                 .tracks=${this._tracks()}

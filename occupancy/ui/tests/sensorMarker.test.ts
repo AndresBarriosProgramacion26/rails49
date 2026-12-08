@@ -143,27 +143,57 @@ describe('renderSensor()', () => {
     ).toContain('S1abcdefghi');
   });
 
-  describe('label placement against the frame edges', () => {
+  it('draws the diamond without its name when told to (#420)', () => {
+    const el = renderSvg(renderSensor(sensor(), size(40), frame, false, null, false));
+    expect(el.querySelector('polygon')).to.exist;
+    expect(el.querySelector('text')).to.be.null;
+  });
+
+  describe('label placement beside the diamond (#420)', () => {
     // As with the crosshair: jsdom neither lays out nor paints, so these assert
-    // the attributes the flip produces, never that the label is visibly inside.
+    // the attributes the placement produces, never that the label is visibly
+    // inside.
     const textOf = (el: SVGElement) => el.querySelector('text')!;
 
-    it('draws up and to the right of a sensor well inside the frame', () => {
+    it('puts the name to the right of the diamond, level with the sensor', () => {
+      // Diamond 40 across, so its right corner is at x = 120; the gap is
+      // 0.3 × 16 = 4.8 beyond it.
       const text = textOf(renderSvg(renderSensor(sensor(), size(40), frame)));
       expect(text.getAttribute('text-anchor')).toBe('start');
-      expect(text.getAttribute('dominant-baseline')).toBe('text-after-edge');
-      expect(Number(text.getAttribute('x'))).toBeGreaterThan(100);
-      expect(Number(text.getAttribute('y'))).toBeLessThan(200);
+      expect(text.getAttribute('dominant-baseline')).toBe('middle');
+      expect(Number(text.getAttribute('x'))).toBeCloseTo(124.8);
+      expect(Number(text.getAttribute('y'))).toBe(200);
     });
 
-    it('flips the label inwards at the right and top edges', () => {
-      const right = textOf(
-        renderSvg(renderSensor(sensor({ x: frame.width - 30, y: 500 }), size(40), frame))
-      );
-      expect(right.getAttribute('text-anchor')).toBe('end');
+    it("keeps the text's vertical span on the sensor's y", () => {
+      // The bug this replaced: the text sat about a track above its sensor.
+      // With a middle baseline the text spans y ± font/2.
+      const text = textOf(renderSvg(renderSensor(sensor(), size(40), frame)));
+      const y = Number(text.getAttribute('y'));
+      const font = Number(text.getAttribute('font-size'));
+      expect(text.getAttribute('dominant-baseline')).toBe('middle');
+      expect(y - font / 2).toBeLessThanOrEqual(200);
+      expect(y + font / 2).toBeGreaterThanOrEqual(200);
+    });
 
-      const top = textOf(renderSvg(renderSensor(sensor({ x: 500, y: 4 }), size(40), frame)));
-      expect(top.getAttribute('dominant-baseline')).toBe('text-before-edge');
+    it('measures the gap from the diamond, so a large diamond does not cover the text', () => {
+      const text = textOf(renderSvg(renderSensor(sensor(), size(200), frame)));
+      expect(Number(text.getAttribute('x'))).toBeCloseTo(204.8);
+    });
+
+    it('puts the name on the left, with the same gap, near the right edge', () => {
+      const x = frame.width - 30;
+      const text = textOf(renderSvg(renderSensor(sensor({ x, y: 500 }), size(40), frame)));
+      expect(text.getAttribute('text-anchor')).toBe('end');
+      expect(text.getAttribute('dominant-baseline')).toBe('middle');
+      expect(Number(text.getAttribute('x'))).toBeCloseTo(x - 24.8);
+      expect(Number(text.getAttribute('y'))).toBe(500);
+    });
+
+    it('does not flip at the top edge', () => {
+      const text = textOf(renderSvg(renderSensor(sensor({ x: 500, y: 4 }), size(40), frame)));
+      expect(text.getAttribute('text-anchor')).toBe('start');
+      expect(Number(text.getAttribute('y'))).toBe(4);
     });
 
     it('leaves the diamond itself untouched by the flip', () => {

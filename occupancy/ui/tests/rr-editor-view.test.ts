@@ -2469,6 +2469,22 @@ describe('rr-editor-view', () => {
     });
   });
 
+  describe('sensor names (#420)', () => {
+    it('shows them under the Sensor tool only', async () => {
+      const namesUnder = async (tool: 'sensor' | 'car' | 'track' | 'ruler') =>
+        (await mountWithTool(tool)).shadowRoot!.querySelector('rr-viewer')!.sensorNames;
+      expect(await namesUnder('sensor')).to.equal(true);
+      expect(await namesUnder('car')).to.equal(false);
+      expect(await namesUnder('track')).to.equal(false);
+      expect(await namesUnder('ruler')).to.equal(false);
+
+      const el = await mountWithTool('sensor');
+      el.session!.selectTool('calibration');
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('rr-viewer')!.sensorNames).to.equal(false);
+    });
+  });
+
   describe('the reveal after an undo (#37)', () => {
     // The session reports what an undo or redo changed; the editor decides which
     // of those objects still exist on the image now on screen, and lights them.
@@ -2619,6 +2635,32 @@ describe('rr-editor-view', () => {
         await el.updateComplete;
 
         expect(highlightOf(el)).to.be.null;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('names a sensor it lights under any tool, until the glow ends (#420)', async () => {
+      const el = await mountWithTool('sensor');
+      await clickAt(el, { x: 50, y: 100 });
+      const { id } = sensors()[0];
+      await el.session!.undo();
+      el.session!.selectTool('car');
+      await el.updateComplete;
+      const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+      const nameOf = () => viewer.shadowRoot!.querySelector(`.sensor[data-sensor-id="${id}"] text`);
+      vi.useFakeTimers();
+      try {
+        await el.session!.redo();
+        await el.updateComplete;
+        await viewer.updateComplete;
+        expect(nameOf()).to.exist;
+
+        vi.advanceTimersByTime(HIGHLIGHT_DURATION_MS);
+        await el.updateComplete;
+        await viewer.updateComplete;
+
+        expect(nameOf()).to.be.null;
       } finally {
         vi.useRealTimers();
       }

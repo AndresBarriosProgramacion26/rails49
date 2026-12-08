@@ -164,6 +164,14 @@ describe('rr-live-view', () => {
     expect(viewer.sensorStates).to.not.be.null;
   });
 
+  it("draws every sensor's name (#420)", async () => {
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+    await viewer.updateComplete;
+
+    expect(viewer.shadowRoot!.querySelector('.sensor text')!.textContent).to.contain('S1abcdefghi');
+  });
+
   it('warns that every sensor reads unknown when the model will not load', async () => {
     loadDetector.mockRejectedValue(new Error(`404 on ${DETECTOR_MODEL_URL}`));
 
