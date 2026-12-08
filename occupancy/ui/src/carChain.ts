@@ -120,8 +120,8 @@ class CarChain implements Chain {
  * Splits car `id` in two at the point on its axis nearest `at`, moved onto
  * the track, as one entry.
  * The second half gets a new id and keeps everything else, and a proposal's
- * halves are both corrected. A split within the
- * grab radius of either end does nothing.
+ * halves are both corrected. A split within the grab radius of either end does
+ * nothing.
  */
 async function splitCar(
   ctx: ChainContext,

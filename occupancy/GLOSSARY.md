@@ -126,7 +126,7 @@ The largest alignment error accepted, as a fraction of a track width.
 A car label suggested by a model, the detector or an LLM, for a person to accept, correct or reject. See [SPEC § Assisted Labeling](SPEC.md#assisted-labeling).
 
 **Lean**:
-How far a car's image sits from its track, because the camera sees a tall car from an angle. It grows toward the edge of the layout.
+How far a car's image sits from its track, because the camera sees a tall car from an angle. It grows toward the edge of the layout. See [ADR 0023](docs/adr/0023-occupied-has-a-two-gauge-margin.md).
 _Avoid_: parallax, offset
 
 ### Track

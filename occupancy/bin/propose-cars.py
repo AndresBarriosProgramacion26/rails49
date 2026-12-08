@@ -64,6 +64,8 @@ HALF = 36  # strip half-width, image px
 WINDOW, STEP = 1000, 600  # windows along a track, track px: they overlap by 400
 ZOOM = 2.5
 CONCURRENT = 8
+SAMPLES_PER_PX = 4  # curve samples per image px of chord, before resampling
+OUTSIDE = 40  # the grey of a strip where the track leaves the photo
 FONT = ImageFont.load_default(size=16)
 
 SYSTEM = """You read photos of a model railway taken from above.
@@ -233,7 +235,7 @@ def track_path(track: Track) -> np.ndarray:
     pts: list[XY] = []
     for a, b in pairwise(track.nodes):
         s = segment(a, b)
-        n = max(8, int(math.hypot(b.x - a.x, b.y - a.y) * 4))
+        n = max(8, int(math.hypot(b.x - a.x, b.y - a.y) * SAMPLES_PER_PX))
         pts += [(p.x, p.y) for p in (point_at(s, k / n) for k in range(n))]
     pts.append((track.nodes[-1].x, track.nodes[-1].y))
     xy = np.array(pts)
@@ -273,7 +275,7 @@ def strip(img: np.ndarray, path: np.ndarray) -> Image.Image:
         + img[y0 + 1, x0 + 1] * fx * fy
     )
     x, y = path[:, 0], path[:, 1]
-    out[:, ~((x >= 0) & (x < W) & (y >= 0) & (y < H))] = 40
+    out[:, ~((x >= 0) & (x < W) & (y >= 0) & (y < H))] = OUTSIDE
     return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 
 
