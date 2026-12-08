@@ -123,7 +123,11 @@ The largest alignment error accepted, as a fraction of a track width.
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Proposal**:
-A car label suggested by the detector for a person to accept, correct or reject. See [SPEC § Assisted Labeling](SPEC.md#assisted-labeling).
+A car label suggested by a model, the detector or an LLM, for a person to accept, correct or reject. See [SPEC § Assisted Labeling](SPEC.md#assisted-labeling).
+
+**Lean**:
+How far a car's image sits from its track, because the camera sees a tall car from an angle. It grows toward the edge of the layout.
+_Avoid_: parallax, offset
 
 ### Track
 
