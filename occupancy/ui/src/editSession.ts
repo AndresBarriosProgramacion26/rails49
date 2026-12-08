@@ -26,7 +26,7 @@ import type { HistoryEntry, HistoryGesture, HistoryHighlight, HistoryTarget } fr
 import { TOOLS } from './tools.js';
 import { grab, grabRadius, pixel, NONE, NO_TRACK_NOTICE } from './chain.js';
 import type { Chain, ChainContext, ChainTool, ChainView, ClickResult } from './chain.js';
-import { carTool } from './carChain.js';
+import { carTool, edited } from './carChain.js';
 import {
   TrackChain,
   clickHitAt,
@@ -849,7 +849,7 @@ export class EditSession {
     if (!image || !this.car(id)) return;
     await this._record('reclassify car', { kind: 'image', filename: image.filename }, () => {
       this._writeImage(image.filename, {
-        labels: image.labels.map(car => (car.id === id ? { ...car, class: cls } : car)),
+        labels: image.labels.map(car => (car.id === id ? edited({ ...car, class: cls }) : car)),
       });
     });
   }
@@ -1114,7 +1114,7 @@ export class EditSession {
           const { id, end } = handle.ref;
           const index = labels.findIndex(label => label.id === id);
           if (index >= 0) {
-            labels[index] = end === 'p0' ? { ...labels[index], p0: at } : { ...labels[index], p1: at };
+            labels[index] = edited(end === 'p0' ? { ...labels[index], p0: at } : { ...labels[index], p1: at });
           }
           movedLabels = true;
           break;

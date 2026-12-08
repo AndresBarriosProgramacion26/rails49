@@ -1470,6 +1470,75 @@ describe('EditSession', () => {
       });
     });
 
+    describe("a person's edit of a proposal (#419)", () => {
+      const BY = 'claude-opus-5-5 effort=medium propose-cars 1';
+
+      function seedProposal(s: EditSession): CarLabel {
+        const car: CarLabel = {
+          id: 'C1abcdefghi',
+          class: 'stock',
+          provenance: 'proposed',
+          proposed_by: BY,
+          p0: { x: 100, y: 100 },
+          p1: { x: 400, y: 100 },
+        };
+        s.archive.getManifest().images[0].labels.push(car);
+        return car;
+      }
+
+      it('makes a proposal corrected when an end moves, keeping proposed_by', async () => {
+        const s = session({ tool: 'car' });
+        seedProposal(s);
+
+        await drag(s, [
+          { x: 400, y: 100 },
+          { x: 500, y: 100 },
+        ]);
+
+        expect(cars(s)[0]).toMatchObject({ provenance: 'corrected', proposed_by: BY, p1: { x: 500, y: 100 } });
+        await s.undo();
+        expect(cars(s)[0].provenance).toBe('proposed');
+      });
+
+      it('makes a proposal corrected when its class changes, keeping proposed_by', async () => {
+        const s = session({ tool: 'car' });
+        seedProposal(s);
+        const [firstChoice] = classChoices();
+        const target = firstChoice.children[0] ?? firstChoice;
+
+        await s.reclassifyCar('C1abcdefghi', target.class);
+
+        expect(cars(s)[0]).toMatchObject({ provenance: 'corrected', proposed_by: BY, class: target.class });
+      });
+
+      it('makes both halves of a split proposal corrected', async () => {
+        const s = session({ tool: 'car' });
+        seedProposal(s);
+
+        await s.click({ x: 250, y: 110 }, SCALE);
+
+        expect(cars(s).map(car => [car.provenance, car.proposed_by])).toEqual([
+          ['corrected', BY],
+          ['corrected', BY],
+        ]);
+      });
+
+      it('leaves a proposal proposed when another car is edited', async () => {
+        const s = session({ tool: 'car' });
+        seedProposal(s);
+        seedCar(s, { id: 'C2abcdefghi', p0: { x: 100, y: 300 }, p1: { x: 400, y: 300 } });
+
+        await drag(s, [
+          { x: 400, y: 300 },
+          { x: 500, y: 300 },
+        ]);
+
+        expect(cars(s)[0].provenance).toBe('proposed');
+        expect(cars(s)[1]).toMatchObject({ provenance: 'human', p1: { x: 500, y: 300 } });
+        expect('proposed_by' in cars(s)[1]).toBe(false);
+      });
+    });
+
     describe('per image', () => {
       it('writes each image\'s cars to that image, and records nothing for a switch', async () => {
         const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });

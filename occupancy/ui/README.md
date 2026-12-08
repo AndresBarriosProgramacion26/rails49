@@ -190,6 +190,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#410]: https://github.com/rails49/occupancy/issues/410
 > [#415]: https://github.com/rails49/occupancy/issues/415
 > [#416]: https://github.com/rails49/occupancy/issues/416
+> [#419]: https://github.com/rails49/occupancy/issues/419
 
 ## State and data flow
 
@@ -880,6 +881,7 @@ both; each tool module supplies what differs.
 | `ChainView`, `ChainContext`, `ClickResult` | What the editor draws of a chain; what a tool reads and writes through the session, including `snap`, `refuse` and `notify`; what a click asks the editor for |
 | `NO_TRACK`, `NO_TRACK_NOTICE` | Why a sensor or car end was refused: no track within `SNAP_TRACK_WIDTHS` |
 | `carTool`, `ALREADY_LABELED` | A free car end continues a chain, a coupling is refused with `ALREADY_LABELED`, a click on a car's body splits it, and empty image starts a chain |
+| `edited` | A car after a person's edit: a `proposed` label becomes `corrected` and keeps `proposed_by` ([#419]) |
 | `trackTool`, `TrackChain` | A click on a line's first or last click continues it as a chain; on a click between them it notifies `MIDDLE_CLICK` ([#324]); within `TRACK_FIT.startDistance` of a line it inserts a click there ([#321]), or notifies `NO_CLICKS` on a line with no clicks; anywhere else it starts a chain ([#298]). Each click goes on the end the chain goes on from and writes the line's clicks with the nodes of their line (`lineOf`), as one entry; a click within the grab radius of that end adds nothing, and one the rule refuses writes nothing. A chain from a first click puts new clicks at the front of the stored clicks, and its `view()` draws the line reversed. `straighten(at, scale)` on the end asks for the next gap to be straight, which the next click writes with itself ([#320]). `hold`, `move` and `remove` take a click of the traced line, by stored index, while the chain is live: `hold` draws the line of the moved clicks, or the last line the rule took, and a move or delete builds the line again and writes one entry ([#303]). `atStart()` is true once every entry the chain wrote is undone |
 | `trackHover`, `TrackHover` | With no chain live, what a click at the pointer would act on: an end dot (its pixel, and whether it is square) or an insert at the pointer; null on a middle dot, near a line with no clicks, and where a click starts a line ([#324]). `trackTool` decides from the same lookup |
 | `TrackChain.preview`, `TrackPreview` | The next gap a click would add, from the end the chain goes on from, in the order traced: the nodes the rule builds, or a straight to the pointer with the reason it refuses. Null within the grab radius of that end ([#324]) |
@@ -1432,6 +1434,9 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   **one `history.record` entry targeting `{ kind: 'image', filename }`**. The `id` is a `make_id`
   snowflake from its own node id — label ids and sensor ids are separate namespaces — and
   `proposed_by` is **absent**, which the schema requires on a human label.
+  * A person's edit of a **proposal** — moving an end, reclassifying, splitting — writes
+    `provenance: 'corrected'` and keeps `proposed_by` (`edited` in `carChain.ts`, [#419]). A
+    proposal left as it is stays `proposed`. Proposals are drawn like every other car.
   * Width is **derived, never stored**: `rr-viewer` gets `dpt` and draws 2.09 track widths of
     rectangle around the chord. That rectangle is the whole reason calibration gates this tool.
   * The anchor is **view state**: abandoning a chain — right-click, a tool change, an image change,

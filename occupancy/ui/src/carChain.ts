@@ -119,7 +119,8 @@ class CarChain implements Chain {
 /**
  * Splits car `id` in two at the point on its axis nearest `at`, moved onto
  * the track, as one entry.
- * The second half gets a new id and keeps everything else. A split within the
+ * The second half gets a new id and keeps everything else, and a proposal's
+ * halves are both corrected. A split within the
  * grab radius of either end does nothing.
  */
 async function splitCar(
@@ -142,10 +143,17 @@ async function splitCar(
   if (near(mid, car.p0, reach) || near(mid, car.p1, reach)) return NONE;
 
   const labels = image.labels.flatMap(label =>
-    label.id === id ? [{ ...label, p1: mid }, { ...label, id: make_id(CAR_NODE_ID), p0: mid }] : [label]
+    label.id === id
+      ? [edited({ ...label, p1: mid }), edited({ ...label, id: make_id(CAR_NODE_ID), p0: mid })]
+      : [label]
   );
   await ctx.record('split car', { kind: 'image', filename }, () => ctx.writeImage(filename, { labels }));
   return NONE;
+}
+
+/** `car` after a person's edit: a proposal becomes `corrected` and keeps `proposed_by`. */
+export function edited(car: CarLabel): CarLabel {
+  return car.provenance === 'proposed' ? { ...car, provenance: 'corrected' } : car;
 }
 
 function near(a: Point, b: Point, reach: number): boolean {
