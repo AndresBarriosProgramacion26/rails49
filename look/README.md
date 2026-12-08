@@ -118,3 +118,6 @@ pnpm dev                                # index.html, the chrome in a browser
 A release is a `v*` tag, pushed after looking at the chrome with `pnpm dev`.
 `.github/workflows/release.yml` then opens a bump pull request in each consumer
 that takes look, and waits for each to merge itself on a green gate.
+`release.yml` opens the bump pull requests as the `rails49-look` GitHub App;
+its client ID is the Actions variable `LOOK_APP_CLIENT_ID` and its private key
+the Actions secret `LOOK_APP_KEY`.

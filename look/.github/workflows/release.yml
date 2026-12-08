@@ -21,7 +21,7 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.LOOK_APP_ID }}
+          client-id: ${{ vars.LOOK_APP_CLIENT_ID }}
           private-key: ${{ secrets.LOOK_APP_KEY }}
           owner: rails49
           repositories: control,occupancy,dccex,rails49.org,installation
