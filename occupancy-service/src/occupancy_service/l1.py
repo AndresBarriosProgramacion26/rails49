@@ -101,7 +101,7 @@ class L1Settings:
     no_track_limit_g: float = 0.3
     engine: ClassifierEngine = "auto"
     device: str = "auto"
-    model: Path = models.CLASSIFIER
+    model: Path = field(default_factory=lambda: models.CLASSIFIER)
     stalled_after: float = 1.0
     drift_every: float = 3.0
     drift_tolerance_g: float | None = 0.25

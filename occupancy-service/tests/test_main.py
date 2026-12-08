@@ -27,6 +27,7 @@ from rails49_testing.broker import Broker, mosquitto, no_broker
 from rails49_testing.ports import free_port
 from rails49_testing.subscriber import Received, Subscriber
 
+from occupancy_service import models
 from occupancy_service.__main__ import _l1_settings, _parser
 from occupancy_service.live_check import check
 
@@ -70,34 +71,23 @@ class Service:
         return True
 
 
-# ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` set first to the
-# test's models, which the environment names.
+# ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` that this
+# process has: the test's models.
 CHILD = """
-import os
 from pathlib import Path
 from occupancy_service import models
-models.CLASSIFIER = Path(os.environ["TEST_CLASSIFIER_MODEL"])
-models.DETECTOR = Path(os.environ["TEST_DETECTOR_MODEL"])
 from occupancy_service.__main__ import main
+models.CLASSIFIER = Path({classifier!r})
+models.DETECTOR = Path({detector!r})
 main()
 """
-
-
-@pytest.fixture(autouse=True)
-def detector_model(classifier_model: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The child's classifier is the pinned one, and it has no detector model: the path this
-    returns, where a test may put one."""
-    detector = tmp_path / "models" / "detector.onnx"
-    monkeypatch.setenv("TEST_CLASSIFIER_MODEL", str(classifier_model))
-    monkeypatch.setenv("TEST_DETECTOR_MODEL", str(detector))
-    return detector
 
 
 def command(archive: Path | str, broker_port: int, port: int, *extra: str) -> list[str]:
     return [
         sys.executable,
         "-c",
-        CHILD,
+        CHILD.format(classifier=str(models.CLASSIFIER), detector=str(models.DETECTOR)),
         "--archive",
         str(archive),
         "--camera",
@@ -309,10 +299,11 @@ def with_fake_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PYTHONPATH", str(folder))
 
 
-def with_detector_model(path: Path, content: bytes = b"fake") -> None:
-    """A file at ``path`` that the fake package loads, or with other ``content`` refuses."""
-    path.parent.mkdir()
-    path.write_bytes(content)
+def with_detector_model(content: bytes = b"fake") -> None:
+    """A file at ``models.DETECTOR`` that the fake package loads, or with other ``content``
+    refuses."""
+    models.DETECTOR.parent.mkdir()
+    models.DETECTOR.write_bytes(content)
 
 
 def test_a_detector_model_in_the_image_gives_l0_on_the_detector_flags(
@@ -320,10 +311,9 @@ def test_a_detector_model_in_the_image_gives_l0_on_the_detector_flags(
     camera: FakeFfmpeg,
     archive: Path,
     monkeypatch: pytest.MonkeyPatch,
-    detector_model: Path,
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    with_detector_model(detector_model)
+    with_detector_model()
     flags = ("--detector-engine", "fake", "--detector-device", "X")
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("l0") and latest, 30)
@@ -349,7 +339,6 @@ def test_combine_l0_combines_the_detectors_l0_into_l1(
     tmp_path: Path,
     camera: FakeFfmpeg,
     monkeypatch: pytest.MonkeyPatch,
-    detector_model: Path,
     flags: tuple[str, ...],
     expected: dict[str, Any],
 ) -> None:
@@ -357,7 +346,7 @@ def test_combine_l0_combines_the_detectors_l0_into_l1(
     # fake package finds at the frame's centre.
     archive = write_archive(tmp_path / "archive", {"off": (160.0, 130.0)})
     with_fake_package(tmp_path, monkeypatch)
-    with_detector_model(detector_model)
+    with_detector_model()
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(
             lambda: (latest := service.latest()).get("l0") and latest["frame_id"] and latest, 30
@@ -393,10 +382,9 @@ def test_a_detector_model_that_does_not_load_does_not_refuse_the_process(
     camera: FakeFfmpeg,
     archive: Path,
     monkeypatch: pytest.MonkeyPatch,
-    detector_model: Path,
 ) -> None:
     with_fake_package(tmp_path, monkeypatch)
-    with_detector_model(detector_model, b"broken")
+    with_detector_model(b"broken")
     with started(tmp_path, camera, archive) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
         assert check(service.base, timeout=5) == []
@@ -406,9 +394,9 @@ def test_a_detector_model_that_does_not_load_does_not_refuse_the_process(
 
 
 def test_a_detector_model_with_no_package_does_not_refuse_the_process(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path, detector_model: Path
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path
 ) -> None:
-    with_detector_model(detector_model)
+    with_detector_model()
     with started(tmp_path, camera, archive) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
     assert answer["detector"] == {"state": "failed", "reason": "rails49-detector is not installed"}

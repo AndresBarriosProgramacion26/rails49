@@ -1,6 +1,5 @@
 """sensor-bench on a small recorded-frames folder, with the pinned model on the CPU."""
 
-import dataclasses
 import json
 import math
 import sys
@@ -11,20 +10,10 @@ import pytest
 import r49
 from fake_l1 import FakeScorer, jpeg, write_archive
 
-from occupancy_service import l1, sensor_bench
+from occupancy_service import sensor_bench
 from occupancy_service.engine_choice import Choice
 from occupancy_service.sensor_bench import fit, main, sensors_along
 from occupancy_service.setup import read_processor
-
-
-@pytest.fixture(autouse=True)
-def pinned_model(classifier_model: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The command loads the pinned classifier model, where the image would hold it."""
-
-    def load(settings: l1.L1Settings) -> tuple[l1.Scorer, Choice]:
-        return l1.load_scorer(dataclasses.replace(settings, model=classifier_model))
-
-    monkeypatch.setattr(sensor_bench, "load_scorer", load)
 
 
 def _recorded(folder: Path, frames: int = 2) -> Path:

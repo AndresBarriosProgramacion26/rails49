@@ -5,11 +5,14 @@
 # with its license text and source URL in /usr/share/doc/rails49-detector.
 # Set empty, the image holds no detector code.
 #
-# The model pins, one per file, as rails49/.github docs/MODELS.md gives them.
-# The build downloads each file, checks its sha256, and puts it in /opt/models
-# (occupancy_service.models). An empty detector pin builds an image with no
-# detector model, and the detector off. A detector model's license and its
-# model tag URL go in /usr/share/doc/rails49-detector-model.
+# The model pins, one per file: rails49/.github docs/MODELS.md gives their
+# shape, and docs/PINS.md what moves them. deploy/fetch-model.sh puts each
+# pinned file in /opt/models (occupancy_service.models). An empty detector pin
+# builds an image with no detector model, and the detector off. A set
+# DETECTOR_ONNX needs DETECTOR_VERSION set: the detector model's license, in
+# /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
+# rails49-detector carries.
+ARG DETECTOR_VERSION=0.0.3
 ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.onnx#sha256=1fa4dbb0bb14166055b9ede269c3e3b5caf08cb329b7d2f7de15aa971a7f8d54
 ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.json#sha256=1b81e099ffa11b1943af266000b89dda9dbd5636979bc3583331564eeee5b274
 ARG DETECTOR_ONNX=
@@ -19,12 +22,19 @@ FROM ghcr.io/astral-sh/uv:0.12.6 AS uv
 
 FROM ubuntu:24.04 AS models
 
+ARG DETECTOR_VERSION
+ARG DETECTOR_ONNX
+RUN if [ -n "$DETECTOR_ONNX" ] && [ -z "$DETECTOR_VERSION" ]; then \
+    echo "service.Dockerfile: DETECTOR_ONNX is set and DETECTOR_VERSION is empty, so there is" \
+    "no license for the detector model" >&2; \
+    exit 1; \
+    fi
+
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 ARG CLASSIFIER_ONNX
 ARG CLASSIFIER_JSON
-ARG DETECTOR_ONNX
 ARG DETECTOR_JSON
 RUN --mount=type=bind,source=deploy/fetch-model.sh,target=/fetch-model.sh \
     for pin in "$CLASSIFIER_ONNX" "$CLASSIFIER_JSON" "$DETECTOR_ONNX" "$DETECTOR_JSON"; do \
@@ -87,7 +97,7 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --extra openvino --no-editable
 
-ARG DETECTOR_VERSION=0.0.3
+ARG DETECTOR_VERSION
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$DETECTOR_VERSION" ]; then \

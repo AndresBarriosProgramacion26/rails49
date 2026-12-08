@@ -51,16 +51,12 @@ def reasons(result: L1Result) -> dict[str, str | None]:
 
 
 @pytest.mark.parametrize("engine", ["onnxruntime", "openvino"])
-def test_the_pinned_model_turns_a_frame_into_l1(
-    tmp_path: Path, engine: Engine, classifier_model: Path
-) -> None:
+def test_the_pinned_model_turns_a_frame_into_l1(tmp_path: Path, engine: Engine) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
 
-    with running(
-        L1Loop(L1Settings(archive, model=classifier_model, engine=engine), source)
-    ) as loop:
+    with running(L1Loop(L1Settings(archive, engine=engine), source)) as loop:
         result = wait_for(lambda: (r := loop.latest()).frame and r)
         stats = loop.stats()
 
@@ -321,16 +317,14 @@ def test_no_track_on_an_archive_with_no_tracks(tmp_path: Path) -> None:
         assert reasons(served(loop, frame)) == {"s1": "no track"}
 
 
-def test_outside_the_frame_when_the_classifier_returns_none(
-    tmp_path: Path, classifier_model: Path
-) -> None:
+def test_outside_the_frame_when_the_classifier_returns_none(tmp_path: Path) -> None:
     # On the line of the track, past the end of the frame: the pinned model returns None.
     track = {"nodes": [{"x": 0, "y": 120, "heading": 0}, {"x": 900, "y": 120, "heading": 0}]}
     archive = write_archive(tmp_path / "a", {"in": (160, 120), "out": (500, 120)}, tracks=[track])
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(L1Settings(archive, model=classifier_model), source)) as loop:
+    with running(L1Loop(L1Settings(archive), source)) as loop:
         result = served(loop, frame)
 
     assert result.l1["out"] == L1Entry("unknown", reason="outside the frame")
@@ -376,14 +370,14 @@ def test_no_model_when_the_model_does_not_load(tmp_path: Path) -> None:
 
 
 def test_with_no_openvino_the_default_settings_run_onnxruntime_on_the_cpu(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, classifier_model: Path
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(sys.modules, "openvino", None)  # import openvino raises ImportError.
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(L1Settings(archive, model=classifier_model), source)) as loop:
+    with running(L1Loop(L1Settings(archive), source)) as loop:
         result = served(loop, frame)
         stats = loop.stats()
 
@@ -546,14 +540,12 @@ def test_a_reload_that_fails_raises_and_keeps_the_manifest_in_use(tmp_path: Path
         assert served(loop, source.show()).l1["s1"].state == "occupied"
 
 
-def test_a_reload_takes_effect_at_once_with_no_result_to_keep(
-    tmp_path: Path, classifier_model: Path
-) -> None:
+def test_a_reload_takes_effect_at_once_with_no_result_to_keep(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     source.state = "lost"
 
-    with running(L1Loop(L1Settings(archive, model=classifier_model), source)) as loop:
+    with running(L1Loop(L1Settings(archive), source)) as loop:
         write_archive(tmp_path / "a", {"s2": (160, 120)})
         loop.reload()
         assert set(loop.latest().l1) == {"s2"}
@@ -628,12 +620,12 @@ def test_stats_hold_the_stage_times_the_camera_and_the_rate(tmp_path: Path) -> N
     assert stats.changes == {"s1": 1}
 
 
-def test_the_pinned_model_is_timed_stage_by_stage(tmp_path: Path, classifier_model: Path) -> None:
+def test_the_pinned_model_is_timed_stage_by_stage(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
     frame = source.show()
 
-    with running(L1Loop(L1Settings(archive, model=classifier_model), source)) as loop:
+    with running(L1Loop(L1Settings(archive), source)) as loop:
         served(loop, frame)
         stats = loop.stats()
 
@@ -653,7 +645,7 @@ def test_stats_before_any_frame(tmp_path: Path) -> None:
     assert stats.changes == {"s1": 0}
 
 
-def test_frames_from_a_real_capture_become_l1(tmp_path: Path, classifier_model: Path) -> None:
+def test_frames_from_a_real_capture_become_l1(tmp_path: Path) -> None:
     """``Capture`` is a capture source, through its fake ``ffmpeg``."""
     fake = install(tmp_path, [stream(noise_jpeg())])
     track = {"nodes": [{"x": 0, "y": 24, "heading": 0}, {"x": 64, "y": 24, "heading": 0}]}
@@ -679,7 +671,7 @@ def test_frames_from_a_real_capture_become_l1(tmp_path: Path, classifier_model: 
         return result if result.frame is not None else None
 
     try:
-        with running(L1Loop(L1Settings(manifest, model=classifier_model), capture)) as loop:
+        with running(L1Loop(L1Settings(manifest), capture)) as loop:
             result = wait_for(lambda: scored(loop))
     finally:
         capture.stop()

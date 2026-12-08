@@ -2,14 +2,13 @@
 
 import functools
 import http.server
-import subprocess
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from pins import fetch, model_pins
 
-SCRIPT = Path(__file__).resolve().parent.parent / "deploy" / "fetch-model.sh"
 CONTENT = b"a model"
 SHA256 = "97ff8a35544dcf40ad84047074439dd6aa3a0be469ea578a1b1c017d939ec61c"  # sha256sum of CONTENT.
 
@@ -29,10 +28,6 @@ def served(tmp_path: Path) -> Iterator[str]:
     finally:
         server.shutdown()
         server.server_close()
-
-
-def fetch(pin: str, folder: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["sh", str(SCRIPT), pin, str(folder)], capture_output=True, text=True)
 
 
 def test_a_pin_puts_its_file_in_the_folder_under_its_own_name(served: str, tmp_path: Path) -> None:
@@ -65,3 +60,9 @@ def test_an_empty_pin_fetches_nothing(tmp_path: Path) -> None:
     done = fetch("", tmp_path / "models")
     assert done.returncode == 0, done.stderr
     assert not (tmp_path / "models").exists()
+
+
+def test_each_pin_the_dockerfile_sets_fetches_with_its_sha256(pinned_models: Path) -> None:
+    """A model pin in ``deploy/service.Dockerfile`` that does not fetch, or whose file does not
+    match its sha256, fails the gate before the image is built."""
+    assert sorted(p.name for p in pinned_models.iterdir()) == sorted(p.file for p in model_pins())

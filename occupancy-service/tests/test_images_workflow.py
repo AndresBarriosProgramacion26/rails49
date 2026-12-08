@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from pins import MODEL_PINS
+
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "images.yml"
 
 
@@ -19,5 +21,5 @@ def test_each_build_caches_its_layers_in_ghcr() -> None:
 
 def test_the_build_sets_no_model_pin_so_it_runs_with_the_dockerfiles() -> None:
     text = WORKFLOW.read_text()
-    for pin in ("CLASSIFIER_ONNX", "CLASSIFIER_JSON", "DETECTOR_ONNX", "DETECTOR_JSON"):
+    for pin in MODEL_PINS:
         assert pin not in text

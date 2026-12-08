@@ -1,9 +1,10 @@
 """The two images, as built. Each test runs only when its environment variable names a built image:
 the `images` workflow sets them for a release, with the commit it built them from. They need a
-docker daemon."""
+docker daemon. The tests of a build that fails early run wherever a docker daemon answers."""
 
 import json
 import os
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -15,13 +16,16 @@ from typing import Any
 
 import pytest
 from fake_l1 import write_archive
-from pins import DOCKERFILE, pinned
+from pins import DOCKERFILE, ROOT, ModelPin, model_pins, pinned
 from rails49_testing.ports import free_port
 
 SERVICE = os.environ.get("OCCUPANCY_SERVICE_IMAGE")
 PAGE = os.environ.get("OCCUPANCY_PAGE_IMAGE")
 COMMIT = os.environ.get("OCCUPANCY_SERVICE_COMMIT")
-ROOT = Path(__file__).resolve().parent.parent
+DOCKER = (
+    shutil.which("docker") is not None
+    and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+)
 CHECK_ARCHIVE = ROOT / "deploy" / "check.r49"
 CHECK_WAIT = 60  # Seconds the release check waits before it looks: rails49/.github#71 decision 12.
 
@@ -98,16 +102,10 @@ def test_the_service_images_ffmpeg_has_each_part_capture_runs(part: str) -> None
     assert "Unknown" not in found.stdout + found.stderr, found.stdout + found.stderr
 
 
-MODEL_PINS = ("CLASSIFIER_ONNX", "CLASSIFIER_JSON", "DETECTOR_ONNX", "DETECTOR_JSON")
-
-
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_holds_each_pinned_model_file_and_no_other() -> None:
     assert SERVICE is not None
-    pins = [pin for pin in map(pinned, MODEL_PINS) if pin]
-    expected = {
-        pin.partition("#")[0].rpartition("/")[2]: pin.partition("#sha256=")[2] for pin in pins
-    }
+    expected = {pin.file: pin.sha256 for pin in model_pins()}
     names = run("run", "--rm", "--entrypoint", "ls", SERVICE, "/opt/models").split()
     assert sorted(names) == sorted(expected)
     paths = [f"/opt/models/{name}" for name in expected]
@@ -130,18 +128,28 @@ def test_the_service_image_carries_the_detector_models_license_and_model_tag() -
     text = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/LICENSE")
     assert text.split()[:4] == ["GNU", "AFFERO", "GENERAL", "PUBLIC"]
     source = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/SOURCE").strip()
-    repository, _, rest = pin.partition("/releases/download/")
-    assert source == f"{repository}/releases/tag/{rest.partition('/')[0]}"
+    assert source == ModelPin(pin).model_tag
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_a_model_pin_whose_sha256_does_not_match_fails_the_build() -> None:
-    pin = pinned("CLASSIFIER_JSON").partition("#")[0] + "#sha256=" + "0" * 64
+    pin = ModelPin(pinned("CLASSIFIER_JSON")).url + "#sha256=" + "0" * 64
     command = ["docker", "build", "--progress=plain", "--target=models"]
     command += ["--build-arg", f"CLASSIFIER_JSON={pin}", "-f", str(DOCKERFILE), str(ROOT)]
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode != 0
     assert "classifier.json does not match the sha256 of its pin" in done.stderr
+
+
+@pytest.mark.skipif(not DOCKER, reason="no docker daemon answers")
+def test_a_detector_model_pin_with_no_detector_version_fails_the_build() -> None:
+    pin = "https://example.org/detector.onnx#sha256=" + "0" * 64
+    command = ["docker", "build", "--progress=plain", "--target=models"]
+    command += ["--build-arg", f"DETECTOR_ONNX={pin}", "--build-arg", "DETECTOR_VERSION="]
+    command += ["-f", str(DOCKERFILE), str(ROOT)]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode != 0
+    assert "DETECTOR_ONNX is set and DETECTOR_VERSION is empty" in done.stderr
 
 
 # The loop with the image's classifier model, at its fixed path, on a gray frame.
