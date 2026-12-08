@@ -15,15 +15,22 @@ from onnx import TensorProto, helper
 
 from classifier import FORMAT
 
-SETTINGS = {"format": FORMAT, "across_g": 3.0, "along_g": 6.0, "dpt": 16.0, "threshold": 0.5}
+ACROSS_G, ALONG_G, DPT = 3.0, 6.0, 16.0
 
 
-def write_model(directory: Path, **settings: object) -> Path:
+def write_model(directory: Path, *, threshold: float = 0.5, format: object = FORMAT) -> Path:
     """Write a graph that scores each patch by its mean brightness, with its JSON
-    file. ``settings`` replace those of ``SETTINGS``; one set to ``None`` is left out."""
-    merged = {k: v for k, v in {**SETTINGS, **settings}.items() if v is not None}
-    height = int(SETTINGS["across_g"] * SETTINGS["dpt"])
-    width = int(SETTINGS["along_g"] * SETTINGS["dpt"])
+    file. ``format`` ``None`` leaves the format out of the JSON file."""
+    settings: dict[str, object] = {
+        "across_g": ACROSS_G,
+        "along_g": ALONG_G,
+        "dpt": DPT,
+        "threshold": threshold,
+    }
+    if format is not None:
+        settings["format"] = format
+    height = int(ACROSS_G * DPT)
+    width = int(ALONG_G * DPT)
     nodes = [
         helper.make_node("ReduceMean", ["patches"], ["mean"], axes=[1, 2, 3], keepdims=0),
         helper.make_node("Mul", ["mean", "gain"], ["scaled"]),
@@ -43,7 +50,7 @@ def write_model(directory: Path, **settings: object) -> Path:
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
     path = directory / "model.onnx"
     onnx.save(model, str(path))
-    path.with_suffix(".json").write_text(json.dumps(merged))
+    path.with_suffix(".json").write_text(json.dumps(settings))
     return path
 
 

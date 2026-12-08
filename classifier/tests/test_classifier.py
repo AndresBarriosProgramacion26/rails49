@@ -36,11 +36,6 @@ def a_frame() -> npt.NDArray[np.uint8]:
     return np.clip(frame, 0, 255).astype(np.uint8)
 
 
-@pytest.fixture
-def model(tmp_path: Path) -> Path:
-    return write_model(tmp_path)
-
-
 def spy_on_the_model(monkeypatch: pytest.MonkeyPatch) -> list[npt.NDArray[np.float32]]:
     calls: list[npt.NDArray[np.float32]] = []
     run = ort.InferenceSession.run
@@ -165,10 +160,10 @@ def test_only_the_chosen_engine_is_imported_and_never_torch_or_r49(model: Path, 
     assert out.stdout.strip() == engine
 
 
-def test_a_model_whose_json_states_the_runtimes_format_loads(tmp_path: Path):
-    model = Classifier(write_model(tmp_path))
+def test_a_model_whose_json_states_the_runtimes_format_loads(model: Path):
+    classifier = Classifier(model)
 
-    assert model.score(a_frame(), [Sensor("a", 100.0, 100.0, 0.0)], 16.0)["a"].p_occupied
+    assert classifier.score(a_frame(), [Sensor("a", 100.0, 100.0, 0.0)], 16.0)["a"].p_occupied
 
 
 @pytest.mark.parametrize("found", [FORMAT + 1, "1", None])
