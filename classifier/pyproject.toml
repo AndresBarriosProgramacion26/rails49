@@ -1,6 +1,6 @@
 [project]
 name = "rails49-classifier"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cut patches from a camera frame and score them with the rails49 occupancy classifier"
 readme = "README.md"
 license = "MIT"
