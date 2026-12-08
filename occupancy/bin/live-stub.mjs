@@ -128,6 +128,7 @@ const TRACK_Y = 120;
  */
 const MANIFEST = {
   version: 4,
+  id: 'live-stub',
   layout: {
     name: 'live-stub',
     scale: 'N',

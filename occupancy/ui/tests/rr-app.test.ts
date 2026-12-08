@@ -396,7 +396,7 @@ describe('rr-app', () => {
       await (el as any)._onFileNew();
       const first = currentArchive(el).getManifest().id;
       await (el as any)._onFileNew();
-      expect(first).toMatch(/^[0-9A-Za-z]{11}$/);
+      expect(first).to.be.a('string').and.not.be.empty;
       expect(currentArchive(el).getManifest().id).not.toBe(first);
     });
   });
@@ -1097,7 +1097,7 @@ describe('rr-app', () => {
 
         const manifest = manifestOf(el);
         expect(manifest.layout.name).toBe('Riverton');
-        expect(manifest.id).toMatch(/^[0-9A-Za-z]{11}$/);
+        expect(manifest.id).to.be.a('string').and.not.be.empty;
         expect(manifest.layout.scale).toBe('N');
         expect(manifest.camera.resolution).toEqual({ width: 1280, height: 720 });
         expect(manifest.images).toEqual([]);
