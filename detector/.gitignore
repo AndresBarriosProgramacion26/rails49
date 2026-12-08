@@ -23,11 +23,10 @@ detector/*.log
 # directory on first use. Fetched, not authored.
 detector/*.pt
 
-# YOLO OBB dataset derived by dataset/src/yolo_export.ts, and the corpus
-# checkout it reads. Both are regenerated rather than versioned — the labels
-# live in rails49/r49, and data.yaml carries an absolute path to this machine.
+# YOLO OBB dataset derived by dataset/src/yolo_export.ts. Regenerated rather
+# than versioned — the labels live in rails49/r49, and data.yaml carries an
+# absolute path to this machine.
 dataset/yolo/
-dataset/r49/
 
 # The models, frames and ORT runtime the Safari test page serves, written by
 # detector/export_bench.py and bench/vite.config.ts.

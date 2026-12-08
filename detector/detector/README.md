@@ -12,8 +12,8 @@ When a model is released, the package version names it.
 ## The path
 
 ```bash
-# 0. the corpus, and the dataset derived from it
-git clone https://github.com/rails49/r49.git ../dataset/r49
+# 0. the dataset, derived from the corpus: have rails49/r49 cloned beside
+#    this repo (dataset/README.md)
 pnpm --filter dataset run export:yolo
 #    add `-- --in <dir>` for any other directory of .r49 files, relative to
 #    dataset/

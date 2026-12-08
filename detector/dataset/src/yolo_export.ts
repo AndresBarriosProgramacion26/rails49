@@ -33,8 +33,9 @@ import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } 
 
 const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--in <dir>] [--out <dir>] [--dpt <n>]
 
-  --in   Directory of .r49 archives, zips or folders, scanned recursively. Default: ./r49
-         (a checkout of https://github.com/rails49/r49 works as-is)
+  --in   Directory of .r49 archives, zips or folders, scanned recursively.
+         Default: ../../r49/archives, the archives of the rails49/r49 checkout
+         beside this repo.
   --out  Dataset root to write. Default: ./yolo — gitignored, and replaced
          wholesale on every run.
   --dpt  DPT to resample every image to. Default: detector.dpt (${DETECTOR_DPT}).
@@ -51,7 +52,7 @@ interface Options {
 }
 
 function parseArgs(argv: readonly string[]): Options {
-  let inDir = 'r49';
+  let inDir = '../../r49/archives';
   let outDir = 'yolo';
   let dpt = DETECTOR_DPT;
 
@@ -86,9 +87,8 @@ function fail(message: string): never {
  * Every `.r49` under `dir`, a zip file or a folder, in sorted order so a run is
  * reproducible.
  *
- * Recursive because r49 keeps its archives two levels down, in
- * `archives/<handle>/<slug>.r49` — pointing `--in` at a checkout root has to
- * work.
+ * `dir` is searched at any depth: r49's `archives/` holds
+ * `<handle>/<slug>.r49`.
  *
  * `Dirent.parentPath` carries the containing directory, and was named `path`
  * before Node 20.12. @types/node no longer declares the old name, but the

@@ -11,16 +11,16 @@ Derives the Ultralytics OBB layout directly from a directory of archives, with
 no intermediate database:
 
 ```bash
-pnpm --filter dataset run export:yolo -- --in r49 --out yolo
+pnpm --filter dataset run export:yolo -- --in ../../r49/archives --out yolo
 ```
 
-`--in` defaults to `r49` and is scanned recursively; `--out` defaults to `yolo`
-and is **replaced wholesale** on every run (it refuses to delete a directory
-that holds no `data.yaml`, so a mistyped `--out` cannot eat your home
-directory). Both are gitignored. Point `--in` at a checkout of
-[`rails49/r49`](https://github.com/rails49/r49); the labels live there, not here.
-Its `archives/iot49/` holds the ceiling captures, and `--in` takes any
-directory of `.r49` archives, zip files or folders.
+`--in` defaults to `../../r49/archives`, the `archives/` of the
+[`rails49/r49`](https://github.com/rails49/r49) checkout beside this repo; the
+labels live there, not here. Its `archives/iot49/` holds the ceiling captures.
+`--in` is scanned recursively, and takes any directory of `.r49` archives, zip
+files or folders. `--out` defaults to `yolo`, is gitignored, and is **replaced
+wholesale** on every run (it refuses to delete a directory that holds no
+`data.yaml`, so a mistyped `--out` cannot eat your home directory).
 
 Every image is resampled to the target DPT, `detector.dpt`; `--dpt <n>`
 resamples to DPT `n` instead. An archive whose native DPT is below it is fatal:
@@ -84,6 +84,5 @@ local directory passed as `--in`.
 *   `yolo/`: The generated detector dataset (gitignored; `export:yolo` writes
     it). `data.yaml` names an absolute path, so it is machine-specific by
     construction — regenerate rather than copy it.
-*   `r49/`: The default `--in`, if you keep a corpus checkout here (gitignored).
 *   `src/yolo_export.ts`, `src/yolo_rules.ts`: the detector export and its rules
     (the car box is `@rails49/detector`'s).
