@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import socket
 import zipfile
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -41,9 +42,9 @@ class Service:
     server: LiveServer
 
     def align(
-        self, body: bytes | Iterator[bytes], path: str = "/live/align"
+        self, body: bytes, path: str = "/live/align"
     ) -> tuple[int, http.client.HTTPMessage, bytes]:
-        """One POST on its own connection. An iterator is sent chunked, with no length."""
+        """One POST on its own connection."""
         connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
         try:
             connection.request("POST", path, body, {"Content-Type": "image/jpeg"})
@@ -218,10 +219,16 @@ def test_a_body_that_is_no_frame_at_the_cameras_resolution_is_refused(
 
 
 def test_a_body_of_no_known_length_is_refused(tmp_path: Path) -> None:
+    head = "POST /live/align HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n"
+    # Only the head: the answer closes the connection, as the end of such a body cannot be told.
     with serving(with_first_image(tmp_path / "archive")) as service:
-        status, _, _ = service.align(iter([picture(dx=20, format="JPEG")]))
+        with socket.create_connection(("127.0.0.1", service.server.port), timeout=10) as connection:
+            connection.sendall(head.encode())
+            answer = b""
+            while chunk := connection.recv(65536):
+                answer += chunk
 
-    assert status == 411
+    assert answer.startswith(b"HTTP/1.1 411 ")
 
 
 def test_a_read_only_service_answers_it(tmp_path: Path) -> None:
