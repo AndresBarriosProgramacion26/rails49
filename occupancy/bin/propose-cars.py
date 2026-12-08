@@ -10,7 +10,7 @@
 # ///
 """Proposes car labels with Claude for the images of an archive (#419).
 
-`bin/propose-cars.py <base>` reads the archive of the occupancy service at
+`bin/propose-cars.py [<base>]` reads the archive of the occupancy service at
 `<base>` (`<base>/archive/manifest.json` and its images), asks Claude for the
 cars on each image that is not labeled complete, and saves them into the
 manifest as `proposed` labels. A person then checks them in the editor, fixes
@@ -26,6 +26,8 @@ is dropped. The manifest is saved once, at the end, with the `ETag` read in
 `If-Match` (occupancy-service LIVE.md § Saving). On a 412 the manifest is read
 again and the proposals merged into that copy by the same rules.
 
+With no `<base>`, it is `$OCCUPANCY_SERVICE`.
+
 The API key comes from wherever the `anthropic` SDK finds one, an
 `ant auth login` sign-in included.
 """
@@ -36,10 +38,12 @@ import copy
 import io
 import json
 import math
+import os
 import sys
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Any
@@ -428,6 +432,13 @@ def save(base: str, manifest: Json, etag: str, found: dict[str, list[Ends]]) -> 
         manifest, etag = fetch_manifest(base)
 
 
+def base_url(arg: str | None, environ: Mapping[str, str]) -> str | None:
+    """The service's base URL: the argument, else `$OCCUPANCY_SERVICE`, with no
+    trailing slash. None when neither is there."""
+    base = arg or environ.get("OCCUPANCY_SERVICE")
+    return base.rstrip("/") if base else None
+
+
 async def run(base: str) -> None:
     manifest, etag = fetch_manifest(base)
     archive = r49.load(f"{base}/archive")
@@ -465,6 +476,9 @@ async def run(base: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: bin/propose-cars.py <service base URL>")
-    asyncio.run(run(sys.argv[1].rstrip("/")))
+    base = base_url(sys.argv[1] if len(sys.argv) > 1 else None, os.environ)
+    if len(sys.argv) > 2 or base is None:
+        sys.exit(
+            "usage: bin/propose-cars.py [<service base URL>], or set OCCUPANCY_SERVICE"
+        )
+    asyncio.run(run(base))

@@ -177,3 +177,16 @@ class TestTrackPath:
         )
         path = pc.track_path(track)
         assert pc.ends_of(car(20.4, 400), path) == ((20.0, 10.0), (99.0, 10.0))
+
+
+class TestBaseUrl:
+    def test_the_argument_wins_and_loses_a_trailing_slash(self):
+        env = {"OCCUPANCY_SERVICE": "http://example.org/live"}
+        assert pc.base_url("http://box/live/", env) == "http://box/live"
+
+    def test_with_no_argument_it_is_the_environment_variable(self):
+        env = {"OCCUPANCY_SERVICE": "http://box/live/"}
+        assert pc.base_url(None, env) == "http://box/live"
+
+    def test_with_neither_there_is_none(self):
+        assert pc.base_url(None, {}) is None
