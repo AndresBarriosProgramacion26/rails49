@@ -765,9 +765,9 @@ a calibration crosshair still names its exact pixel on the edge.
 untestable — which is the reason this module exists. Every editor label is monospace and its content
 is known, so `estimateLabelWidthPx` is character count × 0.6em, erring slightly wide, which is the
 safe direction for a flip test. It is not a box the glyphs are guaranteed to sit inside. The rule
-lives here rather than in a renderer because the crosshair, car warnings and the ruler total carry
-labels in the same frame against the same edges. A sensor's name is placed beside its diamond
-instead ([#420]).
+lives here rather than in a renderer because the crosshair, car warnings, detection labels and the
+ruler total carry labels in the same frame against the same edges. A sensor's name is placed beside
+its diamond instead ([#420]).
 
 ---
 

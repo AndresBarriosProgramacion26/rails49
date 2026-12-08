@@ -213,8 +213,7 @@ export function stateText(state: SensorState): string {
  *   whole {@link SensorState} rather than the bare tag so `unknown` can say
  *   *why* in its tooltip: "outside the frame" and "no model loaded" want
  *   different things done about them, and the colour cannot tell them apart.
- * @param named Whether to draw the name. The editor shows names only under the
- *   Sensor tool (#420).
+ * @param named Whether to draw the name.
  */
 export function renderSensor(
   sensor: Sensor,
@@ -231,8 +230,6 @@ export function renderSensor(
   const core = Math.max(size.diameterPx * 0.12, MIN_CORE_RADIUS_PX);
 
   const label = sensorLabelText(sensor);
-  // The gap starts at the diamond's corner: the diamond grows with zoom and the
-  // text does not.
   const reach = arm + size.labelPx * LABEL_GAP_EM;
   const flipLeft = x + reach + estimateLabelWidthPx(label, size.labelPx) > frame.width;
 

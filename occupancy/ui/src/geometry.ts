@@ -271,7 +271,8 @@ export function estimateLabelWidthPx(text: string, fontSizePx: number): number {
  * flipping there would trade a clipped tail for a clipped head, losing the
  * leading digits that identify the point.
  *
- * Shared by the calibration crosshair, car warnings and the ruler total. A
+ * Shared by the calibration crosshair, car warnings, detection labels and the
+ * ruler total. A
  * sensor's name is placed beside its diamond instead (#420).
  *
  * @param at The symbol's anchor, in image pixels.
