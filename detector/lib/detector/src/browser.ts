@@ -83,15 +83,15 @@ function assertWasmPathsConfigured(): void {
  * holds `Detector | null` where the distinction is real and drives what the
  * user sees.
  *
- * @param source The `.ort` file: its URL or its bytes.
- * @param json   The JSON file beside the model, parsed. The caller fetches it
- *               from beside the `.ort`.
+ * @param source    The `.ort` file: its URL or its bytes.
+ * @param modelJson The JSON file beside the model, parsed. The caller fetches
+ *                  it from beside the `.ort`.
  * @throws Unless the JSON file states the format this runtime reads
  *         (`assertModelFormat`), and unless the model's input is
  *         `DETECTOR_CANVAS` × `DETECTOR_CANVAS` (`assertCanvasInput`).
  */
-export async function loadDetector(source: string | Blob | ArrayBuffer, json: unknown): Promise<Detector> {
-  assertModelFormat(json);
+export async function loadDetector(source: string | Blob | ArrayBuffer, modelJson: unknown): Promise<Detector> {
+  assertModelFormat(modelJson);
   assertWasmPathsConfigured();
 
   // A URL and bytes are separate overloads, so the branch is real rather than a

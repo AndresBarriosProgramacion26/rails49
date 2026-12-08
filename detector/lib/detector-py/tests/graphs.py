@@ -14,9 +14,11 @@ import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
+from detector.config import FORMAT
+
 CANVAS = 32
 CONFIG = {
-    "format": "detector-1",
+    "format": FORMAT,
     "canvas": CANVAS,
     "dpt": 16,
     "tile_overlap_mm": 1000,

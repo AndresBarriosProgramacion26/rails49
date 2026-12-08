@@ -107,8 +107,9 @@ def test_the_file_beside_a_model_holds_config_yaml_and_the_gauge(tmp_path):
 
     config = yaml.safe_load((REPO / "config.yaml").read_text())
     detector = config["detector"]
-    assert json.loads(written.read_text()) == {
-        "format": "detector-1",
+    fields = json.loads(written.read_text())
+    del fields["format"]  # Checked against conformance/model.json below.
+    assert fields == {
         "canvas": detector["canvas"],
         "dpt": detector["dpt"],
         "tile_overlap_mm": detector["tile_overlap_mm"],

@@ -15,7 +15,7 @@ from detector.tiles import Size, Tile, input_layout
 
 CONFORMANCE = Path(__file__).parents[3] / "conformance"
 CONFIG = ModelConfig.load(CONFORMANCE / "model.json")
-FORMAT = json.loads((CONFORMANCE / "format.json").read_text())
+FORMAT_CASES = json.loads((CONFORMANCE / "format.json").read_text())
 LAYOUT = json.loads((CONFORMANCE / "layout.json").read_text())
 TILE_INPUT = json.loads((CONFORMANCE / "tile_input.json").read_text())
 DECODE = json.loads((CONFORMANCE / "decode.json").read_text())
@@ -41,12 +41,12 @@ def write_json(directory: Path, case) -> Path:
     return path
 
 
-@named([case for case in FORMAT["cases"] if "error" not in case])
+@named([case for case in FORMAT_CASES["cases"] if "error" not in case])
 def test_format_is_read(tmp_path, case):
     assert ModelConfig.load(write_json(tmp_path, case)) == CONFIG
 
 
-@named([case for case in FORMAT["cases"] if "error" in case])
+@named([case for case in FORMAT_CASES["cases"] if "error" in case])
 def test_format_is_refused(tmp_path, case):
     with pytest.raises(ValueError) as refusal:
         ModelConfig.load(write_json(tmp_path, case))
