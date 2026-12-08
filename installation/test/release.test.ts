@@ -497,11 +497,12 @@ const LIBRARIES = ["look", "r49", "detector", "classifier"];
 /**
  * `scripts/not-in-release.sh` with a `gh` on the PATH that answers
  * `api <path> ... --jq <filter>` by running the filter over `api[path]`, and
- * fails for a path it has no answer for. Each library is at its tag `v0.1.0`
- * and no bump PR is open, unless `api` says otherwise.
+ * fails for a path it has no answer for. `api.graphql` answers the search for
+ * open bump PRs, Renovate's in `renovate` and look's in `look`. Each library
+ * is at its tag `v0.1.0` and no bump PR is open, unless `api` says otherwise.
  */
 function notInRelease(api: Record<string, unknown>) {
-  const answers: Record<string, unknown> = { graphql: { data: { search: { nodes: [] } } } };
+  const answers: Record<string, unknown> = { graphql: { data: { renovate: { nodes: [] }, look: { nodes: [] } } } };
   for (const library of LIBRARIES) {
     answers[`repos/rails49/${library}/tags`] = [{ name: "v0.1.0" }];
     answers[`repos/rails49/${library}/compare/v0.1.0...main`] = { ahead_by: 0 };
@@ -554,7 +555,7 @@ describe("what a release leaves out", () => {
     expect(lines).toEqual(["## Not in this release", "- classifier: 2 commits on `main` since v0.1.0"]);
   });
 
-  it("is each open Renovate PR in the org, with its repository, title, link, and a failed check", () => {
+  it("is each open bump PR in the org, Renovate's and look's, with its repository, title, link, and a failed check", () => {
     const pr = (repository: string, number: number, title: string, state: string | null) => ({
       repository: { nameWithOwner: `rails49/${repository}` },
       number,
@@ -565,21 +566,23 @@ describe("what a release leaves out", () => {
     const lines = notInRelease({
       graphql: {
         data: {
-          search: {
+          renovate: {
             nodes: [
-              pr("dccex", 41, "Bump look to v0.18.0", "FAILURE"),
               pr("occupancy", 430, "Bump r49 to 0.4.0", "PENDING"),
               pr("occupancy-service", 150, "Bump occupancy to 0123abc", null),
+              pr("occupancy-service", 151, "Bump detector to 0.0.3", "ERROR"),
             ],
           },
+          look: { nodes: [pr("dccex", 41, "Bump look to v0.18.0", "FAILURE")] },
         },
       },
     });
     expect(lines).toEqual([
       "## Not in this release",
-      "- [rails49/dccex#41](https://github.com/rails49/dccex/pull/41) Bump look to v0.18.0: its check failed",
       "- [rails49/occupancy#430](https://github.com/rails49/occupancy/pull/430) Bump r49 to 0.4.0",
       "- [rails49/occupancy-service#150](https://github.com/rails49/occupancy-service/pull/150) Bump occupancy to 0123abc",
+      "- [rails49/occupancy-service#151](https://github.com/rails49/occupancy-service/pull/151) Bump detector to 0.0.3: its check failed",
+      "- [rails49/dccex#41](https://github.com/rails49/dccex/pull/41) Bump look to v0.18.0: its check failed",
     ]);
   });
 
@@ -595,7 +598,7 @@ describe("what a release leaves out", () => {
       "- look: the lookup failed: HTTP 404: Not Found (repos/rails49/look/tags)",
       "- detector: the lookup failed: HTTP 404: Not Found (repos/rails49/detector/compare/v0.1.0...main)",
       "- classifier: 3 commits on `main` since v0.1.0",
-      "- Renovate PRs: the lookup failed: HTTP 404: Not Found (graphql)",
+      "- bump PRs: the lookup failed: HTTP 404: Not Found (graphql)",
     ]);
   });
 

@@ -786,10 +786,11 @@ that month: `2026.11.0`, then `2026.11.1`.
 The routine: merge; tag a library that changed; run the release; read the
 pre-release's notes; update the box. A release builds each stack from the
 head of its `main`. Every other rails49 repository reaches the box only
-through a pin in one of the stacks, and a Renovate PR moves each pin
-([rails49/.github#94](https://github.com/rails49/.github/issues/94)). The
-libraries, look, r49, detector and classifier, publish a version on a `v*`
-tag, and tagging stays a person's decision.
+through a pin in one of the stacks, and a bump PR moves each pin
+([rails49/.github#94](https://github.com/rails49/.github/issues/94)): look's
+release opens look's from the branch `look/bump`, and Renovate opens the rest.
+The libraries, look, r49, detector and classifier, publish a version on a
+`v*` tag, and tagging stays a person's decision.
 
 **1. Run the workflow.** Actions → release → Run workflow, or:
 
@@ -843,8 +844,8 @@ op read "op://rails49/rails49-release/credential" |
 The pre-release's notes list each stack's commit, then a "Not in this
 release" section from `scripts/not-in-release.sh`. It lists each library whose
 `main` is ahead of its newest tag, with the number of commits and the tag, and
-each open Renovate PR in the rails49 org, with its repository, title and link,
-and "its check failed" where it did. Each is a change merged in rails49 that
+each open bump PR in the rails49 org, Renovate's and look's, with its
+repository, title and link, and "its check failed" where it did. Each is a change merged in rails49 that
 this release does not carry. With neither, the section says "Nothing merged is
 left out." A lookup that fails is a line in the section, and the release goes
 on.
