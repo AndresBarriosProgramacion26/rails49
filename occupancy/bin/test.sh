@@ -29,8 +29,12 @@ ui/node_modules/.bin/look-check ui/src ui/index.html
 echo "🐍 Checking the Python scripts in bin/..."
 uv tool run ruff@0.17.3 check bin/*.py
 uv tool run ruff@0.17.3 format --check bin/*.py
-uv tool run --with pillow==13.0.0 --with pytest==9.2.0 pyright@1.1.414 bin/*.py
-uv run --no-project --with pillow==13.0.0 --with pytest==9.2.0 pytest bin/
+PY_DEPS=(
+  --with anthropic==2.18.0 --with numpy==2.5.5 --with pillow==13.0.0
+  --with pytest==9.2.0 --with rails49-r49==0.4.0
+)
+uv tool run "${PY_DEPS[@]}" pyright@1.1.414 bin/*.py
+uv run --no-project "${PY_DEPS[@]}" pytest bin/
 
 # A green gate merges a look bump pull request on its own (rails49/look#10), so
 # the gate has to build the UI as well as test it.

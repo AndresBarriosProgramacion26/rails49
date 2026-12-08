@@ -31,6 +31,7 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | UI dev server | `pnpm --filter @occupancy/ui dev` (`dev:http` for plain HTTP) |
 | Serve the built page with a stand-in occupancy service | `node bin/live-stub.mjs` (see below) |
 | Build the UI | `pnpm build` |
+| Propose cars with Claude on the images not labeled complete | `bin/propose-cars.py <service base URL>` (see below) |
 | Run the gate against an unreleased detector | `bin/with-detector.sh` (needs a [rails49/detector](https://github.com/rails49/detector/blob/main/README.md) checkout at `../detector`; puts the pinned version back on exit) |
 | Run the UI against an unreleased detector | `bin/with-detector.sh pnpm --filter @occupancy/ui dev` (shows detections only if `../detector/detector/models` holds an exported model) |
 | Score the drift check on the fixtures | `pnpm --filter @occupancy/drift-bench bench` (needs `rails49/r49` cloned at `../r49`; about 10 minutes) |
@@ -165,6 +166,30 @@ of another size, naming both
 ([#260](https://github.com/rails49/occupancy/issues/260)). A 0.5x shot is
 another field of view at another pixel count, so a label authored on it lands in
 the wrong place.
+
+## 🤖 Proposing cars
+
+`bin/propose-cars.py` asks Claude for the cars on every image of an archive
+that is not labeled complete, and saves them into it as proposals
+([#419](https://github.com/rails49/occupancy/issues/419)). It reads and saves
+the archive of an occupancy service, so it works on whatever the editor opens
+there.
+
+```sh
+ant auth login                                  # once: the API sign-in it uses
+bin/propose-cars.py http://<service>:8080/live  # the service's base URL
+```
+
+It says how many images it will send and what that costs, about $0.60 an
+image, and waits for a yes. A run takes minutes, and saves once, at the end.
+Do not edit the archive while it runs: once it saves, a page still holding the
+earlier copy is refused on its next save. When it is done, reload the page.
+
+Then check each image in the editor. A proposal is a label like any other: move
+its ends, split it, change its class or delete it, and add the cars it missed.
+An edited proposal becomes `corrected`. Set labeled complete when the image is
+right. It misses light cars on a light background, a car cut by the frame edge,
+a car that leans far from its track, and a crane with its jib wagon.
 
 ## 🤝 Contributing
 

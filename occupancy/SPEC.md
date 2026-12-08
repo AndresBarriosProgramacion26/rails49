@@ -339,8 +339,6 @@ The editor has undo and redo ([ADR 0012](docs/adr/0012-undo-is-scoped-snapshots.
 * The stack is bounded by bytes. Eviction removes the oldest entries only. Redo is linear: a new edit discards what was undone.
 * The history is never persisted or written into the `.r49`. New and Open replace it. Save records a marker, which gives a dirty flag. A dirty archive asks before New and Open, and a `beforeunload` guard asks before closing or reloading the tab ([issue #49](https://github.com/rails49/occupancy/issues/49)).
 
-Open: whether an accept-all of proposals is one entry or many, which waits on [the proposal interaction](#in-scope-still-unresolved).
-
 ### The ruler
 
 The [ruler](GLOSSARY.md#measuring) measures a length on the layout in whole millimetres ([spec #414](https://github.com/rails49/occupancy/issues/414)). rails49/control needs a block's length and its stopping distances, and the person copies them there by hand.
@@ -355,7 +353,9 @@ The [ruler](GLOSSARY.md#measuring) measures a length on the layout in whole mill
 
 ### Assisted Labeling
 
-Hand-labeling every car in every image is the main cost of building a training set. The UI should propose car labels, from the production detector, which the user accepts, corrects or rejects. The person remains the author.
+Hand-labeling every car in every image is the main cost of building a training set. A model proposes car labels, and the person checks them, corrects them and sets labeled complete. The person remains the author.
+
+Proposals come from `bin/propose-cars.py` ([issue #419](https://github.com/rails49/occupancy/issues/419)). It runs on a whole archive, asks an LLM for the cars along each track of every image that is not labeled complete, and saves them into the archive as `proposed` labels. Labels already there are never changed. A person's edit of a proposal, moving an end, splitting it or changing its class, makes it `corrected`; a proposal left as it is stays `proposed`. Proposals are already labels, so they have no look of their own and no accept-all is needed. The detector can still be a second proposer later.
 
 The rules below keep proposals from degrading the corpus, whichever model proposes.
 
@@ -434,7 +434,6 @@ The first list is ruled out and will not be built here. The second is in scope b
 
 * How any accuracy claim gets measured. There is no held-out protocol for either model ([rails49/detector ADR 0007](https://github.com/rails49/detector/blob/main/docs/adr/0007-no-automated-model-gate.md)). The detector's `CONFIDENCE_THRESHOLD` cannot be set without held-out recall, so its value is a placeholder. A real protocol waits on the higher-DPT corpus.
 * An independent second observer. [A total miss stays invisible](#confidence) to any single-model scheme. The candidates, a CNN verifier over the same points or change detection, are not specified and not worth building before the detector has numbers.
-* The proposal interaction. [Assisted Labeling](#assisted-labeling) settles provenance and completeness but not the UX: whether proposing is per image or per archive, whether proposals have a distinct pending look, whether an accept-all should exist given that it must never set `labeled_complete`, and how a wrong proposal is rejected without residue. It can be added later without changing the format.
 * Block-span occupancy. Derivable from L0, but a named interval on track needs names and bounds along the centerlines, which nothing stores.
 * What obliquity costs accuracy, and whether it earns a threshold. An HO car appears 2.6× its overhead width at the corner of a 2×1 m layout under a 1 m camera, but the effect on detection is unmeasured, so no constant is set. Two questions wait on that measurement: whether the capture advisory gains a threshold, and whether `spanToPolygon`'s constant car width needs an obliquity term ([issue #138](https://github.com/rails49/occupancy/issues/138)). A box that assumes an overhead view under-covers a corner car by up to 2.6×, and wrong labels hurt training in a way that distortion alone does not.
 
