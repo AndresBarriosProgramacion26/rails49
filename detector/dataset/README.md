@@ -20,7 +20,7 @@ that holds no `data.yaml`, so a mistyped `--out` cannot eat your home
 directory). Both are gitignored. Point `--in` at a checkout of
 [`rails49/r49`](https://github.com/rails49/r49); the labels live there, not here.
 Its `archives/iot49/` holds the ceiling captures, and `--in` takes any
-directory of `.r49` files.
+directory of `.r49` archives, zip files or folders.
 
 Every image is resampled to the target DPT, `detector.dpt`; `--dpt <n>`
 resamples to DPT `n` instead. An archive whose native DPT is below it is fatal:

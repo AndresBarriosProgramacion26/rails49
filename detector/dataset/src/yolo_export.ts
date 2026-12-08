@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
 import sharp from 'sharp';
@@ -31,7 +33,7 @@ import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } 
 
 const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--in <dir>] [--out <dir>] [--dpt <n>]
 
-  --in   Directory of .r49 archives, scanned recursively. Default: ./r49
+  --in   Directory of .r49 archives, zips or folders, scanned recursively. Default: ./r49
          (a checkout of https://github.com/rails49/r49 works as-is)
   --out  Dataset root to write. Default: ./yolo — gitignored, and replaced
          wholesale on every run.
@@ -81,7 +83,8 @@ function fail(message: string): never {
 }
 
 /**
- * Every `.r49` under `dir`, in sorted order so a run is reproducible.
+ * Every `.r49` under `dir`, a zip file or a folder, in sorted order so a run is
+ * reproducible.
  *
  * Recursive because r49 keeps its archives two levels down, in
  * `archives/<handle>/<slug>.r49` — pointing `--in` at a checkout root has to
@@ -96,9 +99,37 @@ function fail(message: string): never {
 async function findArchives(dir: string): Promise<string[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true });
   return entries
-    .filter(e => e.isFile() && e.name.endsWith('.r49'))
+    .filter(e => (e.isFile() || e.isDirectory()) && e.name.endsWith('.r49'))
     .map(e => path.join(e.parentPath ?? (e as { path?: string }).path ?? dir, e.name))
     .sort();
+}
+
+/**
+ * Serves the files under `root` on the loopback interface, and returns the
+ * base URL. `@rails49/r49` reads a folder archive through a base URL, one file
+ * at a time. A path outside `root` or a file that is not there is a 404, and
+ * any other failure a 500, which r49 throws as an HTTP failure.
+ */
+async function serveDir(root: string): Promise<{ base: string; server: http.Server }> {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const file = path.join(root, decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+      if (path.relative(root, file).split(path.sep)[0] === '..') return void res.writeHead(404).end();
+      const bytes = await fs.readFile(file);
+      res.writeHead(200).end(bytes);
+    } catch (err) {
+      res.writeHead((err as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500).end();
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
+}
+
+/** Loads a zip archive from its bytes, or a folder archive through `base`, which serves `inDir`. */
+async function loadArchive(file: string, inDir: string, base: string): Promise<R49Archive> {
+  if (!(await fs.stat(file)).isDirectory()) return await R49Archive.load(await fs.readFile(file));
+  const segments = path.relative(inDir, file).split(path.sep).map(encodeURIComponent);
+  return await R49Archive.load(`${base}/${segments.join('/')}`);
 }
 
 /**
@@ -153,13 +184,13 @@ interface Tally {
 
 async function exportArchive(
   file: string,
+  archive: R49Archive,
   outDir: string,
   dpt: number,
   holdout: ReadonlySet<string>,
   tally: Tally
 ): Promise<void> {
   const archiveName = path.basename(file, '.r49');
-  const archive = await R49Archive.load(await fs.readFile(file));
 
   const decode: ImageDecoder = async filename => {
     const bytes = await archive.getImage(filename);
@@ -284,8 +315,14 @@ async function main(): Promise<void> {
     heldOutFound: new Set(),
   };
 
-  for (const file of archives) {
-    await exportArchive(file, outDir, dpt, holdout, tally);
+  const { base, server } = await serveDir(inDir);
+  try {
+    for (const file of archives) {
+      const archive = await loadArchive(file, inDir, base).catch(err => fail(`${file}: ${err.message}`));
+      await exportArchive(file, archive, outDir, dpt, holdout, tally);
+    }
+  } finally {
+    server.close();
   }
 
   await fs.writeFile(
