@@ -952,19 +952,22 @@ def test_a_put_that_holds_no_camera_delay_is_refused_naming_what_is_wrong(
 
 
 def test_a_put_camera_delay_makes_the_checks_of_a_write(tmp_path: Path) -> None:
+    head = "PUT /live/camera-delay HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n"
+    # Only the head: the answer closes the connection, as the end of such a body cannot be told.
     with live(folder_archive(tmp_path), processor=PROCESSOR, setup=tmp_path / "setup") as service:
         plug_in(service)
         named = {"Host": "layout.example:8000"}
         foreign = service.put_camera_delay(SAMPLES, **named, Origin="http://elsewhere.example")
-        connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
-        connection.request("PUT", "/live/camera-delay", iter([json.dumps(SAMPLES).encode()]))
-        unsized = connection.getresponse().status
-        connection.close()
+        with socket.create_connection(("127.0.0.1", service.server.port), timeout=10) as connection:
+            connection.sendall(head.encode())
+            unsized = b""
+            while chunk := connection.recv(65536):
+                unsized += chunk
         setup = service.setup()
         own = service.put_camera_delay(SAMPLES, **named, Origin="http://layout.example:8000")
 
     assert foreign[0] == 403
-    assert unsized == 411
+    assert unsized.startswith(b"HTTP/1.1 411 ")
     assert setup == {}
     assert own[0] == 204
 

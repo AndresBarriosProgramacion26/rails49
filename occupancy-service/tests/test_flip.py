@@ -177,6 +177,7 @@ def test_a_request_from_a_foreign_origin_is_refused() -> None:
 
 
 def test_a_body_is_read_and_one_of_no_known_length_is_refused() -> None:
+    head = "POST /live/flip HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n"
     with serving() as service:
         service.source.show(WHITE)
         connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
@@ -184,10 +185,16 @@ def test_a_body_is_read_and_one_of_no_known_length_is_refused() -> None:
             connection.request("POST", "/live/flip", b"flipped")
             response = connection.getresponse()
             assert (response.status, json.loads(response.read())) == (200, {"delay_ms": None})
-            connection.request("POST", "/live/flip", iter([b"flipped"]))
-            assert connection.getresponse().status == 411
+            # Only the head: the answer closes the connection, as the end of such a body cannot
+            # be told.
+            connection.sock.sendall(head.encode())
+            unsized = b""
+            while chunk := connection.sock.recv(65536):
+                unsized += chunk
         finally:
             connection.close()
+
+    assert unsized.startswith(b"HTTP/1.1 411 ")
 
 
 def test_a_service_given_no_camera_has_no_flip() -> None:

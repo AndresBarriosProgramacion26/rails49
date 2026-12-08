@@ -432,18 +432,22 @@ def test_a_row_past_the_drift_tolerance_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_row_from_a_foreign_origin_or_of_no_known_length_is_refused(tmp_path: Path) -> None:
+    head = "POST /live/row HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n"
+    # Only the head: the answer closes the connection, as the end of such a body cannot be told.
     with serving(tmp_path) as service:
         service.show(BAND)
         named = {"Host": "layout.example:8000"}
         foreign = service.row(**named, Origin="http://elsewhere.example")[0]
-        connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
-        connection.request("POST", "/live/row", iter([json.dumps(ASK).encode()]))
-        unsized = connection.getresponse().status
-        connection.close()
+        with socket.create_connection(("127.0.0.1", service.server.port), timeout=10) as connection:
+            connection.sendall(head.encode())
+            unsized = b""
+            while chunk := connection.recv(65536):
+                unsized += chunk
         refused = service.frames.exists()
         own = service.row(**named, Origin="http://layout.example:8000")[0]
 
-    assert (foreign, unsized, refused, own) == (403, 411, False, 200)
+    assert (foreign, refused, own) == (403, False, 200)
+    assert unsized.startswith(b"HTTP/1.1 411 ")
 
 
 def test_a_frame_that_cannot_be_saved_is_a_500_and_the_service_goes_on(tmp_path: Path) -> None:
