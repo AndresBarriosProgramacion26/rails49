@@ -34,9 +34,10 @@ import r49
 import yaml
 from ultralytics import YOLO
 
-from predictions import FILENAME, predict_images, write_predictions
+from evaluate import detector_config
+from predictions import FILENAME, predict_images, read_commit, write_predictions
 from split import read_corpus, write_lists
-from train import REPO, detector_config
+from train import REPO
 
 
 def train_folds(
@@ -50,10 +51,10 @@ def train_folds(
             raise SystemExit(
                 f"{run} has no {name}. The folds need a run that train.py finished."
             )
-    commit = _commit(run)
-    if _commit(data) != commit:
+    commit = read_commit(run)
+    if read_commit(data) != commit:
         raise SystemExit(
-            f"{data} was exported from r49 at {_commit(data)}, and {run} at "
+            f"{data} was exported from r49 at {read_commit(data)}, and {run} at "
             f"{commit}. Export the run's commit first."
         )
     folds = json.loads((run / "split.json").read_text())["folds"]
@@ -92,11 +93,6 @@ def train_folds(
             config["confidence_threshold"],
             add=True,
         )
-
-
-def _commit(directory: Path) -> str | None:
-    path = directory / "r49-commit"
-    return path.read_text().strip() if path.exists() else None
 
 
 def main() -> None:

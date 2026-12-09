@@ -36,11 +36,11 @@ import json
 import time
 from pathlib import Path
 
-import yaml
 from ultralytics import YOLO
 
+from evaluate import detector_config
 from figures import save_figures, summary
-from predictions import FILENAME, write_held_out
+from predictions import FILENAME, read_commit, write_held_out
 from split import read_corpus, split_corpus, write_split
 
 HERE = Path(__file__).parent
@@ -54,15 +54,6 @@ REPO = HERE.parent
 PRETRAINED = "yolo26n-obb.pt"
 
 
-def detector_config() -> dict:
-    """The `detector` section of config.yaml.
-
-    Read from the authored YAML rather than from `lib/config`: Python does not
-    consume the generated TypeScript binding, by the rule in `lib/CLAUDE.md`.
-    """
-    return yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
-
-
 def start_run(data: Path, run: Path) -> str | None:
     """Remove the `r49-commit`, `predictions.json` and `figures.json` an
     earlier run of the same name left in `run`, copy the dataset's
@@ -72,12 +63,11 @@ def start_run(data: Path, run: Path) -> str | None:
     """
     for name in ("r49-commit", FILENAME, "figures.json"):
         (run / name).unlink(missing_ok=True)
-    source = data / "r49-commit"
-    if not source.exists():
-        return None
-    run.mkdir(parents=True, exist_ok=True)
-    (run / "r49-commit").write_text(source.read_text())
-    return source.read_text().strip()
+    commit = read_commit(data)
+    if commit is not None:
+        run.mkdir(parents=True, exist_ok=True)
+        (run / "r49-commit").write_text(f"{commit}\n")
+    return commit
 
 
 def main() -> None:

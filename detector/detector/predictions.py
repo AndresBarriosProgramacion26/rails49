@@ -126,6 +126,13 @@ def predict_images(
     return images
 
 
+def read_commit(directory: Path) -> str | None:
+    """The rails49/r49 commit `directory`'s `r49-commit` names, or `None`
+    where it has none."""
+    path = directory / "r49-commit"
+    return path.read_text().strip() if path.exists() else None
+
+
 def write_predictions(
     path: Path,
     images: Sequence[dict[str, Any]],
@@ -179,14 +186,13 @@ def write_held_out(
     run's `r49-commit`, or `null` where the run has none.
     """
     held_out = json.loads((run / "split.json").read_text())["held_out"]
-    commit = run / "r49-commit"
     path = run / FILENAME
     write_predictions(
         path,
         predict_images(
             model, held_out, data, manifests, config, device, main_model=True
         ),
-        commit.read_text().strip() if commit.exists() else None,
+        read_commit(run),
         config["confidence_threshold"],
     )
     return path

@@ -32,7 +32,13 @@ import yaml
 from ultralytics import YOLO
 from ultralytics.utils.ops import xywhr2xyxyxyxy
 
-from evaluate import car_midpoints, count, frame_detections, held_out_frames
+from evaluate import (
+    car_midpoints,
+    count,
+    detector_config,
+    frame_detections,
+    held_out_frames,
+)
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -194,7 +200,7 @@ def score_model(
 def save_figures(run: Path, data: Path, device: str) -> dict:
     """Score `run`'s `weights/best.pt` and the newest model tag on the run's
     held-out images, write the figures to `run/figures.json` and return them."""
-    config = yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
+    config = detector_config()
     frames = held_out_frames(json.loads((data / "tiles.json").read_text()), run)
     new = score_model(run / "weights" / "best.pt", frames, data, device, config)
     model_tag = model_tag_figures(

@@ -67,6 +67,15 @@ MISSED = (255, 0, 255)
 MIDPOINT = (0, 255, 255)
 
 
+def detector_config() -> dict:
+    """The `detector` section of config.yaml.
+
+    Read from the authored YAML rather than from `lib/config`: Python does not
+    consume the generated TypeScript binding, by the rule in `lib/CLAUDE.md`.
+    """
+    return yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
+
+
 def contains(corners: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
     """Which boxes contain which points, as a `(boxes, points)` bool tensor.
 
@@ -239,7 +248,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    config = yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
+    config = detector_config()
     threshold, nms_iou = config["confidence_threshold"], config["nms_iou"]
     quantize = 16 if args.fp16 else None
     run = args.run or args.weights.parent.parent
