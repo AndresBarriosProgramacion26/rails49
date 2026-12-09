@@ -240,7 +240,9 @@ def test_the_service_image_with_no_gpu_runs_openvino_on_the_cpu(tmp_path: Path) 
             if "the classifier runs on" in logs:
                 break
             time.sleep(0.1)
-        assert "the classifier runs on openvino CPU\n" in logs, logs
+        assert (
+            "the classifier runs on openvino CPU; OpenVINO lists no GPU, only CPU\n" in logs
+        ), logs
     finally:
         run("stop", container)
 
