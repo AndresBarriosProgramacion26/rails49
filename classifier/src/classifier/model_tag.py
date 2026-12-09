@@ -93,15 +93,20 @@ def measure(
     """``model``'s ``threshold`` from its JSON file, and its rates at that
     threshold on ``index``'s positions as ``scoring.per_archive`` gives them.
     ``images`` are at ``index.dpt``, keyed by archive and image filename; the
-    model cuts its patches with the size its JSON file gives."""
+    model cuts its patches with the size its JSON file gives. A position outside
+    its image has no score and is left out."""
     classifier = Classifier(model)
-    score = np.zeros(len(index))
+    score = np.full(len(index), np.nan)
     for key, frame in images.items():
         rows = np.flatnonzero((index.archive == key[0]) & (index.image == key[1]))
         sensors = [Sensor(str(row), index.x[row], index.y[row], index.heading[row]) for row in rows]
         results = classifier.score(frame, sensors, index.dpt)
-        score[rows] = [results[str(row)].p_occupied for row in rows]
+        for row in rows:
+            p = results[str(row)].p_occupied
+            if p is not None:
+                score[row] = p
+    scored = ~np.isnan(score)
     return {
         "threshold": classifier.threshold,
-        **per_archive(score, index, classifier.threshold, rng),
+        **per_archive(score[scored], index.take(scored), classifier.threshold, rng),
     }

@@ -113,3 +113,14 @@ def test_a_model_tag_the_run_cannot_read_is_recorded_with_the_reason(
     assert figures["tag"] == "model-2026-01-01"
     assert "model-2026-01-01" in figures["reason"]
     assert f" newest model tag not scored: {figures['reason']}" in capsys.readouterr().out
+
+
+def test_a_position_outside_the_cached_image_is_left_out_of_the_figures(tmp_path: Path):
+    model = write_model(tmp_path, threshold=0.7)
+    index, images = held_out({"a": 230})
+    # The second position, clear, lies just past the right edge of the 160 px image.
+    index.x[1] = 160.0
+
+    figures = measure(model, images, index, np.random.default_rng(0))
+
+    assert counts(figures["all"]) == [(0, 1), (0, 0)]
