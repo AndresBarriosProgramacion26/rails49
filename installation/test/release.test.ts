@@ -494,6 +494,32 @@ describe("the changes between two releases", () => {
 
 const LIBRARIES = ["look", "r49", "detector", "classifier"];
 
+/** The paths each library publishes, as the script names them. */
+const PUBLISHES: Record<string, string[]> = {
+  look: ["src", "scripts"],
+  r49: ["packages/r49/src", "packages/r49-py/src"],
+  detector: ["lib/detector/src", "lib/detector-py/src"],
+  classifier: ["src/classifier"],
+};
+
+/**
+ * The answers for a library whose `main` is the commits `shas` ahead of `tag`,
+ * where `touching` names the commits (newest first) that touch each path it
+ * publishes, among them commits from before the tag. A path left out is
+ * touched by none.
+ */
+function ahead(library: string, tag: string, shas: string[], touching: Record<string, string[]> = {}) {
+  const answers: Record<string, unknown> = {
+    [`repos/rails49/${library}/compare/${tag}...main`]: { commits: shas.map((sha) => ({ sha })) },
+  };
+  for (const path of PUBLISHES[library]) {
+    answers[`repos/rails49/${library}/commits?sha=main&path=${path}&per_page=100`] = (touching[path] ?? []).map(
+      (sha) => ({ sha }),
+    );
+  }
+  return answers;
+}
+
 /**
  * `scripts/not-in-release.sh` with a `gh` on the PATH that answers
  * `api <path> ... --jq <filter>` by running the filter over `api[path]`, and
@@ -505,7 +531,7 @@ function notInRelease(api: Record<string, unknown>) {
   const answers: Record<string, unknown> = { graphql: { data: { renovate: { nodes: [] }, look: { nodes: [] } } } };
   for (const library of LIBRARIES) {
     answers[`repos/rails49/${library}/tags`] = [{ name: "v0.1.0" }];
-    answers[`repos/rails49/${library}/compare/v0.1.0...main`] = { ahead_by: 0 };
+    answers[`repos/rails49/${library}/compare/v0.1.0...main`] = { commits: [] };
   }
   Object.assign(answers, api);
   const scratch = mkdtempSync(join(tmpdir(), "not-in-release-"));
@@ -533,26 +559,39 @@ function notInRelease(api: Record<string, unknown>) {
 }
 
 describe("what a release leaves out", () => {
-  it("is each library whose main is ahead of its newest tag, with the count and the tag", () => {
+  it("is each library with commits since its newest tag that touch what it publishes, with the count and the tag", () => {
     const lines = notInRelease({
       "repos/rails49/r49/tags": [{ name: "v0.3.0" }, { name: "v0.10.0" }, { name: "v0.4.0" }],
-      "repos/rails49/r49/compare/v0.10.0...main": { ahead_by: 5 },
-      "repos/rails49/detector/compare/v0.1.0...main": { ahead_by: 1 },
+      ...ahead("r49", "v0.10.0", ["a", "b", "c", "d", "e"], {
+        "packages/r49/src": ["a", "b", "old1"],
+        "packages/r49-py/src": ["b", "c", "old2"],
+      }),
+      ...ahead("detector", "v0.1.0", ["f"], { "lib/detector/src": ["f"] }),
     });
     expect(lines).toEqual([
       "## Not in this release",
-      "- r49: 5 commits on `main` since v0.10.0",
-      "- detector: 1 commit on `main` since v0.1.0",
+      "- r49: 3 commits on `main` since v0.10.0 change what it publishes",
+      "- detector: 1 commit on `main` since v0.1.0 change what it publishes",
+    ]);
+  });
+
+  it("leaves out a library whose commits since its tag touch nothing it publishes", () => {
+    const lines = notInRelease({
+      ...ahead("look", "v0.1.0", ["a", "b", "c"], { src: ["old"], scripts: ["old"] }),
+      ...ahead("classifier", "v0.1.0", ["d", "e"], { "src/classifier": ["e", "old"] }),
+    });
+    expect(lines).toEqual([
+      "## Not in this release",
+      "- classifier: 1 commit on `main` since v0.1.0 change what it publishes",
     ]);
   });
 
   it("leaves out a library whose main is at its newest tag", () => {
     const lines = notInRelease({
       "repos/rails49/look/tags": [{ name: "v0.18.0" }, { name: "v0.17.0" }],
-      "repos/rails49/look/compare/v0.18.0...main": { ahead_by: 0 },
-      "repos/rails49/classifier/compare/v0.1.0...main": { ahead_by: 2 },
+      "repos/rails49/look/compare/v0.18.0...main": { commits: [] },
     });
-    expect(lines).toEqual(["## Not in this release", "- classifier: 2 commits on `main` since v0.1.0"]);
+    expect(lines).toEqual(["## Not in this release", "Nothing merged is left out."]);
   });
 
   it("is each open bump PR in the org, Renovate's and look's, with its repository, title, link, and a failed check", () => {
@@ -590,14 +629,14 @@ describe("what a release leaves out", () => {
     const lines = notInRelease({
       "repos/rails49/look/tags": undefined,
       "repos/rails49/detector/compare/v0.1.0...main": undefined,
-      "repos/rails49/classifier/compare/v0.1.0...main": { ahead_by: 3 },
+      ...ahead("classifier", "v0.1.0", ["a", "b", "c"], { "src/classifier": ["a", "b", "c"] }),
       graphql: undefined,
     });
     expect(lines).toEqual([
       "## Not in this release",
       "- look: the lookup failed: HTTP 404: Not Found (repos/rails49/look/tags)",
       "- detector: the lookup failed: HTTP 404: Not Found (repos/rails49/detector/compare/v0.1.0...main)",
-      "- classifier: 3 commits on `main` since v0.1.0",
+      "- classifier: 3 commits on `main` since v0.1.0 change what it publishes",
       "- bump PRs: the lookup failed: HTTP 404: Not Found (graphql)",
     ]);
   });

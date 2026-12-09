@@ -833,7 +833,10 @@ rails49/.github's
 [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
 says.
 
-**1. Run the workflow.** Actions → release → Run workflow, or:
+**1. Run the workflow.** First run `scripts/not-in-release.sh` and tag each
+library it lists. A library is listed only
+when a commit since its newest tag touches what it publishes, which the
+script names for each library. Then Actions → release → Run workflow, or:
 
 ```bash
 gh workflow run release.yml --repo rails49/installation
@@ -884,8 +887,9 @@ op read "op://rails49/rails49-release/credential" |
 
 The pre-release's notes list each stack's commit, then a "Not in this
 release" section from `scripts/not-in-release.sh`. It lists each library
-whose `main` is ahead of its newest tag, with the number of commits and the
-tag, and each open bump PR in the rails49 org, Renovate's and look's, with its
+with commits on `main` since its newest tag that touch what it publishes,
+with the number of commits and the tag, and each open bump PR in the rails49
+org, Renovate's and look's, with its
 repository, title and link, and "its check failed" where it did. Each is a
 change merged in rails49 that this release does not carry. With neither, the
 section says "Nothing merged is left out." A lookup that fails is a line in
