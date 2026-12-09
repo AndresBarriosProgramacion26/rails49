@@ -42,7 +42,6 @@ Every repository in the [rails49 organisation](https://github.com/rails49):
 | [r49](https://github.com/rails49/r49) | The `.r49` layout archive format: spec, TypeScript and Python readers, validator and community corpus. |
 | [look](https://github.com/rails49/look) | Shared chrome for the UIs: band, rail, dialogs and widget styling. |
 | [CommandStation-EX](https://github.com/rails49/CommandStation-EX) | Our fork of the DCC-EX firmware for the EX-CSB1 command station. |
-| [dcc-led](https://github.com/rails49/dcc-led) | A DCC-controlled 8-channel LED driver for signals: the hardware design. Private. |
 | [rails49.org](https://github.com/rails49/rails49.org) | The landing page and documentation served at rails49.org. |
 | [.github](https://github.com/rails49/.github) | The organisation's profile, shared glossary and decisions that span repositories. |
 
