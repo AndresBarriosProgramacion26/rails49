@@ -10,10 +10,6 @@ The classifier side of [rails49 occupancy](https://github.com/rails49/occupancy)
 A point on a track, one per gauge along it, where a patch is cut, labeled and scored. In the live view a sensor takes its place.
 _Avoid_: sample, location
 
-**Placement**:
-Where the cars stand in an image. Images with the same placement differ only in light, and across archives also in pose.
-_Avoid_: scene, configuration
-
 ### Owned elsewhere
 
 **Classifier**:
@@ -60,4 +56,7 @@ _Avoid_: vacant, free
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **DPT**:
+`r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+
+**Placement**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).

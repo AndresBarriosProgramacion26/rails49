@@ -27,8 +27,8 @@ from pathlib import Path
 
 import r49
 from PIL import Image
+from r49 import placements
 
-from .placement import placements
 from .positions import OFF_TRACK_G, LeftOut, label_positions, off_track_ends
 
 COLUMNS = [
