@@ -7,7 +7,7 @@ export interface RawImage {
   readonly width: number;
   readonly height: number;
   /** 3 for colour, 1 for a greyscale image; never alpha. */
-  readonly channels: 1 | 2 | 3 | 4;
+  readonly channels: 1 | 3;
 }
 
 /**
@@ -34,5 +34,6 @@ export async function decodeResampled(bytes: Uint8Array, size: Frame): Promise<R
     .resize(size.width, size.height)
     .raw()
     .toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, channels: info.channels };
+  // `removeAlpha` above leaves 1 or 3 channels; sharp's type does not know.
+  return { data, width: info.width, height: info.height, channels: info.channels as 1 | 3 };
 }

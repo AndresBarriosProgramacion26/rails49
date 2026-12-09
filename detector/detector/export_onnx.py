@@ -222,7 +222,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    _, _, height, width = input_shape()
+    canvas = detector_canvas()
 
     if not args.weights.exists():
         raise SystemExit(
@@ -231,12 +231,12 @@ def main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
 
-    # 1. ONNX. imgsz is (height, width) here — Ultralytics takes rows first.
-    print(f"→ ONNX at {width}x{height}")
+    # 1. ONNX, at the canvas square.
+    print(f"→ ONNX at {canvas}x{canvas}")
     exported = Path(
         YOLO(str(args.weights)).export(
             format="onnx",
-            imgsz=[height, width],
+            imgsz=canvas,
             simplify=True,
             batch=1,
             nms=False,
@@ -265,7 +265,7 @@ def main() -> None:
     quantize_static(
         model_input=str(fp32),
         model_output=str(int8),
-        calibration_data_reader=FrameCalibrationReader(frames, width, input_name),
+        calibration_data_reader=FrameCalibrationReader(frames, canvas, input_name),
         quant_format=QuantFormat.QDQ,
         activation_type=QuantType.QInt8,
         weight_type=QuantType.QInt8,
@@ -326,7 +326,7 @@ def main() -> None:
     # this pipeline has already hit once.
     print("→ verifying")
     threshold = confidence_threshold()
-    batch = [FrameCalibrationReader._preprocess(path, width) for path in frames]
+    batch = [FrameCalibrationReader._preprocess(path, canvas) for path in frames]
 
     def detections(model: Path) -> int:
         """Detections above the confidence threshold across every probe frame."""
