@@ -132,3 +132,16 @@ def test_the_export_stops_on_a_car_end_more_than_0_3_g_from_every_track(tmp_path
 
     with pytest.raises(SystemExit, match=r"layout image 1 done.jpg: car c p1 0.56 G"):
         export([archive], tmp_path / "out", [DPT / 2])
+
+
+def test_the_export_records_the_r49_commit_and_a_local_export_clears_it(tmp_path: Path):
+    archive = tmp_path / "layout.r49"
+    write_archive(archive)
+    out = tmp_path / "out"
+    commit = "3425d0e" + "0" * 33
+
+    export([archive], out, [DPT / 2], commit)
+    assert (out / "r49-commit").read_text() == f"{commit}\n"
+
+    export([archive], out, [DPT / 2])
+    assert not (out / "r49-commit").exists()

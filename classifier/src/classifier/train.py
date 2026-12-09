@@ -16,6 +16,9 @@ Writes, under the output directory:
 - ``<size>.json`` and ``<size>-<archive>.json``: beside each ONNX file, its
   ``format``, the ``across_g``, ``along_g`` and ``dpt`` of its patches, and
   the size's ``threshold``. ``classifier.Classifier`` reads it.
+- ``r49-commit``: the rails49/r49 commit the cache was exported from, copied
+  from the cache. A cache exported from archives given as paths has none, and
+  neither has the run.
 - ``metrics.json``: per input size, the threshold, compute per patch, CPU time
   for a batch of 50 in native onnxruntime, and the rates at the threshold on
   each fold's held-out archive and on all of them together. Rates are those of
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -165,6 +169,13 @@ def run(
     ``final``, no classifier is trained on all archives, and the CPU time is
     that of the first fold's."""
     out.mkdir(parents=True, exist_ok=True)
+    commit = cache / "r49-commit"
+    if commit.exists():
+        shutil.copyfile(commit, out / "r49-commit")
+        print(f"rails49/r49 at {commit.read_text().strip()}", flush=True)
+    else:
+        (out / "r49-commit").unlink(missing_ok=True)
+        print("The cache records no r49 commit: it was exported from local archives.", flush=True)
     index = read_index(cache / "index.csv", setup.shape.dpt)
     fold = folds(index.archive, index.image, index.placement)
     cut = Cutter(load_images(cache, index), index.dpt, setup.shape, setup.jitter, device)

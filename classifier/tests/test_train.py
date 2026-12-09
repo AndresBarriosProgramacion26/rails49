@@ -107,3 +107,20 @@ def test_the_threshold_comes_from_the_held_out_scores_of_all_folds_together(tmp_
     assert (pooled["errors"], pooled["n"]) == (0, 8)
     for archive in ("a", "b"):
         assert metrics["tiny"]["folds"][archive]["overall"]["false_clear"]["n"] == 4
+
+
+def test_a_run_holds_the_r49_commit_of_its_cache_and_a_run_from_local_archives_none(
+    tmp_path: Path,
+):
+    cache, out = tmp_path / "cache", tmp_path / "out"
+    write_cache(cache)
+    commit = "3425d0e" + "0" * 33
+    (cache / "r49-commit").write_text(f"{commit}\n")
+    setup = Setup(shape=SHAPE, steps=2, per_region=2)
+
+    run(cache, out, {"tiny": Tiny}, setup, torch.device("cpu"), final=False)
+    assert (out / "r49-commit").read_text() == f"{commit}\n"
+
+    (cache / "r49-commit").unlink()
+    run(cache, out, {"tiny": Tiny}, setup, torch.device("cpu"), final=False)
+    assert not (out / "r49-commit").exists()

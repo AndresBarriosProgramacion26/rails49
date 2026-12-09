@@ -19,8 +19,10 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 ## Commands
 
 - `bin/test.sh`: Ruff, Black, Pyright, pytest and `bin/check-wheel.sh`. `bin/install-hooks.sh` runs it before each push. The sandbox blocks OpenVINO's JIT and the process aborts, so run it, and any test that scores on OpenVINO, outside the sandbox.
-- `uv run export ~/rails49/r49/archives/iot49/*.r49 --dpt 16`: writes `cache/index.csv`,
-  `cache/counts.json` and `cache/dpt16/`. `src/classifier/export.py` describes the output.
+- `uv run export --dpt 16`: fetches rails49/r49's `archives/` at the tip of `main` into
+  `r49/<commit>/`, and writes `cache/index.csv`, `cache/counts.json`, `cache/r49-commit`
+  and `cache/dpt16/`. `--r49 <commit>` reads that commit instead. Archives given as paths
+  are read instead of r49, and record no commit. `src/classifier/export.py` describes the output.
 - `uv run train`: trains and scores MobileNetV3-Small at 2× in 3 folds from `cache/`, then
   trains it on all archives, and writes `runs/baseline/`. `src/classifier/train.py`
   describes the output and the threshold. It uses MPS when

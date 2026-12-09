@@ -1,5 +1,10 @@
 """Export a position index and an image cache from ``.r49`` archives.
 
+The archives are rails49/r49's ``archives/`` at one commit, fetched from GitHub
+into ``r49/<commit>/`` unless already there: the tip of ``main`` as of the
+export's start, or the commit ``--r49`` names. Archives given as paths are
+read instead, and the export records no commit.
+
 Writes, under the output directory:
 
 - ``index.csv``: one row per labeled position of each labeled-complete image.
@@ -9,6 +14,7 @@ Writes, under the output directory:
   along the track, in gauges, to the nearest car span on it, with and against
   ``heading``; blank when no span lies that way.
 - ``counts.json``: per archive, the positions written and those left out, by reason.
+- ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
 A car end farther than ``OFF_TRACK_G`` from every track in a labeled-complete image
 stops the export, which lists each one by archive, image position and filename.
@@ -29,6 +35,7 @@ import r49
 from PIL import Image
 from r49 import placements
 
+from .corpus import R49_REMOTE, fetch
 from .positions import OFF_TRACK_G, LeftOut, label_positions, off_track_ends
 
 COLUMNS = [
@@ -47,8 +54,11 @@ COLUMNS = [
 ]
 
 
-def export(archives: Sequence[Path], out: Path, dpts: Sequence[float]) -> None:
-    """Export ``archives`` into ``out``, caching their images at each of ``dpts``."""
+def export(
+    archives: Sequence[Path], out: Path, dpts: Sequence[float], commit: str | None = None
+) -> None:
+    """Export ``archives`` into ``out``, caching their images at each of ``dpts``.
+    ``commit`` is the rails49/r49 commit they were read at, if any."""
     loaded = [(path.stem, r49.load(path)) for path in archives]
     fitted = [(name, archive.manifest, _dpt(name, archive)) for name, archive in loaded]
     groups = placements(fitted)
@@ -113,6 +123,10 @@ def export(archives: Sequence[Path], out: Path, dpts: Sequence[float]) -> None:
                 "near_track": left_out.near_track,
             }
     (out / "counts.json").write_text(json.dumps(counts, indent=2) + "\n")
+    if commit is None:
+        (out / "r49-commit").unlink(missing_ok=True)
+    else:
+        (out / "r49-commit").write_text(f"{commit}\n")
 
 
 def _blank_or_g(value: float | None) -> str:
@@ -145,10 +159,24 @@ def _cache(archive: r49.R49Archive, filename: str, dpt: float, target: float, in
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export a position index and an image cache.")
-    parser.add_argument("archives", nargs="+", type=Path, help=".r49 archives")
+    parser.add_argument(
+        "archives", nargs="*", type=Path, help=".r49 archives to read instead of rails49/r49"
+    )
+    parser.add_argument(
+        "--r49", metavar="COMMIT", help="the rails49/r49 commit to read (default: the tip of main)"
+    )
     parser.add_argument("--out", type=Path, default=Path("cache"), help="default: cache")
     parser.add_argument(
         "--dpt", type=float, action="append", help="cache images at this DPT (repeatable; 16)"
     )
     args = parser.parse_args()
-    export(args.archives, args.out, args.dpt or [16.0])
+    if args.archives and args.r49:
+        parser.error("archives and --r49 exclude each other")
+    dpts = args.dpt or [16.0]
+    if args.archives:
+        export(args.archives, args.out, dpts)
+        print(f"Exported {len(args.archives)} archives, at no r49 commit.")
+        return
+    corpus = fetch(R49_REMOTE, args.r49, Path("r49"))
+    export(sorted(corpus.archives.rglob("*.r49")), args.out, dpts, corpus.commit)
+    print(f"Exported rails49/r49 at {corpus.commit}.")
