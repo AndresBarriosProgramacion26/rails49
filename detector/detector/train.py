@@ -1,12 +1,17 @@
 """Fine-tune a YOLO26-OBB model on the exported rolling-stock tiles.
 
-The export (`dataset/src/yolo_export.ts`) cuts every image into
-`detector.canvas` tiles at one DPT, so this trains at `imgsz = canvas` with
-scale augmentation off. Accuracy is measured afterwards on the held-out tiles by
-`evaluate.py`; the validation split only picks `best.pt`.
+The export (`dataset/src/yolo_export.ts`) cuts every labeled-complete image
+into `detector.canvas` tiles at one DPT, so this trains at `imgsz = canvas` with
+scale augmentation off.
+
+Before training, the run splits the images by the corpus's held-out list
+(`split.py`) and writes the split into its directory: `split.json`, the tile
+lists `train.txt`, `val.txt` and `test.txt`, and the `data.yaml` that names
+them. Accuracy is measured afterwards on the held-out tiles by `evaluate.py`;
+the validation images only pick `best.pt`.
 
 Usage:
-    uv run python train.py [--epochs 20] [--data ../dataset/yolo/data.yaml]
+    uv run python train.py [--epochs 20] [--data ../dataset/yolo]
     uv run python train.py --model yolo26l-obb.pt --batch 2 --hours 8 \\
         --patience 30 --name ceiling-l
 
@@ -25,11 +30,14 @@ the dataset was exported from; a dataset exported with `--in` has none.
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from pathlib import Path
 
 import yaml
 from ultralytics import YOLO
+
+from split import read_corpus, split_corpus, write_split
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -42,14 +50,13 @@ REPO = HERE.parent
 PRETRAINED = "yolo26n-obb.pt"
 
 
-def detector_canvas() -> int:
-    """`detector.canvas` from config.yaml, the side of every exported tile.
+def detector_config() -> dict:
+    """The `detector` section of config.yaml.
 
     Read from the authored YAML rather than from `lib/config`: Python does not
     consume the generated TypeScript binding, by the rule in `lib/CLAUDE.md`.
     """
-    config = yaml.safe_load((REPO / "config.yaml").read_text())
-    return int(config["detector"]["canvas"])
+    return yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
 
 
 def record_corpus(data: Path, run: Path) -> str | None:
@@ -58,7 +65,7 @@ def record_corpus(data: Path, run: Path) -> str | None:
     `None` for a dataset exported with `--in`; an `r49-commit` left in `run`
     by an earlier run of the same name is removed.
     """
-    source = data.parent / "r49-commit"
+    source = data / "r49-commit"
     target = run / "r49-commit"
     if not source.exists():
         target.unlink(missing_ok=True)
@@ -69,14 +76,15 @@ def record_corpus(data: Path, run: Path) -> str | None:
 
 
 def main() -> None:
-    canvas = detector_canvas()
+    config = detector_config()
+    canvas = int(config["canvas"])
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--data",
         type=Path,
-        default=REPO / "dataset" / "yolo" / "data.yaml",
-        help="Ultralytics data.yaml, as written by `pnpm --filter dataset run export:yolo`",
+        default=REPO / "dataset" / "yolo",
+        help="The dataset root `pnpm --filter dataset run export:yolo` wrote.",
     )
     parser.add_argument(
         "--epochs",
@@ -123,24 +131,34 @@ def main() -> None:
     parser.add_argument("--name", default="tracer", help="Run directory under runs/.")
     args = parser.parse_args()
 
-    if not args.data.exists():
+    tiles = args.data / "tiles.json"
+    if not tiles.exists():
         raise SystemExit(
-            f"{args.data} does not exist. Export the dataset first:\n"
-            f"    pnpm --filter dataset run export:yolo -- --r49 <commit>\n"
+            f"{tiles} does not exist. Export the dataset first:\n"
+            f"    pnpm --filter dataset run export:yolo\n"
         )
 
-    commit = record_corpus(args.data, HERE / "runs" / args.name)
+    run = HERE / "runs" / args.name
+    commit = record_corpus(args.data, run)
     print(
         f"📚 rails49/r49 at {commit}"
         if commit
         else "⚠️  The dataset records no r49 commit: it was exported with --in."
     )
 
+    manifests, held_out = read_corpus(Path(json.loads(tiles.read_text())["archives"]))
+    split = split_corpus(manifests, held_out, float(config["val_split"]))
+    write_split(split, args.data, run, config["classes"])
+    print(
+        f"🗂  {len(split.train)} train, {len(split.validation)} validation, "
+        f"{len(split.held_out)} held-out images → {run / 'split.json'}"
+    )
+
     model = YOLO(args.model)
 
     started = time.monotonic()
     model.train(
-        data=str(args.data.resolve()),
+        data=str((run / "data.yaml").resolve()),
         epochs=args.epochs,
         # When `time` is set, Ultralytics times the first epoch, recomputes the
         # total from the budget, and **rebuilds the LR scheduler** against it —

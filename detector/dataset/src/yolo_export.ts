@@ -5,28 +5,28 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { DETECTOR_CANVAS, DETECTOR_CLASSES, DETECTOR_DPT, DETECTOR_VAL_SPLIT } from '@detector/config';
+import { DETECTOR_CANVAS, DETECTOR_DPT } from '@detector/config';
 import { R49Archive } from '@rails49/r49';
 import { fetchCorpus, R49_REMOTE } from './r49_corpus.ts';
 import { decodeResampled } from './yolo_pixels.ts';
-import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } from './yolo_rules.ts';
+import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo_rules.ts';
 
 /**
- * Derives the Ultralytics OBB dataset layout from a directory of `.r49`
+ * Derives the Ultralytics OBB tiles and labels from a directory of `.r49`
  * archives — directly, with no intermediate database.
  *
- *     images/{train,val,test}/<archive>__<image>__<x>_<y>.jpg
- *     labels/{train,val,test}/<archive>__<image>__<x>_<y>.txt
- *     test/tiles.json
- *     data.yaml
+ *     images/<archive>__<image>__<x>_<y>.jpg
+ *     labels/<archive>__<image>__<x>_<y>.txt
+ *     tiles.json
  *     r49-commit        the rails49/r49 commit read; absent with --in
  *
- * Each image is resampled to `--dpt` (`detector.dpt` when absent) and cut into
- * `detector.canvas` tiles at the positions `inputLayout` gives, the same ones
- * `detect` cuts at run time. The held-out images named in `holdout.json` go to
- * `test`, and `test/tiles.json` records where each of their tiles sits in its
- * frame, with the frame's cars, so the evaluation can join tile detections
- * without recomputing the tiling.
+ * Each labeled-complete image is resampled to `--dpt` (`detector.dpt` when
+ * absent) and cut into `detector.canvas` tiles at the positions `inputLayout`
+ * gives, the same ones `detect` cuts at run time. No image is assigned to a
+ * split: `train.py` splits by the held-out list. `tiles.json` names the
+ * archives directory read and, for every image, its archive id and filename,
+ * where each of its tiles sits in its frame, and the frame's cars, so the
+ * evaluation can join tile detections without recomputing the tiling.
  *
  * See SPEC.md § YOLO annotations. What goes where, and what is fatal, is
  * decided by `planArchive` in `yolo_rules.ts`, and how an image is decoded and
@@ -48,7 +48,6 @@ const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--r49 <commit> |
          upsamples.
 `;
 
-const HOLDOUT = new URL('../holdout.json', import.meta.url);
 const R49_CACHE = fileURLToPath(new URL('../r49/', import.meta.url));
 
 interface Options {
@@ -147,10 +146,9 @@ async function loadArchive(file: string, inDir: string, base: string): Promise<R
  * Empties the output directory, refusing anything that is not obviously a
  * previous export.
  *
- * Stale files left from an earlier run would be trained on — Ultralytics reads
- * whatever is in `images/`, not whatever this run wrote — so the tree has to be
- * replaced rather than merged into. The `data.yaml` check is what keeps a
- * mistyped `--out` from deleting a directory that was never ours.
+ * Stale files left from an earlier run would be trained on, so the tree has
+ * to be replaced rather than merged into. The `tiles.json` check is what keeps
+ * a mistyped `--out` from deleting a directory that was never ours.
  */
 async function resetOutDir(outDir: string): Promise<void> {
   const existing = await fs.readdir(outDir).catch(() => null);
@@ -158,9 +156,9 @@ async function resetOutDir(outDir: string): Promise<void> {
     await fs.mkdir(outDir, { recursive: true });
     return;
   }
-  if (existing.length > 0 && !existing.includes('data.yaml')) {
+  if (existing.length > 0 && !existing.includes('tiles.json')) {
     fail(
-      `refusing to replace ${outDir}: it is not empty and holds no data.yaml, so it ` +
+      `refusing to replace ${outDir}: it is not empty and holds no tiles.json, so it ` +
         `is not a previous export. Point --out somewhere else, or empty it yourself.`
     );
   }
@@ -168,8 +166,11 @@ async function resetOutDir(outDir: string): Promise<void> {
   await fs.mkdir(outDir, { recursive: true });
 }
 
-/** A held-out frame, as `test/tiles.json` records it. */
-interface HeldOutFrame {
+/** An exported frame, as `tiles.json` records it. */
+interface Frame {
+  /** The manifest's `id`. */
+  readonly archive: string;
+  readonly filename: string;
   readonly stem: string;
   readonly dpt: number;
   readonly width: number;
@@ -186,11 +187,8 @@ interface Tally {
   cars: number;
   emptyFrames: number;
   cornersClamped: number;
-  readonly perSplit: Record<Split, number>;
   readonly warnings: string[];
-  readonly heldOutFrames: HeldOutFrame[];
-  /** The `holdout.json` entries this export found. */
-  readonly heldOutFound: Set<string>;
+  readonly frames: Frame[];
 }
 
 async function exportArchive(
@@ -198,7 +196,6 @@ async function exportArchive(
   archive: R49Archive,
   outDir: string,
   dpt: number,
-  holdout: ReadonlySet<string>,
   tally: Tally
 ): Promise<void> {
   const archiveName = path.basename(file, '.r49');
@@ -211,7 +208,7 @@ async function exportArchive(
   };
 
   const manifest = archive.getManifest();
-  const plan = await planArchive(archiveName, manifest, decode, { dpt, holdout });
+  const plan = await planArchive(archiveName, manifest, decode, { dpt });
   if (plan.kind === 'fatal') fail(plan.reason);
 
   // Every fatal image is named before anything of this archive is written.
@@ -240,58 +237,32 @@ async function exportArchive(
           background: { r: 114, g: 114, b: 114 },
         })
         .jpeg({ quality: 95 })
-        .toFile(path.join(outDir, 'images', image.split, `${tile.stem}.jpg`));
+        .toFile(path.join(outDir, 'images', `${tile.stem}.jpg`));
       await fs.writeFile(
-        path.join(outDir, 'labels', image.split, `${tile.stem}.txt`),
+        path.join(outDir, 'labels', `${tile.stem}.txt`),
         tile.lines.length > 0 ? `${tile.lines.join('\n')}\n` : ''
       );
       tally.cornersClamped += tile.cornersClamped;
       tally.tiles++;
     }
 
-    if (image.split === 'test') {
-      tally.heldOutFound.add(`${manifest.id}/${image.filename}`);
-      tally.heldOutFrames.push({
-        stem: image.stem,
-        dpt: image.dpt,
-        ...image.size,
-        cars: image.cars,
-        tiles: image.tiles.map(({ stem, x, y }) => ({ stem, x, y })),
-      });
-    }
+    tally.frames.push({
+      archive: manifest.id,
+      filename: image.filename,
+      stem: image.stem,
+      dpt: image.dpt,
+      ...image.size,
+      cars: image.cars,
+      tiles: image.tiles.map(({ stem, x, y }) => ({ stem, x, y })),
+    });
 
     tally.warnings.push(...image.warnings);
     tally.cars += image.cars.length;
     if (image.cars.length === 0) tally.emptyFrames++;
-    tally.perSplit[image.split]++;
     tally.imagesExported++;
   }
 
   tally.archives++;
-}
-
-/** `data.yaml`, the file Ultralytics is actually pointed at. */
-function renderDataYaml(outDir: string): string {
-  const names = DETECTOR_CLASSES.map((name, i) => `  ${i}: ${name}`).join('\n');
-  return [
-    '# GENERATED by dataset/src/yolo_export.ts — do not edit.',
-    '#',
-    '# Derived from .r49 archives; regenerate rather than patching. `path` is',
-    '# absolute because Ultralytics resolves a relative one against its own',
-    '# settings directory, not against this file.',
-    '#',
-    '# ⚠️  The class list is APPEND-ONLY (config.yaml § detector.classes): an',
-    '# index here is a position in trained weights.',
-    '',
-    `path: ${outDir}`,
-    'train: images/train',
-    'val: images/val',
-    'test: images/test',
-    '',
-    'names:',
-    names,
-    '',
-  ].join('\n');
 }
 
 async function main(): Promise<void> {
@@ -299,7 +270,6 @@ async function main(): Promise<void> {
   const { outDir, dpt } = options;
   const corpus = options.inDir === undefined ? await fetchCorpus(R49_REMOTE, options.r49, R49_CACHE) : undefined;
   const inDir = corpus?.archives ?? options.inDir!;
-  const holdout = new Set<string>(JSON.parse(await fs.readFile(HOLDOUT, 'utf8')));
 
   const archives = await findArchives(inDir).catch(() => {
     fail(`cannot read ${inDir}. Pass --in <dir> pointing at a directory of .r49 archives.`);
@@ -309,11 +279,8 @@ async function main(): Promise<void> {
   }
 
   await resetOutDir(outDir);
-  await fs.mkdir(path.join(outDir, 'test'));
-  for (const split of ['train', 'val', 'test'] as const) {
-    await fs.mkdir(path.join(outDir, 'images', split), { recursive: true });
-    await fs.mkdir(path.join(outDir, 'labels', split), { recursive: true });
-  }
+  await fs.mkdir(path.join(outDir, 'images'));
+  await fs.mkdir(path.join(outDir, 'labels'));
 
   const tally: Tally = {
     archives: 0,
@@ -323,33 +290,24 @@ async function main(): Promise<void> {
     cars: 0,
     emptyFrames: 0,
     cornersClamped: 0,
-    perSplit: { train: 0, val: 0, test: 0 },
     warnings: [],
-    heldOutFrames: [],
-    heldOutFound: new Set(),
+    frames: [],
   };
 
   const { base, server } = await serveDir(inDir);
   try {
     for (const file of archives) {
       const archive = await loadArchive(file, inDir, base).catch(err => fail(`${file}: ${err.message}`));
-      await exportArchive(file, archive, outDir, dpt, holdout, tally);
+      await exportArchive(file, archive, outDir, dpt, tally);
     }
   } finally {
     server.close();
   }
 
   await fs.writeFile(
-    path.join(outDir, 'test', 'tiles.json'),
-    `${JSON.stringify({ canvas: DETECTOR_CANVAS, frames: tally.heldOutFrames }, null, 2)}\n`
+    path.join(outDir, 'tiles.json'),
+    `${JSON.stringify({ canvas: DETECTOR_CANVAS, archives: inDir, frames: tally.frames }, null, 2)}\n`
   );
-  for (const entry of holdout) {
-    if (!tally.heldOutFound.has(entry)) {
-      tally.warnings.push(`holdout.json names ${entry}, which this export did not find`);
-    }
-  }
-
-  await fs.writeFile(path.join(outDir, 'data.yaml'), renderDataYaml(outDir));
   if (corpus) await fs.writeFile(path.join(outDir, 'r49-commit'), `${corpus.commit}\n`);
 
   for (const warning of tally.warnings) {
@@ -359,28 +317,14 @@ async function main(): Promise<void> {
   console.log(
     [
       `Exported ${tally.imagesExported} images (${tally.cars} cars) from ${tally.archives} archives.`,
-      `  train ${tally.perSplit.train} / val ${tally.perSplit.val} / test ${tally.perSplit.test} images`,
       `  ${tally.tiles} tiles`,
       `  ${tally.imagesSkipped} images skipped: not labeled_complete`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
       corpus ? `  from rails49/r49 at ${corpus.commit}` : `  from ${inDir}, at no r49 commit`,
-      `  → ${path.join(outDir, 'data.yaml')}`,
+      `  → ${path.join(outDir, 'tiles.json')}`,
     ].join('\n')
   );
-
-  // A run that produced no validation images is not a smaller dataset, it is a
-  // broken one — Ultralytics has nothing to score epochs against. Louder here
-  // than a stack trace three minutes into training.
-  for (const split of ['train', 'val'] as const) {
-    if (tally.perSplit[split] === 0) {
-      fail(
-        `the ${split} split is empty. With ${tally.imagesExported} images and a ` +
-          `val_split of ${DETECTOR_VAL_SPLIT}, every image hashed to the other side — ` +
-          `export more archives, or change detector.val_split in config.yaml.`
-      );
-    }
-  }
 }
 
 try {

@@ -1,14 +1,20 @@
 """Measure a trained detector on the held-out images.
 
-Runs the model on every held-out tile `export:yolo` wrote, moves each tile's
-detections into its frame by the offset `test/tiles.json` records, drops
-duplicates, and counts misses and phantoms against the frame's cars:
+Runs the model on the tiles of every image the run held out, as its
+`split.json` names them, moves each tile's detections into its frame by the
+offset the export's `tiles.json` records, drops duplicates, and counts misses
+and phantoms against the frame's cars:
 
 * a car is found when some detection's box contains the midpoint of its span;
 * a phantom is a detection whose box contains no car's midpoint.
 
 Both are reported at `detector.confidence_threshold`, then misses and phantoms
-across thresholds, then Ultralytics' mAP50 on the held-out tiles.
+across thresholds, then Ultralytics' mAP50 on the held-out tiles, the run's
+`test.txt`.
+
+The run directory is `--run`, or the directory two levels above the weights:
+`runs/<name>` for `runs/<name>/weights/best.pt` and
+`runs/<name>/int8/detector_int8.onnx`.
 
 Duplicates are dropped with Ultralytics' rotated NMS (probabilistic IoU) at
 `detector.nms_iou`, not with the runtime's polygon IoU.
@@ -99,6 +105,13 @@ def car_midpoints(cars: list[dict]) -> torch.Tensor:
             for c in cars
         ]
     ).reshape(-1, 2)
+
+
+def held_out_frames(tiles: dict, run: Path) -> list[dict]:
+    """The frames of `tiles`, as `tiles.json` holds them, of the images the
+    run's `split.json` holds out, in the order of `tiles`."""
+    held_out = set(json.loads((run / "split.json").read_text())["held_out"])
+    return [f for f in tiles["frames"] if f"{f['archive']}/{f['filename']}" in held_out]
 
 
 def frame_image(frame: dict, images: Path, canvas: int) -> np.ndarray:
@@ -200,6 +213,12 @@ def main() -> None:
         default=REPO / "dataset" / "yolo",
         help="The dataset root export:yolo wrote.",
     )
+    parser.add_argument(
+        "--run",
+        type=Path,
+        help="The run directory whose split names the held-out images. "
+        "Default: two levels above the weights.",
+    )
     parser.add_argument("--device", default="mps", help="cpu, mps, or a CUDA index.")
     parser.add_argument("--fp16", action="store_true", help="Run the model in FP16.")
     parser.add_argument(
@@ -212,15 +231,16 @@ def main() -> None:
     config = yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
     threshold, nms_iou = config["confidence_threshold"], config["nms_iou"]
     quantize = 16 if args.fp16 else None
-    held_out = json.loads((args.data / "test" / "tiles.json").read_text())
-    canvas = held_out["canvas"]
+    run = args.run or args.weights.parent.parent
+    tiles = json.loads((args.data / "tiles.json").read_text())
+    canvas = tiles["canvas"]
     model = YOLO(args.weights, task="obb")
 
-    images = args.data / "images" / "test"
+    images = args.data / "images"
     if args.draw:
         args.draw.mkdir(parents=True, exist_ok=True)
     frames = []
-    for frame in held_out["frames"]:
+    for frame in held_out_frames(tiles, run):
         tiles = ((images / f"{t['stem']}.jpg", t["x"], t["y"]) for t in frame["tiles"])
         xywhr, conf = frame_detections(
             model, tiles, canvas, args.device, nms_iou, quantize
@@ -255,7 +275,7 @@ def main() -> None:
         print(f"{t:10.2f}  {misses:6d}  {phantoms:8d}")
 
     metrics = model.val(
-        data=str(args.data / "data.yaml"),
+        data=str(run / "data.yaml"),
         split="test",
         imgsz=canvas,
         batch=2,

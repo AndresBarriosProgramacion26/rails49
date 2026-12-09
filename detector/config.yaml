@@ -53,10 +53,9 @@ detector:
   # would show is a car vanishing from a tight curve where two boxes genuinely
   # overlap.
   nms_iou: 0.5
-  # Fraction of exported images held out as the validation split. The split is
-  # by image, not by label — every car in an image must land on the same side,
-  # or the same frame appears in both. Deterministic in the image's identity,
-  # so re-exporting reshuffles nothing.
+  # Fraction of the images not held out that validate. Validation takes whole
+  # placements, so no validation image has a twin in training, and the same
+  # r49 commit gives the same validation images (detector/split.py).
   val_split: 0.2
   #
   # ⚠️  APPEND-ONLY. A list position *is* a YOLO class index, so reordering or

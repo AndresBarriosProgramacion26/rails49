@@ -152,7 +152,6 @@ def render_generated_ts(config: dict, r49: dict) -> str:
     tile_overlap_mm = require(config, "detector", "tile_overlap_mm")
     confidence_threshold = require(config, "detector", "confidence_threshold")
     nms_iou = require(config, "detector", "nms_iou")
-    val_split = require(config, "detector", "val_split")
     detector_classes = require(config, "detector", "classes")
 
     if not scale_to_ratio:
@@ -272,14 +271,6 @@ def render_generated_ts(config: dict, r49: dict) -> str:
         f"export const DETECTOR_NMS_IOU = {ts_literal(nms_iou)};",
         "",
         doc(
-            "Fraction of exported images held out for validation.",
-            "",
-            "The unit is the image, not the label: every car in a frame lands on",
-            "the same side of the split, or the frame appears in both.",
-        ),
-        f"export const DETECTOR_VAL_SPLIT = {ts_literal(val_split)};",
-        "",
-        doc(
             "The YOLO class list, verbatim and index-ordered.",
             "",
             "⚠️  APPEND-ONLY. A position in this array *is* a class index, so",
@@ -332,14 +323,13 @@ def render_index_ts() -> str:
             "} from './generated.ts';",
             "",
             "//── Detector ────────────────────────────────────────────────────────────────",
-            "// The dataset exporter reads the class list and the split ratio.",
+            "// The dataset exporter reads the class list.",
             "// @rails49/detector reads its own copy of generated.ts.",
             "export {",
             "  DETECTOR_CANVAS,",
             "  DETECTOR_DPT,",
             "  DETECTOR_CONFIDENCE_THRESHOLD,",
             "  DETECTOR_NMS_IOU,",
-            "  DETECTOR_VAL_SPLIT,",
             "  DETECTOR_CLASSES,",
             "} from './generated.ts';",
             "",

@@ -17,17 +17,19 @@ pnpm --filter dataset run export:yolo -- --r49 3425d0e --out yolo
 The corpus is the `archives/` of [`rails49/r49`](https://github.com/rails49/r49)
 at the commit `--r49` names, full or short, or at the tip of its `main` when
 `--r49` is absent; the labels live there, not here. Its `archives/iot49/` holds
-the ceiling captures. The export fetches only `archives/` of that commit from
-GitHub into `r49/<commit>/`, which git ignores, and reuses a commit it already
-holds there. It writes the commit to `yolo/r49-commit`, and `train.py` copies
-that into the run.
+the ceiling captures, and its `archives/held-out.txt` the held-out list. The
+export fetches only `archives/` of that commit from GitHub into
+`r49/<commit>/`, which git ignores, and reuses a commit it already holds there.
+It writes the commit to `yolo/r49-commit`, and `train.py` copies that into the
+run.
 
 `--in <dir>` exports a local directory instead, such as archives not yet in r49.
 It is scanned recursively, and takes any directory of `.r49` archives, zip files
 or folders. A dataset built that way records no commit, and `train.py` says so.
+`train.py` reads the held-out list from `<dir>/held-out.txt`.
 `--out` defaults to `yolo`, is gitignored, and is **replaced
 wholesale** on every run (it refuses to delete a directory that holds no
-`data.yaml`, so a mistyped `--out` cannot eat your home directory).
+`tiles.json`, so a mistyped `--out` cannot eat your home directory).
 
 Every image is resampled to the target DPT, `detector.dpt`; `--dpt <n>`
 resamples to DPT `n` instead. An archive whose native DPT is below it is fatal:
@@ -37,12 +39,16 @@ match the resize (`resample` in `lib/detector/src/resample.ts`).
 
 ```
 yolo/
-  data.yaml                                         path/train/val/test + the class names
-  images/{train,val,test}/<archive>__<image>__<x>_<y>.jpg   one canvas tile
-  labels/{train,val,test}/<archive>__<image>__<x>_<y>.txt   class + 8 normalized corners
-  test/tiles.json                                   each held-out tile's place in its frame, and the frame's cars
-  r49-commit                                        the r49 commit read; absent with --in
+  images/<archive>__<image>__<x>_<y>.jpg   one canvas tile
+  labels/<archive>__<image>__<x>_<y>.txt   class + 8 normalized corners
+  tiles.json                               the archives directory read; per image its archive id,
+                                           filename, frame, cars and each tile's place in the frame
+  r49-commit                               the r49 commit read; absent with --in
 ```
+
+The export assigns no image to a split. `detector/train.py` splits the images
+by the held-out list and writes the split into its run directory
+(`detector/README.md`).
 
 The rules it applies are `SPEC.md` § YOLO annotations:
 
@@ -61,10 +67,6 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   smaller than the canvas is one tile, padded on the right and bottom. The
   positions are `inputLayout`'s, from `@rails49/detector`, which `detect` cuts
   its input with too.
-* **The held-out images are named** in `holdout.json`, as `<archive id>/<filename>`,
-  and go to `test`. The rest **split by image and by hash**, so re-exporting
-  reshuffles nothing and two cars in one frame cannot land on opposite sides.
-  Ratio: `detector.val_split`.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
@@ -72,7 +74,7 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   still exports: its labels are normalized against `camera.resolution`.
 
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
-manifest and an image decoder in, and per image the split, the resampled size,
+manifest and an image decoder in, and per image the resampled size,
 the tiles with their label lines, and warnings, or the reasons it is fatal. Nothing in it touches the
 filesystem or `sharp`, and it is where the tests point; `src/yolo_export.ts`
 only walks directories, decodes, writes what it is handed and reports, and
@@ -92,7 +94,7 @@ No number derived from them predicts model accuracy (`SPEC.md` § Accuracy).
     (gitignored).
 
 *   `yolo/`: The generated detector dataset (gitignored; `export:yolo` writes
-    it). `data.yaml` names an absolute path, so it is machine-specific by
+    it). `tiles.json` names an absolute path, so it is machine-specific by
     construction — regenerate rather than copy it.
 *   `src/yolo_export.ts`, `src/yolo_rules.ts`: the detector export and its rules
     (the car box is `@rails49/detector`'s).

@@ -32,8 +32,9 @@ the INT8 ONNX file.
 
 With `--float` the script stops after the FP32 `detector.onnx`, which the
 occupancy service loads through `rails49-detector`. With `--onnx-only` it stops
-after the INT8 ONNX file, which `evaluate.py` scores. `--data` names the dataset
-root whose training tiles calibrate, at the model's DPT.
+after the INT8 ONNX file, which `evaluate.py` scores. The tiles of the run's
+`train.txt` calibrate, at the model's DPT. `--run` names the run directory;
+by default it is the directory two levels above the weights.
 
 Usage:
     uv run python export_onnx.py [--weights runs/tracer/weights/best.pt]
@@ -176,17 +177,12 @@ class FrameCalibrationReader(CalibrationDataReader):
         return next(self._batches, None)
 
 
-def calibration_images(data: Path, limit: int) -> list[Path]:
-    """Frames from the exported training split, spread evenly across it."""
-    root = data / "images" / "train"
-    images = sorted(
-        p for p in root.glob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png"}
-    )
+def calibration_images(run: Path, limit: int) -> list[Path]:
+    """Tiles from the run's `train.txt`, spread evenly across it."""
+    listed = run / "train.txt"
+    images = sorted(Path(line) for line in listed.read_text().splitlines())
     if not images:
-        raise SystemExit(
-            f"no calibration images under {root}. Export the dataset first:\n"
-            f"    pnpm --filter dataset run export:yolo\n"
-        )
+        raise SystemExit(f"no calibration images in {listed}.")
     count = min(limit, len(images))
     return [images[i * len(images) // count] for i in range(count)]
 
@@ -215,10 +211,10 @@ def main() -> None:
         help="Stop after the INT8 ONNX file, which evaluate.py scores.",
     )
     parser.add_argument(
-        "--data",
+        "--run",
         type=Path,
-        default=REPO / "dataset" / "yolo",
-        help="The dataset root export:yolo wrote, whose training tiles calibrate.",
+        help="The run directory whose training tiles calibrate. "
+        "Default: two levels above the weights.",
     )
     args = parser.parse_args()
 
@@ -258,7 +254,9 @@ def main() -> None:
         .get_inputs()[0]
         .name
     )
-    frames = calibration_images(args.data, args.calibration_frames)
+    frames = calibration_images(
+        args.run or args.weights.parent.parent, args.calibration_frames
+    )
     print(f"→ static INT8, calibrating on {len(frames)} frames")
 
     int8 = args.out / "detector_int8.onnx"

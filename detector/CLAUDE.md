@@ -50,8 +50,9 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   (`README.md`), not `pnpm link`: a link loads detector's own
   `onnxruntime-web`, a second copy beside the UI's.
 - The current model trains on the ceiling captures in `rails49/r49`'s
-  `archives/iot49/`, less the images `dataset/holdout.json` holds out. No
-  number from these images predicts accuracy (`SPEC.md` § Accuracy). There is
+  `archives/iot49/`, less the images on r49's held-out list,
+  `archives/held-out.txt`. No number from these images predicts accuracy
+  (`SPEC.md` § Accuracy). There is
   no automated model gate, and no substitute for one (ADR 0007).
 - Import `onnxruntime-web/wasm`, never the package root
   ([occupancy ADR 0006](https://github.com/rails49/occupancy/blob/main/docs/adr/0006-the-onnx-runtime-ships-from-origin.md)).

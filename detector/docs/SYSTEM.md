@@ -13,8 +13,9 @@ Each directory is a stage in one data path.
         │
         └── dataset/src/yolo_export.ts   labeled_complete gate, OBB spans
                 ▼
-            dataset/yolo/                canvas tiles; held-out test, then 80/20 by image
-                │  detector/train.py       YOLO26-OBB fine-tune from DOTA
+            dataset/yolo/                canvas tiles of every labeled-complete image
+                │  detector/train.py       split by r49's held-out list, then
+                │                          YOLO26-OBB fine-tune from DOTA
                 ▼
             detector/runs/.../best.pt  ── detector/evaluate.py: misses, phantoms on held-out frames
                 │                     ── detector/detect.py: detections drawn on an unlabeled archive

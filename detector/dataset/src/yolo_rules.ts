@@ -1,5 +1,4 @@
-import crypto from 'node:crypto';
-import { DETECTOR_CANVAS, DETECTOR_CLASSES, DETECTOR_VAL_SPLIT } from '@detector/config';
+import { DETECTOR_CANVAS, DETECTOR_CLASSES } from '@detector/config';
 import {
   carWidthPx,
   convexIntersectionArea,
@@ -13,8 +12,8 @@ import { getDPT, type ManifestData, type Point } from '@rails49/r49';
 /**
  * The rules of the YOLO OBB export, with no filesystem in it.
  *
- * `planArchive` decides everything about one archive — which images go, to
- * which split, under which stem, with which label lines, what to warn about,
+ * `planArchive` decides everything about one archive — which images go, under
+ * which stem, with which label lines, what to warn about,
  * and what is fatal — and `yolo_export.ts` only walks directories and writes
  * what it is handed. The image decoder is a parameter, so a test can state a
  * decoded size without `sharp` and the rules are pinned by assertions rather
@@ -32,16 +31,9 @@ import { getDPT, type ManifestData, type Point } from '@rails49/r49';
  *
  * The car box itself is **not** here. `carWidthPx` and `spanToPolygon` are
  * `@rails49/detector`'s, which is the only way the UI's archive diagnostics
- * can draw ground truth in the browser — this module imports `node:crypto` at
- * the top for the split — and the only way the width constant that biases
+ * can draw ground truth in the browser, and the only way the width constant that biases
  * boxes toward `occupied` has one home rather than two.
  */
-
-/**
- * Which side of the split an image falls on. `test` holds the held-out
- * images, which are named rather than hashed.
- */
-export type Split = 'train' | 'val' | 'test';
 
 /** The size an image decodes to, in pixels. */
 export interface ImageSize {
@@ -89,7 +81,6 @@ export type ImagePlan =
   | {
       readonly kind: 'exported';
       readonly filename: string;
-      readonly split: Split;
       /** The image's own stem, which each tile stem extends. */
       readonly stem: string;
       /** The DPT the image is resampled to. */
@@ -119,12 +110,8 @@ export type ArchivePlan =
 
 /** How `planArchive` exports. */
 export interface PlanOptions {
-  /** The fraction hashed to `val`. Defaults to `detector.val_split`. */
-  readonly valSplit?: number;
   /** The DPT to resample to. */
   readonly dpt: number;
-  /** Held-out images, as `<archive id>/<filename>`; these go to `test`. */
-  readonly holdout?: ReadonlySet<string>;
 }
 
 /**
@@ -135,13 +122,13 @@ export interface PlanOptions {
  * Skipped images are not decoded.
  *
  * @param archiveName The archive's basename without `.r49`; it qualifies every
- *        stem and keys the split.
+ *        stem.
  */
 export async function planArchive(
   archiveName: string,
   manifest: ManifestData,
   decode: ImageDecoder,
-  { valSplit = DETECTOR_VAL_SPLIT, dpt: outDpt, holdout = new Set() }: PlanOptions
+  { dpt: outDpt }: PlanOptions
 ): Promise<ArchivePlan> {
   // Width comes from DPT, so an uncalibrated archive has no derivable box at
   // all. Fatal rather than skipped: silently exporting five of six archives is
@@ -251,7 +238,6 @@ export async function planArchive(
     images.push({
       kind: 'exported',
       filename,
-      split: holdout.has(`${manifest.id}/${filename}`) ? 'test' : splitFor(archiveName, filename, valSplit),
       stem,
       dpt: outDpt,
       size,
@@ -279,23 +265,6 @@ function labelLine(classIndex: number, corners: readonly number[]): string {
   // Six decimals is ~0.01 px at 1920 wide — below what anyone can click, and
   // short enough that the label files stay readable.
   return [classIndex, ...corners.map(c => c.toFixed(6))].join(' ');
-}
-
-/**
- * The split an image belongs to, decided by a hash of its identity rather than
- * by counting.
- *
- * Deterministic in the archive and filename alone, so re-exporting never
- * reshuffles, adding an archive never moves an existing image, and two machines
- * exporting the same corpus agree. This is the discipline the retired crop
- * pipeline used, moved up one level: it keyed on the individual marker, and the
- * unit here is the **image**, because two cars in one frame must not land on
- * opposite sides.
- */
-function splitFor(archive: string, filename: string, valSplit: number): 'train' | 'val' {
-  const digest = crypto.createHash('md5').update(`${archive}:${filename}`).digest('hex');
-  const bucket = parseInt(digest.slice(0, 8), 16) % 100;
-  return bucket < valSplit * 100 ? 'val' : 'train';
 }
 
 /**

@@ -10,8 +10,7 @@ import { R49Archive, type ManifestData } from '@rails49/r49';
 
 /**
  * The export run as a script, over a corpus that holds a folder archive and a
- * zip archive. The folder's id and one of its filenames are an entry of
- * `holdout.json`, so that image must land in `test`.
+ * zip archive.
  */
 
 const DATASET = fileURLToPath(new URL('..', import.meta.url));
@@ -44,7 +43,7 @@ afterEach(async () => {
 });
 
 describe('export:yolo', () => {
-  it('exports a folder archive and a zip archive, and holds out by archive id and filename', async () => {
+  it('exports a folder archive and a zip archive, every labeled-complete image, in no split', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
     const handle = path.join(tmp, 'corpus', 'archives', 'example');
 
@@ -67,13 +66,21 @@ describe('export:yolo', () => {
     );
     expect(stdout).toContain('Exported 5 images (0 cars) from 2 archives.');
 
-    const images = async (split: string) =>
-      (await fs.readdir(path.join(out, 'images', split)))
-        .map(name => name.split('__').slice(0, 2).join('__'))
-        .sort();
-    expect(await images('train')).toEqual(['east__b', 'west__a']);
-    expect(await images('val')).toEqual(['east__a', 'west__c']);
-    expect(await images('test')).toEqual(['west__IMG_2866']);
+    const stems = async (dir: string) => (await fs.readdir(path.join(out, dir))).map(name => name.split('.')[0]).sort();
+    const tiles = ['east__a__0_0', 'east__b__0_0', 'west__IMG_2866__0_0', 'west__a__0_0', 'west__c__0_0'];
+    expect(await stems('images')).toEqual(tiles);
+    expect(await stems('labels')).toEqual(tiles);
+
+    const written = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
+    expect(written.archives).toBe(path.join(tmp, 'corpus'));
+    expect(written.frames.map((f: { archive: string; filename: string }) => `${f.archive}/${f.filename}`)).toEqual([
+      'east-id/a.jpg',
+      'east-id/b.jpg',
+      '0Rc97ho9K88/IMG_2866.jpg',
+      '0Rc97ho9K88/a.jpg',
+      '0Rc97ho9K88/c.jpg',
+    ]);
+    expect(written.frames[0].tiles).toEqual([{ stem: 'east__a__0_0', x: 0, y: 0 }]);
     await expect(fs.access(path.join(out, 'r49-commit'))).rejects.toThrow();
   }, 30_000);
 

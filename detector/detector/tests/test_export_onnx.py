@@ -23,21 +23,21 @@ from export_onnx import (
 CANVAS = yaml.safe_load((REPO / "config.yaml").read_text())["detector"]["canvas"]
 
 
-def training_split(root, names):
-    train = root / "images" / "train"
-    train.mkdir(parents=True)
-    for name in names:
-        (train / f"{name}.jpg").touch()
+def training_list(run, names):
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "train.txt").write_text(
+        "".join(f"/yolo/images/{name}.jpg\n" for name in names)
+    )
 
 
-def test_calibration_images_spread_across_the_split(tmp_path):
-    training_split(tmp_path, [f"{i:02d}" for i in range(25)])
+def test_calibration_images_spread_across_the_runs_training_tiles(tmp_path):
+    training_list(tmp_path, [f"{i:02d}" for i in range(25)])
     stems = [p.stem for p in calibration_images(tmp_path, 10)]
     assert stems == ["00", "02", "05", "07", "10", "12", "15", "17", "20", "22"]
 
 
-def test_calibration_images_takes_all_of_a_short_split(tmp_path):
-    training_split(tmp_path, ["0", "1", "2"])
+def test_calibration_images_takes_all_of_a_short_list(tmp_path):
+    training_list(tmp_path, ["0", "1", "2"])
     assert [p.stem for p in calibration_images(tmp_path, 10)] == ["0", "1", "2"]
 
 

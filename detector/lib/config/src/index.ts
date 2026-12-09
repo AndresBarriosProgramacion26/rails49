@@ -25,14 +25,13 @@ export {
 } from './generated.ts';
 
 //── Detector ────────────────────────────────────────────────────────────────
-// The dataset exporter reads the class list and the split ratio.
+// The dataset exporter reads the class list.
 // @rails49/detector reads its own copy of generated.ts.
 export {
   DETECTOR_CANVAS,
   DETECTOR_DPT,
   DETECTOR_CONFIDENCE_THRESHOLD,
   DETECTOR_NMS_IOU,
-  DETECTOR_VAL_SPLIT,
   DETECTOR_CLASSES,
 } from './generated.ts';
 

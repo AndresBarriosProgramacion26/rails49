@@ -44,6 +44,34 @@ gitignored. Beside each model `export_onnx.py` writes `<model stem>.json`, the
 format and the values both runtimes read (`SPEC.md` § The JSON file beside a
 model).
 
+## What a run trains on
+
+`train.py` follows the data rule in
+[`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md#what-a-model-trains-on-and-is-measured-on).
+Before training it reads every manifest and the held-out list,
+`held-out.txt`, from the archives directory the export read, and
+`split.split_corpus` splits the labeled-complete images:
+
+- held out: the images on the list;
+- validation: whole placements, taken in order of a hash of their first image
+  until they hold `detector.val_split` of the images not held out;
+- train: the rest;
+- three folds over the images not held out, by the rule in `docs/MODELS.md`.
+  No training uses them yet.
+
+A placement with images on both sides of the list stops the run, naming them.
+The run directory `runs/<name>/` holds:
+
+```
+r49-commit   the rails49/r49 commit read; absent for a dataset exported with --in
+split.json   {"train", "validation", "held_out": [<archive id>/<filename>, ...],
+              "folds": [[...], [...], [...]]}
+train.txt    one tile path per line, the tiles of the training images
+val.txt      the tiles of the validation images
+test.txt     the tiles of the held-out images, which evaluate.py scores
+data.yaml    the Ultralytics dataset: the three lists and the class names
+```
+
 ## Three export findings that are easy to rediscover the hard way
 
 **Quantize convolutions only.** Quantizing the whole graph yields a model that

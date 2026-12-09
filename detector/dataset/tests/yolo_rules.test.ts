@@ -259,34 +259,6 @@ describe('the stem', () => {
   });
 });
 
-describe('the split', () => {
-  const names = ['a', 'b', 'c', 'd', 'e'];
-  const splits = async (valSplit?: number) =>
-    Promise.all(names.map(async n => exported((await plan(n, await build([{}]), { valSplit }))[0]).split));
-
-  it('is stable across runs, keyed on the archive and image alone', async () => {
-    expect(await splits(0.5)).toEqual(await splits(0.5));
-  });
-
-  it('sends everything to val at 1 and nothing at 0', async () => {
-    expect(await splits(1)).toEqual(names.map(() => 'val'));
-    expect(await splits(0)).toEqual(names.map(() => 'train'));
-  });
-
-  it('keeps every car in a frame on one side, by keying on the image', async () => {
-    // Labels do not enter the key, so the cars of one frame share its split.
-    const bare = exported((await plan('a', await build([{}]), { valSplit: 0.5 }))[0]);
-    const busy = exported((await plan('a', await build([{ labels: [car()] }]), { valSplit: 0.5 }))[0]);
-    expect(busy.split).toBe(bare.split);
-  });
-
-  it('sends a held-out image to test, whatever its hash, keyed on archive id and filename', async () => {
-    const holdout = new Set(['arch1/image-1.jpeg']);
-    const images = await plan('a', await build([{}, {}]), { valSplit: 0, holdout });
-    expect(images.map(i => exported(i).split)).toEqual(['train', 'test']);
-  });
-});
-
 describe('tiling', () => {
   // Five canvases wide: more than one tile across, one tile down.
   const WIDE = { width: 5 * DETECTOR_CANVAS, height: 1080 };

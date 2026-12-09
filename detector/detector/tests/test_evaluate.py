@@ -1,8 +1,18 @@
+import json
+
 import cv2
 import numpy as np
 import torch
 
-from evaluate import MISSED, contains, count, draw, frame_image, matches
+from evaluate import (
+    MISSED,
+    contains,
+    count,
+    draw,
+    frame_image,
+    held_out_frames,
+    matches,
+)
 
 # A 10×4 box centred on the origin, wound clockwise, and the same box
 # counter-clockwise: the containment test must not depend on winding.
@@ -64,3 +74,16 @@ def test_draw_marks_a_missed_car_whose_span_is_in_fractional_pixels():
     car = {"p0": {"x": 5.4, "y": 10.0}, "p1": {"x": 34.6, "y": 10.0}}
     draw(image, torch.empty(0, 4, 2), torch.empty(0), [car])
     assert image[10, 8].tolist() == list(MISSED)
+
+
+def test_held_out_frames_are_the_frames_of_the_runs_held_out_images(tmp_path):
+    frames = [
+        {"archive": "a", "filename": "1.jpg", "stem": "a__1"},
+        {"archive": "a", "filename": "2.jpg", "stem": "a__2"},
+        {"archive": "b", "filename": "1.jpg", "stem": "b__1"},
+    ]
+    (tmp_path / "split.json").write_text(
+        json.dumps({"train": ["a/1.jpg"], "held_out": ["b/1.jpg", "a/2.jpg"]})
+    )
+    held_out = held_out_frames({"canvas": 4, "frames": frames}, tmp_path)
+    assert [frame["stem"] for frame in held_out] == ["a__2", "b__1"]

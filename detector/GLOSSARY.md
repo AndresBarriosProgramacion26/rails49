@@ -53,8 +53,7 @@ A canvas-sized piece of a capture larger than the canvas. See [ADR 0014](docs/ad
 ### Training
 
 **Held-out image**:
-An image the detector is never trained on and that never chooses which weights to keep. It only measures a model. The same held-out images measure every model compared against one another.
-_Avoid_: test image
+The organisation's term, defined in its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
 
 **Validation image**:
-An image not trained on that chooses which weights to keep during training. Its scores are optimistic, so they never stand as a model's accuracy.
+An image not trained on that chooses which weights to keep during training. Validation images are whole placements, so none has a twin in training. Their scores are optimistic, so they never stand as a model's accuracy.

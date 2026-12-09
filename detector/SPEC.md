@@ -156,7 +156,7 @@ Built in `dataset/src/yolo_export.ts`.
 * The geometry is the oriented box: centre and orientation from the `p0`–`p1` chord, length from its magnitude, width from `DPT × standard_width / standard_gauge`. Normalization into the detector's input frame is generated, not stored.
 * Images are resampled to the target DPT, then padded onto the canvas and never resized ([ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md)). Resampling never goes up: an archive below the target DPT is fatal.
 * A capture larger than the canvas is tiled, with overlap longer than the longest car. The first tile starts at the frame's edge and the last ends at the opposite edge, with the rest spaced evenly between. A car cut by a tile boundary is clipped and labeled, not dropped. Dropping it would teach the model that part of a car is not a car, and so blind it to a car half outside the camera's frame, which no overlap can fix.
-* The held-out images named in `dataset/holdout.json` go to a `test` split, and the same images measure every model compared against one another. The rest split into train and validation by a hash of the image.
+* Every labeled-complete image is exported; the export assigns none to a split. A run splits them by the corpus's held-out list, as the data rule in [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md#what-a-model-trains-on-and-is-measured-on) says: held-out images measure every model compared against one another, validation is whole placements, and the rest train.
 
 ---
 

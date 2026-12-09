@@ -7,8 +7,8 @@ settings:
 catalogs:
   default:
     '@rails49/r49':
-      specifier: 0.4.0
-      version: 0.4.0
+      specifier: 0.5.0
+      version: 0.5.0
 
 importers:
 
@@ -16,7 +16,7 @@ importers:
     devDependencies:
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       typescript:
         specifier: ^5.4.5
         version: 5.9.3
@@ -56,7 +56,7 @@ importers:
         version: link:../lib/detector
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       js-yaml:
         specifier: ^4.1.1
         version: 4.1.1
@@ -87,7 +87,7 @@ importers:
     devDependencies:
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@types/node':
         specifier: ^24.9.2
         version: 24.13.3
@@ -102,7 +102,7 @@ importers:
     dependencies:
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       onnxruntime-common:
         specifier: ^1.26.0
         version: 1.26.0
@@ -631,8 +631,8 @@ packages:
   '@protobufjs/utf8@1.1.1':
     resolution: {integrity: sha512-oOAWABowe8EAbMyWKM0tYDKi8Yaox52D+HWZhAIJqQXbqe0xI/GV7FhLWqlEKreMkfDjshR5FKgi3mnle0h6Eg==}
 
-  '@rails49/r49@0.4.0':
-    resolution: {integrity: sha512-CRX6vWoM7egb0tyDluFGhBfJKJb1OCQrNWpSODTmE1ayOnoPpMzowxq8KL1WTyQ2tWODSLQ5Hp9C5+/YTUbqhw==}
+  '@rails49/r49@0.5.0':
+    resolution: {integrity: sha512-YeouRtuzLK5atnMIvGCymdwisA3VAsSJN84aUDcwbCAailYIN0sIA6hiAsuA8pj4OTOxip9u2APsOQp1Aro7rg==}
 
   '@rollup/rollup-android-arm-eabi@4.60.3':
     resolution: {integrity: sha512-x35CNW/ANXG3hE/EZpRU8MXX1JDN86hBb2wMGAtltkz7pc6cxgjpy1OMMfDosOQ+2hWqIkag/fGok1Yady9nGw==}
@@ -1695,7 +1695,7 @@ snapshots:
 
   '@protobufjs/utf8@1.1.1': {}
 
-  '@rails49/r49@0.4.0':
+  '@rails49/r49@0.5.0':
     dependencies:
       jszip: 3.10.1
       zod: 3.25.76

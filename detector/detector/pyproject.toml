@@ -20,6 +20,7 @@ dependencies = [
     # modifying environment that uv.lock does not describe.
     "onnxslim>=0.1.95",
     "pyyaml>=6.0.1",
+    "rails49-r49==0.5.0",
 ]
 
 [dependency-groups]
