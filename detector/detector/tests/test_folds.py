@@ -226,6 +226,18 @@ def test_the_predictions_file_holds_every_labeled_complete_image_once(
     assert [len(i["boxes"]) for i in written["images"]] == [1, 1, 1, 1, 0]
 
 
+@pytest.mark.parametrize("name", [FILENAME, "split.json", "args.yaml"])
+def test_the_fold_command_names_a_file_the_run_lacks_before_it_trains(
+    tmp_path, trainer, name
+):
+    data, run = finished_run(tmp_path)
+    (run / name).unlink()
+
+    with pytest.raises(SystemExit, match=name):
+        folds.train_folds(run, data, [manifest()], CONFIG)
+    assert trainer.events == []
+
+
 def test_the_fold_command_refuses_a_dataset_of_another_commit(tmp_path, trainer):
     data, run = finished_run(tmp_path)
     (data / "r49-commit").write_text("0" * 40 + "\n")

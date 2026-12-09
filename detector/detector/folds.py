@@ -46,6 +46,11 @@ def train_folds(
     """Train the folds of the finished `run` on the dataset `data`, one at a
     time, and add each fold model's boxes for its own fold to the run's
     predictions file. `config` is the `detector` section of `config.yaml`."""
+    for name in (FILENAME, "split.json", "args.yaml"):
+        if not (run / name).exists():
+            raise SystemExit(
+                f"{run} has no {name}. The folds need a run that train.py finished."
+            )
     commit = _commit(run)
     if _commit(data) != commit:
         raise SystemExit(
