@@ -33,7 +33,7 @@ Every image is resampled to the target DPT, `detector.dpt`; `--dpt <n>`
 resamples to DPT `n` instead. An archive whose native DPT is below it is fatal:
 training never upsamples.
 Each image is decoded to raw pixels before it is resized, so `detect` can
-match the resize (`docs/SYSTEM.md` § The pipeline).
+match the resize (`resample` in `lib/detector/src/resample.ts`).
 
 ```
 yolo/

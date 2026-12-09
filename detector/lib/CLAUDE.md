@@ -60,7 +60,7 @@ Three rules:
   bundle time. A `paths` entry — especially a wildcard one — would let deep
   imports typecheck cleanly and then fail only at build.
 
-* **`detector` has two entry points.** `.` is pure — types, geometry, the tile layout and the two thresholds, importable from node, which is how
+* **`detector` has two entry points.** `.` is pure — types, geometry, the tile layout, `resample` and the two thresholds, importable from node, which is how
   `dataset` gets `spanToPolygon` and occupancy's editor gets `MIN_DPT` without
   loading ORT — and `./browser` carries the ORT session. There is no
   `./geometry`: pure geometry has no dependency to keep out of anything, so a

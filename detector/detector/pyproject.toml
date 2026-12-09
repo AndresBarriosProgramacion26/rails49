@@ -31,8 +31,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# `letterbox.py` sits at the project root beside `export_onnx.py`, which imports
-# it the same way. There is no package to install here — this is a two-script
-# project — so the root goes on the path explicitly.
+# The tests import the scripts at the project root (`evaluate.py`,
+# `export_onnx.py`, ...) as modules. There is no package to install here, so
+# the root goes on the path explicitly.
 pythonpath = ["."]
 testpaths = ["tests"]

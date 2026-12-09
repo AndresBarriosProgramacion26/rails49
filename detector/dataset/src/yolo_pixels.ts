@@ -11,17 +11,9 @@ export interface RawImage {
 }
 
 /**
- * Decode an archive image to raw pixels, then resample it to `size`.
- *
- * Two steps on purpose (#7): decoded first, the resize sees the same pixels
- * `detect` sees, so the export and `resample` in `@rails49/detector` filter the
- * same input with the same filter at any ratio. Handed the JPEG instead, sharp
- * lets libjpeg do part of a large reduction while decoding, which `detect`
- * cannot. At today's ratio, about 2×, libjpeg does none and the output is the
- * same either way.
- *
- * The resize is sharp's default, Lanczos3 with `fit: 'cover'`, which
- * `resample` reproduces.
+ * Decode an archive image to raw pixels, then resize it to `size` with sharp's
+ * defaults. `resample` in `@rails49/detector` reproduces this resize, and its
+ * doc comment describes the filter and why the image is decoded first.
  *
  * @param bytes The encoded image, as the archive holds it.
  * @param size  The resampled size, the plan's `size`.

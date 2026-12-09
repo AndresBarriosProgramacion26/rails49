@@ -38,12 +38,10 @@ The export reads its `archives/` at a commit, fetched from GitHub, and records
 the commit; `--in` takes a local directory of `.r49` archives, zip files or
 folders instead, and records none.
 
-Training and `detect` resample with one filter. The export decodes each image
-to raw pixels and resizes those with sharp's default (`dataset/src/yolo_pixels.ts`);
-`resample` in the `@rails49/detector` root reproduces that resize in code,
-within 2 per channel, and `detect` uses it rather than the 2D canvas, whose
-filter each user agent picks (#7). Enlarging, which training never does,
-`resample` uses the same kernel with no training counterpart. `rails49-detector`
+Training and `detect` resample with one filter. The export resizes with sharp
+(`dataset/src/yolo_pixels.ts`), and `detect` with `resample` in the
+`@rails49/detector` root, which reproduces sharp's resize; its doc comment
+describes the filter. `rails49-detector`
 resamples through `pyvips`, the library sharp is built on. `conformance/` holds
 the cases both runtimes read, and `conformance/README.md` says how they relate
 to sharp.

@@ -15,7 +15,10 @@ export interface Pixels {
  *
  * **Reducing, it matches `export:yolo`**: sharp's `resize(size.width,
  * size.height)` from raw pixels with sharp's defaults, which is libvips'
- * resize pipeline rather than a textbook filter:
+ * resize pipeline rather than a textbook filter. The export decodes the image
+ * before resizing so the resize sees the pixels `detect` sees: handed the JPEG,
+ * sharp lets libjpeg do part of a large reduction while decoding, which
+ * `detect` cannot. At today's ratio, about 2×, libjpeg does none.
  *
  * 1. **One scale for both axes.** sharp's default fit is `cover`: the frame is
  *    scaled by the smaller of the two axis ratios and the overhang is cropped

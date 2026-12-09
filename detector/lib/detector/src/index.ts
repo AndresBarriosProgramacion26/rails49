@@ -41,10 +41,8 @@ export { inputLayout, tileOrigins, tileOverlapPx } from './tiles.ts';
 export type { InputLayout, Tile } from './tiles.ts';
 
 //── Resample ─────────────────────────────────────────────────────────────────
-// The resample to the target DPT, in our own code rather than the 2D canvas's,
-// whose filter is a hint each user agent implements as it likes (#7). It
-// reproduces the export's sharp resize, so training and `detect` see the same
-// pixels; pure, so node tests compare it with sharp itself.
+// The resample to the target DPT that `detect` applies. Its doc comment
+// describes the filter.
 export { resample } from './resample.ts';
 export type { Pixels } from './resample.ts';
 
@@ -93,7 +91,7 @@ export { CONFIDENCE_THRESHOLD, MIN_DPT } from './thresholds.ts';
 // corpus offline, not before.
 //
 // Withheld: `DETECTOR_CLASSES`, `DETECTOR_CANVAS` and `DETECTOR_DPT`. They are
-// `@detector/config`'s, generated from `config.yaml`, and only this package
-// reads them; re-exporting them here would give them a second import path and
-// an implied second owner. The thresholds above are the exception because a
+// `@detector/config`'s, generated from `config.yaml`; this package and
+// `dataset` import them from there. Re-exporting them here would give them a
+// second import path and an implied second owner. The thresholds above are the exception because a
 // consumer acts on them, and the UI reads them only from here.
