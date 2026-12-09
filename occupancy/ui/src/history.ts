@@ -32,7 +32,7 @@ import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point } 
 export type HistoryTarget =
   /** `layout` — sensors, calibration, scale, metadata. */
   | { kind: 'layout' }
-  /** One image record — its car labels and `labeled_complete`. */
+  /** One image record — its car labels, `labeled_complete` and checked points. */
   | { kind: 'image'; filename: string }
   /**
    * The images array — add, remove, reorder — and `camera.resolution`, the

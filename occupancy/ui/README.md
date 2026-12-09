@@ -194,6 +194,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#416]: https://github.com/rails49/occupancy/issues/416
 > [#419]: https://github.com/rails49/occupancy/issues/419
 > [#420]: https://github.com/rails49/occupancy/issues/420
+> [#438]: https://github.com/rails49/occupancy/issues/438
 > [#439]: https://github.com/rails49/occupancy/issues/439
 
 ## State and data flow
@@ -1358,6 +1359,7 @@ it gets the objects the entry changed.
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]) |
 | `rightClick(point, scale)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |
 | `placeReferencePoint`, `editReferencePoint`, `editSensor`, `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `setComplete` | The answers to a dialog, a menu row or the checkbox. `editSensor(id, { id, name })` writes a sensor's **both** fields as one entry, and writes nothing when `sensorId.ts` refuses the new id ([#335]). `deleteLine` takes a `track-click` subject and deletes its line; `markGap(subject, straight)` makes a `track` subject's gap straight or free. A `delete` or `markGap` the rule refuses writes nothing and sets `refusal` |
+| `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
 | `editLayout`, `setCameraHeight` | The settings dialog's edits, one `layout` entry each |
 | `addImage`, `deleteImage`, `reorderImages` | The image list. Deleting the image on screen shows its neighbour. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
 | `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |

@@ -4258,3 +4258,209 @@ describe('EditSession ruler (#415)', () => {
     });
   });
 });
+
+describe('EditSession checked points (#438)', () => {
+  /** The checked points of an image, by filename; the first image by default. */
+  function checked(s: EditSession, filename?: string): Point[] | undefined {
+    const images = s.archive.getManifest().images;
+    return (filename ? images.find(image => image.filename === filename) : images[0])!.checked;
+  }
+
+  it('adds a checked point to the image on screen as one entry, which undo and redo take back and restore', async () => {
+    const s = session({ images: ['img1.jpg', 'img2.jpg'] });
+    s.selectImage('img2.jpg');
+
+    await s.addCheckedPoint({ x: 250, y: 300 });
+    await s.addCheckedPoint({ x: 700, y: 500 });
+
+    expect(checked(s, 'img2.jpg')).toEqual([
+      { x: 250, y: 300 },
+      { x: 700, y: 500 },
+    ]);
+    expect(checked(s, 'img1.jpg')).toBeUndefined();
+    expect(s.history.size).toBe(2);
+    expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img2.jpg' });
+
+    await s.undo();
+    expect(checked(s, 'img2.jpg')).toEqual([{ x: 250, y: 300 }]);
+    await s.undo();
+    expect(checked(s, 'img2.jpg')).toBeUndefined();
+    await s.redo();
+    await s.redo();
+    expect(checked(s, 'img2.jpg')).toEqual([
+      { x: 250, y: 300 },
+      { x: 700, y: 500 },
+    ]);
+  });
+
+  it('removes the checked point at a pixel as one entry, which undo restores', async () => {
+    const s = session();
+    await s.addCheckedPoint({ x: 250, y: 300 });
+    await s.addCheckedPoint({ x: 700, y: 500 });
+
+    await s.removeCheckedPoint({ x: 250, y: 300 });
+    expect(checked(s)).toEqual([{ x: 700, y: 500 }]);
+    await s.removeCheckedPoint({ x: 700, y: 500 });
+    expect(checked(s)).toBeUndefined();
+    expect(s.history.size).toBe(4);
+
+    await s.undo();
+    expect(checked(s)).toEqual([{ x: 700, y: 500 }]);
+    await s.undo();
+    expect(checked(s)).toEqual([
+      { x: 250, y: 300 },
+      { x: 700, y: 500 },
+    ]);
+    await s.redo();
+    expect(checked(s)).toEqual([{ x: 700, y: 500 }]);
+  });
+
+  it('writes nothing for a pixel with no checked point', async () => {
+    const s = session();
+    await s.addCheckedPoint({ x: 250, y: 300 });
+
+    await s.removeCheckedPoint({ x: 251, y: 300 });
+
+    expect(checked(s)).toEqual([{ x: 250, y: 300 }]);
+    expect(s.history.size).toBe(1);
+  });
+
+  describe('a car label edit removes the checked points in its box', () => {
+    /** On the car from (100, 100) to (400, 100), and off every car. */
+    const ON = { x: 250, y: 100 };
+    const OFF = { x: 250, y: 300 };
+
+    async function withPoints(...at: Point[]): Promise<EditSession> {
+      const s = session({ tool: 'car' });
+      for (const p of at) await s.addCheckedPoint(p);
+      return s;
+    }
+
+    it('adding a car over a point removes it in the same entry, and one undo restores both', async () => {
+      const s = await withPoints(ON, OFF);
+
+      await train(s, [100, 400]);
+
+      expect(cars(s)).toHaveLength(1);
+      expect(checked(s)).toEqual([OFF]);
+      expect(s.history.size).toBe(3);
+
+      await s.undo();
+      expect(cars(s)).toEqual([]);
+      expect(checked(s)).toEqual([ON, OFF]);
+    });
+
+    it('deleting a car over a point removes it in the same entry, and one undo restores both', async () => {
+      const s = await withPoints(ON, OFF);
+      seedCar(s);
+
+      await s.delete({ kind: 'car', id: 'C1abcdefghi' });
+
+      expect(cars(s)).toEqual([]);
+      expect(checked(s)).toEqual([OFF]);
+
+      await s.undo();
+      expect(cars(s)).toHaveLength(1);
+      expect(checked(s)).toEqual([ON, OFF]);
+    });
+
+    it('moving a car onto a point removes it in the same entry, and one undo restores both', async () => {
+      const beyond = { x: 500, y: 100 };
+      const s = await withPoints(beyond, OFF);
+      seedCar(s);
+
+      await drag(s, [
+        { x: 400, y: 100 },
+        { x: 600, y: 100 },
+      ]);
+
+      expect(cars(s)[0].p1).toEqual({ x: 600, y: 100 });
+      expect(checked(s)).toEqual([OFF]);
+      expect(s.history.size).toBe(3);
+
+      await s.undo();
+      expect(cars(s)[0].p1).toEqual({ x: 400, y: 100 });
+      expect(checked(s)).toEqual([beyond, OFF]);
+    });
+
+    it('moving a car off a point removes it in the same entry, and one undo restores both', async () => {
+      const s = await withPoints(ON, OFF);
+      seedCar(s);
+
+      await drag(s, [
+        { x: 100, y: 100 },
+        { x: 300, y: 100 },
+      ]);
+
+      expect(cars(s)[0].p0).toEqual({ x: 300, y: 100 });
+      expect(checked(s)).toEqual([OFF]);
+
+      await s.undo();
+      expect(cars(s)[0].p0).toEqual({ x: 100, y: 100 });
+      expect(checked(s)).toEqual([ON, OFF]);
+    });
+
+    it('keeps a point a drag only passed over, and one a cancelled drag covered', async () => {
+      const beyond = { x: 500, y: 100 };
+      const s = await withPoints(beyond);
+      seedCar(s);
+
+      await drag(s, [
+        { x: 400, y: 100 },
+        { x: 700, y: 100 },
+        { x: 450, y: 100 },
+      ]);
+      expect(cars(s)[0].p1).toEqual({ x: 450, y: 100 });
+      expect(checked(s)).toEqual([beyond]);
+
+      const d = s.beginDrag({ x: 450, y: 100 }, SCALE)!;
+      d.move({ x: 700, y: 100 });
+      await d.cancel();
+      expect(cars(s)[0].p1).toEqual({ x: 450, y: 100 });
+      expect(checked(s)).toEqual([beyond]);
+    });
+
+    it('keeps the points when a car is reclassified', async () => {
+      const s = await withPoints(ON);
+      seedCar(s);
+
+      await s.reclassifyCar('C1abcdefghi', 'stock.loco');
+
+      expect(checked(s)).toEqual([ON]);
+    });
+  });
+
+  it('keeps every point through a track edit', async () => {
+    const s = session({ tool: 'track' });
+    const onTrack = { x: 250, y: 100 };
+    const onNewTrack = { x: 500, y: 1000 };
+    await s.addCheckedPoint(onTrack);
+    await s.addCheckedPoint(onNewTrack);
+
+    await s.delete({ kind: 'track', line: 0, px: { x: -1000, y: 100 } });
+    await s.click({ x: 100, y: 1000 }, SCALE);
+    await s.click({ x: 900, y: 1000 }, SCALE);
+    s.endChain();
+
+    expect(s.tracks).toHaveLength(8);
+    expect(checked(s)).toEqual([onTrack, onNewTrack]);
+  });
+
+  it('round-trips through a save and reopen, and writes an image with none without the key', async () => {
+    const s = session({ images: ['img1.jpg', 'img2.jpg', 'img3.jpg'] });
+    await s.addCheckedPoint({ x: 250, y: 300 });
+    await s.addCheckedPoint({ x: 700.5, y: 500.25 });
+    s.selectImage('img3.jpg');
+    await s.addCheckedPoint({ x: 10, y: 10 });
+    await s.removeCheckedPoint({ x: 10, y: 10 });
+
+    const images = (await R49Archive.load(await s.archive.export())).getManifest().images;
+
+    expect(images[0].checked).toEqual([
+      { x: 250, y: 300 },
+      { x: 700.5, y: 500.25 },
+    ]);
+    expect('checked' in images[1]).toBe(false);
+    expect('checked' in images[2]).toBe(false);
+  });
+});

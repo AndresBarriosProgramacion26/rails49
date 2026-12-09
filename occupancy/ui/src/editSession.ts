@@ -11,6 +11,7 @@ import type {
   WorldPoint,
 } from '@rails49/r49';
 import {
+  carCovering,
   carUnderPointer,
   dptAtHeight,
   dragHandles,
@@ -512,6 +513,7 @@ export class EditSession {
     const handles = dragHandles(hit, scene);
     if (handles.length === 0) return null;
     const filename = this.image?.filename;
+    const labels = scene.cars;
 
     const gesture = this._beginGesture(hit, filename);
     const drag: Drag = {
@@ -523,6 +525,7 @@ export class EditSession {
       end: async () => {
         if (this._drag !== drag) return;
         this._drag = null;
+        if (filename) this._uncheck(filename, labels);
         await gesture.commit();
         this._changed();
       },
@@ -865,6 +868,27 @@ export class EditSession {
     );
   }
 
+  /** Adds a checked point at `at` to the image on screen, as one entry. */
+  async addCheckedPoint(at: Point) {
+    const image = this.image;
+    if (!image) return;
+    await this._record('add checked point', { kind: 'image', filename: image.filename }, () =>
+      this._writeImage(image.filename, { checked: [...(image.checked ?? []), { x: at.x, y: at.y }] })
+    );
+  }
+
+  /**
+   * Removes the checked point at pixel `at` from the image on screen, as one
+   * entry. Does nothing if no point is there.
+   */
+  async removeCheckedPoint(at: Point) {
+    const image = this.image;
+    if (!image?.checked?.some(p => samePoint(p, at))) return;
+    await this._record('remove checked point', { kind: 'image', filename: image.filename }, () =>
+      this._writeImage(image.filename, { checked: image.checked!.filter(p => !samePoint(p, at)) })
+    );
+  }
+
   /** Writes layout fields from the settings dialog, named for the first one. */
   async editLayout(changes: LayoutSettings) {
     const field = Object.keys(changes)[0] ?? 'layout';
@@ -1077,7 +1101,7 @@ export class EditSession {
    * Moves every handle by `delta` from where it started, so coupled ends stay
    * on one pixel. With `snap`, a sensor or car end lands on the nearest track,
    * and stays where it is when no track is near. Writes only the subtree the
-   * handles are in.
+   * handles are in, and leaves the checked points to the drag's release.
    */
   private _moveHandles(
     handles: readonly DragHandle[],
@@ -1123,7 +1147,7 @@ export class EditSession {
     }
 
     if (movedLayout) this._writeLayout({ calibrationPoints: points, sensors });
-    if (movedLabels && image) this._writeImage(image.filename, { labels });
+    if (movedLabels && image) this._writeImage(image.filename, { labels }, false);
   }
 
   /** The click or edit was refused: a toast says why, and the hint until the next one. */
@@ -1173,19 +1197,42 @@ export class EditSession {
     };
   }
 
-  /** Replaces the parts of one image record given, by value, addressed by filename. */
+  /**
+   * Replaces the parts of one image record given, by value, addressed by
+   * filename. No checked points removes the key. Labels written with
+   * `uncheck` remove the checked points {@link _uncheck} names.
+   */
   private _writeImage(
     filename: string,
-    changes: { labels?: readonly CarLabel[]; labeledComplete?: boolean }
+    changes: { labels?: readonly CarLabel[]; labeledComplete?: boolean; checked?: readonly Point[] },
+    uncheck = true
   ) {
     const manifest = this.archive.getManifest();
     const index = manifest.images.findIndex(img => img.filename === filename);
     if (index < 0) return;
-    manifest.images[index] = {
+    const before = manifest.images[index].labels;
+    const image: Image = {
       ...manifest.images[index],
       ...(changes.labels ? { labels: [...changes.labels] } : {}),
       ...(changes.labeledComplete !== undefined ? { labeled_complete: changes.labeledComplete } : {}),
     };
+    if (changes.checked?.length) image.checked = [...changes.checked];
+    else if (changes.checked) delete image.checked;
+    manifest.images[index] = image;
+    if (changes.labels && uncheck) this._uncheck(filename, before);
+  }
+
+  /**
+   * Removes the checked points of image `filename` that lie in the box of a
+   * car label added, moved or deleted since its labels were `before`: in the
+   * box it had or the box it has.
+   */
+  private _uncheck(filename: string, before: readonly CarLabel[]) {
+    const image = this.archive.getManifest().images.find(img => img.filename === filename);
+    if (!image?.checked) return;
+    const scene = { ...this._scene(), cars: changedLabels(before, image.labels) };
+    const kept = image.checked.filter(p => !carCovering(scene, p));
+    if (kept.length < image.checked.length) this._writeImage(filename, { checked: kept });
   }
 
   /**
@@ -1302,6 +1349,18 @@ export class EditSession {
 
 /** The tools whose clicks lay a chain. */
 const CHAIN_TOOLS: Partial<Record<EditorTool, ChainTool>> = { car: carTool, track: trackTool };
+
+/**
+ * The labels of either side whose id the other side lacks or whose span
+ * differs there, each as that side has it.
+ */
+function changedLabels(before: readonly CarLabel[], after: readonly CarLabel[]): CarLabel[] {
+  const moved = (car: CarLabel, other: readonly CarLabel[]) => {
+    const match = other.find(o => o.id === car.id);
+    return !match || !samePoint(match.p0, car.p0) || !samePoint(match.p1, car.p1);
+  };
+  return [...before.filter(car => moved(car, after)), ...after.filter(car => moved(car, before))];
+}
 
 function pointOf(node: TrackNode): Point {
   return { x: node.x, y: node.y };

@@ -419,6 +419,23 @@ rails49/detector's [`SPEC.md` § Parameters live in `config.yaml`](https://githu
 * An image marked complete with **zero** cars is a valid all-background sample and warns about
   nothing.
 
+## Checked points (#438)
+
+A [checked point](../GLOSSARY.md#checked-point) is a person's word that the labels are right at one
+place in an image, given after a model disagreed. The session owns them, in the image's `checked`
+field, and writes them through the history like any other edit.
+
+* `EditSession.addCheckedPoint` and `removeCheckedPoint` act on the image on screen, one `image`
+  entry each. The last point removed takes the `checked` key with it, so an image with none is
+  written without the key.
+* **A car label edit removes the checked points in its box**, in the same entry: adding a car,
+  moving one, or deleting one. A point is removed when it lies in the box the label had or the box
+  it has now (`carCovering`). One undo brings back the label and the point together. A point never
+  vouches for a label it was not set on.
+* A drag checks once, on release, against the labels it began with. A point the car only passed
+  over stays, and so does every point under a cancelled drag.
+* Reclassifying a car, `labeled_complete` and track edits remove no checked point.
+
 ## The calibration gate
 
 * The rail's Tools group chooses the tool a click means and **disables the labeling tools while DPT
