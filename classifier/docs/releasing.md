@@ -41,7 +41,11 @@ PyPI needs a trusted publisher before the first tag. Add a pending publisher at
 
 A model is published apart from the package, as rails49/.github's
 [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
-describes. For the classifier, a model tag's notes state false clear and false occupied at the model's
+describes. A model is published only from a run whose directory holds
+`r49-commit`, the rails49/r49 commit the notes state. A run from archives given
+as local paths records no commit, and a model from it is not published.
+
+For the classifier, a model tag's notes state false clear and false occupied at the model's
 threshold, with 95% intervals from resampling placements. They are counted per
 (image, position) along all labeled track, and given overall, by region and by
 distance from the image center. The notes give the published model's rates on
