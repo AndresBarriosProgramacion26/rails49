@@ -40,7 +40,8 @@ class Screen(Protocol):
 
 
 class TkScreen:
-    """A borderless, topmost tkinter window the size of the screen. Esc, Ctrl-C in the window, or closing it asks to stop."""
+    """A borderless, topmost tkinter window the size of the screen. Esc, Ctrl-C in the window,
+    or closing it asks to stop."""
 
     def __init__(self) -> None:
         import tkinter
