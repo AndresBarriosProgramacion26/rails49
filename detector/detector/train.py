@@ -40,7 +40,7 @@ import yaml
 from ultralytics import YOLO
 
 from figures import save_figures, summary
-from predictions import write_held_out
+from predictions import FILENAME, write_held_out
 from split import read_corpus, split_corpus, write_split
 
 HERE = Path(__file__).parent
@@ -63,19 +63,20 @@ def detector_config() -> dict:
     return yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
 
 
-def record_corpus(data: Path, run: Path) -> str | None:
-    """Copy the dataset's `r49-commit` into `run`, and return the commit.
+def start_run(data: Path, run: Path) -> str | None:
+    """Remove the `r49-commit`, `predictions.json` and `figures.json` an
+    earlier run of the same name left in `run`, copy the dataset's
+    `r49-commit` into `run`, and return the commit.
 
-    `None` for a dataset exported with `--in`; an `r49-commit` left in `run`
-    by an earlier run of the same name is removed.
+    `None` for a dataset exported with `--in`.
     """
+    for name in ("r49-commit", FILENAME, "figures.json"):
+        (run / name).unlink(missing_ok=True)
     source = data / "r49-commit"
-    target = run / "r49-commit"
     if not source.exists():
-        target.unlink(missing_ok=True)
         return None
     run.mkdir(parents=True, exist_ok=True)
-    target.write_text(source.read_text())
+    (run / "r49-commit").write_text(source.read_text())
     return source.read_text().strip()
 
 
@@ -143,7 +144,7 @@ def main() -> None:
         )
 
     run = HERE / "runs" / args.name
-    commit = record_corpus(args.data, run)
+    commit = start_run(args.data, run)
     print(
         f"📚 rails49/r49 at {commit}"
         if commit
