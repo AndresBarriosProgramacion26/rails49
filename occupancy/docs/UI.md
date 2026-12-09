@@ -428,6 +428,9 @@ field, and writes them through the history like any other edit.
 * `EditSession.addCheckedPoint` and `removeCheckedPoint` act on the image on screen, one `image`
   entry each. The last point removed takes the `checked` key with it, so an image with none is
   written without the key.
+* `addCheckedPoint` keeps a point inside the image, `0 ≤ x ≤ width` and `0 ≤ y ≤ height` of
+  `camera.resolution`, as r49's validator requires: it moves a point outside to the nearest point
+  of the image. A phantom's box at the image's edge can have its centre outside.
 * **A car label edit removes the checked points in its box**, in the same entry: adding a car,
   moving one, or deleting one. A point is removed when it lies in the box the label had or the box
   it has now (`carCovering`). One undo brings back the label and the point together. A point never
@@ -588,11 +591,12 @@ that happens to need it first. Rules it encodes, each wrong somewhere if reimple
 ## Markers are modules, not elements
 
 Custom elements break the SVG namespace when nested in `<svg>`, so `calibrationMarker.ts`,
-`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts` and `rulerMarker.ts` are plain-export modules whose exports
-(renderer, defs where needed, styles) **must be used together** — the module boundary is the
-encapsulation. Each object type is unmistakable in both shape and colour, a requirement rather than
-taste (`SPEC.md` § Reference points: authored by different tools, meaning different things); README
-carries the exact exports and glyphs. Two rules that don't show in the README table:
+`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts`, `rulerMarker.ts` and `checkedMarker.ts` are
+plain-export modules whose exports (renderer, defs where needed, styles) **must be used together** —
+the module boundary is the encapsulation. Each object type is unmistakable in both shape and colour,
+a requirement rather than taste (`SPEC.md` § Reference points: authored by different tools, meaning
+different things); README carries the exact exports and glyphs. Two rules that don't show in the
+README table:
 
 * `renderCar` takes the **DPT**, not a width — the 2.09 derivation lives in `geometry.ts`, and a
   caller passing a number would be a second place to get it wrong. A `null` DPT draws the chord and
@@ -605,6 +609,9 @@ carries the exact exports and glyphs. Two rules that don't show in the README ta
 * Labels flip inwards at a frame edge through the shared `placeLabel`. A sensor's name does not
   use it: the name sits to the right of the diamond, level with the sensor, and goes on the left
   near the right edge (#420).
+* `checkedMarker.ts` draws a checked point (#441) as a white tick in a dark disc. White stands
+  apart from the crosshair's cyan, the sensor's amber, the car's magenta, the track's green and the
+  findings' colours, and no other marker draws a tick.
 * `highlight.ts` spans all three: one white glow, on the group, for whichever object a reveal
   points at. Its class and its styles are used together like every other pair here. White because
   each type's own ink is a requirement, so a coloured highlight would read as a fourth kind of
@@ -1258,9 +1265,9 @@ files:
   labels as they are now.
 * A classifier finding carries its track, its positions from the file, and the car labels under it:
   those whose box, at the archive's DPT, holds one of its positions. `strike` compares those labels
-  with the manifest as it is now. A finding with a label under it added, moved, deleted or given
-  another class is struck: `findingsQueue` leaves it out for the session, even once the label is
-  back.
+  with the manifest as it is now, for the findings in the queue and those a checked point hides
+  (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another class
+  is struck: `findingsQueue` leaves it out for the session, even once the label is back.
 * A finding covered by a checked point of its image is left out and counted (`hiddenByChecked`,
   #441). A point covers a miss or a pose-off when it lies in the label's box at the archive's DPT
   (`carCovering`), a phantom when it lies in the box the model gave, at the model's width, and a
@@ -1276,34 +1283,40 @@ changed: the same image keeps its finding, down to its last; another image start
 `step` past an image's last finding goes to the next image's first, and back before its first goes
 to the image before's last. From an image outside the queue, which is where an image whose last
 finding was fixed ends up, a step on goes to the image now at its old rank and a step back to the
-one before.
+one before. `queuePosition` counts the place's finding among all of the queue's, and `sameFinding`
+tells whether two findings of queues made one after the other name the same place.
 
-`rr-editor-view` holds at most one file of each model, the struck findings and the place. On every
-update it strikes against the last queue and makes the queue again, so an edit that ends a finding
-takes it out at once. Whenever the current finding changes, by a step, an image chosen from the strip
-or an edit, the zoom is set to `queuedFindingBounds` of it: for a detector finding the diagnostics
-view's framing of label and box together, and for a classifier finding the same padding around the
-stretch's positions. The viewer draws the labels as usual, plus a detector finding's box in its
-kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a classifier finding's
-stretch as a line a gauge wide along its positions. A false clear takes the miss colour and a false
-occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows each open file's r49 commit
-and its count for other archives, the finding's kind, score and description, and steps with its
-buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens either file.
+`rr-app` holds at most one file of each model and passes them down to `rr-editor-view` as
+`findingsFiles`, with the last refusal as `findingsRefusal` (§ State: props down, events up). The
+editor holds the struck findings and the place. On every update it strikes against the last queue
+and makes the queue again, so an edit that ends a finding takes it out at once. While a drag is in
+progress it does neither: the place and the zoom stay, and the drag strikes on what it leaves when
+it ends, as § Checked points says for the points. A stretch a car only passed over, and one under a
+cancelled drag, stays in the queue. Whenever the current finding changes, by a step, an image chosen
+from the strip or an edit, the zoom is set to `queuedFindingBounds` of it: for a detector finding
+the diagnostics view's framing of label and box together, and for a classifier finding the same
+padding around the stretch's positions. The viewer draws the labels as usual, plus a detector
+finding's box in its kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a
+classifier finding's stretch as a line a gauge wide along its positions. A false clear takes the
+miss colour and a false occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows
+each open file's r49 commit and its count for other archives, the finding's kind, score and
+description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group in `rr-app`
+opens either file.
 
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
 checked point at `findingCentre` of the current finding, through `EditSession.addCheckedPoint`, and
-goes to the first finding after it that is still in the queue. The centre is the label's middle for a
-miss or a pose-off, the box's centre for a phantom, and the stretch's middle position for a
-classifier finding, so the point covers the finding it was set on. It is one history entry; an undo
-takes the point away and the finding is back in the queue. The bar shows the archive's count of
-findings hidden by checked points. While a file is open the viewer draws the image's checked points,
-a white tick in a dark disc over the sensors, and a right-click within the grab radius of one names
-it before anything else; the menu's **Remove checked point** removes it through
-`removeCheckedPoint`. With no file open checked points are neither drawn nor reachable by the menu. A file opened replaces the
-one of its model, and a scored-positions file starts with no finding struck. A file the reader
-refuses closes the open one of its model, and its error stays in a bar until the next file is
-opened. The files stay open when the archive is replaced, which forgets the struck findings, and are
-closed when the editor leaves, on a switch to another view.
+goes to the first finding after it that is still in the queue (`nextStillQueued`). The centre is the
+label's middle for a miss or a pose-off, the box's centre for a phantom, and the stretch's middle
+position for a classifier finding, so the point covers the finding it was set on. It is one history
+entry; an undo takes the point away and the finding is back in the queue. The bar shows the
+archive's count of findings hidden by checked points. While a file is open the viewer draws the
+image's checked points, a white tick in a dark disc over the sensors, and a right-click within the
+grab radius of one names it before anything else; the menu's **Remove checked point** removes it
+through `removeCheckedPoint`. With no file open checked points are neither drawn nor reachable by
+the menu. A file opened replaces the one of its model, and a scored-positions file starts with no
+finding struck. A file the reader refuses closes the open one of its model, and its error stays in a
+bar until the next file is opened. The files stay open when the archive is replaced, which forgets
+the struck findings and the place, and `rr-app` closes them on a switch to another view.
 
 The diagnostics view does not change. That a finding lands on the pixel it names and that the zoom
 frames it is checked by hand.

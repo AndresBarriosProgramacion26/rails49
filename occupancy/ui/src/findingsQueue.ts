@@ -11,7 +11,7 @@
  */
 
 import { getDPT } from '@rails49/r49';
-import type { CarLabel, ManifestData, Point } from '@rails49/r49';
+import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection, Frame } from '@rails49/detector';
 import { polygonIoU } from '@rails49/detector';
 import {
@@ -25,7 +25,7 @@ import {
   normalizedBoxCorners,
 } from './diagnostics.js';
 import type { Finding, FindingKind } from './diagnostics.js';
-import type { Predictions, ScoredPosition, ScoredPositions } from './findingsFiles.js';
+import type { Predictions, ScoredPosition, ScoredPositions, ScoredTrack } from './findingsFiles.js';
 import { carCorners, carCovering } from './geometry.js';
 import type { Rect } from './geometry.js';
 
@@ -136,6 +136,8 @@ export interface FindingsQueue {
   readonly scoredPositionsElsewhere: number;
   /** How many findings of this archive a checked point covers, and so left out. */
   readonly hiddenByChecked: number;
+  /** The classifier findings among them. {@link strike} compares them too. */
+  readonly hiddenStretches: readonly ClassifierFinding[];
 }
 
 /** The findings files open beside the archive: at most one of each model. */
@@ -169,17 +171,25 @@ export function findingsQueue(
     (files.scoredPositions?.images.length ?? 0) - scored.length;
   const dpt = getDPT(manifest);
   if (dpt === null) {
-    return { images: [], predictionsElsewhere, scoredPositionsElsewhere, hiddenByChecked: 0 };
+    return {
+      images: [],
+      predictionsElsewhere,
+      scoredPositionsElsewhere,
+      hiddenByChecked: 0,
+      hiddenStretches: [],
+    };
   }
 
-  const labelsOf = new Map(manifest.images.map(image => [image.filename, image]));
+  const imageOf = new Map(manifest.images.map(image => [image.filename, image]));
   const patchPx = (files.scoredPositions?.patch.acrossG ?? 0) * dpt;
   const findingsOf = new Map<string, QueuedFinding[]>();
   let hiddenByChecked = 0;
+  const hiddenStretches: ClassifierFinding[] = [];
   const add = (finding: QueuedFinding) => {
-    const checked = labelsOf.get(finding.filename)?.checked ?? [];
+    const checked = imageOf.get(finding.filename)?.checked ?? [];
     if (checked.some(point => covers(point, finding, dpt, patchPx))) {
       hiddenByChecked++;
+      if (finding.model === 'classifier') hiddenStretches.push(finding);
       return;
     }
     const findings = findingsOf.get(finding.filename);
@@ -187,11 +197,11 @@ export function findingsQueue(
     else findingsOf.set(finding.filename, [finding]);
   };
   if (files.predictions) {
-    detectorFindings(files.predictions, predicted, labelsOf, dpt).forEach(add);
+    detectorFindings(files.predictions, predicted, imageOf, dpt).forEach(add);
   }
   if (files.scoredPositions) {
     for (const entry of scored) {
-      const image = labelsOf.get(entry.filename);
+      const image = imageOf.get(entry.filename);
       if (!image) continue;
       for (const finding of classifierFindings(files.scoredPositions.threshold, entry.tracks)) {
         const found = { ...finding, filename: image.filename };
@@ -206,7 +216,13 @@ export function findingsQueue(
     findings: findings.sort((a, b) => b.score - a.score),
   }));
   images.sort((a, b) => b.findings[0].score - a.findings[0].score);
-  return { images, predictionsElsewhere, scoredPositionsElsewhere, hiddenByChecked };
+  return {
+    images,
+    predictionsElsewhere,
+    scoredPositionsElsewhere,
+    hiddenByChecked,
+    hiddenStretches,
+  };
 }
 
 /**
@@ -223,7 +239,12 @@ function covers(point: Point, finding: QueuedFinding, dpt: number, patchPx: numb
   }
   const { label, detection } = finding.match;
   if (finding.kind === 'phantom') return inBox(point, detection!);
-  return carCovering({ cars: [label!], sensors: [], calibrationPoints: [], dpt }, point) !== null;
+  return inLabel(point, label!, dpt);
+}
+
+/** Whether `point` lies in `label`'s box at `dpt` (`carCovering`). */
+function inLabel(point: Point, label: CarLabel, dpt: number): boolean {
+  return carCovering({ cars: [label], sensors: [], calibrationPoints: [], dpt }, point) !== null;
 }
 
 /** Whether `point` lies in `box` at the width the model gave, boundary inside. */
@@ -254,12 +275,12 @@ export function findingCentre(finding: QueuedFinding): Point {
 function detectorFindings(
   predictions: Predictions,
   entries: Predictions['images'],
-  labelsOf: ReadonlyMap<string, ManifestData['images'][number]>,
+  imageOf: ReadonlyMap<string, Image>,
   dpt: number
 ): DetectorFinding[] {
   const findings: DetectorFinding[] = [];
   for (const entry of entries) {
-    const image = labelsOf.get(entry.filename);
+    const image = imageOf.get(entry.filename);
     if (!image) continue;
     const diagnosed = diagnoseImage({
       filename: image.filename,
@@ -287,8 +308,8 @@ function detectorFindings(
  */
 function classifierFindings(
   threshold: number,
-  tracks: ScoredPositions['images'][number]['tracks']
-): Omit<ClassifierFinding, 'filename' | 'labels'>[] {
+  tracks: readonly ScoredTrack[]
+):Omit<ClassifierFinding, 'filename' | 'labels'>[] {
   const findings: Omit<ClassifierFinding, 'filename' | 'labels'>[] = [];
   for (const { track, positions } of tracks) {
     let stretch: ScoredPosition[] = [];
@@ -338,11 +359,7 @@ function labelsUnder(
   dpt: number
 ): CarLabel[] {
   return labels.filter(label =>
-    finding.positions.some(
-      position =>
-        carCovering({ cars: [label], sensors: [], calibrationPoints: [], dpt }, position.point) !==
-        null
-    )
+    finding.positions.some(position => inLabel(position.point, label, dpt))
   );
 }
 
@@ -352,10 +369,11 @@ function labelValue(label: CarLabel): string {
 }
 
 /**
- * `struck` with the keys added of the classifier findings in `queue` that have
- * a label under them changed in `manifest`: added, moved, deleted or given
- * another class. The file's scores are not computed again, so a finding stays
- * struck for the session, even once the label is back.
+ * `struck` with the keys added of the classifier findings of `queue`, in it
+ * or hidden by a checked point, that have a label under them changed in
+ * `manifest`: added, moved, deleted or given another class. The file's scores
+ * are not computed again, so a finding stays struck for the session, even
+ * once the label is back.
  */
 export function strike(
   queue: FindingsQueue,
@@ -366,15 +384,14 @@ export function strike(
   const dpt = getDPT(manifest);
   if (dpt === null) return result;
   const labelsOf = new Map(manifest.images.map(image => [image.filename, image.labels]));
-  for (const { findings } of queue.images) {
-    for (const finding of findings) {
-      if (finding.model !== 'classifier') continue;
-      const labels = labelsOf.get(finding.filename);
-      if (!labels) continue;
-      const before = finding.labels.map(labelValue).sort().join();
-      const now = labelsUnder(finding, labels, dpt).map(labelValue).sort().join();
-      if (before !== now) result.add(stretchKey(finding));
-    }
+  const findings = [...queue.images.flatMap(image => image.findings), ...queue.hiddenStretches];
+  for (const finding of findings) {
+    if (finding.model !== 'classifier') continue;
+    const labels = labelsOf.get(finding.filename);
+    if (!labels) continue;
+    const before = finding.labels.map(labelValue).sort().join();
+    const now = labelsUnder(finding, labels, dpt).map(labelValue).sort().join();
+    if (before !== now) result.add(stretchKey(finding));
   }
   return result;
 }
@@ -456,4 +473,62 @@ export function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): Qu
 export function findingAt(queue: FindingsQueue, place: QueuePlace): QueuedFinding | null {
   const image = queue.images.find(queued => queued.filename === place.filename);
   return image?.findings[place.finding] ?? null;
+}
+
+/**
+ * The finding at `place` counted from 1 among all of the queue's, 0 with no
+ * place or on an image outside the queue, and how many there are.
+ */
+export function queuePosition(
+  queue: FindingsQueue,
+  place: QueuePlace | null
+): { position: number; total: number } {
+  let before = 0;
+  let total = 0;
+  queue.images.forEach((image, rank) => {
+    if (place && rank < place.rank) before += image.findings.length;
+    total += image.findings.length;
+  });
+  const found = place !== null && findingAt(queue, place) !== null;
+  return { position: found ? before + place.finding + 1 : 0, total };
+}
+
+/**
+ * Whether two findings name the same place: the same kind on the same image,
+ * and for the detector the same box from the file and the same label by id,
+ * for the classifier the same track and the same first position from the file.
+ */
+export function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.filename !== b.filename || a.kind !== b.kind) return false;
+  if (a.model === 'detector' && b.model === 'detector') {
+    return a.match.detection === b.match.detection && a.match.label?.id === b.match.label?.id;
+  }
+  return (
+    a.model === 'classifier' &&
+    b.model === 'classifier' &&
+    a.track === b.track &&
+    a.positions[0] === b.positions[0]
+  );
+}
+
+/**
+ * The place in `now` of the first finding after `place` in `before` that is
+ * still in `now`, or `null` where none is.
+ */
+export function nextStillQueued(
+  before: FindingsQueue,
+  place: QueuePlace,
+  now: FindingsQueue
+): QueuePlace | null {
+  const later = before.images
+    .slice(place.rank)
+    .flatMap((image, i) => (i === 0 ? image.findings.slice(place.finding + 1) : image.findings));
+  for (const wanted of later) {
+    for (const [rank, image] of now.images.entries()) {
+      const finding = image.findings.findIndex(found => sameFinding(found, wanted));
+      if (finding >= 0) return { filename: image.filename, finding, rank };
+    }
+  }
+  return null;
 }

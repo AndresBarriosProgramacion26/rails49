@@ -215,12 +215,13 @@ rr-app ─────────── rr-editor-view ────────
    └─────────────── rr-live-view ───────────── rr-viewer / rr-stats-bar
 ```
 
-* **`rr-app` owns:** the session, the view mode, the band and the rail, file new/open/save, and the
-  occupancy service it found on this origin ([#331], [#333], `liveContract.ts` § `findService`). The
-  check runs once at page start and is silent where there is no service; where there is one, the
-  service is handed to `rr-live-view` as both of its sources **and** the archive it serves is opened
-  and bound. New, Open and a picker Save As leave it behind for good — including an answer, or a
-  load, that arrives after them.
+* **`rr-app` owns:** the session, the view mode, the band and the rail, file new/open/save, the
+  findings files open beside the archive, at most one of each model, with the last refusal
+  ([#439], [#440]), and the occupancy service it found on this origin ([#331], [#333],
+  `liveContract.ts` § `findService`). The check runs once at page start and is silent where there
+  is no service; where there is one, the service is handed to `rr-live-view` as both of its
+  sources **and** the archive it serves is opened and bound. New, Open and a picker Save As leave
+  it behind for good — including an answer, or a load, that arrives after them.
 * **The `EditSession` owns:** the archive and its **undo history**, the image on screen, **the
   active tool**, the **chain in progress**, and the open drag. Every manifest write the editor and
   the settings dialog make is one of its methods, and each goes through `history.record` (or one
@@ -230,13 +231,13 @@ rr-app ─────────── rr-editor-view ────────
 * **`rr-editor-view` owns:** blob URLs for the images and the order they are read in ([#333]: the
   image on screen first, one at a time, and what it could not read), the cursor the rubber band
   follows, the dialog or menu that is open and what it is open on, the highlight after an undo, and
-  the thumbnails, and the findings files open beside the archive, at most one of each model, with
-  the place in their queue and the classifier findings struck in the session ([#439], [#440]). It also owns the one control that sets `labeled_complete`, which is the only place in the
-  format a human asserts something about absence. **The zoom is view state** ([#44]): a rect of the
-  authored frame it hands the viewer, `null` for fit. It records nothing, it survives an image
-  change and a live chain, New and Open drop it, and a **reveal pans to keep what an undo changed on
-  screen** — panning at the same zoom level where the changed objects fit, and fitting where they do
-  not.
+  the thumbnails, and the place in the findings files' queue and the classifier findings struck in
+  the session ([#439], [#440]). It also owns the one control that sets `labeled_complete`, which is
+  the only place in the format a human asserts something about absence. **The zoom is view state**
+  ([#44]): a rect of the authored frame it hands the viewer, `null` for fit. It records nothing, it
+  survives an image change and a live chain, New and Open drop it, and a **reveal pans to keep what
+  an undo changed on screen** — panning at the same zoom level where the changed objects fit, and
+  fitting where they do not.
 * **`rr-live-view` owns:** the loop, the drift check and what it decides, the recording and the
   frame rate. The layout's DPT is `rr-app`'s, resolved from the session's manifest and handed down
   as `dpt` to this view and `rr-diagnostics-view` ([#166]). **The frames and the answers are a source's** ([#330],
@@ -271,10 +272,10 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 
 Application shell. Owns the editing session and routes between the views.
 
-**Internal state** (no public properties): `_session`, `_viewMode`
-(`'editor' | 'live' | 'diagnostics'`), `_binding`, `_service`, `_camera`, `_cameraReady`. Starts
-with no session and no binding; where this origin serves an occupancy service, both arrive from it
-([#333]) and the page is a service page ([#381]).
+**Internal state** (no public properties): `_session`, `_viewMode` (`'editor' | 'live' |
+'diagnostics'`), `_binding`, `_service`, `_camera`, `_cameraReady`, `_findingsFiles`,
+`_findingsRefusal`. Starts with no session and no binding; where this origin serves an occupancy
+service, both arrive from it ([#333]) and the page is a service page ([#381]).
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
 `rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`.
@@ -396,7 +397,7 @@ the editor adds four command groups:
 | File | `#file-new`, `#file-open`, `#file-save` (`Mod+S`) | A Shift-click on Save, or `Shift+Mod+S`, is Save As ([#48]). On a service page, `#file-download` alone ([#381]) |
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-car` | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
-| Review | `#findings-open`, `#scored-positions-open` | Open a predictions file and a scored-positions file through `rr-editor-view`'s `openPredictions` ([#439]) and `openScoredPositions` ([#440]). Only while a manifest is loaded. Absent on a read-only service |
+| Review | `#findings-open`, `#scored-positions-open` | Pick a predictions file ([#439]) or a scored-positions file ([#440]), read it in place of the one of its model, and pass the files to `rr-editor-view` as `findingsFiles`. A file the reader refuses closes the one of its model, and the error goes down as `findingsRefusal` until the next file. A switch to another view closes both. Only while a manifest is loaded. Absent on a read-only service |
 
 Save As is a modifier rather than a button of its own: on a browser without the File System Access
 API it does exactly what Save does. The tooltip **names the modifier only where the browser can
@@ -1158,9 +1159,8 @@ undo, and blob URLs, and re-renders on every change the session reports.
 | `cameraReady` | `boolean` | Whether the service's answer carries a frame; the camera button is disabled without one |
 | `readOnly` | `boolean` | Editing off: no click, point drag, right-click, completeness toggle, add, delete or reorder, and a sentence saying the service does not accept changes. Zoom and pan stay |
 | `emptyMessage` | `string \| null` | What to say with no session, in place of the cloud page's sentence ([#382]) |
-
-**Methods:** `openPredictions()` opens a predictions file from a file picker ([#439]), and
-`openScoredPositions()` a scored-positions file ([#440]); see **Findings** below.
+| `findingsFiles` | `FindingsFiles` | The predictions file and the scored-positions file open, each or both `null` ([#439], [#440]); see **Findings** below |
+| `findingsRefusal` | `string \| null` | Why the last findings file was refused, shown in a `.findings-refusal` bar |
 
 **Emits:** `rr-notify` (`{ message }`) when a click is refused, such as the **car tool** clicking
 inside a car already labelled ([#43]), or when an image add is refused ([#255], [#260]) — one event
@@ -1329,14 +1329,13 @@ the camera button is pressed on a service page, for `rr-app` to add the service'
 * **It loads no model.** Marker CRUD and the per-marker classification display went with the v4
   reduction; the detector that replaced the classifier is the live view's alone. It passes the
   viewer a `null` `sensorStates`, and no `detections` but the current finding's box.
-* **Findings** ([#439], [#440], `findingsQueue.ts`). The editor holds at most one file of each
-  model. A file opened with `openPredictions` or `openScoredPositions` replaces the one of its model;
-  one the reader refuses closes it and shows the reader's error in a `.findings-refusal` bar. The
-  files are kept when the session changes. On every update the classifier findings with a label
-  under them changed since the last update are struck (`strike`), the queue is made against the
-  labels as they are now and placed on the image on screen, and an `rr-findings-queue` bar between
-  the viewer and the completeness bar shows the current finding. Struck findings are forgotten when
-  the session changes or a scored-positions file is opened. Opening a file selects the first
+* **Findings** ([#439], [#440], `findingsQueue.ts`). `rr-app` passes the open files down as
+  `findingsFiles`, and keeps them when the session changes. On every update outside a drag the
+  classifier findings with a label under them changed since the last update are struck (`strike`),
+  the queue is made against the labels as they are now and placed on the image on screen, and an
+  `rr-findings-queue` bar between the viewer and the completeness bar shows the current finding.
+  Struck findings and the place are forgotten when the session changes, and struck findings when
+  another scored-positions file arrives. A file that arrives without a refusal selects the first
   finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
   the next image when the finding is on another one. Whenever the current finding changes, the zoom
   is set to `queuedFindingBounds` of it. The viewer gets a detector finding's box in its kind's
@@ -1378,9 +1377,9 @@ it gets the objects the entry changed.
 | `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]) |
-| `rightClick(point, scale, checked?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checked`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |
+| `rightClick(point, scale, checkedPointsDrawn?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checkedPointsDrawn`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |
 | `placeReferencePoint`, `editReferencePoint`, `editSensor`, `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `setComplete` | The answers to a dialog, a menu row or the checkbox. `editSensor(id, { id, name })` writes a sensor's **both** fields as one entry, and writes nothing when `sensorId.ts` refuses the new id ([#335]). `deleteLine` takes a `track-click` subject and deletes its line; `markGap(subject, straight)` makes a `track` subject's gap straight or free. A `delete` or `markGap` the rule refuses writes nothing and sets `refusal` |
-| `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
+| `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, moved inside the image, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
 | `editLayout`, `setCameraHeight` | The settings dialog's edits, one `layout` entry each |
 | `addImage`, `deleteImage`, `reorderImages` | The image list. Deleting the image on screen shows its neighbour. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
 | `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |

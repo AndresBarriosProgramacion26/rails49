@@ -27,7 +27,9 @@ import type { LiveSources } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
 import { alignFrame } from './serviceAlign.js';
 import './rr-editor-view.js';
-import { READ_ONLY_MESSAGE, type NotifyDetail, type RREditorView } from './rr-editor-view.js';
+import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
+import { readPredictions, readScoredPositions } from './findingsFiles.js';
+import type { FindingsFiles } from './findingsQueue.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-diagnostics-view.js';
@@ -115,6 +117,9 @@ function saveLabel(): string {
     : 'Save .r49 Archive';
 }
 
+/** No findings file open. */
+const NO_FINDINGS_FILES: FindingsFiles = { predictions: null, scoredPositions: null };
+
 /**
  * Top-level application shell: look's band and rail around the current view.
  *
@@ -135,7 +140,15 @@ export class RRApp extends LitElement {
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
   @query('rr-discard-dialog') private _discardDialog!: RRDiscardDialog;
-  @query('rr-editor-view') private _editorView!: RREditorView | null;
+
+  /**
+   * The findings files open beside the archive, at most one of each model
+   * (#439, #440), for the editor. Kept when the archive is replaced, and
+   * closed on a switch to another view.
+   */
+  @state() private _findingsFiles: FindingsFiles = NO_FINDINGS_FILES;
+  /** Why the last findings file was refused, or `null`. */
+  @state() private _findingsRefusal: string | null = null;
 
   /**
    * Where this session writes back to, or null for a layout that has never
@@ -879,10 +892,45 @@ export class RRApp extends LitElement {
     }
   }
 
-  /** A view switch, which on a service page saves at once (#381). */
+  /**
+   * A view switch, which on a service page saves at once (#381), and closes
+   * the findings files.
+   */
   private _onViewChange(e: CustomEvent<LookViewDetail>) {
     this._viewMode = e.detail.name as ViewMode;
+    this._findingsFiles = NO_FINDINGS_FILES;
+    this._findingsRefusal = null;
     void this._saveNow();
+  }
+
+  /**
+   * Opens a findings file of `model`'s from a file picker (#439, #440), in
+   * place of the one open. A file the reader refuses closes the one open and
+   * gives the error.
+   */
+  private _openFindingsFile(model: keyof FindingsFiles) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      const files = this._findingsFiles;
+      try {
+        this._findingsFiles =
+          model === 'predictions'
+            ? { ...files, predictions: readPredictions(text) }
+            : { ...files, scoredPositions: readScoredPositions(text) };
+        this._findingsRefusal = null;
+      } catch (err) {
+        this._findingsFiles = { ...files, [model]: null };
+        const name = model === 'predictions' ? 'predictions' : 'scored-positions';
+        const reason = err instanceof Error ? err.message : String(err);
+        this._findingsRefusal = `The ${name} file was not opened: ${reason}`;
+      }
+    };
+    input.click();
   }
 
   /** The settings dialog's edits. A read-only service takes none and says so (#381). */
@@ -1003,13 +1051,13 @@ export class RRApp extends LitElement {
               id="findings-open"
               icon="list-check"
               label="Open Predictions File"
-              @look-press=${() => this._editorView?.openPredictions()}
+              @look-press=${() => this._openFindingsFile('predictions')}
             ></look-command>
             <look-command
               id="scored-positions-open"
               icon="graph-up"
               label="Open Scored-Positions File"
-              @look-press=${() => this._editorView?.openScoredPositions()}
+              @look-press=${() => this._openFindingsFile('scoredPositions')}
             ></look-command>
           </look-group>`
         : nothing}
@@ -1104,6 +1152,8 @@ export class RRApp extends LitElement {
                   .cameraReady=${this._cameraReady}
                   .readOnly=${this._readOnly}
                   .emptyMessage=${this._emptyMessage}
+                  .findingsFiles=${this._findingsFiles}
+                  .findingsRefusal=${this._findingsRefusal}
                   @rr-notify=${this._onNotify}
                   @rr-frame-capture=${this._onFrameCapture}
                 ></rr-editor-view>`

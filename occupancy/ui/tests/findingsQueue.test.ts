@@ -14,6 +14,9 @@ import {
   findingAt,
   findingCentre,
   findingsQueue,
+  nextStillQueued,
+  queuePosition,
+  sameFinding,
   settle,
   step,
   strike,
@@ -197,6 +200,7 @@ describe('findingsQueue', () => {
       predictionsElsewhere: 0,
       scoredPositionsElsewhere: 0,
       hiddenByChecked: 0,
+      hiddenStretches: [],
     });
   });
 
@@ -207,6 +211,7 @@ describe('findingsQueue', () => {
       predictionsElsewhere: 0,
       scoredPositionsElsewhere: 0,
       hiddenByChecked: 0,
+      hiddenStretches: [],
     });
   });
 });
@@ -286,9 +291,10 @@ describe('classifier findings', () => {
               at(14, 'clear', 0.65),
               // Another kind next to it.
               at(15, 'occupied', 0.2),
-              at(16, 'clear', 0.1),
+              at(16, 'clear', 0.6),
             ],
           },
+          // Another track: next to 16 along, of the same kind.
           { track: 1, positions: [at(17, 'clear', 0.55)] },
         ]),
       ]),
@@ -298,6 +304,7 @@ describe('classifier findings', () => {
       ['a.jpg', 'false-occupied', 0.9, [10, 11, 12]],
       ['a.jpg', 'false-clear', 0.8, [15]],
       ['a.jpg', 'false-occupied', 0.65, [14]],
+      ['a.jpg', 'false-occupied', 0.6, [16]],
       ['a.jpg', 'false-occupied', 0.55, [17]],
     ]);
     const first = queue.images[0].findings[0];
@@ -381,6 +388,20 @@ describe('classifier findings', () => {
 
       expect(stretches(after(labels))).toEqual(stretches(queue));
       expect(stretches(queue)).toHaveLength(2);
+    });
+
+    it('strikes a finding a checked point hid, once a label under it changes and the point goes', () => {
+      const hiding = manifest([
+        { ...image('a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)]), checked: [{ x: 50, y: 330 }] },
+      ]);
+      const hidden = findingsQueue(hiding, files);
+      expect(stretches(hidden)).toEqual([['a.jpg', 'false-clear', 0.9, [30, 31]]]);
+      // A car is labelled under the false occupied, and the point is gone.
+      const now = manifest([image('a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300), car('c3', 90, 130)])]);
+
+      expect(stretches(findingsQueue(now, files, strike(hidden, now)))).toEqual([
+        ['a.jpg', 'false-clear', 0.9, [30, 31]],
+      ]);
     });
 
     it('keeps a finding struck once the label is back', () => {
@@ -541,14 +562,15 @@ describe('checked points', () => {
 });
 
 describe('stepping through the queue', () => {
-  // b.jpg first with two findings, then a.jpg with two.
-  const queue = findingsQueue(manifest([image('a.jpg', []), image('b.jpg', []), image('c.jpg', [])]), {
+  const files: FindingsFiles = {
     scoredPositions: null,
     predictions: predictions([
       predicted('a.jpg', [box(0, 300, 0.5), box(1000, 1300, 0.6)]),
       predicted('b.jpg', [box(0, 300, 0.3), box(1000, 1300, 0.9)]),
     ]),
-  });
+  };
+  // b.jpg first with two findings, then a.jpg with two.
+  const queue = findingsQueue(manifest([image('a.jpg', []), image('b.jpg', []), image('c.jpg', [])]), files);
 
   const at = (filename: string, finding: number, rank: number): QueuePlace => ({
     filename,
@@ -592,5 +614,45 @@ describe('stepping through the queue', () => {
   it('names the finding at a place, and none on an image outside the queue', () => {
     expect(findingAt(queue, at('b.jpg', 0, 0))?.score).toBe(0.9);
     expect(findingAt(queue, at('c.jpg', 0, 0))).toBeNull();
+  });
+
+  it("counts a place's finding from 1 among all the queue's, and 0 on an image outside it", () => {
+    expect(queuePosition(queue, at('b.jpg', 0, 0))).toEqual({ position: 1, total: 4 });
+    expect(queuePosition(queue, at('a.jpg', 1, 1))).toEqual({ position: 4, total: 4 });
+    expect(queuePosition(queue, at('c.jpg', 0, 1))).toEqual({ position: 0, total: 4 });
+    expect(queuePosition(queue, null)).toEqual({ position: 0, total: 4 });
+  });
+
+  describe('after a checked point', () => {
+    /** The queue with a checked point at each of `points` on b.jpg. */
+    function checkedOnB(...points: Point[]) {
+      return findingsQueue(
+        manifest([image('a.jpg', []), { ...image('b.jpg', []), checked: points }, image('c.jpg', [])]),
+        files
+      );
+    }
+
+    it('names the same finding in a queue made again, and no other', () => {
+      const again = checkedOnB();
+
+      expect(sameFinding(queue.images[0].findings[0], again.images[0].findings[0])).toBe(true);
+      expect(sameFinding(queue.images[0].findings[0], again.images[0].findings[1])).toBe(false);
+      expect(sameFinding(null, null)).toBe(true);
+      expect(sameFinding(queue.images[0].findings[0], null)).toBe(false);
+    });
+
+    it('goes to the first later finding still in the queue, wherever it now is', () => {
+      // b.jpg's 0.9 is hidden: b.jpg falls behind a.jpg.
+      const now = checkedOnB({ x: 1150, y: 500 });
+
+      expect(nextStillQueued(queue, at('b.jpg', 0, 0), now)).toEqual(at('b.jpg', 0, 1));
+    });
+
+    it("goes past a later finding that is gone, and to nothing after the queue's last", () => {
+      const now = checkedOnB({ x: 1150, y: 500 }, { x: 150, y: 500 });
+
+      expect(nextStillQueued(queue, at('b.jpg', 0, 0), now)).toEqual(at('a.jpg', 0, 0));
+      expect(nextStillQueued(queue, at('a.jpg', 1, 1), now)).toBeNull();
+    });
   });
 });

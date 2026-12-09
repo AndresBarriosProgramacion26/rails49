@@ -97,6 +97,22 @@ describe('readScoredPositions', () => {
     );
   });
 
+  it('refuses a track index that is not an integer, naming it', () => {
+    const file = JSON.parse(example('scored-positions.json'));
+    file.images[1].tracks[0].track = 1.5;
+    expect(() => readScoredPositions(JSON.stringify(file))).toThrow(
+      'the scored-positions file has no integer at images[1].tracks[0].track'
+    );
+  });
+
+  it('refuses a position along the track that is not an integer, naming the list', () => {
+    const file = JSON.parse(example('scored-positions.json'));
+    file.images[0].tracks[1].along_g[1] = 4.5;
+    expect(() => readScoredPositions(JSON.stringify(file))).toThrow(
+      'the scored-positions file has a value that is not an integer at images[0].tracks[1].along_g'
+    );
+  });
+
   it('refuses an r49 commit that is neither a string nor null', () => {
     const file = JSON.parse(example('scored-positions.json'));
     delete file.r49_commit;

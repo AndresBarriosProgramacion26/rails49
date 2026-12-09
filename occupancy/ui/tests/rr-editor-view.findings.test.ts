@@ -3,6 +3,7 @@ import { fixture, html } from '@open-wc/testing';
 import { R49Archive } from '@rails49/r49';
 import type { Point } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
+import { readPredictions, readScoredPositions } from '../src/findingsFiles.js';
 import '../src/rr-editor-view.js';
 import type { RREditorView } from '../src/rr-editor-view.js';
 import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
@@ -28,7 +29,7 @@ function box(x0: number, x1: number, confidence: number) {
 }
 
 /** A predictions file: b.jpg's two phantoms, then a.jpg's one, and two entries elsewhere. */
-function predictionsFile(commit: string | null = COMMIT, format = 'predictions-1') {
+function predictionsFile(commit: string | null = COMMIT) {
   const entry = (archive: string, image: string, boxes: ReturnType<typeof box>[]) => ({
     archive,
     image,
@@ -36,7 +37,7 @@ function predictionsFile(commit: string | null = COMMIT, format = 'predictions-1
     boxes,
   });
   return JSON.stringify({
-    format,
+    format: 'predictions-1',
     r49_commit: commit,
     confidence_threshold: 0.25,
     confidence_floor: 0.05,
@@ -120,29 +121,17 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     `);
   }
 
-  /**
-   * Opens `text` through the editor's file picker: the click on the input it
-   * makes is intercepted, and the file put on it.
-   */
+  /** Opens `text` as a file of `model`'s, as `rr-app` passes it down. */
   async function open(
     el: RREditorView,
     text: string,
-    picker: 'openPredictions' | 'openScoredPositions' = 'openPredictions'
+    model: 'predictions' | 'scoredPositions' = 'predictions'
   ) {
-    const inputs: HTMLInputElement[] = [];
-    const click = vi
-      .spyOn(HTMLInputElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLInputElement) {
-        inputs.push(this);
-      });
-    el[picker]();
-    click.mockRestore();
-
-    // jsdom's `File` may lack `text`, which is how the editor reads it.
-    const file = new File([text], 'predictions.json', { type: 'application/json' });
-    Object.defineProperty(file, 'text', { value: async () => text });
-    Object.defineProperty(inputs[0], 'files', { value: [file] });
-    inputs[0].dispatchEvent(new Event('change'));
+    el.findingsFiles =
+      model === 'predictions'
+        ? { ...el.findingsFiles, predictions: readPredictions(text) }
+        : { ...el.findingsFiles, scoredPositions: readScoredPositions(text) };
+    el.findingsRefusal = null;
     await flush();
     await el.updateComplete;
   }
@@ -208,17 +197,17 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queueOf(el)!.finding?.score).to.equal(0.3);
   });
 
-  it('refuses a file in another format with the reader’s error, and shows no queue', async () => {
+  it('shows the refusal it is given, and no queue with no file open', async () => {
     const el = await mount();
     await open(el, predictionsFile());
 
-    await open(el, predictionsFile(COMMIT, 'predictions-2'));
+    el.findingsFiles = { predictions: null, scoredPositions: null };
+    el.findingsRefusal = 'The predictions file was not opened: a reason';
+    await el.updateComplete;
 
     expect(queueOf(el)).to.equal(null);
     const refusal = el.shadowRoot!.querySelector('.findings-refusal')!;
-    expect(refusal.textContent).to.contain(
-      'the predictions file states format "predictions-2", but the editor reads format "predictions-1"'
-    );
+    expect(refusal.textContent).to.equal('The predictions file was not opened: a reason');
   });
 
   it('replaces the open file with the next one', async () => {
@@ -237,7 +226,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     const el = await mount();
     await open(el, predictionsFile());
 
-    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    await open(el, scoredPositionsFile(), 'scoredPositions');
 
     const queue = queueOf(el)!;
     expect(queue.files).to.deep.equal([
@@ -250,9 +239,9 @@ describe('rr-editor-view with a predictions file (#439)', () => {
   it('replaces the open scored-positions file with the next one, and keeps the predictions', async () => {
     const el = await mount();
     await open(el, predictionsFile());
-    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    await open(el, scoredPositionsFile(), 'scoredPositions');
 
-    await open(el, scoredPositionsFile(COMMIT, 0.6), 'openScoredPositions');
+    await open(el, scoredPositionsFile(COMMIT, 0.6), 'scoredPositions');
 
     const queue = queueOf(el)!;
     expect(queue.files.map(file => file.r49Commit)).to.deep.equal([COMMIT, COMMIT]);
@@ -261,22 +250,21 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queue.finding?.score).to.equal(0.9);
   });
 
-  it('refuses a scored-positions file in another format, and keeps the predictions', async () => {
+  it('shows a refusal above the queue of the file still open', async () => {
     const el = await mount();
     await open(el, predictionsFile());
 
-    await open(el, predictionsFile(), 'openScoredPositions');
+    el.findingsRefusal = 'The scored-positions file was not opened: a reason';
+    await el.updateComplete;
 
     expect(queueOf(el)!.files.map(file => file.name)).to.deep.equal(['Predictions']);
-    const refusal = el.shadowRoot!.querySelector('.findings-refusal')!;
-    expect(refusal.textContent).to.contain('The scored-positions file was not opened');
-    expect(refusal.textContent).to.contain('format "predictions-1"');
+    expect(el.shadowRoot!.querySelector('.findings-refusal')).to.not.equal(null);
   });
 
   it('shows a classifier finding as a stretch of track, with the zoom framing it', async () => {
     const el = await mount();
 
-    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    await open(el, scoredPositionsFile(), 'scoredPositions');
 
     expect(el.session!.image?.filename).to.equal('c.jpg');
     const queue = queueOf(el)!;
@@ -298,7 +286,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
   it('strikes a classifier finding once a car is labelled under it', async () => {
     const el = await mount();
-    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    await open(el, scoredPositionsFile(), 'scoredPositions');
     el.session!.selectTool('car');
 
     await clickAt(el, { x: 90, y: 500 });
@@ -326,12 +314,113 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
   it('keeps the zoom the person set on a classifier finding', async () => {
     const el = await mount();
-    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    await open(el, scoredPositionsFile(), 'scoredPositions');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await el.updateComplete;
 
     expect(el.shadowRoot!.querySelector('rr-viewer')!.zoom).to.equal(null);
+  });
+
+  describe('a drag', () => {
+    /**
+     * Two false occupied stretches on c.jpg, at x 100 to 120 and x 600 to 610,
+     * and a car between them from x 300 to 400.
+     */
+    async function mountTwoStretches() {
+      archive.getManifest().images[2].labels = [
+        {
+          id: 'C1abcdefghi',
+          class: 'stock',
+          provenance: 'human',
+          p0: { x: 300, y: 500 },
+          p1: { x: 400, y: 500 },
+        },
+      ];
+      const el = await mount();
+      const along = [9, 10, 11, 12, 13, 59, 60, 61, 62];
+      const file = JSON.parse(scoredPositionsFile());
+      file.images[0].tracks[0] = {
+        track: 0,
+        along_g: along,
+        x: along.map(a => a * 10),
+        y: along.map(() => 500),
+        occupied: along.map(() => 0),
+        score: [0.1, 0.95, 0.8, 0.7, 0.2, 0.1, 0.8, 0.7, 0.1],
+      };
+      await open(el, JSON.stringify(file), 'scoredPositions');
+      expect(queueOf(el)!.total).to.equal(2);
+      return el;
+    }
+
+    /** Presses on the car's left end and drags it over the first stretch, with an update on the way. */
+    async function dragOver(el: RREditorView) {
+      pointer(el, 'rr-pointer-down', { x: 300, y: 500 });
+      pointer(el, 'rr-pointer-move', { x: 50, y: 500 });
+      await el.updateComplete;
+      expect(el.session!.image?.labels[0].p0.x).to.equal(50);
+    }
+
+    it('strikes nothing it only passed over, and keeps the place and the zoom on the way', async () => {
+      const el = await mountTwoStretches();
+      const zoom = el.shadowRoot!.querySelector('rr-viewer')!.zoom;
+
+      await dragOver(el);
+      expect(queueOf(el)!.finding?.score).to.equal(0.95);
+      expect(el.shadowRoot!.querySelector('rr-viewer')!.zoom).to.deep.equal(zoom);
+      pointer(el, 'rr-pointer-up', { x: 250, y: 500 });
+      await flush();
+      await el.updateComplete;
+
+      expect(el.session!.image?.labels[0].p0.x).to.equal(250);
+      expect(queueOf(el)!.total).to.equal(2);
+      expect(queueOf(el)!.finding?.score).to.equal(0.95);
+    });
+
+    it('strikes nothing when it is cancelled', async () => {
+      const el = await mountTwoStretches();
+
+      await dragOver(el);
+      pointer(el, 'rr-pointer-cancel', { x: 50, y: 500 });
+      await flush();
+      await el.updateComplete;
+
+      expect(el.session!.image?.labels[0].p0.x).to.equal(300);
+      expect(queueOf(el)!.total).to.equal(2);
+    });
+
+    it('strikes what it leaves under a car when it ends', async () => {
+      const el = await mountTwoStretches();
+
+      await dragOver(el);
+      pointer(el, 'rr-pointer-up', { x: 50, y: 500 });
+      await flush();
+      await el.updateComplete;
+
+      expect(queueOf(el)!.total).to.equal(1);
+      expect(queueOf(el)!.finding?.score).to.equal(0.8);
+    });
+  });
+
+  it("starts a replaced archive's queue from its first image", async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+    await stepOn(el);
+    await stepOn(el);
+    expect(el.session!.image?.filename).to.equal('a.jpg');
+
+    // The same images, c.jpg first, which has no finding.
+    const replaced = new R49Archive();
+    const manifest = archive.getManifest();
+    replaced.setManifest({ ...manifest, images: [manifest.images[2], ...manifest.images.slice(0, 2)] });
+    vi.spyOn(replaced, 'getImage').mockResolvedValue(new Uint8Array());
+    el.session = new EditSession(replaced);
+    await el.updateComplete;
+    expect(el.session.image?.filename).to.equal('c.jpg');
+
+    await stepOn(el);
+
+    expect(el.session.image?.filename).to.equal('b.jpg');
   });
 
   describe('the label is right (#441)', () => {
@@ -382,7 +471,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       const el = await mount();
       await open(el, predictionsFile());
       // c.jpg's stretch scores 0.8: after b.jpg's 0.9 and 0.3, before a.jpg's 0.6.
-      await open(el, scoredPositionsFile(null, 0.6), 'openScoredPositions');
+      await open(el, scoredPositionsFile(null, 0.6), 'scoredPositions');
       await stepOn(el);
       expect(queueOf(el)!.finding?.score).to.equal(0.3);
 
@@ -450,21 +539,25 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     });
   });
 
-  /** A press and a release at one pixel, shaped the way `rr-viewer` emits them. */
+  /** A pointer event at `point`, shaped the way `rr-viewer` emits it. */
+  function pointer(el: RREditorView, name: string, point: Point) {
+    el.shadowRoot!.querySelector('rr-viewer')!.dispatchEvent(
+      new CustomEvent(name, {
+        detail: {
+          point,
+          imagePxPerScreenPx: 1,
+          originalEvent: Object.assign(new MouseEvent(name, { button: 0 }), { pointerId: 1 }),
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  /** A press and a release at one pixel. */
   async function clickAt(el: RREditorView, point: Point) {
-    for (const name of ['rr-pointer-down', 'rr-pointer-up']) {
-      el.shadowRoot!.querySelector('rr-viewer')!.dispatchEvent(
-        new CustomEvent(name, {
-          detail: {
-            point,
-            imagePxPerScreenPx: 1,
-            originalEvent: Object.assign(new MouseEvent(name, { button: 0 }), { pointerId: 1 }),
-          },
-          bubbles: true,
-          composed: true,
-        })
-      );
-    }
+    pointer(el, 'rr-pointer-down', point);
+    pointer(el, 'rr-pointer-up', point);
     await flush();
     await el.updateComplete;
   }

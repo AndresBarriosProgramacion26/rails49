@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import '../src/rr-app.js';
@@ -152,28 +154,77 @@ describe('rr-app', () => {
     );
   });
 
-  it("opens a predictions file through the editor from the rail's Review group (#439)", async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-    await el.updateComplete;
-    const editor = el.renderRoot.querySelector('rr-editor-view')!;
-    const open = vi.spyOn(editor, 'openPredictions').mockImplementation(() => {});
+  describe("the rail's Review group (#439, #440)", () => {
+    const examples = path.resolve(__dirname, '../../docs/findings');
+    const example = (name: string) => fs.readFileSync(path.join(examples, name), 'utf8');
 
-    pressCommand(el.renderRoot.querySelector<LookCommand>('#findings-open')!);
+    /**
+     * Presses the command `id` and picks a file holding `text`: the click on
+     * the input it makes is intercepted, and the file put on it.
+     */
+    async function pick(el: RRApp, id: string, text: string) {
+      const inputs: HTMLInputElement[] = [];
+      const click = vi
+        .spyOn(HTMLInputElement.prototype, 'click')
+        .mockImplementation(function (this: HTMLInputElement) {
+          inputs.push(this);
+        });
+      pressCommand(el.renderRoot.querySelector<LookCommand>(`#${id}`)!);
+      click.mockRestore();
+      // jsdom's `File` may lack `text`, which is how the app reads it.
+      const file = new File([text], 'findings.json', { type: 'application/json' });
+      Object.defineProperty(file, 'text', { value: async () => text });
+      Object.defineProperty(inputs[0], 'files', { value: [file] });
+      inputs[0].dispatchEvent(new Event('change'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await el.updateComplete;
+    }
 
-    expect(open).toHaveBeenCalledOnce();
-  });
+    async function mountedEditor() {
+      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as any)._open(archive);
+      await el.updateComplete;
+      return { el, editor: () => el.renderRoot.querySelector('rr-editor-view')! };
+    }
 
-  it("opens a scored-positions file through the editor from the rail's Review group (#440)", async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-    await el.updateComplete;
-    const editor = el.renderRoot.querySelector('rr-editor-view')!;
-    const open = vi.spyOn(editor, 'openScoredPositions').mockImplementation(() => {});
+    it('passes the predictions file and the scored-positions file picked down to the editor', async () => {
+      const { el, editor } = await mountedEditor();
 
-    pressCommand(el.renderRoot.querySelector<LookCommand>('#scored-positions-open')!);
+      await pick(el, 'findings-open', example('predictions.json'));
+      await pick(el, 'scored-positions-open', example('scored-positions.json'));
 
-    expect(open).toHaveBeenCalledOnce();
+      expect(editor().findingsFiles.predictions?.confidenceThreshold).toBe(0.25);
+      expect(editor().findingsFiles.scoredPositions?.threshold).toBe(0.42);
+      expect(editor().findingsRefusal).toBeNull();
+    });
+
+    it("closes a refused file's model with the reader's error, and keeps the other's", async () => {
+      const { el, editor } = await mountedEditor();
+      await pick(el, 'findings-open', example('predictions.json'));
+      await pick(el, 'scored-positions-open', example('scored-positions.json'));
+
+      await pick(el, 'scored-positions-open', example('predictions.json'));
+
+      expect(editor().findingsFiles.predictions).not.toBeNull();
+      expect(editor().findingsFiles.scoredPositions).toBeNull();
+      expect(editor().findingsRefusal).toBe(
+        'The scored-positions file was not opened: the scored-positions file states format ' +
+          '"predictions-1", but the editor reads format "scored-positions-1"'
+      );
+    });
+
+    it('closes the files on a switch to another view', async () => {
+      const { el, editor } = await mountedEditor();
+      await pick(el, 'findings-open', example('predictions.json'));
+      const rail = el.shadowRoot!.querySelector('look-rail')!;
+
+      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'live' } }));
+      await el.updateComplete;
+      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'editor' } }));
+      await el.updateComplete;
+
+      expect(editor().findingsFiles).toEqual({ predictions: null, scoredPositions: null });
+    });
   });
 
   describe('toasts show their message as text (#264)', () => {

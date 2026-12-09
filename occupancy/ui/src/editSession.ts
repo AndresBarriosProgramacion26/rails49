@@ -673,10 +673,10 @@ export class EditSession {
    * would act on: under the track tool a line's click, else the line and the
    * gap under the pointer; then a
    * sensor or reference point under `at`, else the car whose body is under
-   * it, else null. With `checked`, while the editor draws checked points, a
-   * checked point within the grab radius comes before all of these.
+   * it, else null. With `checkedPointsDrawn`, a checked point within the grab
+   * radius comes before all of these.
    */
-  rightClick(at: Point, scale: number, checked = false): MenuSubject | null {
+  rightClick(at: Point, scale: number, checkedPointsDrawn = false): MenuSubject | null {
     if (this._chain) {
       const traced = this._chain instanceof TrackChain ? this._tracedClick(this._chain, at, scale) : null;
       const subject = traced && this._clickSubject(traced);
@@ -684,7 +684,7 @@ export class EditSession {
       this.endChain();
       return null;
     }
-    const point = checked
+    const point = checkedPointsDrawn
       ? this.image?.checked?.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= grabRadius(scale))
       : undefined;
     if (point) return { kind: 'checked', px: point };
@@ -878,12 +878,20 @@ export class EditSession {
     );
   }
 
-  /** Adds a checked point at `at` to the image on screen, as one entry. */
+  /**
+   * Adds a checked point at `at` to the image on screen, as one entry. A point
+   * outside the image goes to the nearest point of the image.
+   */
   async addCheckedPoint(at: Point) {
     const image = this.image;
     if (!image) return;
+    const { width, height } = this.archive.getManifest().camera.resolution;
+    const point = {
+      x: Math.min(Math.max(at.x, 0), width),
+      y: Math.min(Math.max(at.y, 0), height),
+    };
     await this._record('add checked point', { kind: 'image', filename: image.filename }, () =>
-      this._writeImage(image.filename, { checked: [...(image.checked ?? []), { x: at.x, y: at.y }] })
+      this._writeImage(image.filename, { checked: [...(image.checked ?? []), point] })
     );
   }
 

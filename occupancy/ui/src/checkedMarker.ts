@@ -6,30 +6,28 @@ import type { Point } from '@rails49/r49';
  * Checked-point rendering for SVG (#441): a white tick on a dark disc, at the
  * pixel the point names.
  *
- * A module rather than a custom element, like the other markers. Its two
- * exports must be used together: `checkedMarkerStyles` in the host's
- * `static styles`, the renderer once per point.
- *
- * White on a dark disc, against the crosshair's cyan, the sensor's amber, the
- * car's magenta, the track's green and the findings' colours, and a tick, a
- * shape nothing else draws.
+ * A module rather than a custom element, like the other markers
+ * (`docs/UI.md` § Markers are modules, not elements). Its two exports must be
+ * used together: `checkedMarkerStyles` in the host's `static styles`, the
+ * renderer once per point.
  */
 
 export const checkedMarkerStyles: CSSResult = css`
   .checked-point {
+    --checked-ink: #ffffff;
     pointer-events: none;
   }
 
   .checked-point circle {
     fill: rgba(0, 0, 0, 0.6);
-    stroke: #ffffff;
+    stroke: var(--checked-ink);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
 
   .checked-point path {
     fill: none;
-    stroke: #ffffff;
+    stroke: var(--checked-ink);
     stroke-width: 2.5;
     stroke-linecap: round;
     stroke-linejoin: round;

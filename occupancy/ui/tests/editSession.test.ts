@@ -4293,6 +4293,19 @@ describe('EditSession checked points (#438)', () => {
     ]);
   });
 
+  it('moves a point outside the image to the nearest point of the image', async () => {
+    // The image is 2000 by 2000.
+    const s = session();
+
+    await s.addCheckedPoint({ x: -5, y: 2100 });
+    await s.addCheckedPoint({ x: 2000.5, y: 700 });
+
+    expect(checked(s)).toEqual([
+      { x: 0, y: 2000 },
+      { x: 2000, y: 700 },
+    ]);
+  });
+
   it('removes the checked point at a pixel as one entry, which undo restores', async () => {
     const s = session();
     await s.addCheckedPoint({ x: 250, y: 300 });

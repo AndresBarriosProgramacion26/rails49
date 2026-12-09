@@ -127,13 +127,13 @@ export function readScoredPositions(text: string): ScoredPositions {
       archive: image.string('archive'),
       filename: image.string('image'),
       tracks: image.objects('tracks').map(track => {
-        const along = track.numbers('along_g');
+        const along = track.integers('along_g');
         const x = track.numbers('x', along.length);
         const y = track.numbers('y', along.length);
         const occupied = track.flags('occupied', along.length);
         const score = track.numbers('score', along.length);
         return {
-          track: track.number('track'),
+          track: track.integer('track'),
           positions: along.map((alongG, i) => ({
             alongG,
             point: { x: x[i], y: y[i] },
@@ -184,6 +184,12 @@ class Fields {
     return value;
   }
 
+  integer(key: string): number {
+    const value = this.json[key];
+    if (!Number.isInteger(value)) this.refuse(key, 'no integer');
+    return value as number;
+  }
+
   string(key: string): string {
     const value = this.json[key];
     if (typeof value !== 'string') this.refuse(key, 'no string');
@@ -216,6 +222,15 @@ class Fields {
     const list = this.list(key, length);
     if (!list.every(value => typeof value === 'number')) {
       this.refuse(key, 'a value that is not a number');
+    }
+    return list as number[];
+  }
+
+  /** A list of integers. */
+  integers(key: string): number[] {
+    const list = this.list(key);
+    if (!list.every(value => Number.isInteger(value))) {
+      this.refuse(key, 'a value that is not an integer');
     }
     return list as number[];
   }
