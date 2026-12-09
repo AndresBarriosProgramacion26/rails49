@@ -1,5 +1,10 @@
+import json
+from pathlib import Path
+
+import pytest
 import torch
 
+import figures as figures_py
 from figures import figures, model_tag_figures, newest_model_tag
 
 # A 10×4 box centred on the origin.
@@ -89,4 +94,89 @@ def test_model_tag_figures_offline_give_the_reason():
     assert model_tag_figures(offline, lambda tag: SCORES) == {
         "tag": None,
         "reason": "could not score the newest model tag: no network",
+    }
+
+
+TAG = "model-2026-12-09"
+
+
+def scored_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tag_input: dict
+) -> tuple[Path, Path, list[Path]]:
+    """A run that holds out one image of a dataset at canvas 64 and DPT 16, and
+    a newest model tag whose `detector.json` gives `tag_input`. The models'
+    scoring is replaced: it records the weights it is given."""
+    data = tmp_path / "yolo"
+    data.mkdir()
+    frame = {
+        "archive": "a",
+        "filename": "IMG_1.jpg",
+        "stem": "a__1",
+        "dpt": 16,
+        "width": 64,
+        "height": 64,
+        "cars": [],
+        "tiles": [{"stem": "a__1__0_0", "x": 0, "y": 0}],
+    }
+    (data / "tiles.json").write_text(json.dumps({"canvas": 64, "frames": [frame]}))
+    run = tmp_path / "runs" / "n16"
+    run.mkdir(parents=True)
+    (run / "split.json").write_text(json.dumps({"held_out": ["a/IMG_1.jpg"]}))
+
+    def retrieve(url: str, path: Path) -> None:
+        name = url.rsplit("/", 1)[1]
+        Path(path).write_text(
+            json.dumps({"format": "detector-1", **tag_input})
+            if name == "detector.json"
+            else ""
+        )
+
+    scored: list[Path] = []
+
+    def score_model(weights: Path, *args: object) -> dict:
+        scored.append(weights)
+        return SCORES
+
+    monkeypatch.setattr(figures_py, "release_tags", lambda: [TAG])
+    monkeypatch.setattr(figures_py.urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(figures_py, "score_model", score_model)
+    return data, run, scored
+
+
+def test_the_newest_model_tag_is_scored_on_tiles_of_its_canvas_and_dpt(
+    tmp_path, monkeypatch
+):
+    data, run, scored = scored_run(tmp_path, monkeypatch, {"canvas": 64, "dpt": 16})
+
+    saved = figures_py.save_figures(run, data, "cpu")
+
+    assert saved["model_tag"] == {"tag": TAG, **SCORES}
+    assert scored == [run / "weights" / "best.pt", run / TAG / "detector.onnx"]
+
+
+@pytest.mark.parametrize(
+    "tag_input, reason",
+    [
+        (
+            {"canvas": 2048, "dpt": 16},
+            f"{TAG} takes canvas 2048 at DPT 16; the run's tiles are canvas 64 at DPT 16",
+        ),
+        (
+            {"canvas": 64, "dpt": 20},
+            f"{TAG} takes canvas 64 at DPT 20; the run's tiles are canvas 64 at DPT 16",
+        ),
+    ],
+)
+def test_a_model_tag_of_another_canvas_or_dpt_is_not_scored(
+    tmp_path, monkeypatch, tag_input, reason
+):
+    data, run, scored = scored_run(tmp_path, monkeypatch, tag_input)
+
+    saved = figures_py.save_figures(run, data, "cpu")
+
+    assert saved["model_tag"] == {"tag": TAG, "reason": reason}
+    assert scored == [run / "weights" / "best.pt"]
+    assert json.loads((run / "figures.json").read_text())["model_tag"] == {
+        "tag": TAG,
+        "reason": reason,
     }

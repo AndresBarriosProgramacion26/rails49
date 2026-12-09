@@ -6,8 +6,10 @@ archive and in total. The figures go to `figures.json` in the run directory,
 in the shape `README.md` § The figures gives.
 
 The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release of
-rails49/detector. Its `detector.onnx`, FP32, is downloaded into
-`<run>/<tag>/` and scored on the CPU. The new model is `weights/best.pt`.
+rails49/detector. Its `detector.onnx`, FP32, and `detector.json` are
+downloaded into `<run>/<tag>/`, and the model is scored on the CPU when the
+canvas and DPT its `detector.json` states are the run's. The new model is
+`weights/best.pt`.
 
 `train.py` saves the figures after training. To score a finished run again:
 
@@ -37,7 +39,7 @@ REPO = HERE.parent
 
 REPOSITORY = "rails49/detector"
 RELEASES = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"
-DOWNLOAD = f"https://github.com/{REPOSITORY}/releases/download/{{tag}}/detector.onnx"
+DOWNLOAD = f"https://github.com/{REPOSITORY}/releases/download/{{tag}}/{{name}}"
 MODEL_TAG = re.compile(r"model-\d{4}-\d{2}-\d{2}[b-z]?")
 
 
@@ -106,14 +108,35 @@ def release_tags() -> list[str]:
 
 
 def download(tag: str, run: Path) -> Path:
-    """`tag`'s `detector.onnx`, downloaded into `run/<tag>/` once."""
-    path = run / tag / "detector.onnx"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".part")
-        urllib.request.urlretrieve(DOWNLOAD.format(tag=tag), partial)
-        partial.replace(path)
-    return path
+    """The directory `run/<tag>/`, with `tag`'s `detector.onnx` and
+    `detector.json` downloaded into it once."""
+    directory = run / tag
+    for name in ("detector.onnx", "detector.json"):
+        path = directory / name
+        if not path.exists():
+            directory.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".part")
+            urllib.request.urlretrieve(DOWNLOAD.format(tag=tag, name=name), partial)
+            partial.replace(path)
+    return directory
+
+
+def score_model_tag(
+    tag: str, run: Path, frames: list[dict], data: Path, config: dict
+) -> dict:
+    """`score_model` for `tag`'s `detector.onnx` on the CPU, or the reason it
+    is not scored: its `detector.json` states a canvas or DPT other than the
+    run's tiles'."""
+    directory = download(tag, run)
+    stated = json.loads((directory / "detector.json").read_text())
+    tiles = json.loads((data / "tiles.json").read_text())
+    canvas, dpt = tiles["canvas"], tiles["frames"][0]["dpt"]
+    if (stated["canvas"], stated["dpt"]) != (canvas, dpt):
+        return {
+            "reason": f"{tag} takes canvas {stated['canvas']} at DPT "
+            f"{stated['dpt']}; the run's tiles are canvas {canvas} at DPT {dpt}"
+        }
+    return score_model(directory / "detector.onnx", frames, data, "cpu", config)
 
 
 def score_model(
@@ -174,7 +197,7 @@ def save_figures(run: Path, data: Path, device: str) -> dict:
     new = score_model(run / "weights" / "best.pt", frames, data, device, config)
     model_tag = model_tag_figures(
         release_tags,
-        lambda tag: score_model(download(tag, run), frames, data, "cpu", config),
+        lambda tag: score_model_tag(tag, run, frames, data, config),
     )
     saved = {
         "confidence_threshold": config["confidence_threshold"],

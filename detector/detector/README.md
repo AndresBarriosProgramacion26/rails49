@@ -77,7 +77,7 @@ predictions.json
              the main model's boxes for the held-out images, written after
              training from best.pt at full precision
 figures.json the figures of the new model and the newest model tag
-<model tag>/ detector.onnx of the newest model tag, downloaded
+<model tag>/ detector.onnx and detector.json of the newest model tag, downloaded
 ```
 
 `predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
@@ -94,8 +94,8 @@ the newest model tag of rails49/detector on the held-out images, with the
 same code: misses and phantoms at `detector.confidence_threshold`, as
 `evaluate.py` counts them, and Ultralytics' mAP50, per archive and in total.
 The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release; its
-`detector.onnx`, FP32, is downloaded into the run directory and run on the
-CPU. `figures.json` holds:
+`detector.onnx`, FP32, and its `detector.json` are downloaded into the run
+directory, and the model is run on the CPU. `figures.json` holds:
 
 ```
 {"confidence_threshold": 0.25,
@@ -105,9 +105,11 @@ CPU. `figures.json` holds:
 F = {"images", "cars", "misses", "phantoms", "map50"}
 ```
 
-With no model tag, or when the releases cannot be listed or the model
-downloaded, `model_tag` is `{"tag": null or the tag, "reason": "..."}`, and the
-run goes on. `uv run python figures.py runs/<name>` scores a finished run
+The newest model tag is scored only when the canvas and DPT its
+`detector.json` states are those of the run's tiles. With no model tag, when
+the releases cannot be listed or the model downloaded, or when its canvas or
+DPT differs, `model_tag` is `{"tag": null or the tag, "reason": "..."}`, and
+the run goes on. `uv run python figures.py runs/<name>` scores a finished run
 again.
 
 ## The folds
