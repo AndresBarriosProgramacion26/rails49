@@ -17,8 +17,7 @@ and predicts its fold at full precision. Its boxes go into the run's
 `predictions.json` with `main_model: false`, beside the held-out images' boxes
 `train.py` wrote, after each fold.
 
-The folds train one at a time. On an Apple M2 Max the three take about two
-hours at 49 images.
+The folds train one at a time.
 
 Usage:
     uv run python folds.py runs/<name> [--data ../dataset/yolo]

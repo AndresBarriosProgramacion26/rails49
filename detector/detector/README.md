@@ -49,20 +49,13 @@ model).
 
 ## What a run trains on
 
-`train.py` follows the data rule in
+`train.py` splits the labeled-complete images into training, validation and
+held-out images, and three folds over the images not held out, by the data
+rule in
 [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md#what-a-model-trains-on-and-is-measured-on).
-Before training it reads every manifest and the held-out list,
-`held-out.txt`, from the archives directory the export read, and
-`split.split_corpus` splits the labeled-complete images:
-
-- held out: the images on the list;
-- validation: whole placements, taken in order of a hash of their first image
-  until they hold `detector.val_split` of the images not held out;
-- train: the rest;
-- three folds over the images not held out, by the rule in `docs/MODELS.md`,
-  which `folds.py` trains.
-
-A placement with images on both sides of the list stops the run, naming them.
+The held-out images are those on `held-out.txt` in the archives directory the
+export read. `split.py` applies the rule. A placement with images on both
+sides of the list stops the run, naming them.
 The run directory `runs/<name>/` holds:
 
 ```
@@ -74,18 +67,14 @@ val.txt      the tiles of the validation images
 test.txt     the tiles of the held-out images, which evaluate.py scores
 data.yaml    the Ultralytics dataset: the three lists and the class names
 predictions.json
-             the main model's boxes for the held-out images, written after
-             training from best.pt at full precision
+             best.pt's boxes for the held-out images
 figures.json the figures of the new model and the newest model tag
 <model tag>/ detector.onnx and detector.json of the newest model tag, downloaded
 ```
 
 `predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
 `docs/SYSTEM.md` § Findings files), for the editor's label review.
-`tests/cases/predictions.json` is a copy of occupancy's example. Each image's
-boxes are in the archive's image pixels, duplicates dropped as `evaluate.py`
-drops them, down to `predictions.CONFIDENCE_FLOOR`, 0.05. The file states the
-run's r49 commit, or `null` without one, and `detector.confidence_threshold`.
+`predictions.py` says how the boxes are made.
 
 ## The figures
 
@@ -124,22 +113,10 @@ Apple M2 Max at 49 images. A comparison of settings does not need it, and a
 model tag does not require it. The dataset must be the run's: its
 `r49-commit` must match the run's.
 
-Fold `k` (0, 1, 2, as in `split.json`) trains on the other two folds with the
-settings Ultralytics saved for the run in `runs/<name>/args.yaml`, for the
-run's `epochs`, or its `time` where the run set `--hours`. Validation and early
-stopping are off, and the fold keeps its last weights. Its directory
-`runs/<name>/fold-<k>/` holds:
-
-```
-train.txt    the tiles of the other two folds' images
-val.txt      the same tiles: Ultralytics validates on them after the last epoch
-test.txt     the tiles of the fold's own images
-data.yaml    the Ultralytics dataset
-weights/     last.pt, which predicts the fold
-```
-
-and Ultralytics' other output. After each fold its boxes are added to
-`predictions.json` with `main_model: false`, beside the held-out images' boxes.
+The run must hold the `predictions.json`, `split.json` and `args.yaml` that
+`train.py` wrote. Fold `k` writes `runs/<name>/fold-<k>/`, and after each fold
+its images' boxes are added to `predictions.json`. `folds.py` says how a fold
+trains and what its directory holds.
 
 ## Three export findings that are easy to rediscover the hard way
 
