@@ -1,6 +1,8 @@
 """spec-sheet against a stub service, with the window replaced."""
 
 import re
+import sys
+import types
 import urllib.error
 from datetime import date
 from pathlib import Path
@@ -541,3 +543,37 @@ def test_without_no_flips_the_screen_is_required(capsys: pytest.CaptureFixture[s
         spec_sheet.main(["http://box/live"])
 
     assert "--screen" in capsys.readouterr().err
+
+
+class FakeRoot:
+    def __init__(self) -> None:
+        self.calls: list[tuple[Any, ...]] = []
+        self.bindings: dict[str, Any] = {}
+
+    def __getattr__(self, name: str) -> Any:
+        def call(*args: Any, **kwargs: Any) -> Any:
+            self.calls.append((name, *args, *kwargs.items()))
+            return {"winfo_screenwidth": 2560, "winfo_screenheight": 1440}.get(name)
+
+        return call
+
+    def bind(self, key: str, handler: Any) -> None:
+        self.bindings[key] = handler
+
+
+def test_the_window_is_borderless_topmost_and_the_size_of_the_screen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = FakeRoot()
+    monkeypatch.setitem(sys.modules, "tkinter", types.SimpleNamespace(Tk=lambda: root))
+
+    screen = spec_sheet.TkScreen()
+
+    assert ("overrideredirect", True) in root.calls
+    assert ("geometry", "2560x1440+0+0") in root.calls
+    assert ("attributes", "-topmost", True) in root.calls
+    assert not any("-fullscreen" in call for call in root.calls)
+    assert ("focus_force",) in root.calls
+    assert screen.show(True)
+    root.bindings["<Escape>"]()
+    assert not screen.show(False)

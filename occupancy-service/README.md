@@ -552,7 +552,9 @@ It prints, per count, the sensors scored and the processing time per frame: mean
 uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version>
 ```
 
-- It opens a full-screen window and flips it between black and white 11 times, or as many as `--flips` gives, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out, so 11 flips give at most 10 delays. The window stays in the camera's view, and the camera's settings stay as they are in operation.
+Give the base URL an address that answers at once, an IP address such as `192.0.2.10` rather than a `.local` name. A name that takes seconds to resolve delays each flip and shows in the delay.
+
+- It opens a borderless window the size of the screen, above other windows, and flips it between black and white 11 times, or as many as `--flips` gives, at random intervals of 0.5 to 1.5 s, sending `POST <base>/flip` at each flip. The first answer is dropped, and a flip answered `null` is left out, so 11 flips give at most 10 delays. Keep the display awake while it runs, or the window does not appear. The window stays in the camera's view, and the camera's settings stay as they are in operation.
 - It appends each flip's answer to a samples file in the output folder as it arrives, one line per flip: the delay in ms, or `null`. The first line is the first flip's. The file is named from the time the run started, as `flips-20261202-101530.txt`, and the program prints its path when the run starts.
 - Esc, closing the window, or Ctrl-C ends the flipping early. The window closes as soon as the flipping ends, and the person can put the screen down. The run then goes on with the delays measured so far.
 - It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives. With no delay, it says so and stores none. A service whose camera is a stream answers 409 and stores none, and the sheet is written all the same.

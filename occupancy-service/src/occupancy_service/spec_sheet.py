@@ -40,14 +40,17 @@ class Screen(Protocol):
 
 
 class TkScreen:
-    """A full-screen tkinter window. Esc, Ctrl-C in the window, or closing it asks to stop."""
+    """A borderless, topmost tkinter window the size of the screen. Esc, Ctrl-C in the window, or closing it asks to stop."""
 
     def __init__(self) -> None:
         import tkinter
 
         self._stopped = False
         self._root = tkinter.Tk()
-        self._root.attributes("-fullscreen", True)
+        self._root.overrideredirect(True)
+        width, height = self._root.winfo_screenwidth(), self._root.winfo_screenheight()
+        self._root.geometry(f"{width}x{height}+0+0")
+        self._root.attributes("-topmost", True)
         self._root.config(cursor="none")
         self._root.protocol("WM_DELETE_WINDOW", self._stop)
         self._root.bind("<Escape>", self._stop)
