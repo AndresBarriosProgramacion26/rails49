@@ -1211,6 +1211,48 @@ implementation:
   pink, because pink and the missed-car red are indistinguishable on a layout photograph (#86) —
   every hue on the image belongs to a verdict, and a miss (which has no box) colours its label.
 
+## The editor steps through a findings file (#439)
+
+A person who labels opens a run's predictions file (`../docs/SYSTEM.md` § Findings files) beside
+the archive and steps from finding to finding with every editing tool live.
+
+`findingsQueue.ts` makes the queue and holds no DOM. `findingsQueue` takes the manifest and the open
+files:
+
+* It keeps the file's entries whose `archive` is the manifest's `id`, and counts the rest
+  (`predictionsElsewhere`). An entry for an image the archive does not hold gives nothing.
+* It matches each image's boxes at or above the file's `confidence_threshold` against the labels as
+  they are now, with `diagnostics.ts`'s `diagnoseImage`. A miss, a phantom and a pose-off are
+  findings; an agreed box and a duplicate are not. An archive whose DPT does not resolve has none.
+* A phantom's and a pose-off's score is the box's confidence. A miss's is 1 minus the highest
+  confidence of any box in the file, below the threshold too, that the matcher would pair with the
+  label (width-normalized IoU at least `MATCH_IOU`). With no such box the highest is taken as the
+  file's `confidence_floor`, since the file holds nothing below it.
+* Images go in order of their highest-scoring finding, and findings within an image in order of
+  score.
+
+A `QueuePlace` is the image on screen, its current finding, and the rank the image holds or last
+held in the queue. `settle` puts the place on the image on screen after the queue or the image
+changed: the same image keeps its finding, down to its last; another image starts at its first. A
+`step` past an image's last finding goes to the next image's first, and back before its first goes
+to the image before's last. From an image outside the queue, which is where an image whose last
+finding was fixed ends up, a step on goes to the image now at its old rank and a step back to the
+one before.
+
+`rr-editor-view` holds the open file and the place, and makes the queue on every update, so an edit
+that ends a finding takes it out at once. Whenever the current finding changes, by a step, an image
+chosen from the strip or an edit, the zoom is set to `findingBounds` of it, the diagnostics view's
+framing of label and box together. The viewer draws the labels as usual, plus the finding's box in
+its kind's colour from `KIND_COLOR`, and a missed label in the miss colour. `rr-findings-queue`
+shows the file's r49 commit, its count for other archives, the finding's kind, score and
+description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens the
+file. A file the reader refuses closes the open one and its error stays in a bar until the next file
+is opened. The file stays open when the archive is replaced, and is closed when the editor leaves,
+on a switch to another view.
+
+The diagnostics view does not change. That a finding lands on the pixel it names and that the zoom
+frames it is checked by hand.
+
 ## What the three views draw, and why the viewer holds all of them
 
 `rr-viewer` takes the editor's authored objects (`calibrationPoints`, `sensors`, `cars`,

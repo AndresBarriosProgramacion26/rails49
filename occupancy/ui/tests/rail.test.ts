@@ -98,7 +98,7 @@ describe('the views', () => {
 
   it('shows only the views outside the editor', async () => {
     const el = await mount();
-    expect(groups(el)).toEqual(['File', 'History', 'Tools']);
+    expect(groups(el)).toEqual(['File', 'History', 'Tools', 'Review']);
 
     (el as any)._viewMode = 'diagnostics';
     await settle(el);

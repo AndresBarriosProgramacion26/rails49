@@ -56,6 +56,7 @@ you are touching:
 | `occupancy.ts`, `SensorState` | L1 lives in `occupancy.ts` |
 | `driftSession.ts`, drift readouts | Camera drift lives in `driftSession.ts` |
 | `diagnostics.ts`, `rr-diagnostics-view` | Diagnostics reads the model against the labels |
+| `findingsQueue.ts`, `rr-findings-queue`, a findings file in the editor | The editor steps through a findings file |
 | a pane's colours, `matte.ts`, `tests/theme.test.ts` | The panes follow the theme |
 | the band, the rail, a `look-dialog`, `lookTheme` | The chrome is `@rails49/look`'s |
 | a test, a jsdom stub, `tests/setup.ts` | Tests run in jsdom |

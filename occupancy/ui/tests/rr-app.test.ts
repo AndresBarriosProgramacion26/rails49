@@ -152,6 +152,18 @@ describe('rr-app', () => {
     );
   });
 
+  it("opens a predictions file through the editor from the rail's Review group (#439)", async () => {
+    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+    (el as any)._open(archive);
+    await el.updateComplete;
+    const editor = el.renderRoot.querySelector('rr-editor-view')!;
+    const open = vi.spyOn(editor, 'openPredictions').mockImplementation(() => {});
+
+    pressCommand(el.renderRoot.querySelector<LookCommand>('#findings-open')!);
+
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   describe('toasts show their message as text (#264)', () => {
     const MARKUP = '<img src=x onerror=alert(1)>';
 
@@ -810,7 +822,7 @@ describe('rr-app', () => {
         expect(command(el, id), id).toBeNull();
       }
       expect(command(el, 'file-download')).not.toBeNull();
-      expect(groups(el)).toEqual(['File', 'History', 'Tools']);
+      expect(groups(el)).toEqual(['File', 'History', 'Tools', 'Review']);
       expect(editor(el).service).toBe(true);
       expect(editor(el).readOnly).toBe(false);
     });

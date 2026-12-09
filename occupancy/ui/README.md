@@ -46,7 +46,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
 │   ├── look-band               ← UI name, layout name and scale, where Save writes, settings gear
-│   └── look-rail               ← the views; in the editor, File, History and Tools
+│   └── look-rail               ← the views; in the editor, File, History, Tools and Review
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-discard-dialog           ← Save, Discard changes or Cancel before New and Open (look-dialog)
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
@@ -59,7 +59,8 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
-│   └── rr-context-menu         ← right-click verbs on one object (sl-menu)
+│   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
+│   └── rr-findings-queue       ← an open findings file's current finding, and the step (#439)
 ├── rr-live-view                ← live mode; owns the L0→L1 loop, over a frame and a result source
 │   ├── rr-stats-bar            ← FPS / cars / occupied / inference / L0 age / drift overlay
 │   ├── rr-video-bar            ← the camera path's video-file picker and transport (#286)
@@ -193,6 +194,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#416]: https://github.com/rails49/occupancy/issues/416
 > [#419]: https://github.com/rails49/occupancy/issues/419
 > [#420]: https://github.com/rails49/occupancy/issues/420
+> [#439]: https://github.com/rails49/occupancy/issues/439
 
 ## State and data flow
 
@@ -224,7 +226,8 @@ rr-app ─────────── rr-editor-view ────────
 * **`rr-editor-view` owns:** blob URLs for the images and the order they are read in ([#333]: the
   image on screen first, one at a time, and what it could not read), the cursor the rubber band
   follows, the dialog or menu that is open and what it is open on, the highlight after an undo, and
-  the thumbnails. It also owns the one control that sets `labeled_complete`, which is the only place in the
+  the thumbnails, and the predictions file open beside the archive with the place in its queue
+  ([#439]). It also owns the one control that sets `labeled_complete`, which is the only place in the
   format a human asserts something about absence. **The zoom is view state** ([#44]): a rect of the
   authored frame it hands the viewer, `null` for fit. It records nothing, it survives an image
   change and a live chain, New and Open drop it, and a **reveal pans to keep what an undo changed on
@@ -382,13 +385,14 @@ opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
 The rail's first group is the three views — Label, Live, Diagnostics — each one click away and the
 current one marked ([#87]). A `look-view` event switches. Live and Diagnostics show the views alone;
-the editor adds three command groups:
+the editor adds four command groups:
 
 | Group | Commands | |
 |---|---|---|
 | File | `#file-new`, `#file-open`, `#file-save` (`Mod+S`) | A Shift-click on Save, or `Shift+Mod+S`, is Save As ([#48]). On a service page, `#file-download` alone ([#381]) |
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-car` | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
+| Review | `#findings-open` | Opens a predictions file through `rr-editor-view`'s `openPredictions` ([#439]). Only while a manifest is loaded. Absent on a read-only service |
 
 Save As is a modifier rather than a button of its own: on a browser without the File System Access
 API it does exactly what Save does. The tooltip **names the modifier only where the browser can
@@ -1140,6 +1144,9 @@ undo, and blob URLs, and re-renders on every change the session reports.
 | `readOnly` | `boolean` | Editing off: no click, point drag, right-click, completeness toggle, add, delete or reorder, and a sentence saying the service does not accept changes. Zoom and pan stay |
 | `emptyMessage` | `string \| null` | What to say with no session, in place of the cloud page's sentence ([#382]) |
 
+**Method:** `openPredictions()` opens a predictions file from a file picker ([#439]); see
+**Findings** below.
+
 **Emits:** `rr-notify` (`{ message }`) when a click is refused, such as the **car tool** clicking
 inside a car already labelled ([#43]), or when an image add is refused ([#255], [#260]) — one event
 per pick, however many of its files were refused ([#262]). `rr-app` owns the toast. Each notice the
@@ -1306,7 +1313,16 @@ the camera button is pressed on a service page, for `rr-app` to add the service'
   goes to `rr-thumbnail-bar` as `complete`, so the state is readable per image without selecting it.
 * **It loads no model.** Marker CRUD and the per-marker classification display went with the v4
   reduction; the detector that replaced the classifier is the live view's alone. It passes the
-  viewer no `detections` and a `null` `sensorStates` — the editor shows what a human authored.
+  viewer a `null` `sensorStates`, and no `detections` but the current finding's box.
+* **Findings** ([#439], `findingsQueue.ts`). A predictions file opened with `openPredictions`
+  replaces the one open; one the reader refuses closes it and shows the reader's error in a
+  `.findings-refusal` bar. The file is kept when the session changes. On every update the queue is
+  made against the labels as they are now and placed on the image on screen, and an
+  `rr-findings-queue` bar between the viewer and the completeness bar shows the current finding.
+  Opening a file selects the first finding's image. A step (`rr-findings-step`) goes through
+  `findingsQueue.ts`'s `step`, selecting the next image when the finding is on another one. Whenever
+  the current finding changes, the zoom is set to `findingBounds` of it. The viewer gets the
+  finding's box in its kind's colour, and a missed label in the miss colour.
 
 ---
 
@@ -1717,6 +1733,24 @@ The document half: scorecard, one sortable row per image, a crop strip behind ea
   where a threshold should sit.
 
 ---
+
+### `rr-findings-queue`
+
+The editor's bar for an open findings file ([#439]): the file's r49 commit and its count of entries
+for other archives, the current finding's kind, score and description, its place in the queue, and
+the step back and on. What a step does is the editor's.
+
+| Property | Type | Description |
+|---|---|---|
+| `finding` | `QueuedFinding \| null` | The current finding, or `null` on an image with none |
+| `position` | `number` | The finding's place in the queue, from 1 |
+| `total` | `number` | Findings in the queue |
+| `r49Commit` | `string \| null` | The file's r49 commit; `null` for a run from a local path |
+| `elsewhere` | `number` | The file's entries for other archives |
+| `canPrevious`, `canNext` | `boolean` | Whether a step back or on goes anywhere; the button is disabled otherwise |
+
+**Emits:** `rr-findings-step` (`{ delta: 1 | -1 }`) from the buttons, `↓`/`j` and `↑`/`k`. A key
+typed into a field or inside an open dialog is declined.
 
 ### `rr-diagnostics-queue`
 

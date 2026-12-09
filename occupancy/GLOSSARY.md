@@ -224,6 +224,9 @@ An L1 state: the system could not look, because no model is loaded, the camera g
 **Miss**:
 `detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
 
+**Finding**:
+A place where a model's output and the labels disagree. The detector's are a miss, a phantom or a pose-off; a duplicate is not one. The editor lists them from a run's predictions file and steps through them. See [docs/UI.md § The editor steps through a findings file](docs/UI.md#the-editor-steps-through-a-findings-file-439).
+
 **Occupancy service**:
 `occupancy-service`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
 

@@ -27,7 +27,7 @@ import type { LiveSources } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
 import { alignFrame } from './serviceAlign.js';
 import './rr-editor-view.js';
-import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
+import { READ_ONLY_MESSAGE, type NotifyDetail, type RREditorView } from './rr-editor-view.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-diagnostics-view.js';
@@ -135,6 +135,7 @@ export class RRApp extends LitElement {
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
   @query('rr-discard-dialog') private _discardDialog!: RRDiscardDialog;
+  @query('rr-editor-view') private _editorView!: RREditorView | null;
 
   /**
    * Where this session writes back to, or null for a layout that has never
@@ -964,7 +965,7 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * File, History and, while a manifest is loaded, Tools.
+   * File, History and, while a manifest is loaded, Tools and Review.
    *
    * On a service page File is Download alone, and a read-only service has
    * neither History nor Tools (#381).
@@ -996,6 +997,14 @@ export class RRApp extends LitElement {
                 @look-press=${() => session.selectTool(spec.tool)}
               ></look-command>`;
             })}
+          </look-group>
+          <look-group label="Review">
+            <look-command
+              id="findings-open"
+              icon="list-check"
+              label="Open Predictions File"
+              @look-press=${() => this._editorView?.openPredictions()}
+            ></look-command>
           </look-group>`
         : nothing}
     `;

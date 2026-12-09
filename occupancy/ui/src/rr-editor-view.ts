@@ -32,6 +32,12 @@ import { trackHint } from './trackHint.js';
 import type { TrackCues } from './trackMarker.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import type { RulerDrawing } from './rulerMarker.js';
+import { KIND_COLOR, findingBounds } from './diagnostics.js';
+import { readPredictions } from './findingsFiles.js';
+import type { Predictions } from './findingsFiles.js';
+import { findingAt, findingsQueue, settle, step } from './findingsQueue.js';
+import type { FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
+import type { FindingsStepDetail } from './rr-findings-queue.js';
 import { classChoices, rootClass } from './vocabulary.js';
 import type { ClassChoice } from './vocabulary.js';
 import { lookTheme, TURN_HEIGHT_PX } from '@rails49/look';
@@ -65,6 +71,7 @@ import './rr-thumbnail-bar.js';
 import './rr-calibration-dialog.js';
 import './rr-sensor-dialog.js';
 import './rr-context-menu.js';
+import './rr-findings-queue.js';
 
 /** A dialog open on a reference point: a new one, or an existing one. */
 type PendingCalibration = Extract<
@@ -333,6 +340,8 @@ function unreadNotice(filenames: readonly string[]): string {
  * (`NotifyDetail`) when a click is refused, and for `NOTICE_MS` with each
  * notice the session sends (`subscribeNotices`). Emits `rr-frame-capture` (no
  * detail) when the camera button is pressed on a service page.
+ * `openPredictions()` opens a predictions file and steps through its findings
+ * (#439, `findingsQueue.ts`).
  *
  * On a service page (#381) the camera button asks `rr-app` for the service's
  * next frame, and there is no file button. `readOnly` turns authoring off: a
@@ -349,6 +358,20 @@ function unreadNotice(filenames: readonly string[]): string {
  * and a DPT below the detector's `MIN_DPT` warns and blocks nothing. See `SPEC.md`
  * § Reference points.
  */
+/**
+ * Whether two findings name the same place: the same kind on the same image,
+ * the same box from the file and the same label by id.
+ */
+function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.filename === b.filename &&
+    a.kind === b.kind &&
+    a.match.detection === b.match.detection &&
+    a.match.label?.id === b.match.label?.id
+  );
+}
+
 /** What a page on a read-only occupancy service says (#381). `rr-app` toasts it too. */
 export const READ_ONLY_MESSAGE = 'This occupancy service does not accept changes.';
 
@@ -442,6 +465,19 @@ export class RREditorView extends LitElement {
    * cap on how far a rect may zoom in. Zeros until the viewer has laid out.
    */
   private _viewport: Size = { width: 0, height: 0 };
+  /**
+   * The predictions file open beside the archive, or `null` (#439). Kept when
+   * the archive is replaced; the queue is made for each archive in turn.
+   */
+  @state() private _predictions: Predictions | null = null;
+  /** The reader's error for the last file refused, or `null`. */
+  @state() private _findingsRefusal: string | null = null;
+  /** The queue for the open file and the archive as it is now, made on each update. */
+  private _queue: FindingsQueue | null = null;
+  /** Where the editor is in {@link _queue}. */
+  private _place: QueuePlace | null = null;
+  /** The finding the zoom was last set to, so it moves only when the finding does. */
+  private _framed: QueuedFinding | null = null;
 
   @query('rr-calibration-dialog') private _calibrationDialog!: RRCalibrationDialog;
   @query('rr-sensor-dialog') private _sensorDialog!: RRSensorDialog;
@@ -561,6 +597,15 @@ export class RREditorView extends LitElement {
       width: 7rem;
     }
 
+    .findings-refusal {
+      flex-shrink: 0;
+      padding: 0.5rem 1rem;
+      font-size: var(--sl-font-size-small);
+      background: var(--sl-color-danger-100);
+      color: var(--sl-color-danger-800);
+      border-top: 1px solid var(--sl-color-neutral-200);
+    }
+
     .ruler-bar .refusal {
       color: var(--sl-color-danger-800);
     }
@@ -617,6 +662,119 @@ export class RREditorView extends LitElement {
       this._rulerHeightText = this.session ? String(this.session.ruler.heightMm) : '';
     }
     if (!this.session?.chain) this._cursor = null;
+    this._settleQueue();
+  }
+
+  /**
+   * Makes the queue against the labels as they are now, puts the place on the
+   * image on screen, and zooms to the current finding when it is another one
+   * than the zoom was last set to.
+   */
+  private _settleQueue() {
+    const manifest = this.session?.archive.getManifest();
+    if (!manifest || !this._predictions) {
+      this._queue = null;
+      this._place = null;
+      this._framed = null;
+      return;
+    }
+    this._queue = findingsQueue(manifest, { predictions: this._predictions });
+    this._place = settle(this._queue, this.session?.image?.filename ?? null, this._place);
+    const finding = this._place && findingAt(this._queue, this._place);
+    if (!finding || sameFinding(finding, this._framed)) return;
+    this._framed = finding;
+    const dpt = getDPT(manifest);
+    if (dpt !== null) this._zoom = findingBounds(finding.match, dpt, manifest.camera.resolution);
+  }
+
+  /**
+   * Opens a predictions file from a file picker (#439). It replaces the one
+   * open. A file the reader refuses closes the one open and shows the error.
+   */
+  openPredictions() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        this._predictions = readPredictions(text);
+        this._findingsRefusal = null;
+      } catch (err) {
+        this._predictions = null;
+        this._findingsRefusal = err instanceof Error ? err.message : String(err);
+        return;
+      }
+      this._place = null;
+      this._framed = null;
+      const first = this.session && findingsQueue(this.session.archive.getManifest(), {
+        predictions: this._predictions,
+      }).images[0];
+      if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
+    };
+    input.click();
+  }
+
+  /** Puts the queue at `place`, selecting its image. */
+  private _goTo(place: QueuePlace) {
+    if (this.session?.image?.filename !== place.filename) {
+      this.session?.selectImage(place.filename);
+      this._clearHighlight();
+      this._frameMismatch = null;
+    }
+    this._place = place;
+    this.requestUpdate();
+  }
+
+  private _onFindingsStep(e: CustomEvent<FindingsStepDetail>) {
+    if (!this._queue || !this._place) return;
+    const next = step(this._queue, this._place, e.detail.delta);
+    if (next) this._goTo(next);
+  }
+
+  /** The bar for the open file, the refusal of the last one, or nothing. */
+  private _renderFindings() {
+    if (this._findingsRefusal) {
+      return html`<div class="findings-refusal">
+        The predictions file was not opened: ${this._findingsRefusal}
+      </div>`;
+    }
+    const queue = this._queue;
+    const place = this._place;
+    if (!queue || !this._predictions) return '';
+    const finding = place && findingAt(queue, place);
+    let position = 0;
+    let total = 0;
+    queue.images.forEach((image, rank) => {
+      if (place && rank < place.rank) position += image.findings.length;
+      total += image.findings.length;
+    });
+    return html`<rr-findings-queue
+      .finding=${finding}
+      .position=${finding && place ? position + place.finding + 1 : 0}
+      .total=${total}
+      .r49Commit=${this._predictions.r49Commit}
+      .elsewhere=${queue.predictionsElsewhere}
+      .canPrevious=${place !== null && step(queue, place, -1) !== null}
+      .canNext=${place !== null && step(queue, place, 1) !== null}
+      @rr-findings-step=${this._onFindingsStep}
+    ></rr-findings-queue>`;
+  }
+
+  /** The current finding's box and, for a miss, its label's ink, for the viewer. */
+  private _findingInks(labels: readonly { readonly id: string }[]) {
+    const finding = this._queue && this._place && findingAt(this._queue, this._place);
+    if (!finding) return { detections: [], detectionInks: [], carInks: [] };
+    const ink = KIND_COLOR[finding.kind];
+    const detection = finding.match.detection;
+    const missed = finding.kind === 'missed' ? finding.match.label?.id : undefined;
+    return {
+      detections: detection ? [detection] : [],
+      detectionInks: [ink],
+      carInks: labels.map(label => (label.id === missed ? ink : null)),
+    };
   }
 
   updated() {
@@ -1586,6 +1744,7 @@ export class RREditorView extends LitElement {
     const src = currentImage ? this._imageUrls.get(currentImage.filename)?.full : null;
     const trackCues = this.session && manifest ? this._trackCues(manifest) : null;
     const ruler = this.session?.tool === 'ruler' ? this.session.ruler : null;
+    const inks = this._findingInks(currentImage?.labels ?? []);
 
     return html`
       <div class="main-content">
@@ -1614,6 +1773,9 @@ export class RREditorView extends LitElement {
                 .sensors=${manifest.layout.sensors}
                 .sensorNames=${this.session.tool === 'sensor'}
                 .cars=${currentImage?.labels ?? []}
+                .carInks=${inks.carInks}
+                .detections=${inks.detections}
+                .detectionInks=${inks.detectionInks}
                 .pendingCar=${this._pendingCar()}
                 .tracks=${this._tracks()}
                 .pendingTrack=${this._pendingTrack()}
@@ -1637,6 +1799,8 @@ export class RREditorView extends LitElement {
               ></rr-viewer>
               ${this._renderFitControl()}
             </div>
+
+            ${this._renderFindings()}
 
             ${currentImage ? this._renderCompleteness(currentImage) : ''}
 
