@@ -1,8 +1,10 @@
-"""The export's index and image cache, read for training and scoring."""
+"""The export's index and image cache, read for training and scoring, and the
+folds."""
 
 from __future__ import annotations
 
 import csv
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -11,13 +13,16 @@ import numpy.typing as npt
 from PIL import Image
 
 REGIONS = ("inside", "end", "beside", "elsewhere")
+FOLDS = 3
+HELD_OUT = -1
+"""The fold of a held-out image."""
 
 
 @dataclass(frozen=True)
 class Index:
     """The positions of ``index.csv``, one array entry each. ``x`` and ``y`` are in
     the pixels of the image cache at DPT ``dpt``; a blank ``ahead_g`` or
-    ``behind_g`` is NaN."""
+    ``behind_g`` is NaN. ``fold`` is the image's fold, or ``HELD_OUT``."""
 
     dpt: float
     archive: npt.NDArray[np.str_]
@@ -31,6 +36,7 @@ class Index:
     placement: npt.NDArray[np.int64]
     ahead_g: npt.NDArray[np.float64]
     behind_g: npt.NDArray[np.float64]
+    fold: npt.NDArray[np.int64]
 
     def __len__(self) -> int:
         return len(self.x)
@@ -64,19 +70,40 @@ def read_index(path: Path, dpt: float) -> Index:
         placement=np.array([int(r["placement"]) for r in rows]),
         ahead_g=column("ahead_g"),
         behind_g=column("behind_g"),
+        fold=np.array([HELD_OUT if r["fold"] == "held-out" else int(r["fold"]) for r in rows]),
     )
 
 
 def folds(
-    archive: npt.NDArray[np.str_], image: npt.NDArray[np.str_], placement: npt.NDArray[np.int64]
-) -> npt.NDArray[np.str_]:
-    """The fold of each position, named by archive. A placement belongs to the
-    archive of its first image, by archive name and then image filename, so it
-    never spans two folds."""
-    first: dict[int, tuple[str, str]] = {}
-    for a, i, p in zip(archive.tolist(), image.tolist(), placement.tolist(), strict=True):
-        first[p] = min(first.get(p, (a, i)), (a, i))
-    return np.array([first[p][0] for p in placement.tolist()])
+    placements: Mapping[tuple[str, str], int], held_out: Collection[str]
+) -> dict[tuple[str, str], int]:
+    """The fold, 0 to ``FOLDS`` - 1, of each image ``placements`` names by
+    archive id and filename, or ``HELD_OUT``. ``held_out`` is the held-out list:
+    ``<archive id>/<filename>`` entries.
+
+    A placement whose images are all on the list is held out. The others are
+    dealt to the folds in turn, in order of their first image by archive id and
+    then filename. Stops, naming the images, on a placement with images on both
+    sides of the list."""
+    members: dict[int, list[tuple[str, str]]] = {}
+    for image, placement in placements.items():
+        members.setdefault(placement, []).append(image)
+    named = set(held_out)
+    fold: dict[tuple[str, str], int] = {}
+    turn = 0
+    for images in sorted(sorted(images) for images in members.values()):
+        on_list = [f"{a}/{f}" in named for a, f in images]
+        if all(on_list):
+            fold.update((image, HELD_OUT) for image in images)
+        elif any(on_list):
+            raise SystemExit(
+                "A placement has images on both sides of the held-out list: "
+                + ", ".join(f"{a}/{f}" for a, f in images)
+            )
+        else:
+            fold.update((image, turn % FOLDS) for image in images)
+            turn += 1
+    return fold
 
 
 def load_images(cache: Path, index: Index) -> dict[tuple[str, str], npt.NDArray[np.uint8]]:

@@ -1,7 +1,8 @@
 """Train and score one setting of the model, patch and DPT sweep (#6) in 3 folds,
 with the training and scoring of ``train``. No classifier is trained on all
-archives. Writes ``train.run``'s files under ``<out>/<setting>/``, the setting
-named ``<model>-<across>x<along>-dpt<dpt>``, with ``-gray`` for a gray model.
+folds, and nothing is measured on the held-out positions. Writes ``train.run``'s
+files under ``<out>/<setting>/``, the setting named
+``<model>-<across>x<along>-dpt<dpt>``, with ``-gray`` for a gray model.
 
     uv run python -m classifier.sweep --model lenet --across 2.6 --dpt 13
 """

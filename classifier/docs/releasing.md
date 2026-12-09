@@ -43,10 +43,10 @@ A model is published apart from the package, as rails49/.github's
 [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
 describes. For the classifier, a model tag's notes state false clear and false occupied at the model's
 threshold, with 95% intervals from resampling placements. They are counted per
-(held-out image, position) along all labeled track, and given overall, by
-region and by distance from the image center. They are the rates of the fold
-models that set the threshold, so the notes say that the published model's own
-rates are not measured on held-out images. The goals are false clear ≤ 0.1%
+(image, position) along all labeled track, and given overall, by region and by
+distance from the image center. The notes give the published model's rates on
+the held-out images, per archive and in total, and the fold models' rates on
+the other images, which set the threshold. The goals are false clear ≤ 0.1%
 and false occupied ≤ 1%. A model that misses them can still be published. The
 notes say that the numbers hold for one layout and one set of stock, and that
 the corpus has too few independent train ends to confirm 0.1% false clear.

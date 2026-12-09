@@ -79,6 +79,18 @@ def report(score: _Floats, index: Index, t: float, rng: np.random.Generator) -> 
     }
 
 
+def per_archive(score: _Floats, index: Index, t: float, rng: np.random.Generator) -> dict[str, Any]:
+    """``report`` on each archive's positions, by archive, and on all of them
+    together: ``{"archives": {<archive>: ...}, "all": ...}``."""
+    return {
+        "archives": {
+            a: report(score[index.archive == a], index.take(index.archive == a), t, rng)
+            for a in sorted(set(index.archive.tolist()))
+        },
+        "all": report(score, index, t, rng),
+    }
+
+
 def _rate(error: _Bools, placement: _Ints, rng: np.random.Generator) -> Rate:
     if len(error) == 0:
         return Rate(0, 0, None, None, None)

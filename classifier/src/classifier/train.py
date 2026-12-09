@@ -1,28 +1,37 @@
-"""Train a classifier in 3 folds, one per archive, then on all archives, and
-measure its cost.
+"""Train a classifier in 3 folds, then on all folds together, and measure it.
 
-For each input size and fold, the classifier trains on the other archives and
-scores the held-out archive. The held-out scores of all folds together set the
-threshold: the highest that calls at most ``FALSE_CLEAR`` of their occupied
-positions clear. The classifier trained on all archives takes that threshold.
-Its own rates are not measured on held-out positions.
+The cache's index gives each position its fold, or marks it held out
+(``export``). Held-out positions train no model and set no threshold.
+
+For each input size and fold, a model trains on the other two folds for
+``Setup.steps`` steps, keeps its last weights and scores its own fold. The
+out-of-fold scores of all folds together set the threshold: the highest that
+calls at most ``FALSE_CLEAR`` of their occupied positions clear. The published
+model trains on all three folds, takes that threshold and scores the held-out
+positions.
 
 Writes, under the output directory:
 
-- ``<size>.onnx``: the classifier of each input size trained on all archives,
-  and ``<size>-<archive>.onnx`` that of each fold. It takes ``patches``,
+- ``<size>.onnx``: the published classifier of each input size, and
+  ``<size>-fold<k>.onnx`` that of fold ``k``, 0 to 2. It takes ``patches``,
   B × RGB × 48 × 96 in [0, 1] with the track along the width, and returns
   ``occupied``, B scores in [0, 1].
-- ``<size>.json`` and ``<size>-<archive>.json``: beside each ONNX file, its
+- ``<size>.json`` and ``<size>-fold<k>.json``: beside each ONNX file, its
   ``format``, the ``across_g``, ``along_g`` and ``dpt`` of its patches, and
   the size's ``threshold``. ``classifier.Classifier`` reads it.
 - ``r49-commit``: the rails49/r49 commit the cache was exported from, copied
   from the cache. A cache exported from archives given as paths has none, and
   neither has the run.
-- ``metrics.json``: per input size, the threshold, compute per patch, CPU time
-  for a batch of 50 in native onnxruntime, and the rates at the threshold on
-  each fold's held-out archive and on all of them together. Rates are those of
-  ``scoring.report``.
+- ``metrics.json``: per input size, with rates those of ``scoring.report`` at
+  the threshold:
+
+  - ``threshold``;
+  - ``folds``: the rates on each fold's positions, by fold;
+  - ``all``: the rates on the positions of all folds together;
+  - ``held_out``: the published model's rates on the held-out positions, as
+    ``scoring.per_archive`` gives them; absent when nothing is held out;
+  - ``compute``: compute per patch;
+  - ``onnx_cpu_ms``: CPU time for a batch of 50 in native onnxruntime.
 """
 
 from __future__ import annotations
@@ -44,14 +53,14 @@ from torch import nn
 from torch.utils.flop_counter import FlopCounterMode
 
 from .augment import Augment
-from .data import REGIONS, Index, folds, load_images, read_index
+from .data import FOLDS, HELD_OUT, REGIONS, Index, load_images, read_index
 from .models import MobileNetV3Small
 from .patches import Cutter, Jitter, Moves, Shape, in_band
 from .runtime import FORMAT
-from .scoring import report, threshold
+from .scoring import per_archive, report, threshold
 
 FALSE_CLEAR = 0.001
-"""The share of held-out occupied positions the threshold may call clear."""
+"""The share of out-of-fold occupied positions the threshold may call clear."""
 
 
 @dataclass(frozen=True)
@@ -166,8 +175,8 @@ def run(
     final: bool = True,
 ) -> dict[str, Any]:
     """Train and score each of ``sizes``' classifiers; see the module. Without
-    ``final``, no classifier is trained on all archives, and the CPU time is
-    that of the first fold's."""
+    ``final``, no classifier is trained on all folds, nothing is measured on the
+    held-out positions, and the CPU time is that of the first fold's."""
     out.mkdir(parents=True, exist_ok=True)
     commit = cache / "r49-commit"
     if commit.exists():
@@ -177,39 +186,42 @@ def run(
         (out / "r49-commit").unlink(missing_ok=True)
         print("The cache records no r49 commit: it was exported from local archives.", flush=True)
     index = read_index(cache / "index.csv", setup.shape.dpt)
-    fold = folds(index.archive, index.image, index.placement)
     cut = Cutter(load_images(cache, index), index.dpt, setup.shape, setup.jitter, device)
-    archives = sorted(set(fold.tolist()))
+    held_out = index.take(index.fold == HELD_OUT)
+    index = index.take(index.fold != HELD_OUT)
     metrics: dict[str, Any] = {"setup": asdict(setup), "false_clear_target": FALSE_CLEAR}
     for size, make in sizes.items():
         print(f"{size}", flush=True)
         score = np.zeros(len(index))
-        for archive in archives:
-            print(f" {archive}", flush=True)
+        for k in range(FOLDS):
+            print(f" fold {k}", flush=True)
             model = make()
-            train(model, cut, index.take(fold != archive), setup, device)
-            score[fold == archive] = predict(model, cut, index.take(fold == archive), device)
-            export_onnx(model, setup.shape, out / f"{size}-{archive}.onnx")
-        names = [f"{size}-{archive}" for archive in archives]
-        if final:
-            print(" all", flush=True)
-            model = make()
-            train(model, cut, index, setup, device)
-            export_onnx(model, setup.shape, out / f"{size}.onnx")
-            names.insert(0, size)
+            train(model, cut, index.take(index.fold != k), setup, device)
+            score[index.fold == k] = predict(model, cut, index.take(index.fold == k), device)
+            export_onnx(model, setup.shape, out / f"{size}-fold{k}.onnx")
+        names = [f"{size}-fold{k}" for k in range(FOLDS)]
         t = threshold(score, index.occupied, FALSE_CLEAR)
-        settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
-        for name in names:
-            (out / f"{name}.json").write_text(json.dumps(settings, indent=2) + "\n")
         rng = np.random.default_rng(setup.seed)
         result: dict[str, Any] = {
             "threshold": t,
             "folds": {
-                archive: report(score[fold == archive], index.take(fold == archive), t, rng)
-                for archive in archives
+                str(k): report(score[index.fold == k], index.take(index.fold == k), t, rng)
+                for k in range(FOLDS)
             },
             "all": report(score, index, t, rng),
         }
+        if final:
+            print(" all folds", flush=True)
+            model = make()
+            train(model, cut, index, setup, device)
+            export_onnx(model, setup.shape, out / f"{size}.onnx")
+            names.insert(0, size)
+            if len(held_out):
+                held_out_score = predict(model, cut, held_out, device)
+                result["held_out"] = per_archive(held_out_score, held_out, t, rng)
+        settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
+        for name in names:
+            (out / f"{name}.json").write_text(json.dumps(settings, indent=2) + "\n")
         result["compute"] = compute(make(), setup.shape)
         result["onnx_cpu_ms"] = {
             f"threads_{n or 'auto'}": onnx_cpu_ms(out / f"{names[0]}.onnx", setup.shape, n)
@@ -222,7 +234,7 @@ def run(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Train MobileNetV3-Small at 2× in 3 folds, then on all archives."
+        description="Train MobileNetV3-Small at 2× in 3 folds, then on all folds together."
     )
     parser.add_argument("--cache", type=Path, default=Path("cache"), help="default: cache")
     parser.add_argument(

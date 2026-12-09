@@ -5,14 +5,20 @@ into ``r49/<commit>/`` unless already there: the tip of ``main`` as of the
 export's start, or the commit ``--r49`` names. Archives given as paths are
 read instead, and the export records no commit.
 
+The held-out list is r49's ``archives/held-out.txt`` at that commit. Archives
+given as paths have none, and nothing is held out. A placement with images on
+both sides of the list stops the export, which names its images.
+
 Writes, under the output directory:
 
 - ``index.csv``: one row per labeled position of each labeled-complete image.
-  ``x`` and ``y`` are in the archive's image pixels, ``heading`` in radians as
-  ``TrackNode.heading``, and ``dpt`` is the archive's. A position at DPT ``d``
-  is at ``x · d / dpt``. ``ahead_g`` and ``behind_g`` are ``Position``'s: the distance
-  along the track, in gauges, to the nearest car span on it, with and against
-  ``heading``; blank when no span lies that way.
+  ``archive`` is the manifest's ``id``. ``x`` and ``y`` are in the archive's
+  image pixels, ``heading`` in radians as ``TrackNode.heading``, and ``dpt`` is
+  the archive's. A position at DPT ``d`` is at ``x · d / dpt``. ``ahead_g`` and
+  ``behind_g`` are ``Position``'s: the distance along the track, in gauges, to
+  the nearest car span on it, with and against ``heading``; blank when no span
+  lies that way. ``fold`` is the image's fold, 0 to 2, or ``held-out``
+  (``data.folds``).
 - ``counts.json``: per archive, the positions written and those left out, by reason.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
@@ -28,7 +34,7 @@ import argparse
 import csv
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 import r49
@@ -36,6 +42,7 @@ from PIL import Image
 from r49 import placements
 
 from .corpus import R49_REMOTE, fetch
+from .data import HELD_OUT, folds
 from .positions import OFF_TRACK_G, LeftOut, label_positions, off_track_ends
 
 COLUMNS = [
@@ -51,17 +58,24 @@ COLUMNS = [
     "dpt",
     "ahead_g",
     "behind_g",
+    "fold",
 ]
 
 
 def export(
-    archives: Sequence[Path], out: Path, dpts: Sequence[float], commit: str | None = None
+    archives: Sequence[Path],
+    out: Path,
+    dpts: Sequence[float],
+    commit: str | None = None,
+    held_out: Collection[str] = (),
 ) -> None:
     """Export ``archives`` into ``out``, caching their images at each of ``dpts``.
-    ``commit`` is the rails49/r49 commit they were read at, if any."""
-    loaded = [(path.stem, r49.load(path)) for path in archives]
+    ``commit`` is the rails49/r49 commit they were read at, if any, and
+    ``held_out`` the entries of the held-out list."""
+    loaded = [(archive.manifest.id, archive) for archive in map(r49.load, archives)]
     fitted = [(name, archive.manifest, _dpt(name, archive)) for name, archive in loaded]
     groups = placements(fitted)
+    fold = folds(groups, held_out)
     off = [
         f"{name} image {k} {image.filename}: car {car} {end} {d:.2f} G"
         for name, manifest, dpt in fitted
@@ -106,6 +120,7 @@ def export(
                             dpt,
                             _blank_or_g(p.ahead_g),
                             _blank_or_g(p.behind_g),
+                            _fold(fold[(name, image.filename)]),
                         ]
                     )
                     occupied += p.label == "occupied"
@@ -131,6 +146,10 @@ def export(
 
 def _blank_or_g(value: float | None) -> str:
     return "" if value is None else f"{value:.2f}"
+
+
+def _fold(fold: int) -> str:
+    return "held-out" if fold == HELD_OUT else str(fold)
 
 
 def _dpt(name: str, archive: r49.R49Archive) -> float:
@@ -178,5 +197,6 @@ def main() -> None:
         print(f"Exported {len(args.archives)} archives, at no r49 commit.")
         return
     corpus = fetch(R49_REMOTE, args.r49, Path("r49"))
-    export(sorted(corpus.archives.rglob("*.r49")), args.out, dpts, corpus.commit)
+    held_out = (corpus.archives / "held-out.txt").read_text().splitlines()
+    export(sorted(corpus.archives.rglob("*.r49")), args.out, dpts, corpus.commit, held_out)
     print(f"Exported rails49/r49 at {corpus.commit}.")

@@ -14,7 +14,7 @@ DPT = 17.9375
 
 
 def write_archive(
-    path: Path, px_per_mm: float = 2, p1_y: float = 100, folder: bool = False
+    path: Path, px_per_mm: float = 2, p1_y: float = 100, folder: bool = False, id: str = "a"
 ) -> None:
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
@@ -27,7 +27,7 @@ def write_archive(
     }
     manifest = {
         "version": 4,
-        "id": "a",
+        "id": id,
         "layout": {
             "scale": "N",
             "calibration": {
@@ -79,8 +79,8 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
     # Positions every gauge from x 0 to 400: 0, 1, ..., 22 G.
     # The car spans 5.6 to 16.7 G; 19 G is in the band 2-2.5 G from it.
     assert len(rows) == 23 - 1
-    assert {(r["archive"], r["image"], r["placement"]) for r in rows} == {
-        ("layout", "done.jpg", "0")
+    assert {(r["archive"], r["image"], r["placement"], r["fold"]) for r in rows} == {
+        ("a", "done.jpg", "0", "0")
     }
     by_x = {round(float(r["x"]) / DPT): r for r in rows}
     assert by_x[11]["label"] == "occupied"
@@ -96,7 +96,7 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
 
     counts = json.loads((out / "counts.json").read_text())
     assert counts == {
-        "layout": {
+        "a": {
             "images": 2,
             "not_labeled_complete": 1,
             "positions": 22,
@@ -108,9 +108,9 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
         }
     }
 
-    with Image.open(out / "dpt8.96875" / "layout" / "done.png") as cached:
+    with Image.open(out / "dpt8.96875" / "a" / "done.png") as cached:
         assert cached.size == (200, 100)
-    assert not (out / "dpt8.96875" / "layout" / "open.png").exists()
+    assert not (out / "dpt8.96875" / "a" / "open.png").exists()
 
 
 def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path: Path):
@@ -122,7 +122,7 @@ def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path
     write_archive(archive, px_per_mm=4)  # DPT doubles
     export([archive], out, [DPT / 2])
 
-    with Image.open(out / "dpt8.96875" / "layout" / "done.png") as cached:
+    with Image.open(out / "dpt8.96875" / "a" / "done.png") as cached:
         assert cached.size == (100, 50)
 
 
@@ -130,7 +130,7 @@ def test_the_export_stops_on_a_car_end_more_than_0_3_g_from_every_track(tmp_path
     archive = tmp_path / "layout.r49"
     write_archive(archive, p1_y=110)  # 10 px is 0.56 G off the track at y 100
 
-    with pytest.raises(SystemExit, match=r"layout image 1 done.jpg: car c p1 0.56 G"):
+    with pytest.raises(SystemExit, match=r"a image 1 done.jpg: car c p1 0.56 G"):
         export([archive], tmp_path / "out", [DPT / 2])
 
 
@@ -145,3 +145,15 @@ def test_the_export_records_the_r49_commit_and_a_local_export_clears_it(tmp_path
 
     export([archive], out, [DPT / 2])
     assert not (out / "r49-commit").exists()
+
+
+def test_the_export_marks_the_positions_of_images_on_the_held_out_list(tmp_path: Path):
+    write_archive(tmp_path / "one.r49", id="a")
+    write_archive(tmp_path / "two.r49", id="b")
+    out = tmp_path / "out"
+
+    export([tmp_path / "one.r49", tmp_path / "two.r49"], out, [DPT / 2], held_out=["b/done.jpg"])
+
+    with (out / "index.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert {(r["archive"], r["fold"]) for r in rows} == {("a", "0"), ("b", "held-out")}
