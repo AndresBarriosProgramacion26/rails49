@@ -3,7 +3,7 @@ import { createDriftCheck } from '../src/driftCheck.ts';
 import type { GrayPlane } from '../src/types.ts';
 import shared from './fixtures/drift.json';
 
-// The drift cases rails49/occupancy-service shares. Source and format: `fixtures/README.md`.
+// The drift cases. Source and format: `fixtures/README.md`.
 
 function sharedPlane(name: string): GrayPlane {
   const raw = Buffer.from((shared.images as Record<string, string>)[name], 'base64');

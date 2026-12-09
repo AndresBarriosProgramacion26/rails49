@@ -193,17 +193,28 @@ Remaining perspective error gets a warning in the editor and nothing else:
 
 #### Image Alignment
 
-Camera [drift](GLOSSARY.md#drift) is detected, and classification is refused past the [drift tolerance](GLOSSARY.md#drift) ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md); built under [map #89](https://github.com/rails49/occupancy/issues/89)).
+Camera [drift](GLOSSARY.md#drift) is measured against the [reference image](GLOSSARY.md#drift), the archive's `images[0]`. Nothing records the camera pose. The archive's images are the pose record, and the reference is derived from them at load time. The editor measures no drift ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md)), so moving a thumbnail to the front changes the reference image with nothing on screen showing it.
 
-* Nothing records the camera pose. The archive's images are the pose record, and the reference is derived from them at load time.
-* `@occupancy/drift` compares the structure of a frame against the [reference image](GLOSSARY.md#drift) by block-wise phase correlation, which ignores illumination, and reports a displacement in `camera.resolution` pixels.
+An occupancy service corrects drift. The cloud page only detects it ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)).
+
+**On an occupancy service.**
+
+* The service fits an [alignment](GLOSSARY.md#drift) of each sampled frame to the reference image: the homography that takes a point of the reference image to the same point of the layout in the frame. It covers a fixed lens that tilts, pans, rolls or slides over a near-flat layout. The fit is block-wise phase correlation, refined to sub-pixel and weighted by how sharp each block's peak is, then a robust homography fit that drops the blocks a train moved. The method and its settings are the service's: its [README § Drift](https://github.com/rails49/occupancy-service/blob/main/README.md#drift).
+* Each frame is judged through the newest alignment. A sensor's position goes through the homography, and its track direction through the homography's local linear part. No frame is warped. L0 is published in reference pixels, and DPT stays the reference image's.
+* The service refuses when the fit fails, for too few usable blocks, or when the [alignment error](GLOSSARY.md#drift) is past the [drift tolerance](GLOSSARY.md#drift). Then every sensor is unknown with reason `drift`, with no override. Otherwise each sensor is judged where its track is in the frame now. With nothing to measure against, L1 goes on as if the camera had not moved.
+* `/live/latest` publishes the alignment in `drift` ([LIVE.md § Drift](https://github.com/rails49/occupancy-service/blob/main/LIVE.md#drift)).
+* The service page runs no drift check of its own ([#331](https://github.com/rails49/occupancy/issues/331)). It draws the service's sensors, tracks, calibration points and L0 boxes over the frame through `drift.alignment`, so what is drawn is what was classified ([#409](https://github.com/rails49/occupancy/issues/409)). An alignment past the tolerance is drawn through as well. A failed fit, an unmeasured drift, or an answer with no `drift` draws them as the manifest has them.
+* A picture added on the service page, by Freeze or by the editor's camera button, goes to the service's `POST /live/align` first, and the archive stores the JPEG the service answers ([#410](https://github.com/rails49/occupancy/issues/410)). That is the frame warped into the reference image's pose, at the frame's size, with black where the frame has no pixels, so every image in the archive lines up with the sensors and tracks. With nothing to measure against, the frame comes back unchanged, and into an archive with no images it becomes the reference image. When the fit fails or its error is past the tolerance, nothing is added and a toast names the service's reason. Images already in an archive are not re-aligned.
+
+How the page does each of these: [`docs/UI.md`](docs/UI.md).
+
+**On the cloud page.** The check detects drift and does not correct it. The alignment changed nothing here.
+
+* `@occupancy/drift` compares the structure of a frame against the reference image by block-wise phase correlation, which ignores illumination, and reports one displacement in `camera.resolution` pixels.
 * The tolerance is `MAX_DRIFT_TRACK_FRACTION` in `ui/src/driftSession.ts`, a fraction of a track width. The number lives in that constant and nowhere else. It is set from a sweep of the classifier's error against camera shift and from 32 photos of a camera nobody moved: [`docs/research/drift-tolerance-basis.md`](docs/research/drift-tolerance-basis.md) ([#336](https://github.com/rails49/occupancy/issues/336), [#338](https://github.com/rails49/occupancy/issues/338)). The value is provisional until the occupancy service's own check has run ([rails49/occupancy-service#12](https://github.com/rails49/occupancy-service/issues/12)).
 * Past the tolerance the live view reports every sensor as unknown with reason `drift`, with a visible override.
-* The editor does not measure drift ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md)). Moving a thumbnail to the front changes the reference image the live view measures against.
-* **While the page is viewing an occupancy service it runs no drift check of its own and shows no drift notice** ([#331](https://github.com/rails49/occupancy/issues/331)); the service runs its own check ([#336](https://github.com/rails49/occupancy/issues/336)). The page cannot withhold what the service publishes, and measuring drift against the archive bound — which, since [#333](https://github.com/rails49/occupancy/issues/333), is the service's own — would be this page second-guessing the judgement it is only relaying. A bumped camera therefore gives wrong answers with no warning unless the service itself refuses, which it reports as an unknown reason like any other.
-* Correction is out of scope.
 
-How well the check *scores* is validated synthetically: the fixtures were shot on a tripod, so `tools/drift-bench` warps them. Where the tolerance *sits* rests on one rig's photos and one classifier's sweep. That is why the override exists.
+How well the cloud page's check *scores* is validated synthetically: the fixtures were shot on a tripod, so `tools/drift-bench` warps them. Where the tolerance *sits* rests on one rig's photos and one classifier's sweep. That is why the override exists.
 
 > Measured: within an archive the camera is static. `lighting.r49` has a track marker at (202, 591) in image-0 and (202, 592) in image-1. The three `cars *` archives carry byte-identical calibration, which may be a data-entry error. [Issue #6](https://github.com/rails49/occupancy/issues/6) closed this as not worth provisioning against, so v4 records no calibration provenance. A stale calibration failing silently is camera drift, [issue #12](https://github.com/rails49/occupancy/issues/12).
 
@@ -422,7 +433,7 @@ The first list is ruled out and will not be built here. The second is in scope b
 
 | | Why |
 | :--- | :--- |
-| Drift correction: homography estimation, re-alignment, fiducials | Out of scope by [ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md). Drift detection is built; see [Image Alignment](#image-alignment). |
+| Drift correction on the cloud page, fiducials, re-aligning images already in an archive | An occupancy service corrects drift with an alignment ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)). The cloud page keeps its check, which detects drift and refuses past the tolerance. See [Image Alignment](#image-alignment). |
 | Populating car subtypes such as `stock.loco.steam` | The mechanism exists; no subtype is labeled here. Adding one is a vocabulary entry in a `@rails49/r49` release, a `detector.classes` entry and a retrain in rails49/detector, and a version bump of each package here, with no relabeling ([rails49/detector ADR 0009](https://github.com/rails49/detector/blob/main/docs/adr/0009-config-yaml-is-authored-and-classes-is-append-only.md)). |
 | Calibration provenance: authoring-image references, per-point names, content fingerprints | Settled in [issue #6](https://github.com/rails49/occupancy/issues/6). The general case is camera drift. |
 | Coupling as a class or a field | Derivable from L0 as two box endpoints coinciding. A 96 px crop cannot see the relation between two cars that defines a coupler, which is why hand-placed coupling markers never worked. |
