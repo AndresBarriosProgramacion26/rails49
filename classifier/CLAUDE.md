@@ -26,7 +26,8 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   as paths are read instead of r49, record no commit and hold nothing out.
   `src/classifier/export.py` describes the output.
 - `uv run train`: trains and scores MobileNetV3-Small at 2× in 3 folds from `cache/`, then
-  trains it on all folds, measures it on the held-out positions, and writes `runs/baseline/`.
+  trains it on all folds, measures it and the newest model tag on the held-out positions,
+  and writes `runs/baseline/`.
   `src/classifier/train.py` describes the output and the threshold. It uses MPS when
   it can, and the sandbox blocks MPS, so run it outside the sandbox.
 - `uv run python -m classifier.sweep --model lenet --across 2.6 --dpt 13`: trains and scores

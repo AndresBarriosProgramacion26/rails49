@@ -8,7 +8,8 @@ For each input size and fold, a model trains on the other two folds for
 out-of-fold scores of all folds together set the threshold: the highest that
 calls at most ``FALSE_CLEAR`` of their occupied positions clear. The published
 model trains on all three folds, takes that threshold and scores the held-out
-positions.
+positions. The newest model tag of rails49/classifier is downloaded and scored
+on them too.
 
 Writes, under the output directory:
 
@@ -34,6 +35,10 @@ Writes, under the output directory:
   - ``all``: the rates on the positions of all folds together;
   - ``held_out``: the published model's rates on the held-out positions, as
     ``scoring.per_archive`` gives them; absent when nothing is held out;
+  - ``newest_model_tag``: beside ``held_out``, the newest model tag of
+    rails49/classifier scored on the same positions at its own threshold, as
+    ``model_tag.figures`` gives it: its ``tag``, ``threshold``, ``archives``
+    and ``all``, or a ``tag`` of ``None`` and the ``reason``;
   - ``compute``: compute per patch;
   - ``onnx_cpu_ms``: CPU time for a batch of 50 in native onnxruntime.
 """
@@ -56,7 +61,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.flop_counter import FlopCounterMode
 
-from . import scored_positions
+from . import model_tag, scored_positions
 from .augment import Augment
 from .data import FOLDS, HELD_OUT, REGIONS, Index, load_images, read_index
 from .models import MobileNetV3Small
@@ -224,6 +229,7 @@ def run(
             held_out_score = predict(model, cut, held_out, device) if len(held_out) else score[:0]
             if len(held_out):
                 result["held_out"] = per_archive(held_out_score, held_out, t, rng)
+                result["newest_model_tag"] = model_tag.figures(cache, held_out, rng)
             if size == next(iter(sizes)):
                 scored_positions.write(
                     out, [(index, score), (held_out, held_out_score)], t, setup.shape

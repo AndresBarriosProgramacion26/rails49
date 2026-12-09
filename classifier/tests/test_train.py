@@ -1,14 +1,17 @@
 import csv
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 import torch
+from graphs import write_model
 from PIL import Image
 from torch import nn
 
+import classifier.model_tag
 import classifier.train
 from classifier import FORMAT, Classifier, Sensor
 from classifier.cut import Shape
@@ -174,6 +177,83 @@ def test_the_run_measures_the_published_model_on_the_held_out_positions_per_arch
     assert (rates["false_clear"]["n"], rates["false_occupied"]["n"]) == (2, 2)
 
 
+@pytest.fixture(autouse=True)
+def no_model_tag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches GitHub: rails49/classifier has no model tag unless a test gives one."""
+    monkeypatch.setattr(classifier.model_tag, "newest", lambda: None)
+
+
+def test_the_run_scores_the_newest_model_tag_on_the_held_out_positions_beside_its_own_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    write_cache(tmp_path / "cache")
+    monkeypatch.setattr(classifier.model_tag, "newest", lambda: "model-2026-12-08b")
+    downloaded: list[str] = []
+
+    def download(tag: str, directory: Path) -> Path:
+        downloaded.append(tag)
+        return write_model(directory, threshold=0.7)
+
+    monkeypatch.setattr(classifier.model_tag, "download", download)
+
+    run(
+        tmp_path / "cache",
+        tmp_path / "out",
+        {"tiny": Tiny},
+        Setup(shape=SHAPE, steps=2, per_region=2),
+        torch.device("cpu"),
+    )
+
+    figures = json.loads((tmp_path / "out" / "metrics.json").read_text())["tiny"]
+    newest = figures["newest_model_tag"]
+    assert downloaded == ["model-2026-12-08b"]
+    assert (newest["tag"], newest["threshold"]) == ("model-2026-12-08b", 0.7)
+    assert set(newest["archives"]) == set(figures["held_out"]["archives"]) == {"a", "b"}
+    rates = newest["all"]["overall"]
+    assert (rates["false_clear"]["n"], rates["false_occupied"]["n"]) == (2, 2)
+
+
+def test_a_run_says_when_there_is_no_model_tag(tmp_path: Path):
+    write_cache(tmp_path / "cache")
+
+    metrics = run(
+        tmp_path / "cache",
+        tmp_path / "out",
+        {"tiny": Tiny},
+        Setup(shape=SHAPE, steps=2, per_region=2),
+        torch.device("cpu"),
+    )
+
+    assert metrics["tiny"]["newest_model_tag"] == {
+        "tag": None,
+        "reason": "rails49/classifier has no model tag",
+    }
+
+
+def test_a_run_that_cannot_reach_github_says_so_and_keeps_its_own_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    write_cache(tmp_path / "cache")
+
+    def offline() -> str:
+        raise subprocess.CalledProcessError(128, ["git", "ls-remote"])
+
+    monkeypatch.setattr(classifier.model_tag, "newest", offline)
+
+    metrics = run(
+        tmp_path / "cache",
+        tmp_path / "out",
+        {"tiny": Tiny},
+        Setup(shape=SHAPE, steps=2, per_region=2),
+        torch.device("cpu"),
+    )
+
+    newest = json.loads((tmp_path / "out" / "metrics.json").read_text())["tiny"]["newest_model_tag"]
+    assert newest["tag"] is None
+    assert newest["reason"].startswith("could not reach rails49/classifier: ")
+    assert "held_out" in metrics["tiny"]
+
+
 def test_a_run_with_nothing_held_out_measures_no_held_out_positions(tmp_path: Path):
     write_cache(tmp_path / "cache", held_out=False)
 
@@ -186,6 +266,7 @@ def test_a_run_with_nothing_held_out_measures_no_held_out_positions(tmp_path: Pa
     )
 
     assert "held_out" not in metrics["tiny"]
+    assert "newest_model_tag" not in metrics["tiny"]
     assert metrics["tiny"]["all"]["overall"]["false_clear"]["n"] == 8
 
 
