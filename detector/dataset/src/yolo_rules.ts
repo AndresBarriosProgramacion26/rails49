@@ -121,8 +121,8 @@ export type ArchivePlan =
 export interface PlanOptions {
   /** The fraction hashed to `val`. Defaults to `detector.val_split`. */
   readonly valSplit?: number;
-  /** The DPT to resample to. Absent keeps the archive's native DPT. */
-  readonly dpt?: number;
+  /** The DPT to resample to. */
+  readonly dpt: number;
   /** Held-out images, as `<archive id>/<filename>`; these go to `test`. */
   readonly holdout?: ReadonlySet<string>;
 }
@@ -141,7 +141,7 @@ export async function planArchive(
   archiveName: string,
   manifest: ManifestData,
   decode: ImageDecoder,
-  { valSplit = DETECTOR_VAL_SPLIT, dpt: targetDpt, holdout = new Set() }: PlanOptions = {}
+  { valSplit = DETECTOR_VAL_SPLIT, dpt: outDpt, holdout = new Set() }: PlanOptions
 ): Promise<ArchivePlan> {
   // Width comes from DPT, so an uncalibrated archive has no derivable box at
   // all. Fatal rather than skipped: silently exporting five of six archives is
@@ -155,13 +155,12 @@ export async function planArchive(
         `so car width cannot be derived. Calibrate it in the editor, or move it out of --in.`,
     };
   }
-  if (targetDpt !== undefined && targetDpt > dpt) {
+  if (outDpt > dpt) {
     return {
       kind: 'fatal',
-      reason: `${archiveName}: native DPT ${dpt.toFixed(1)} is below the target DPT ${targetDpt}.`,
+      reason: `${archiveName}: native DPT ${dpt.toFixed(1)} is below the target DPT ${outDpt}.`,
     };
   }
-  const outDpt = targetDpt ?? dpt;
   const widthPx = carWidthPx(outDpt);
   const frame = manifest.camera.resolution;
   const layout = inputLayout(frame, dpt, outDpt);

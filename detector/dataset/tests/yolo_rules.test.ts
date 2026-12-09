@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DETECTOR_CANVAS } from '@detector/config';
+import { DETECTOR_CANVAS, DETECTOR_DPT } from '@detector/config';
 import { carWidthPx } from '@rails49/detector';
 import { R49Archive, getDPT, type ManifestData } from '@rails49/r49';
 import { planArchive, type ImageDecoder, type ImagePlan, type PlanOptions } from '../src/yolo_rules.ts';
@@ -92,9 +92,13 @@ async function build(
   };
 }
 
-/** The plan for a one-archive corpus, failing the test if the archive is fatal. */
-async function plan(name: string, built: Built, options?: PlanOptions): Promise<readonly ImagePlan[]> {
-  const result = await planArchive(name, built.manifest, built.decode, options);
+/**
+ * The plan for a one-archive corpus, failing the test if the archive is fatal.
+ * The target DPT is the archive's native DPT unless `options` names one, so
+ * pixel positions are the frame's own.
+ */
+async function plan(name: string, built: Built, options: Partial<PlanOptions> = {}): Promise<readonly ImagePlan[]> {
+  const result = await planArchive(name, built.manifest, built.decode, { dpt: getDPT(built.manifest)!, ...options });
   if (result.kind !== 'planned') throw new Error(`expected a plan, got: ${result.reason}`);
   return result.images;
 }
@@ -129,7 +133,7 @@ describe('fatal', () => {
     const built = await build([{ labels: [car()] }], { calibration: UNCALIBRATED });
     expect(getDPT(built.manifest)).toBeNull();
 
-    const result = await planArchive('west', built.manifest, built.decode);
+    const result = await planArchive('west', built.manifest, built.decode, { dpt: DETECTOR_DPT });
     expect(result.kind).toBe('fatal');
     if (result.kind === 'fatal') expect(result.reason).toMatch(/^west: no DPT/);
   });
@@ -333,7 +337,7 @@ describe('a frame smaller than the canvas', () => {
 });
 
 describe('the DPT', () => {
-  it('is the native DPT when no target is given', async () => {
+  it('keeps the frame size at a target equal to the native DPT', async () => {
     const built = await build([{}]);
     const image = exported((await plan('a', built))[0]);
     expect(image.dpt).toBe(getDPT(built.manifest));
