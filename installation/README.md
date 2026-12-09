@@ -467,10 +467,53 @@ use
 ([ADR-0004](docs/adr/0004-the-shared-network-carries-the-doors-traffic-and-traffic-between-stacks.md)).
 While `box` is down, every path behind the middleware is refused.
 
+## What a box runs on
+
+A box is a 64-bit computer, amd64 or arm64, running a Debian-family Linux such
+as Ubuntu or Raspberry Pi OS. The install script installs Docker Engine.
+
+The stacks have run on these computers:
+
+- A 2018 Mac mini, Core i7-8700B with UHD 630 graphics, Ubuntu 26.04, with a
+  command station and a 4K USB camera.
+- A Raspberry Pi 4 with 8 GB, Raspberry Pi OS 64-bit, with the Raspberry Pi
+  camera module, and earlier a USB camera. No command station.
+- A Kamrui JK06 mini PC, Celeron N5100 with UHD Graphics (24 execution units)
+  and 8 GB, Ubuntu 26.04, with a 1080p USB camera. No command station.
+
+Other hardware may work and has not been tried.
+
+The camera is a USB UVC camera, or a camera served as an MJPEG stream, such as
+the Raspberry Pi camera module through mediamtx
+([The Raspberry Pi camera with mediamtx](https://github.com/rails49/occupancy-service#the-raspberry-pi-camera-with-mediamtx)).
+
+RAM and disk used with every stack the computer can run running and the
+occupancy service scoring:
+
+| Computer | Stacks running | RAM used | Docker disk | Release |
+| --- | --- | --- | --- | --- |
+| 2018 Mac mini | control, dccex, JMRI, occupancy, installation | 2.8 GiB | 7.2 GB | 2026.11.5 |
+| Raspberry Pi 4 | untested | untested | untested | untested |
+| Kamrui JK06, Celeron N5100 | untested | untested | untested | untested |
+
+RAM used is the "used" figure of `free -h`, to 0.1 GiB. Docker disk is the in-use part of
+`docker system df`: images less reclaimable, plus containers and local volumes,
+without build cache, to 0.1 GB. JMRI is always built on the box. On the Mac mini,
+occupancy-service ran at `907a814`, after the release. The Raspberry Pi 4 and
+the mini PC have not been measured with the occupancy service scoring.
+
+The classifier's speed on each computer is in its measurements:
+[the Mac mini](https://github.com/rails49/classifier/blob/main/docs/research/hardware-v2.md),
+[the Raspberry Pi 4 and the mini PC](https://github.com/rails49/classifier/blob/main/docs/research/hardware-v3.md).
+
+A problem on any computer: open an issue in the repository of the stack that
+fails, or in [installation](https://github.com/rails49/installation/issues) if
+unsure.
+
 ## Install
 
-On a computer with a 64-bit Debian-family Linux, amd64 or arm64, such as
-Ubuntu Server or Raspberry Pi OS, on the network the box will serve:
+On a computer as [What a box runs on](#what-a-box-runs-on) describes, on the
+network the box will serve:
 
 ```bash
 curl -fsSL https://rails49.org/install | sudo sh
@@ -874,6 +917,13 @@ curl -fsSL https://github.com/rails49/installation/releases/download/<number>/in
 Each has to reach `/box/` at both printed addresses, have every stack ticked
 and applied, and pass `scripts/probe.sh`
 ([#69](https://github.com/rails49/installation/issues/69) decision 18).
+
+On the Mac mini and the Raspberry Pi 4, with every stack running and the
+occupancy service scoring, run `free -h` and `docker system df`, and round as
+[What a box runs on](#what-a-box-runs-on) says. A row with no figures gets
+them. A row's figures and release are replaced only when a rounded figure
+moves by more than 10%; otherwise the row keeps its older release. The mini
+PC's row stays until someone measures it.
 
 **3. Mark it as a full release.** Edit the release on GitHub and clear "Set as
 a pre-release". A box with pre-releases off is never offered a pre-release,

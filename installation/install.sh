@@ -51,7 +51,7 @@ addresses() {
 # 1. Root, apt, and a box not installed yet.
 [ "$(id -u)" -eq 0 ] || fail "Run this as root: curl -fsSL https://rails49.org/install | sudo sh"
 command -v apt-get >/dev/null ||
-  fail "This computer has no apt. The install script needs a Debian-family Linux, such as Ubuntu Server or Raspberry Pi OS."
+  fail "This computer has no apt. The install script needs a Debian-family Linux, such as Ubuntu or Raspberry Pi OS."
 if [ -e /etc/rails49/box.env ]; then
   echo "This box is installed already. Updates are made on its status page:"
   addresses
