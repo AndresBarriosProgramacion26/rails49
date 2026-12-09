@@ -32,9 +32,9 @@ def fetch(remote: str, ref: str | None, cache: Path) -> Corpus:
     The fetch takes commits and trees, then only the files under ``archives/``
     of the one commit. The checkout's ``.git`` is dropped. A checkout is moved
     into place only when complete."""
-    held = None if ref is None else _held(cache, ref)
-    if held is not None:
-        return _corpus(held, cache / held / "archives")
+    cached = None if ref is None else _cached(cache, ref)
+    if cached is not None:
+        return _corpus(cached, cache / cached / "archives")
 
     cache.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".fetch-", dir=cache))
@@ -69,16 +69,16 @@ def _corpus(commit: str, archives: Path) -> Corpus:
     return Corpus(commit, archives, listed.read_text(encoding="utf-8").splitlines())
 
 
-def _held(cache: Path, ref: str) -> str | None:
+def _cached(cache: Path, ref: str) -> str | None:
     """The one commit in ``cache`` whose hash starts with ``ref``, if there is one."""
     if not cache.is_dir():
         return None
-    held = [
+    commits = [
         p.name
         for p in cache.iterdir()
         if re.fullmatch(r"[0-9a-f]{40}", p.name) and p.name.startswith(ref)
     ]
-    return held[0] if len(held) == 1 else None
+    return commits[0] if len(commits) == 1 else None
 
 
 def _git(cwd: Path, *args: str) -> str:
