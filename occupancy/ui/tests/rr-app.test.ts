@@ -164,6 +164,18 @@ describe('rr-app', () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
+  it("opens a scored-positions file through the editor from the rail's Review group (#440)", async () => {
+    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+    (el as any)._open(archive);
+    await el.updateComplete;
+    const editor = el.renderRoot.querySelector('rr-editor-view')!;
+    const open = vi.spyOn(editor, 'openScoredPositions').mockImplementation(() => {});
+
+    pressCommand(el.renderRoot.querySelector<LookCommand>('#scored-positions-open')!);
+
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   describe('toasts show their message as text (#264)', () => {
     const MARKUP = '<img src=x onerror=alert(1)>';
 

@@ -1,7 +1,7 @@
 /**
  * Reads the two files a training run writes for label review: the detector's
  * predictions file and the classifier's scored-positions file. Their fields
- * are `docs/FINDINGS.md`'s. No DOM.
+ * are `docs/SYSTEM.md` § Findings files'. No DOM.
  */
 
 import type { Detection } from '@rails49/detector';

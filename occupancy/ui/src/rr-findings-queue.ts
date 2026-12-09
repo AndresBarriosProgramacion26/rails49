@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
-import { KIND_COLOR, KIND_LABEL, describeFinding } from './diagnostics.js';
+import { FINDING_COLOR, FINDING_LABEL, describeQueuedFinding } from './findingsQueue.js';
 import type { QueuedFinding } from './findingsQueue.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
@@ -12,14 +12,25 @@ export interface FindingsStepDetail {
   readonly delta: 1 | -1;
 }
 
+/** What the bar says of one open findings file. */
+export interface FindingsFileSummary {
+  /** What the file is, such as `Predictions`. */
+  readonly name: string;
+  /** The file's r49 commit; `null` for a run from a local path. */
+  readonly r49Commit: string | null;
+  /** The file's entries for other archives. */
+  readonly elsewhere: number;
+}
+
 /**
- * The editor's bar for an open findings file (#439): the file's r49 commit and
- * its entries for other archives, the current finding's kind, score and
- * description, and the step back and on. The editor decides what a step does.
+ * The editor's bar for the open findings files (#439, #440): each file's r49
+ * commit and its entries for other archives, the current finding's kind,
+ * score and description, and the step back and on. The editor decides what a
+ * step does.
  *
  * **Properties:** `finding` (the current one, or `null` on an image with
- * none), `position` (its place in the queue, from 1), `total`, `r49Commit`,
- * `elsewhere`, `canPrevious`, `canNext`.
+ * none), `position` (its place in the queue, from 1), `total`, `files` (one
+ * `FindingsFileSummary` per open file), `canPrevious`, `canNext`.
  *
  * @fires rr-findings-step - `FindingsStepDetail`, from the buttons, the arrow
  *   keys, `j` and `k`.
@@ -29,8 +40,7 @@ export class RRFindingsQueue extends LitElement {
   @property({ attribute: false }) finding: QueuedFinding | null = null;
   @property({ attribute: false }) position = 0;
   @property({ attribute: false }) total = 0;
-  @property({ attribute: false }) r49Commit: string | null = null;
-  @property({ attribute: false }) elsewhere = 0;
+  @property({ attribute: false }) files: readonly FindingsFileSummary[] = [];
   @property({ attribute: false }) canPrevious = false;
   @property({ attribute: false }) canNext = false;
 
@@ -66,6 +76,11 @@ export class RRFindingsQueue extends LitElement {
       .score {
         margin: 0 0.5rem;
         font-family: var(--sl-font-mono);
+      }
+
+      .files {
+        display: flex;
+        flex-direction: column;
       }
 
       .file,
@@ -104,24 +119,24 @@ export class RRFindingsQueue extends LitElement {
     );
   }
 
-  private _renderFile() {
-    const commit = this.r49Commit ? `r49 ${this.r49Commit.slice(0, 7)}` : 'no r49 commit';
-    const other = this.elsewhere === 1 ? 'entry' : 'entries';
-    return html`<span class="file" title=${this.r49Commit ?? ''}>
-      Predictions from ${commit} · ${this.elsewhere} ${other} for other archives
+  private _renderFile(file: FindingsFileSummary) {
+    const commit = file.r49Commit ? `r49 ${file.r49Commit.slice(0, 7)}` : 'no r49 commit';
+    const other = file.elsewhere === 1 ? 'entry' : 'entries';
+    return html`<span class="file" title=${file.r49Commit ?? ''}>
+      ${file.name} from ${commit} · ${file.elsewhere} ${other} for other archives
     </span>`;
   }
 
   render() {
     const finding = this.finding;
-    const kind = finding ? `--kind:${KIND_COLOR[finding.kind]}` : '';
+    const kind = finding ? `--kind:${FINDING_COLOR[finding.kind]}` : '';
     return html`<div class="bar" style="${kind}">
-      ${this._renderFile()}
+      <span class="files">${this.files.map(file => this._renderFile(file))}</span>
       <span class="finding">
         ${finding
-          ? html`<span class="kind">${KIND_LABEL[finding.kind]}</span
+          ? html`<span class="kind">${FINDING_LABEL[finding.kind]}</span
               ><span class="score">score ${finding.score.toFixed(2)}</span
-              ><span class="description">${describeFinding(finding.match)}</span>`
+              ><span class="description">${describeQueuedFinding(finding)}</span>`
           : this.total > 0
             ? 'No findings on this image.'
             : 'No findings for this archive.'}

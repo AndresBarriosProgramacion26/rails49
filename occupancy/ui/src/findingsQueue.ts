@@ -1,21 +1,33 @@
 /**
- * The queue of findings for the open archive: the places where a run's model
- * and the labels as they are now disagree, worst first. No DOM.
+ * The queue of findings for the open archive: the places where a run's models
+ * and the labels disagree, worst first. No DOM.
  *
  * The detector's boxes come from a predictions file (`findingsFiles.ts`) and
  * are matched with the diagnostics view's matcher (`diagnostics.ts`) at the
- * file's confidence threshold. `docs/UI.md` § The editor steps through a
+ * file's confidence threshold, against the labels as they are now. The
+ * classifier's scores come from a scored-positions file and are compared with
+ * the labels the run derived. `docs/UI.md` § The editor steps through a
  * findings file says how the editor uses it.
  */
 
 import { getDPT } from '@rails49/r49';
 import type { CarLabel, ManifestData } from '@rails49/r49';
-import type { Detection } from '@rails49/detector';
+import type { Detection, Frame } from '@rails49/detector';
 import { polygonIoU } from '@rails49/detector';
-import { MATCH_IOU, diagnoseImage, normalizedBoxCorners } from './diagnostics.js';
+import {
+  KIND_COLOR,
+  KIND_LABEL,
+  MATCH_IOU,
+  boundsAround,
+  describeFinding,
+  diagnoseImage,
+  findingBounds,
+  normalizedBoxCorners,
+} from './diagnostics.js';
 import type { Finding, FindingKind } from './diagnostics.js';
-import type { Predictions } from './findingsFiles.js';
-import { carCorners } from './geometry.js';
+import type { Predictions, ScoredPosition, ScoredPositions } from './findingsFiles.js';
+import { carCorners, carCovering } from './geometry.js';
+import type { Rect } from './geometry.js';
 
 /** The detector's kinds of finding. A duplicate is not one. */
 export type DetectorFindingKind = Extract<FindingKind, 'missed' | 'phantom' | 'pose-off'>;
@@ -35,8 +47,79 @@ export interface DetectorFinding {
   readonly match: Finding;
 }
 
+/** The classifier's kinds of finding. */
+export type ClassifierFindingKind = 'false-clear' | 'false-occupied';
+
+/**
+ * A stretch of track where the classifier's scores and the labels the run
+ * derived disagree: consecutive positions on one track, of one kind.
+ */
+export interface ClassifierFinding {
+  readonly model: 'classifier';
+  /**
+   * A false clear scores below the file's threshold where the label is
+   * occupied; a false occupied at or above it where the label is clear.
+   */
+  readonly kind: ClassifierFindingKind;
+  readonly filename: string;
+  /**
+   * In 0 to 1, higher first: the distance of the stretch's worst position's
+   * score from its label, 1 for occupied and 0 for clear.
+   */
+  readonly score: number;
+  /** The track's index in the layout's `tracks`. */
+  readonly track: number;
+  /** The stretch's positions from the file, in order along the track. */
+  readonly positions: readonly ScoredPosition[];
+  /**
+   * The image's car labels whose box holds one of the positions, in the
+   * manifest the queue was made from. {@link strike} compares them.
+   */
+  readonly labels: readonly CarLabel[];
+}
+
 /** One finding in the queue. */
-export type QueuedFinding = DetectorFinding;
+export type QueuedFinding = DetectorFinding | ClassifierFinding;
+
+/** Each kind's name. */
+export const FINDING_LABEL: Readonly<Record<QueuedFinding['kind'], string>> = {
+  missed: KIND_LABEL.missed,
+  phantom: KIND_LABEL.phantom,
+  'pose-off': KIND_LABEL['pose-off'],
+  'false-clear': 'False clear',
+  'false-occupied': 'False occupied',
+};
+
+/**
+ * Each kind's colour, `KIND_COLOR`'s for the detector's. A false clear takes
+ * a miss's and a false occupied a phantom's.
+ */
+export const FINDING_COLOR: Readonly<Record<QueuedFinding['kind'], string>> = {
+  missed: KIND_COLOR.missed,
+  phantom: KIND_COLOR.phantom,
+  'pose-off': KIND_COLOR['pose-off'],
+  'false-clear': KIND_COLOR.missed,
+  'false-occupied': KIND_COLOR.phantom,
+};
+
+/** One line of prose for a finding. */
+export function describeQueuedFinding(finding: QueuedFinding): string {
+  if (finding.model === 'detector') return describeFinding(finding.match);
+  const count = finding.positions.length;
+  const positions = count === 1 ? '1 position' : `${count} positions`;
+  return finding.kind === 'false-clear'
+    ? `Scored clear where the labels say occupied — ${positions}`
+    : `Scored occupied where the labels say clear — ${positions}`;
+}
+
+/**
+ * The zoom for a finding: `findingBounds` of a detector finding, and the same
+ * padding around a classifier finding's positions.
+ */
+export function queuedFindingBounds(finding: QueuedFinding, dpt: number, frame: Frame): Rect {
+  if (finding.model === 'detector') return findingBounds(finding.match, dpt, frame);
+  return boundsAround(finding.positions.map(position => position.point), dpt, frame);
+}
 
 /** One image's findings, in order of score. */
 export interface QueuedImage {
@@ -49,30 +132,79 @@ export interface FindingsQueue {
   readonly images: readonly QueuedImage[];
   /** How many entries of the predictions file are for other archives. */
   readonly predictionsElsewhere: number;
+  /** How many entries of the scored-positions file are for other archives. */
+  readonly scoredPositionsElsewhere: number;
 }
 
-/** The findings files open beside the archive. */
+/** The findings files open beside the archive: at most one of each model. */
 export interface FindingsFiles {
   readonly predictions: Predictions | null;
+  readonly scoredPositions: ScoredPositions | null;
 }
 
 /**
- * The queue for `manifest` from the open files.
+ * The queue for `manifest` from the open files. The two models' findings are
+ * listed side by side, never merged with each other.
  *
  * An entry of this archive for an image it no longer holds gives nothing.
  * An archive whose DPT does not resolve gives no findings.
+ *
+ * @param struck Keys of classifier findings struck for the session, from
+ *               {@link strike}. They are left out.
  */
-export function findingsQueue(manifest: ManifestData, files: FindingsFiles): FindingsQueue {
-  const predictions = files.predictions;
-  if (!predictions) return { images: [], predictionsElsewhere: 0 };
-
-  const entries = predictions.images.filter(entry => entry.archive === manifest.id);
-  const predictionsElsewhere = predictions.images.length - entries.length;
+export function findingsQueue(
+  manifest: ManifestData,
+  files: FindingsFiles,
+  struck: ReadonlySet<string> = new Set()
+): FindingsQueue {
+  const ofArchive = <T extends { readonly archive: string }>(entries: readonly T[] = []) =>
+    entries.filter(entry => entry.archive === manifest.id);
+  const predicted = ofArchive(files.predictions?.images);
+  const scored = ofArchive(files.scoredPositions?.images);
+  const predictionsElsewhere = (files.predictions?.images.length ?? 0) - predicted.length;
+  const scoredPositionsElsewhere =
+    (files.scoredPositions?.images.length ?? 0) - scored.length;
   const dpt = getDPT(manifest);
-  if (dpt === null) return { images: [], predictionsElsewhere };
+  if (dpt === null) return { images: [], predictionsElsewhere, scoredPositionsElsewhere };
 
   const labelsOf = new Map(manifest.images.map(image => [image.filename, image]));
-  const images: QueuedImage[] = [];
+  const findingsOf = new Map<string, QueuedFinding[]>();
+  const add = (finding: QueuedFinding) => {
+    const findings = findingsOf.get(finding.filename);
+    if (findings) findings.push(finding);
+    else findingsOf.set(finding.filename, [finding]);
+  };
+  if (files.predictions) {
+    detectorFindings(files.predictions, predicted, labelsOf, dpt).forEach(add);
+  }
+  if (files.scoredPositions) {
+    for (const entry of scored) {
+      const image = labelsOf.get(entry.filename);
+      if (!image) continue;
+      for (const finding of classifierFindings(files.scoredPositions.threshold, entry.tracks)) {
+        const found = { ...finding, filename: image.filename };
+        if (struck.has(stretchKey(found))) continue;
+        add({ ...found, labels: labelsUnder(found, image.labels, dpt) });
+      }
+    }
+  }
+
+  const images: QueuedImage[] = [...findingsOf].map(([filename, findings]) => ({
+    filename,
+    findings: findings.sort((a, b) => b.score - a.score),
+  }));
+  images.sort((a, b) => b.findings[0].score - a.findings[0].score);
+  return { images, predictionsElsewhere, scoredPositionsElsewhere };
+}
+
+/** The detector's findings on this archive's entries, matched against the labels as they are now. */
+function detectorFindings(
+  predictions: Predictions,
+  entries: Predictions['images'],
+  labelsOf: ReadonlyMap<string, ManifestData['images'][number]>,
+  dpt: number
+): DetectorFinding[] {
+  const findings: DetectorFinding[] = [];
   for (const entry of entries) {
     const image = labelsOf.get(entry.filename);
     if (!image) continue;
@@ -83,7 +215,6 @@ export function findingsQueue(manifest: ManifestData, files: FindingsFiles): Fin
       detections: entry.boxes.filter(box => box.confidence >= predictions.confidenceThreshold),
       dpt,
     });
-    const findings: DetectorFinding[] = [];
     for (const match of diagnosed.findings) {
       if (match.kind !== 'missed' && match.kind !== 'phantom' && match.kind !== 'pose-off') continue;
       const score =
@@ -92,12 +223,107 @@ export function findingsQueue(manifest: ManifestData, files: FindingsFiles): Fin
           : match.detection!.confidence;
       findings.push({ model: 'detector', kind: match.kind, filename: image.filename, score, match });
     }
-    if (findings.length === 0) continue;
-    findings.sort((a, b) => b.score - a.score);
-    images.push({ filename: image.filename, findings });
   }
-  images.sort((a, b) => b.findings[0].score - a.findings[0].score);
-  return { images, predictionsElsewhere };
+  return findings;
+}
+
+/**
+ * The stretches of one image's tracks where a position's score is on the other
+ * side of `threshold` from its label. A stretch ends at a gap in `alongG`, at
+ * a position that agrees, and at a change of kind.
+ */
+function classifierFindings(
+  threshold: number,
+  tracks: ScoredPositions['images'][number]['tracks']
+): Omit<ClassifierFinding, 'filename' | 'labels'>[] {
+  const findings: Omit<ClassifierFinding, 'filename' | 'labels'>[] = [];
+  for (const { track, positions } of tracks) {
+    let stretch: ScoredPosition[] = [];
+    let kind: ClassifierFindingKind | null = null;
+    const close = () => {
+      if (kind === null) return;
+      const distances = stretch.map(p => (p.label === 'occupied' ? 1 - p.score : p.score));
+      findings.push({
+        model: 'classifier',
+        kind,
+        score: Math.max(...distances),
+        track,
+        positions: stretch,
+      });
+    };
+    for (const position of positions) {
+      const called = position.score >= threshold ? 'occupied' : 'clear';
+      const next: ClassifierFindingKind | null =
+        called === position.label
+          ? null
+          : position.label === 'occupied'
+            ? 'false-clear'
+            : 'false-occupied';
+      const last = stretch[stretch.length - 1];
+      if (next !== null && next === kind && last.alongG + 1 === position.alongG) {
+        stretch.push(position);
+        continue;
+      }
+      close();
+      kind = next;
+      stretch = [position];
+    }
+    close();
+  }
+  return findings;
+}
+
+/** Names a classifier finding across queues: its image, its track and where the stretch starts. */
+function stretchKey(finding: Pick<ClassifierFinding, 'filename' | 'track' | 'positions'>): string {
+  return JSON.stringify([finding.filename, finding.track, finding.positions[0].alongG]);
+}
+
+/** The labels whose box holds one of the stretch's positions. */
+function labelsUnder(
+  finding: Pick<ClassifierFinding, 'positions'>,
+  labels: readonly CarLabel[],
+  dpt: number
+): CarLabel[] {
+  return labels.filter(label =>
+    finding.positions.some(
+      position =>
+        carCovering({ cars: [label], sensors: [], calibrationPoints: [], dpt }, position.point) !==
+        null
+    )
+  );
+}
+
+/** A label's id, class and ends, for comparing two labels by value. */
+function labelValue(label: CarLabel): string {
+  return JSON.stringify([label.id, label.class, label.p0.x, label.p0.y, label.p1.x, label.p1.y]);
+}
+
+/**
+ * `struck` with the keys added of the classifier findings in `queue` that have
+ * a label under them changed in `manifest`: added, moved, deleted or given
+ * another class. The file's scores are not computed again, so a finding stays
+ * struck for the session, even once the label is back.
+ */
+export function strike(
+  queue: FindingsQueue,
+  manifest: ManifestData,
+  struck: ReadonlySet<string> = new Set()
+): Set<string> {
+  const result = new Set(struck);
+  const dpt = getDPT(manifest);
+  if (dpt === null) return result;
+  const labelsOf = new Map(manifest.images.map(image => [image.filename, image.labels]));
+  for (const { findings } of queue.images) {
+    for (const finding of findings) {
+      if (finding.model !== 'classifier') continue;
+      const labels = labelsOf.get(finding.filename);
+      if (!labels) continue;
+      const before = finding.labels.map(labelValue).sort().join();
+      const now = labelsUnder(finding, labels, dpt).map(labelValue).sort().join();
+      if (before !== now) result.add(stretchKey(finding));
+    }
+  }
+  return result;
 }
 
 /** The highest confidence of a box the matcher would pair with `label`, or `floor`. */

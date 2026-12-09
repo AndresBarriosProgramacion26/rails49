@@ -16,7 +16,8 @@ import type { TrackHover, TrackPreview } from './trackChain.js';
  * must be used together: `trackMarkerStyles` in the host's `static styles`,
  * `renderTrack` once per stored track, `renderPendingTrack` for the line
  * a track chain is tracing or a drag is changing, and `renderTrackCues`
- * over them for what follows the pointer.
+ * over them for what follows the pointer. `renderStretch` draws a classifier
+ * finding's stretch over the tracks (#440).
  *
  * The rails are what the person compares with the photograph. They are drawn
  * at ±G/2, where the inner faces of the rails are.
@@ -67,6 +68,15 @@ export const trackMarkerStyles: CSSResult = css`
   .track-insert {
     opacity: 0.5;
   }
+
+  .stretch polyline {
+    fill: none;
+    stroke: var(--track-ink);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.6;
+    pointer-events: none;
+  }
 `;
 
 /** The sizes a track is drawn at: the DPT the rails are spaced by, and screen-constant strokes. */
@@ -93,6 +103,12 @@ export interface TrackCues {
   readonly preview: TrackPreview | null;
   /** What the pointer is over with no line traced, or null. */
   readonly hover: TrackHover | null;
+}
+
+/** A classifier finding's stretch of track (#440): its positions' points, and the ink of its kind. */
+export interface Stretch {
+  readonly points: readonly Point[];
+  readonly ink: string;
 }
 
 function polyline(points: readonly Point[]): string {
@@ -171,6 +187,18 @@ export function renderTrackCues(cues: TrackCues, size: TrackSymbolSize): SVGTemp
   }${hover?.kind === 'end' ? svg`<g class="track">${renderRing(hover.at, size, hover.square)}</g>` : ''}${
     hover?.kind === 'insert' ? svg`<g class="track track-insert">${renderDot(hover.at, size, 'click', false)}</g>` : ''
   }`;
+}
+
+/**
+ * A stretch: a line through its points, a gauge wide, or four strokes wide
+ * with no gauge. One point is a line of no length, which the round cap draws
+ * as a dot.
+ */
+export function renderStretch(stretch: Stretch, size: TrackSymbolSize): SVGTemplateResult {
+  const points = stretch.points.length === 1 ? [stretch.points[0], stretch.points[0]] : stretch.points;
+  return svg`<g class="stretch" style="--track-ink:${stretch.ink}">
+    <polyline points="${polyline(points)}" stroke-width="${size.dpt ?? 4 * size.strokePx}" />
+  </g>`;
 }
 
 function renderLine(

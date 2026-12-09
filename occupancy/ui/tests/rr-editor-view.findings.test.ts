@@ -49,6 +49,37 @@ function predictionsFile(commit: string | null = COMMIT, format = 'predictions-1
   });
 }
 
+/**
+ * A scored-positions file: a false occupied on c.jpg at x 100 to 120 on the
+ * track, scored above every phantom, and one entry elsewhere.
+ */
+function scoredPositionsFile(commit: string | null = null, falseOccupied = 0.95) {
+  const entry = (archive: string, image: string, along: number[], score: number[]) => ({
+    archive,
+    image,
+    tracks: [
+      {
+        track: 0,
+        along_g: along,
+        x: along.map(a => a * 10),
+        y: along.map(() => 500),
+        occupied: along.map(() => 0),
+        score,
+      },
+    ],
+  });
+  return JSON.stringify({
+    format: 'scored-positions-1',
+    r49_commit: commit,
+    threshold: 0.5,
+    patch: { across_g: 3, along_g: 6 },
+    images: [
+      entry('archive', 'c.jpg', [9, 10, 11, 12, 13], [0.1, falseOccupied, 0.8, 0.7, 0.2]),
+      entry('other', 'c.jpg', [10], [0.9]),
+    ],
+  });
+}
+
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('rr-editor-view with a predictions file (#439)', () => {
@@ -93,14 +124,18 @@ describe('rr-editor-view with a predictions file (#439)', () => {
    * Opens `text` through the editor's file picker: the click on the input it
    * makes is intercepted, and the file put on it.
    */
-  async function open(el: RREditorView, text: string) {
+  async function open(
+    el: RREditorView,
+    text: string,
+    picker: 'openPredictions' | 'openScoredPositions' = 'openPredictions'
+  ) {
     const inputs: HTMLInputElement[] = [];
     const click = vi
       .spyOn(HTMLInputElement.prototype, 'click')
       .mockImplementation(function (this: HTMLInputElement) {
         inputs.push(this);
       });
-    el.openPredictions();
+    el[picker]();
     click.mockRestore();
 
     // jsdom's `File` may lack `text`, which is how the editor reads it.
@@ -134,8 +169,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     await open(el, predictionsFile());
 
     const queue = queueOf(el)!;
-    expect(queue.r49Commit).to.equal(COMMIT);
-    expect(queue.elsewhere).to.equal(2);
+    expect(queue.files).to.deep.equal([{ name: 'Predictions', r49Commit: COMMIT, elsewhere: 2 }]);
     expect(queue.total).to.equal(3);
     expect(queue.position).to.equal(1);
     expect(queue.finding?.kind).to.equal('phantom');
@@ -193,8 +227,87 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
     await open(el, predictionsFile(null));
 
-    expect(queueOf(el)!.r49Commit).to.equal(null);
+    expect(queueOf(el)!.files).to.deep.equal([
+      { name: 'Predictions', r49Commit: null, elsewhere: 2 },
+    ]);
     expect(el.shadowRoot!.querySelector('.findings-refusal')).to.equal(null);
+  });
+
+  it('holds a file of each model at once, each with its r49 commit and count', async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+
+    await open(el, scoredPositionsFile(), 'openScoredPositions');
+
+    const queue = queueOf(el)!;
+    expect(queue.files).to.deep.equal([
+      { name: 'Predictions', r49Commit: COMMIT, elsewhere: 2 },
+      { name: 'Scored positions', r49Commit: null, elsewhere: 1 },
+    ]);
+    expect(queue.total).to.equal(4);
+  });
+
+  it('replaces the open scored-positions file with the next one, and keeps the predictions', async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+    await open(el, scoredPositionsFile(), 'openScoredPositions');
+
+    await open(el, scoredPositionsFile(COMMIT, 0.6), 'openScoredPositions');
+
+    const queue = queueOf(el)!;
+    expect(queue.files.map(file => file.r49Commit)).to.deep.equal([COMMIT, COMMIT]);
+    expect(queue.total).to.equal(4);
+    expect(queue.position).to.equal(1);
+    expect(queue.finding?.score).to.equal(0.9);
+  });
+
+  it('refuses a scored-positions file in another format, and keeps the predictions', async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+
+    await open(el, predictionsFile(), 'openScoredPositions');
+
+    expect(queueOf(el)!.files.map(file => file.name)).to.deep.equal(['Predictions']);
+    const refusal = el.shadowRoot!.querySelector('.findings-refusal')!;
+    expect(refusal.textContent).to.contain('The scored-positions file was not opened');
+    expect(refusal.textContent).to.contain('format "predictions-1"');
+  });
+
+  it('shows a classifier finding as a stretch of track, with the zoom framing it', async () => {
+    const el = await mount();
+
+    await open(el, scoredPositionsFile(), 'openScoredPositions');
+
+    expect(el.session!.image?.filename).to.equal('c.jpg');
+    const queue = queueOf(el)!;
+    expect(queue.finding?.kind).to.equal('false-occupied');
+    expect(queue.finding?.score).to.equal(0.95);
+    const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+    expect(viewer.stretch?.points).to.deep.equal([
+      { x: 100, y: 500 },
+      { x: 110, y: 500 },
+      { x: 120, y: 500 },
+    ]);
+    expect(viewer.detections).to.have.length(0);
+    const zoom = viewer.zoom!;
+    expect(zoom.x).to.be.below(100);
+    expect(zoom.x + zoom.width).to.be.above(120);
+    expect(zoom.y).to.be.below(500);
+    expect(zoom.y + zoom.height).to.be.above(500);
+  });
+
+  it('strikes a classifier finding once a car is labelled under it', async () => {
+    const el = await mount();
+    await open(el, scoredPositionsFile(), 'openScoredPositions');
+    el.session!.selectTool('car');
+
+    await clickAt(el, { x: 90, y: 500 });
+    await clickAt(el, { x: 130, y: 500 });
+    expect(el.session!.image?.labels).to.have.length(1);
+
+    expect(queueOf(el)!.total).to.equal(0);
+    expect(queueOf(el)!.finding).to.equal(null);
+    expect(el.shadowRoot!.querySelector('rr-viewer')!.stretch).to.equal(null);
   });
 
   it('keeps the editing tools live: a car labelled under a phantom takes it out of the queue', async () => {

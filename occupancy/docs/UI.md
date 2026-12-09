@@ -1230,23 +1230,37 @@ implementation:
 
 ## The editor steps through a findings file (#439)
 
-A person who labels opens a run's predictions file (`../docs/SYSTEM.md` § Findings files) beside
-the archive and steps from finding to finding with every editing tool live.
+A person who labels opens a run's predictions file, its scored-positions file, or both
+(`../docs/SYSTEM.md` § Findings files) beside the archive and steps from finding to finding with
+every editing tool live.
 
 `findingsQueue.ts` makes the queue and holds no DOM. `findingsQueue` takes the manifest and the open
 files:
 
-* It keeps the file's entries whose `archive` is the manifest's `id`, and counts the rest
-  (`predictionsElsewhere`). An entry for an image the archive does not hold gives nothing.
-* It matches each image's boxes at or above the file's `confidence_threshold` against the labels as
-  they are now, with `diagnostics.ts`'s `diagnoseImage`. A miss, a phantom and a pose-off are
-  findings; an agreed box and a duplicate are not. An archive whose DPT does not resolve has none.
+* It keeps each file's entries whose `archive` is the manifest's `id`, and counts the rest
+  (`predictionsElsewhere`, `scoredPositionsElsewhere`). An entry for an image the archive does not
+  hold gives nothing. An archive whose DPT does not resolve has no findings.
+* It matches each image's boxes at or above the predictions file's `confidence_threshold` against the
+  labels as they are now, with `diagnostics.ts`'s `diagnoseImage`. A miss, a phantom and a pose-off
+  are findings; an agreed box and a duplicate are not.
 * A phantom's and a pose-off's score is the box's confidence. A miss's is 1 minus the highest
   confidence of any box in the file, below the threshold too, that the matcher would pair with the
   label (width-normalized IoU at least `MATCH_IOU`). With no such box the highest is taken as the
   file's `confidence_floor`, since the file holds nothing below it.
-* Images go in order of their highest-scoring finding, and findings within an image in order of
-  score.
+* From the scored-positions file (#440) it lists a position whose score is on the other side of the
+  file's `threshold` from the label the run derived: a false clear scores below it on an occupied
+  position, a false occupied at or above it on a clear one. Consecutive such positions of one kind
+  on one track are one stretch, and one finding; a gap in `along_g` or another track starts a new
+  one. A stretch's score is the distance of its worst position's score from its label, 1 for
+  occupied and 0 for clear. The file's scores are compared with the file's labels, not with the
+  labels as they are now.
+* A classifier finding carries its track, its positions from the file, and the car labels under it:
+  those whose box, at the archive's DPT, holds one of its positions. `strike` compares those labels
+  with the manifest as it is now. A finding with a label under it added, moved, deleted or given
+  another class is struck: `findingsQueue` leaves it out for the session, even once the label is
+  back.
+* Images go in order of their highest-scoring finding of either model, and findings within an image
+  in order of score. The two models' findings are never merged with each other.
 
 A `QueuePlace` is the image on screen, its current finding, and the rank the image holds or last
 held in the queue. `settle` puts the place on the image on screen after the queue or the image
@@ -1256,16 +1270,21 @@ to the image before's last. From an image outside the queue, which is where an i
 finding was fixed ends up, a step on goes to the image now at its old rank and a step back to the
 one before.
 
-`rr-editor-view` holds the open file and the place, and makes the queue on every update, so an edit
-that ends a finding takes it out at once. Whenever the current finding changes, by a step, an image
-chosen from the strip or an edit, the zoom is set to `findingBounds` of it, the diagnostics view's
-framing of label and box together. The viewer draws the labels as usual, plus the finding's box in
-its kind's colour from `KIND_COLOR`, and a missed label in the miss colour. `rr-findings-queue`
-shows the file's r49 commit, its count for other archives, the finding's kind, score and
-description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens the
-file. A file the reader refuses closes the open one and its error stays in a bar until the next file
-is opened. The file stays open when the archive is replaced, and is closed when the editor leaves,
-on a switch to another view.
+`rr-editor-view` holds at most one file of each model, the struck findings and the place. On every
+update it strikes against the last queue and makes the queue again, so an edit that ends a finding
+takes it out at once. Whenever the current finding changes, by a step, an image chosen from the strip
+or an edit, the zoom is set to `queuedFindingBounds` of it: for a detector finding the diagnostics
+view's framing of label and box together, and for a classifier finding the same padding around the
+stretch's positions. The viewer draws the labels as usual, plus a detector finding's box in its
+kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a classifier finding's
+stretch as a line a gauge wide along its positions. A false clear takes the miss colour and a false
+occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows each open file's r49 commit
+and its count for other archives, the finding's kind, score and description, and steps with its
+buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens either file. A file opened replaces the
+one of its model, and a scored-positions file starts with no finding struck. A file the reader
+refuses closes the open one of its model, and its error stays in a bar until the next file is
+opened. The files stay open when the archive is replaced, which forgets the struck findings, and are
+closed when the editor leaves, on a switch to another view.
 
 The diagnostics view does not change. That a finding lands on the pixel it names and that the zoom
 frames it is checked by hand.

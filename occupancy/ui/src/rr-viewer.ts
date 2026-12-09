@@ -14,8 +14,8 @@ import {
   carMarkerStyles,
 } from './carMarker.js';
 import type { CarSymbolSize, CarWarning, PendingCar } from './carMarker.js';
-import { renderTrack, renderPendingTrack, renderTrackCues, trackMarkerStyles } from './trackMarker.js';
-import type { TrackCues, TrackSymbolSize } from './trackMarker.js';
+import { renderTrack, renderPendingTrack, renderStretch, renderTrackCues, trackMarkerStyles } from './trackMarker.js';
+import type { Stretch, TrackCues, TrackSymbolSize } from './trackMarker.js';
 import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
 import type { RulerDrawing } from './rulerMarker.js';
 import type { Track } from './track.js';
@@ -491,6 +491,12 @@ export class RrViewer extends LitElement {
    * dots when none is traced, and the preview or hover at the pointer.
    */
   @property({ attribute: false }) trackCues: TrackCues | null = null;
+  /**
+   * A classifier finding's stretch of track, or `null` (#440). The editor
+   * passes the current finding's while a findings file is open. View state,
+   * like `pendingCar`.
+   */
+  @property({ attribute: false }) stretch: Stretch | null = null;
   /**
    * Whether tracks show their rails and click dots, or the centerline
    * alone. The editor sets it while the track tool is chosen.
@@ -1029,6 +1035,7 @@ export class RrViewer extends LitElement {
             ${this.tracks.map(t => renderTrack(t, trackSize, this.highlight?.trackClicks ?? []))}
             ${this.pendingTrack ? renderPendingTrack(this.pendingTrack, trackSize, this.trackCues?.tracing) : ''}
             ${this.trackCues ? renderTrackCues(this.trackCues, trackSize) : ''}
+            ${this.stretch ? renderStretch(this.stretch, trackSize) : ''}
 
             <!-- Cars first: their width rectangles are the only area fills here,
                  so drawing them underneath keeps a crosshair or a sensor placed

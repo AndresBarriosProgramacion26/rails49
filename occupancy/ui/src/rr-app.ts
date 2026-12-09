@@ -1005,6 +1005,12 @@ export class RRApp extends LitElement {
               label="Open Predictions File"
               @look-press=${() => this._editorView?.openPredictions()}
             ></look-command>
+            <look-command
+              id="scored-positions-open"
+              icon="graph-up"
+              label="Open Scored-Positions File"
+              @look-press=${() => this._editorView?.openScoredPositions()}
+            ></look-command>
           </look-group>`
         : nothing}
     `;

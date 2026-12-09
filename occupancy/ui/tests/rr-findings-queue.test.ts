@@ -3,7 +3,7 @@ import { fixture, html, oneEvent } from '@open-wc/testing';
 import type { Detection } from '@rails49/detector';
 import '../src/rr-findings-queue.js';
 import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
-import type { DetectorFinding } from '../src/findingsQueue.js';
+import type { ClassifierFinding, DetectorFinding, QueuedFinding } from '../src/findingsQueue.js';
 
 const BOX: Detection = {
   centre: { x: 50, y: 0 },
@@ -22,8 +22,31 @@ const PHANTOM: DetectorFinding = {
   match: { kind: 'phantom', label: null, detection: BOX, iou: null, deviation: null },
 };
 
+const FALSE_CLEAR: ClassifierFinding = {
+  model: 'classifier',
+  kind: 'false-clear',
+  filename: 'a.jpg',
+  score: 0.71,
+  track: 0,
+  positions: [4, 5, 6].map(alongG => ({
+    alongG,
+    point: { x: alongG * 10, y: 0 },
+    label: 'occupied' as const,
+    score: 0.29,
+  })),
+  labels: [],
+};
+
+const COMMIT = '8d0e41a3b7c2f95e6a1d4c07b3e9f2a5c6d81b40';
+
 function text(el: RRFindingsQueue, selector: string) {
   return el.shadowRoot!.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+}
+
+function texts(el: RRFindingsQueue, selector: string) {
+  return [...el.shadowRoot!.querySelectorAll(selector)].map(node =>
+    node.textContent!.replace(/\s+/g, ' ').trim()
+  );
 }
 
 function press(key: string) {
@@ -31,13 +54,12 @@ function press(key: string) {
 }
 
 describe('rr-findings-queue', () => {
-  async function render(finding: DetectorFinding | null = PHANTOM) {
+  async function render(finding: QueuedFinding | null = PHANTOM) {
     return fixture<RRFindingsQueue>(html`<rr-findings-queue
       .finding=${finding}
       .position=${finding ? 2 : 0}
       .total=${5}
-      .r49Commit=${'8d0e41a3b7c2f95e6a1d4c07b3e9f2a5c6d81b40'}
-      .elsewhere=${3}
+      .files=${[{ name: 'Predictions', r49Commit: COMMIT, elsewhere: 3 }]}
       .canPrevious=${true}
       .canNext=${true}
     ></rr-findings-queue>`);
@@ -46,16 +68,32 @@ describe('rr-findings-queue', () => {
   it("shows the file's r49 commit and its entries for other archives", async () => {
     const el = await render();
 
-    expect(text(el, '.file')).to.contain('8d0e41a');
+    expect(text(el, '.file')).to.contain('Predictions from r49 8d0e41a');
     expect(text(el, '.file')).to.contain('3 entries for other archives');
   });
 
-  it('says when the file was made from no r49 commit', async () => {
+  it('shows each open file', async () => {
     const el = await render();
-    el.r49Commit = null;
+    el.files = [
+      { name: 'Predictions', r49Commit: COMMIT, elsewhere: 3 },
+      { name: 'Scored positions', r49Commit: null, elsewhere: 1 },
+    ];
     await el.updateComplete;
 
-    expect(text(el, '.file')).to.contain('no r49 commit');
+    expect(texts(el, '.file')).to.deep.equal([
+      'Predictions from r49 8d0e41a · 3 entries for other archives',
+      'Scored positions from no r49 commit · 1 entry for other archives',
+    ]);
+  });
+
+  it("shows a classifier finding's kind, score and stretch", async () => {
+    const el = await render(FALSE_CLEAR);
+
+    expect(text(el, '.kind')).to.equal('False clear');
+    expect(text(el, '.score')).to.equal('score 0.71');
+    expect(text(el, '.description')).to.equal(
+      'Scored clear where the labels say occupied — 3 positions'
+    );
   });
 
   it("shows the finding's kind and score, and where it is in the queue", async () => {

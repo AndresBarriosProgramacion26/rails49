@@ -415,6 +415,37 @@ describe('rr-viewer', () => {
     });
   });
 
+  describe('a finding\'s stretch (#440)', () => {
+    it('draws the stretch over the track and under the cars', async () => {
+      const car = {
+        id: 'C1abcdefghi',
+        class: 'stock',
+        provenance: 'human' as const,
+        p0: { x: 100, y: 100 },
+        p1: { x: 300, y: 100 },
+      };
+      const el = await fixture<RrViewer>(html`
+        <rr-viewer
+          .cars=${[car]}
+          .tracks=${[{ nodes: [{ x: 0, y: 100, heading: 0 }, { x: 900, y: 100, heading: 0 }] }]}
+          .stretch=${{ points: [{ x: 100, y: 100 }, { x: 110, y: 100 }], ink: '#ab47bc' }}
+          .dpt=${30}
+          .resolution=${resolution}
+        ></rr-viewer>
+      `);
+
+      const groups = [...el.shadowRoot!.querySelectorAll('g.frame > g')];
+      const at = (cls: string) => groups.findIndex(g => g.classList.contains(cls));
+      expect(at('track')).to.be.lessThan(at('stretch'));
+      expect(at('stretch')).to.be.lessThan(at('car'));
+    });
+
+    it('draws none by default', async () => {
+      const el = await fixture<RrViewer>(html`<rr-viewer .resolution=${resolution}></rr-viewer>`);
+      expect(el.shadowRoot!.querySelector('.stretch')).to.not.exist;
+    });
+  });
+
   describe('sensor states (L1)', () => {
     const sensors = [{ id: 'S1abcdefghi', x: 100, y: 100 }];
 

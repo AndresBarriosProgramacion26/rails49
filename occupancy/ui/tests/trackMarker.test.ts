@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { render, svg } from 'lit';
-import { renderPendingTrack, renderTrack, renderTrackCues, trackMarkerStyles } from '../src/trackMarker.js';
+import {
+  renderPendingTrack,
+  renderStretch,
+  renderTrack,
+  renderTrackCues,
+  trackMarkerStyles,
+} from '../src/trackMarker.js';
 import type { TrackSymbolSize } from '../src/trackMarker.js';
 import { trackPath } from '../src/track.js';
 import type { Track } from '../src/track.js';
@@ -183,5 +189,26 @@ describe('renderTrackCues (#324)', () => {
     const dot = el.querySelector('.track-insert .click')!;
     expect([dot.getAttribute('cx'), dot.getAttribute('cy')]).toEqual(['250', '102']);
     expect(trackMarkerStyles.cssText).toMatch(/\.track-insert\s*\{[^}]*opacity:\s*0\.5/);
+  });
+});
+
+describe('renderStretch (#440)', () => {
+  it('draws a line through the points a gauge wide, in its ink', () => {
+    const el = renderSvg(
+      renderStretch({ points: [{ x: 100, y: 100 }, { x: 110, y: 101 }], ink: '#ab47bc' }, size)
+    );
+    const line = el.querySelector('.stretch polyline')!;
+    expect(line.getAttribute('points')).toBe('100,100 110,101');
+    expect(line.getAttribute('stroke-width')).toBe('10');
+    expect(el.querySelector('.stretch')!.getAttribute('style')).toBe('--track-ink:#ab47bc');
+  });
+
+  it('draws one point as a line of no length, and a wider stroke with no gauge', () => {
+    const el = renderSvg(
+      renderStretch({ points: [{ x: 100, y: 100 }], ink: '#ab47bc' }, { ...size, dpt: null })
+    );
+    const line = el.querySelector('.stretch polyline')!;
+    expect(line.getAttribute('points')).toBe('100,100 100,100');
+    expect(line.getAttribute('stroke-width')).toBe('8');
   });
 });

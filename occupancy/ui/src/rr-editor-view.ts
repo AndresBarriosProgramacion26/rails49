@@ -32,12 +32,18 @@ import { trackHint } from './trackHint.js';
 import type { TrackCues } from './trackMarker.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import type { RulerDrawing } from './rulerMarker.js';
-import { KIND_COLOR, findingBounds } from './diagnostics.js';
-import { readPredictions } from './findingsFiles.js';
-import type { Predictions } from './findingsFiles.js';
-import { findingAt, findingsQueue, settle, step } from './findingsQueue.js';
-import type { FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
-import type { FindingsStepDetail } from './rr-findings-queue.js';
+import { readPredictions, readScoredPositions } from './findingsFiles.js';
+import {
+  FINDING_COLOR,
+  findingAt,
+  findingsQueue,
+  queuedFindingBounds,
+  settle,
+  step,
+  strike,
+} from './findingsQueue.js';
+import type { FindingsFiles, FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
+import type { FindingsFileSummary, FindingsStepDetail } from './rr-findings-queue.js';
 import { classChoices, rootClass } from './vocabulary.js';
 import type { ClassChoice } from './vocabulary.js';
 import { lookTheme, TURN_HEIGHT_PX } from '@rails49/look';
@@ -340,8 +346,8 @@ function unreadNotice(filenames: readonly string[]): string {
  * (`NotifyDetail`) when a click is refused, and for `NOTICE_MS` with each
  * notice the session sends (`subscribeNotices`). Emits `rr-frame-capture` (no
  * detail) when the camera button is pressed on a service page.
- * `openPredictions()` opens a predictions file and steps through its findings
- * (#439, `findingsQueue.ts`).
+ * `openPredictions()` and `openScoredPositions()` open a findings file of each
+ * model and step through their findings (#439, #440, `findingsQueue.ts`).
  *
  * On a service page (#381) the camera button asks `rr-app` for the service's
  * next frame, and there is no file button. `readOnly` turns authoring off: a
@@ -360,16 +366,16 @@ function unreadNotice(filenames: readonly string[]): string {
  */
 /**
  * Whether two findings name the same place: the same kind on the same image,
- * the same box from the file and the same label by id.
+ * and for the detector the same box from the file and the same label by id,
+ * for the classifier the same stretch from the file.
  */
 function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
   if (a === null || b === null) return a === b;
-  return (
-    a.filename === b.filename &&
-    a.kind === b.kind &&
-    a.match.detection === b.match.detection &&
-    a.match.label?.id === b.match.label?.id
-  );
+  if (a.filename !== b.filename || a.kind !== b.kind) return false;
+  if (a.model === 'detector' && b.model === 'detector') {
+    return a.match.detection === b.match.detection && a.match.label?.id === b.match.label?.id;
+  }
+  return a.model === 'classifier' && b.model === 'classifier' && a.positions === b.positions;
 }
 
 /** What a page on a read-only occupancy service says (#381). `rr-app` toasts it too. */
@@ -466,12 +472,15 @@ export class RREditorView extends LitElement {
    */
   private _viewport: Size = { width: 0, height: 0 };
   /**
-   * The predictions file open beside the archive, or `null` (#439). Kept when
-   * the archive is replaced; the queue is made for each archive in turn.
+   * The findings files open beside the archive, at most one of each model
+   * (#439, #440). Kept when the archive is replaced; the queue is made for
+   * each archive in turn.
    */
-  @state() private _predictions: Predictions | null = null;
-  /** The reader's error for the last file refused, or `null`. */
+  @state() private _files: FindingsFiles = { predictions: null, scoredPositions: null };
+  /** Why the last file was refused, or `null`. */
   @state() private _findingsRefusal: string | null = null;
+  /** Keys of the classifier findings struck in this session (`findingsQueue.ts`'s `strike`). */
+  private _struck: ReadonlySet<string> = new Set();
   /** The queue for the open file and the archive as it is now, made on each update. */
   private _queue: FindingsQueue | null = null;
   /** Where the editor is in {@link _queue}. */
@@ -659,6 +668,9 @@ export class RREditorView extends LitElement {
       this._reading = null;
       // Zoom rects mean nothing on the next archive.
       this._fitZoom();
+      // Classifier findings are struck for one session.
+      this._struck = new Set();
+      this._queue = null;
       this._rulerHeightText = this.session ? String(this.session.ruler.heightMm) : '';
     }
     if (!this.session?.chain) this._cursor = null;
@@ -666,25 +678,29 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * Makes the queue against the labels as they are now, puts the place on the
-   * image on screen, and zooms to the current finding when it is another one
-   * than the zoom was last set to.
+   * Strikes the classifier findings with a label under them changed since the
+   * last queue, makes the queue against the labels as they are now, puts the
+   * place on the image on screen, and zooms to the current finding when it is
+   * another one than the zoom was last set to.
    */
   private _settleQueue() {
     const manifest = this.session?.archive.getManifest();
-    if (!manifest || !this._predictions) {
+    if (!manifest || (!this._files.predictions && !this._files.scoredPositions)) {
       this._queue = null;
       this._place = null;
       this._framed = null;
       return;
     }
-    this._queue = findingsQueue(manifest, { predictions: this._predictions });
+    if (this._queue) this._struck = strike(this._queue, manifest, this._struck);
+    this._queue = findingsQueue(manifest, this._files, this._struck);
     this._place = settle(this._queue, this.session?.image?.filename ?? null, this._place);
     const finding = this._place && findingAt(this._queue, this._place);
     if (!finding || sameFinding(finding, this._framed)) return;
     this._framed = finding;
     const dpt = getDPT(manifest);
-    if (dpt !== null) this._zoom = findingBounds(finding.match, dpt, manifest.camera.resolution);
+    if (dpt !== null) {
+      this._zoom = queuedFindingBounds(finding, dpt, manifest.camera.resolution);
+    }
   }
 
   /**
@@ -692,6 +708,20 @@ export class RREditorView extends LitElement {
    * open. A file the reader refuses closes the one open and shows the error.
    */
   openPredictions() {
+    this._pickFindingsFile('predictions');
+  }
+
+  /**
+   * Opens a scored-positions file from a file picker (#440), as
+   * {@link openPredictions} opens a predictions file. A new file starts with
+   * no finding struck.
+   */
+  openScoredPositions() {
+    this._pickFindingsFile('scoredPositions');
+  }
+
+  /** Picks a file of `model`'s, opens it in place of the one open, and goes to the queue's first finding. */
+  private _pickFindingsFile(model: keyof FindingsFiles) {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
@@ -699,19 +729,27 @@ export class RREditorView extends LitElement {
       const file = input.files?.[0];
       if (!file) return;
       const text = await file.text();
+      const files = this._files;
+      this._queue = null;
+      if (model === 'scoredPositions') this._struck = new Set();
       try {
-        this._predictions = readPredictions(text);
+        this._files =
+          model === 'predictions'
+            ? { ...files, predictions: readPredictions(text) }
+            : { ...files, scoredPositions: readScoredPositions(text) };
         this._findingsRefusal = null;
       } catch (err) {
-        this._predictions = null;
-        this._findingsRefusal = err instanceof Error ? err.message : String(err);
+        this._files = { ...files, [model]: null };
+        const name = model === 'predictions' ? 'predictions' : 'scored-positions';
+        const reason = err instanceof Error ? err.message : String(err);
+        this._findingsRefusal = `The ${name} file was not opened: ${reason}`;
         return;
       }
       this._place = null;
       this._framed = null;
-      const first = this.session && findingsQueue(this.session.archive.getManifest(), {
-        predictions: this._predictions,
-      }).images[0];
+      const first =
+        this.session &&
+        findingsQueue(this.session.archive.getManifest(), this._files, this._struck).images[0];
       if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
     };
     input.click();
@@ -734,16 +772,24 @@ export class RREditorView extends LitElement {
     if (next) this._goTo(next);
   }
 
-  /** The bar for the open file, the refusal of the last one, or nothing. */
+  /** The refusal of the last file, and the bar for the open files. */
   private _renderFindings() {
-    if (this._findingsRefusal) {
-      return html`<div class="findings-refusal">
-        The predictions file was not opened: ${this._findingsRefusal}
-      </div>`;
-    }
+    const refusal = this._findingsRefusal
+      ? html`<div class="findings-refusal">${this._findingsRefusal}</div>`
+      : '';
     const queue = this._queue;
     const place = this._place;
-    if (!queue || !this._predictions) return '';
+    if (!queue) return refusal;
+    const { predictions, scoredPositions } = this._files;
+    const files: FindingsFileSummary[] = [];
+    if (predictions) {
+      const elsewhere = queue.predictionsElsewhere;
+      files.push({ name: 'Predictions', r49Commit: predictions.r49Commit, elsewhere });
+    }
+    if (scoredPositions) {
+      const elsewhere = queue.scoredPositionsElsewhere;
+      files.push({ name: 'Scored positions', r49Commit: scoredPositions.r49Commit, elsewhere });
+    }
     const finding = place && findingAt(queue, place);
     let position = 0;
     let total = 0;
@@ -751,29 +797,36 @@ export class RREditorView extends LitElement {
       if (place && rank < place.rank) position += image.findings.length;
       total += image.findings.length;
     });
-    return html`<rr-findings-queue
+    return html`${refusal}<rr-findings-queue
       .finding=${finding}
       .position=${finding && place ? position + place.finding + 1 : 0}
       .total=${total}
-      .r49Commit=${this._predictions.r49Commit}
-      .elsewhere=${queue.predictionsElsewhere}
+      .files=${files}
       .canPrevious=${place !== null && step(queue, place, -1) !== null}
       .canNext=${place !== null && step(queue, place, 1) !== null}
       @rr-findings-step=${this._onFindingsStep}
     ></rr-findings-queue>`;
   }
 
-  /** The current finding's box and, for a miss, its label's ink, for the viewer. */
+  /**
+   * The current finding's box and, for a miss, its label's ink, or its
+   * stretch, for the viewer.
+   */
   private _findingInks(labels: readonly { readonly id: string }[]) {
     const finding = this._queue && this._place && findingAt(this._queue, this._place);
-    if (!finding) return { detections: [], detectionInks: [], carInks: [] };
-    const ink = KIND_COLOR[finding.kind];
+    const none = { detections: [], detectionInks: [], carInks: [], stretch: null };
+    if (!finding) return none;
+    const ink = FINDING_COLOR[finding.kind];
+    if (finding.model === 'classifier') {
+      return { ...none, stretch: { points: finding.positions.map(p => p.point), ink } };
+    }
     const detection = finding.match.detection;
     const missed = finding.kind === 'missed' ? finding.match.label?.id : undefined;
     return {
       detections: detection ? [detection] : [],
       detectionInks: [ink],
       carInks: labels.map(label => (label.id === missed ? ink : null)),
+      stretch: null,
     };
   }
 
@@ -1776,6 +1829,7 @@ export class RREditorView extends LitElement {
                 .carInks=${inks.carInks}
                 .detections=${inks.detections}
                 .detectionInks=${inks.detectionInks}
+                .stretch=${inks.stretch}
                 .pendingCar=${this._pendingCar()}
                 .tracks=${this._tracks()}
                 .pendingTrack=${this._pendingTrack()}

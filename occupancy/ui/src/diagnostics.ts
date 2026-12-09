@@ -368,7 +368,19 @@ export function findingBounds(
   const points: Point[] = [];
   if (finding.label) points.push(finding.label.p0, finding.label.p1);
   if (finding.detection) points.push(...boxCorners(finding.detection));
+  return boundsAround(points, dpt, frame, aspect);
+}
 
+/**
+ * A rect containing `points`, padded by {@link findingBounds}'s rule, grown to
+ * `aspect` and clamped to frame.
+ */
+export function boundsAround(
+  points: readonly Point[],
+  dpt: number,
+  frame: Frame,
+  aspect = 1.75
+): Rect {
   const width = carWidthPx(dpt);
   const xs = points.map(p => p.x);
   const ys = points.map(p => p.y);

@@ -2,9 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { getDPT } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
-import type { PredictedImage, Predictions } from '../src/findingsFiles.js';
-import { findingAt, findingsQueue, settle, step } from '../src/findingsQueue.js';
-import type { FindingsQueue, QueuePlace } from '../src/findingsQueue.js';
+import type {
+  PredictedImage,
+  Predictions,
+  ScoredImage,
+  ScoredPosition,
+  ScoredPositions,
+} from '../src/findingsFiles.js';
+import { findingAt, findingsQueue, settle, step, strike } from '../src/findingsQueue.js';
+import type { FindingsFiles, FindingsQueue, QueuePlace } from '../src/findingsQueue.js';
 
 const ARCHIVE = 'archive-a';
 
@@ -66,6 +72,13 @@ function summary(queue: FindingsQueue) {
   }));
 }
 
+/** The queue's first finding, which is the detector's. */
+function detectorFinding(queue: FindingsQueue) {
+  const finding = queue.images[0].findings[0];
+  if (finding.model !== 'detector') throw new Error('a classifier finding');
+  return finding;
+}
+
 describe('findingsQueue', () => {
   it('the test archive is calibrated', () => {
     expect(getDPT(manifest([]))).not.toBeNull();
@@ -73,6 +86,7 @@ describe('findingsQueue', () => {
 
   it("leaves out and counts the entries for other archives", () => {
     const queue = findingsQueue(manifest([image('a.jpg', [])]), {
+      scoredPositions: null,
       predictions: predictions([
         predicted('a.jpg', [box(0, 300, 0.9)]),
         predicted('a.jpg', [box(0, 300, 0.9)], 'archive-b'),
@@ -86,24 +100,27 @@ describe('findingsQueue', () => {
 
   it('scores a phantom by its confidence, and ignores a box under the threshold', () => {
     const queue = findingsQueue(manifest([image('a.jpg', [])]), {
+      scoredPositions: null,
       predictions: predictions([predicted('a.jpg', [box(0, 300, 0.6), box(1000, 1300, 0.2)])]),
     });
 
     expect(summary(queue)).toEqual([{ filename: 'a.jpg', findings: [['phantom', 0.6]] }]);
-    expect(queue.images[0].findings[0].match.detection).toEqual(box(0, 300, 0.6));
+    expect(detectorFinding(queue).match.detection).toEqual(box(0, 300, 0.6));
   });
 
   it('scores a miss by the most confident box on its label, under the threshold too', () => {
     const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), {
+      scoredPositions: null,
       predictions: predictions([predicted('a.jpg', [box(0, 300, 0.2), box(10, 300, 0.1)])]),
     });
 
     expect(summary(queue)).toEqual([{ filename: 'a.jpg', findings: [['missed', 0.8]] }]);
-    expect(queue.images[0].findings[0].match.label?.id).toBe('c1');
+    expect(detectorFinding(queue).match.label?.id).toBe('c1');
   });
 
   it('scores a miss with no box on its label as though one were at the floor', () => {
     const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), {
+      scoredPositions: null,
       predictions: predictions([predicted('a.jpg', [box(2000, 2300, 0.9)])]),
     });
 
@@ -114,6 +131,7 @@ describe('findingsQueue', () => {
 
   it('scores a pose-off by its confidence', () => {
     const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), {
+      scoredPositions: null,
       predictions: predictions([predicted('a.jpg', [box(0, 180, 0.7)])]),
     });
 
@@ -122,6 +140,7 @@ describe('findingsQueue', () => {
 
   it('lists neither an agreed box nor a duplicate', () => {
     const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), {
+      scoredPositions: null,
       predictions: predictions([predicted('a.jpg', [box(0, 300, 0.9), box(5, 300, 0.8)])]),
     });
 
@@ -132,6 +151,7 @@ describe('findingsQueue', () => {
     const queue = findingsQueue(
       manifest([image('a.jpg', []), image('b.jpg', []), image('c.jpg', [])]),
       {
+        scoredPositions: null,
         predictions: predictions([
           predicted('a.jpg', [box(0, 300, 0.5), box(1000, 1300, 0.6)]),
           predicted('b.jpg', [box(0, 300, 0.3), box(1000, 1300, 0.9)]),
@@ -147,7 +167,10 @@ describe('findingsQueue', () => {
   });
 
   it('matches against the labels as they are now: a label added under a phantom ends it', () => {
-    const file = { predictions: predictions([predicted('a.jpg', [box(0, 300, 0.9)])]) };
+    const file = {
+      predictions: predictions([predicted('a.jpg', [box(0, 300, 0.9)])]),
+      scoredPositions: null,
+    };
     expect(summary(findingsQueue(manifest([image('a.jpg', [])]), file))).toHaveLength(1);
 
     const fixed = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), file);
@@ -157,16 +180,202 @@ describe('findingsQueue', () => {
 
   it('gives no findings for an image the archive does not hold', () => {
     const queue = findingsQueue(manifest([]), {
+      scoredPositions: null,
       predictions: predictions([predicted('gone.jpg', [box(0, 300, 0.9)])]),
     });
 
-    expect(queue).toEqual({ images: [], predictionsElsewhere: 0 });
+    expect(queue).toEqual({ images: [], predictionsElsewhere: 0, scoredPositionsElsewhere: 0 });
   });
 
   it('is empty with no file open', () => {
-    expect(findingsQueue(manifest([image('a.jpg', [])]), { predictions: null })).toEqual({
+    const files = { predictions: null, scoredPositions: null };
+    expect(findingsQueue(manifest([image('a.jpg', [])]), files)).toEqual({
       images: [],
       predictionsElsewhere: 0,
+      scoredPositionsElsewhere: 0,
+    });
+  });
+});
+
+/** A position at `alongG` gauges along track 0's line y = 500, ten pixels a gauge. */
+function at(alongG: number, label: 'occupied' | 'clear', score: number): ScoredPosition {
+  return { alongG, point: { x: alongG * 10, y: 500 }, label, score };
+}
+
+function scoredImage(
+  filename: string,
+  tracks: { track: number; positions: ScoredPosition[] }[],
+  archive = ARCHIVE
+): ScoredImage {
+  return { archive, filename, tracks };
+}
+
+function scored(images: ScoredImage[]): ScoredPositions {
+  return { r49Commit: null, threshold: 0.5, patch: { acrossG: 3, alongG: 6 }, images };
+}
+
+/** Each classifier finding of the queue as its image, kind, score and the stretch's `alongG`s. */
+function stretches(queue: FindingsQueue) {
+  return queue.images.flatMap(queued =>
+    queued.findings.map(finding => {
+      if (finding.model !== 'classifier') throw new Error('a detector finding');
+      return [
+        queued.filename,
+        finding.kind,
+        Number(finding.score.toFixed(3)),
+        finding.positions.map(position => position.alongG),
+      ];
+    })
+  );
+}
+
+describe('classifier findings', () => {
+  it('lists a position on the wrong side of the threshold as a false clear or a false occupied', () => {
+    const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 20, 40)])]), {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('a.jpg', [
+          {
+            track: 0,
+            positions: [
+              at(0, 'clear', 0.1),
+              at(2, 'occupied', 0.9),
+              at(4, 'occupied', 0.3),
+              at(6, 'clear', 0.8),
+              at(8, 'clear', 0.5),
+              at(10, 'occupied', 0.5),
+            ],
+          },
+        ]),
+      ]),
+    });
+
+    expect(stretches(queue)).toEqual([
+      ['a.jpg', 'false-occupied', 0.8, [6]],
+      ['a.jpg', 'false-clear', 0.7, [4]],
+      ['a.jpg', 'false-occupied', 0.5, [8]],
+    ]);
+  });
+
+  it('merges consecutive positions on one track into a stretch with its worst score', () => {
+    const queue = findingsQueue(manifest([image('a.jpg', [])]), {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('a.jpg', [
+          {
+            track: 0,
+            positions: [
+              at(10, 'clear', 0.6),
+              at(11, 'clear', 0.9),
+              at(12, 'clear', 0.7),
+              // A gap: 13 was left out.
+              at(14, 'clear', 0.65),
+              // Another kind next to it.
+              at(15, 'occupied', 0.2),
+              at(16, 'clear', 0.1),
+            ],
+          },
+          { track: 1, positions: [at(17, 'clear', 0.55)] },
+        ]),
+      ]),
+    });
+
+    expect(stretches(queue)).toEqual([
+      ['a.jpg', 'false-occupied', 0.9, [10, 11, 12]],
+      ['a.jpg', 'false-clear', 0.8, [15]],
+      ['a.jpg', 'false-occupied', 0.65, [14]],
+      ['a.jpg', 'false-occupied', 0.55, [17]],
+    ]);
+    const first = queue.images[0].findings[0];
+    expect(first.model === 'classifier' && first.track).toBe(0);
+  });
+
+  it('leaves out and counts the entries for other archives', () => {
+    const queue = findingsQueue(manifest([image('a.jpg', [])]), {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('a.jpg', [{ track: 0, positions: [at(0, 'clear', 0.9)] }]),
+        scoredImage('a.jpg', [{ track: 0, positions: [at(0, 'clear', 0.9)] }], 'archive-b'),
+        scoredImage('gone.jpg', [{ track: 0, positions: [at(0, 'clear', 0.9)] }]),
+      ]),
+    });
+
+    expect(queue.scoredPositionsElsewhere).toBe(1);
+    expect(queue.predictionsElsewhere).toBe(0);
+    expect(stretches(queue)).toEqual([['a.jpg', 'false-occupied', 0.9, [0]]]);
+  });
+
+  it('orders images by their highest-scoring finding of either model', () => {
+    const queue = findingsQueue(manifest([image('a.jpg', []), image('b.jpg', [])]), {
+      predictions: predictions([
+        predicted('a.jpg', [box(1000, 1300, 0.7)]),
+        predicted('b.jpg', [box(1000, 1300, 0.6)]),
+      ]),
+      scoredPositions: scored([
+        scoredImage('a.jpg', [{ track: 0, positions: [at(0, 'clear', 0.65)] }]),
+        scoredImage('b.jpg', [{ track: 0, positions: [at(0, 'clear', 0.95)] }]),
+      ]),
+    });
+
+    expect(summary(queue)).toEqual([
+      { filename: 'b.jpg', findings: [['false-occupied', 0.95], ['phantom', 0.6]] },
+      { filename: 'a.jpg', findings: [['phantom', 0.7], ['false-occupied', 0.65]] },
+    ]);
+  });
+
+  describe('striking', () => {
+    // A false occupied at x 100 to 120 and a false clear under c1, at x 300 to 310.
+    const files: FindingsFiles = {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('a.jpg', [
+          {
+            track: 0,
+            positions: [
+              at(10, 'clear', 0.9),
+              at(11, 'clear', 0.8),
+              at(12, 'clear', 0.7),
+              at(30, 'occupied', 0.2),
+              at(31, 'occupied', 0.1),
+            ],
+          },
+        ]),
+      ]),
+    };
+    const before = manifest([image('a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)])]);
+    const queue = findingsQueue(before, files);
+
+    function after(labels: CarLabel[]) {
+      const now = manifest([image('a.jpg', labels)]);
+      return findingsQueue(now, files, strike(queue, now));
+    }
+
+    it('strikes a false occupied once a label is added under it', () => {
+      const labels = [car('c1', 290, 320), car('c2', 2000, 2300), car('c3', 90, 130)];
+
+      expect(stretches(after(labels))).toEqual([['a.jpg', 'false-clear', 0.9, [30, 31]]]);
+    });
+
+    it('strikes a false clear once its label is moved', () => {
+      const labels = [car('c1', 295, 320), car('c2', 2000, 2300)];
+
+      expect(stretches(after(labels))).toEqual([['a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
+    });
+
+    it('leaves both for a change elsewhere', () => {
+      const labels = [car('c1', 290, 320)];
+
+      expect(stretches(after(labels))).toEqual(stretches(queue));
+      expect(stretches(queue)).toHaveLength(2);
+    });
+
+    it('keeps a finding struck once the label is back', () => {
+      const moved = manifest([image('a.jpg', [car('c1', 295, 320), car('c2', 2000, 2300)])]);
+      const struck = strike(queue, moved);
+
+      const back = findingsQueue(before, files, struck);
+
+      expect(stretches(back)).toEqual([['a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
     });
   });
 });
@@ -174,6 +383,7 @@ describe('findingsQueue', () => {
 describe('stepping through the queue', () => {
   // b.jpg first with two findings, then a.jpg with two.
   const queue = findingsQueue(manifest([image('a.jpg', []), image('b.jpg', []), image('c.jpg', [])]), {
+    scoredPositions: null,
     predictions: predictions([
       predicted('a.jpg', [box(0, 300, 0.5), box(1000, 1300, 0.6)]),
       predicted('b.jpg', [box(0, 300, 0.3), box(1000, 1300, 0.9)]),
