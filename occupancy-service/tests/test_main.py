@@ -371,7 +371,7 @@ def test_no_flag_names_a_detector_model() -> None:
         )
 
 
-@pytest.mark.parametrize(("flags", "seconds"), [((), 1.0), (("--detect-every", "10"), 10.0)])
+@pytest.mark.parametrize(("flags", "seconds"), [((), 10.0), (("--detect-every", "1"), 1.0)])
 def test_detect_every_sets_the_detectors_interval(flags: tuple[str, ...], seconds: float) -> None:
     args = _parser().parse_args(["--archive", "a", "--camera", "c", "--broker", "b:1", *flags])
     assert _l1_settings(args).detect_every == seconds

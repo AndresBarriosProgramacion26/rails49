@@ -42,7 +42,7 @@ services:
       - --address=0.0.0.0
       - --port=8000
       # The detector runs when the image holds its model (deploy/service.Dockerfile).
-      - --detect-every=${OCCUPANCY_DETECT_EVERY:-1}
+      - --detect-every=${OCCUPANCY_DETECT_EVERY:-10}
     labels:
       - traefik.enable=true
       - traefik.docker.network=rails49

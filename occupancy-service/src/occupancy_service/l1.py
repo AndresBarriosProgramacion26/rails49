@@ -111,7 +111,7 @@ class L1Settings:
     detector_model: Path | None = None
     detector_engine: str = "auto"
     detector_device: str | None = "auto"
-    detect_every: float = 1.0
+    detect_every: float = 10.0
     combine_l0: bool = False
     l0_limit: float = 5.0
     margin_g: float = 2.0

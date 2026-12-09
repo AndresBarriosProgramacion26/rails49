@@ -186,7 +186,7 @@ def test_a_build_at_a_commit_is_named_by_it_and_carries_it(role: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("every", "flag"), [(None, "--detect-every=1"), ("10", "--detect-every=10")]
+    ("every", "flag"), [(None, "--detect-every=10"), ("1", "--detect-every=1")]
 )
 def test_the_detector_gets_only_its_interval_and_its_model_is_the_images(
     every: str | None, flag: str

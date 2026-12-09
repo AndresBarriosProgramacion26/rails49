@@ -40,7 +40,7 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 | `--frame-rate` | `CaptureSettings.frame_rate`, for a device only | `20` |
 | `--detector-engine` | `L1Settings.detector_engine` | `auto` |
 | `--detector-device` | `L1Settings.detector_device` | `auto` |
-| `--detect-every SECONDS` | `L1Settings.detect_every` | `1` |
+| `--detect-every SECONDS` | `L1Settings.detect_every` | `10` |
 | `--combine-l0` | `L1Settings.combine_l0` | Off: L1 is the classifier's alone |
 | `--power-topic` | `PowerSettings.topic`, on the `--broker` | None: never [paused](#track-power) |
 
@@ -106,7 +106,7 @@ The detector is `rails49-detector`, which is AGPL and installed separately: no d
 
 The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why. With `combine_l0`, L1 stops counting that L0 at `l0_limit`.
 
-The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (1 s). A very large `detect_every` gives one run, on the first frame. `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run. A reload of the archive and a camera loss drop the newest L0, and a run in progress then keeps none. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
+The detector runs on its own thread, so it never holds up the classifier: it takes the newest frame, runs, and waits `detect_every` (10 s). A very large `detect_every` gives one run, on the first frame. `detector_engine` and `detector_device` are its own settings. With no DPT, or a frame not at `camera.resolution`, there is no run. A reload of the archive and a camera loss drop the newest L0, and a run in progress then keeps none. `timings` reports `detect_ms`, `l0_rate_fps` and `l0_age_ms`.
 
 With `combine_l0` off, the default, L1 is the classifier's alone, as with no detector. With it on, each classifier result is combined with the newest L0 no older than `l0_limit` (5 s), when the result is read. Past the limit the detector says nothing. Results that are not the classifier's, such as `no frames` or `drift`, are not combined. On or off, `latest` has the newest L0, as [LIVE.md](LIVE.md#optional-fields) says: `l0_limit` applies to combining only.
 
@@ -403,7 +403,7 @@ scripts/deploy.sh <user>@<box>
 | `OCCUPANCY_CAMERA` | The camera: its path under `/dev/v4l/by-id/`, or an MJPEG stream URL ([below](#a-camera-that-is-not-a-usb-webcam)) | `occupancy.env` | None |
 | `TC49_UID`, `TC49_GID` | The user and group the service runs as, so the files it saves are the person's (`id -u`, `id -g`) | `occupancy.env` | None |
 | `VIDEO_GID`, `RENDER_GID` | The host's `video` and `render` groups, for the camera and the GPU (`getent group video`, `getent group render`) | `occupancy.env` | None |
-| `OCCUPANCY_DETECT_EVERY` | The seconds the detector waits after each run, passed as `--detect-every` | `occupancy.env` | `1` |
+| `OCCUPANCY_DETECT_EVERY` | The seconds the detector waits after each run, passed as `--detect-every` | `occupancy.env` | `10` |
 | `OCCUPANCY_SERVICE_COMMIT` | The commit the images are named by and carry as `org.opencontainers.image.revision` | `scripts/deploy.sh` | `dev`, and an empty revision |
 
 Compose names a missing setting and the file it belongs in, and starts nothing.
