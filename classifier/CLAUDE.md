@@ -19,17 +19,12 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 ## Commands
 
 - `bin/test.sh`: Ruff, Black, Pyright, pytest and `bin/check-wheel.sh`. `bin/install-hooks.sh` runs it before each push. The sandbox blocks OpenVINO's JIT and the process aborts, so run it, and any test that scores on OpenVINO, outside the sandbox.
-- `uv run export --dpt 16`: fetches rails49/r49's `archives/` at the tip of `main` into
-  `r49/<commit>/`, and writes `cache/index.csv`, `cache/counts.json`, `cache/r49-commit`
-  and `cache/dpt16/`. `--r49 <commit>` reads that commit instead. The index marks the
-  positions of images on r49's held-out list and gives the rest their fold. Archives given
-  as paths are read instead of r49, record no commit and hold nothing out.
-  `src/classifier/export.py` describes the output.
-- `uv run train`: trains and scores MobileNetV3-Small at 2× in 3 folds from `cache/`, then
-  trains it on all folds, measures it and the newest model tag on the held-out positions,
-  and writes `runs/baseline/`.
-  `src/classifier/train.py` describes the output and the threshold. It uses MPS when
-  it can, and the sandbox blocks MPS, so run it outside the sandbox.
+- `uv run export --dpt 16 [--r49 <commit>]`: exports rails49/r49's archives at the tip of
+  `main`, or at `<commit>`, into `cache/`. Archives given as paths record no commit and
+  hold nothing out. `src/classifier/export.py` describes the output.
+- `uv run train`: trains and measures MobileNetV3-Small at 2× from `cache/` into
+  `runs/baseline/`. `src/classifier/train.py` describes the output and the threshold. It
+  uses MPS when it can, and the sandbox blocks MPS, so run it outside the sandbox.
 - `uv run python -m classifier.sweep --model lenet --across 2.6 --dpt 13`: trains and scores
   one setting of the #6 sweep in 3 folds and writes `runs/sweep/<setting>/`.
   `src/classifier/sweep.py` lists the options.
