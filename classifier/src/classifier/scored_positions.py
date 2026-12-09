@@ -21,11 +21,11 @@ def write(
     scored: Sequence[tuple[Index, npt.NDArray[np.float64]]],
     threshold: float,
     shape: Shape,
+    commit: str | None,
 ) -> None:
     """Write ``scored-positions.json`` into the run directory ``out``, from each
-    index of ``scored`` and the scores of its positions. The r49 commit is that
-    of ``out/r49-commit``, or ``null`` when the run has none."""
-    commit = out / "r49-commit"
+    index of ``scored`` and the scores of its positions. ``commit`` is the r49
+    commit, or ``None`` when the run has none."""
 
     def column(name: str) -> np.ndarray:
         return np.concatenate([getattr(index, name) for index, _ in scored])
@@ -56,7 +56,7 @@ def write(
         images.append({"archive": key[0], "image": key[1], "tracks": tracks})
     document = {
         "format": FORMAT,
-        "r49_commit": commit.read_text().strip() if commit.exists() else None,
+        "r49_commit": commit,
         "threshold": threshold,
         "patch": {"across_g": shape.across_g, "along_g": shape.along_g},
         "images": images,

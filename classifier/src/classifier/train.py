@@ -189,10 +189,11 @@ def run(
     ``final``, no classifier is trained on all folds, nothing is measured on the
     held-out positions, and the CPU time is that of the first fold's."""
     out.mkdir(parents=True, exist_ok=True)
-    commit = cache / "r49-commit"
-    if commit.exists():
-        shutil.copyfile(commit, out / "r49-commit")
-        print(f"rails49/r49 at {commit.read_text().strip()}", flush=True)
+    recorded = cache / "r49-commit"
+    commit = recorded.read_text().strip() if recorded.exists() else None
+    if commit is not None:
+        shutil.copyfile(recorded, out / "r49-commit")
+        print(f"rails49/r49 at {commit}", flush=True)
     else:
         (out / "r49-commit").unlink(missing_ok=True)
         print("The cache records no r49 commit: it was exported from local archives.", flush=True)
@@ -201,6 +202,7 @@ def run(
     held_out = index.take(index.fold == HELD_OUT)
     index = index.take(index.fold != HELD_OUT)
     metrics: dict[str, Any] = {"setup": asdict(setup), "false_clear_target": FALSE_CLEAR}
+    first_size = next(iter(sizes))
     for size, make in sizes.items():
         print(f"{size}", flush=True)
         score = np.zeros(len(index))
@@ -227,13 +229,14 @@ def run(
             train(model, cut, index, setup, device)
             export_onnx(model, setup.shape, out / f"{size}.onnx")
             names.insert(0, size)
-            held_out_score = predict(model, cut, held_out, device) if len(held_out) else score[:0]
+            held_out_score = score[:0]
             if len(held_out):
+                held_out_score = predict(model, cut, held_out, device)
                 result["held_out"] = per_archive(held_out_score, held_out, t, rng)
                 result["newest_model_tag"] = model_tag.figures(cache, held_out, rng)
-            if size == next(iter(sizes)):
+            if size == first_size:
                 scored_positions.write(
-                    out, [(index, score), (held_out, held_out_score)], t, setup.shape
+                    out, [(index, score), (held_out, held_out_score)], t, setup.shape, commit
                 )
         settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
         for name in names:
