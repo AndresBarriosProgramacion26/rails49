@@ -108,6 +108,9 @@ async function waitFor(el: RRLiveView, done: () => boolean, budgetMs = 1000) {
   await el.updateComplete;
 }
 
+/** The archive's DPT: 100 px over 10 model mm in N scale. `rr-app` hands it down. */
+const DPT = 89.6875;
+
 const VIDEO = new File([new Uint8Array([1])], 'IMG_4312.mov', { type: 'video/quicktime' });
 
 /** What a browser sets on the element when it cannot decode the file at all. */
@@ -171,7 +174,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('offers the control on the camera path', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
 
     expect(transport(el, '.video-open')).to.not.be.null;
@@ -181,7 +184,7 @@ describe('rr-live-view playing a video file', () => {
   it('opens the picker from the bar, not from a bare file input', async () => {
     // The input is hidden so the control reads like Record drift beside it.
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const input = transport<HTMLInputElement>(el, 'input[type="file"]')!;
     const opened = vi.spyOn(input, 'click');
@@ -230,7 +233,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('plays the file, releases the camera, and runs the loop on its frames', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     await waitFor(el, () => loadDetector.mock.calls.length > 0);
@@ -270,7 +273,7 @@ describe('rr-live-view playing a video file', () => {
         }),
     );
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     const video = standIn();
@@ -296,7 +299,7 @@ describe('rr-live-view playing a video file', () => {
     };
     const loop = vi.spyOn(RRLiveView.prototype as unknown as { _loop(): Promise<void> }, '_loop');
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     standInVideo(el, standIn());
@@ -322,7 +325,7 @@ describe('rr-live-view playing a video file', () => {
       getUserMedia: vi.fn(() => new Promise(resolve => grants.push(resolve))),
     };
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const parent = el.parentNode!;
     el.remove();
@@ -338,7 +341,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('names the file it is playing', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     standInVideo(el, standIn());
     await pickVideo(el, VIDEO);
@@ -349,7 +352,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('refuses a file the browser cannot play, and says why', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     standInVideo(el, standIn({ error: UNSUPPORTED, readyState: 0, videoWidth: 0 }));
     await pickVideo(el, VIDEO);
@@ -396,7 +399,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('plays and pauses the file', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const video = standIn();
     standInVideo(el, video);
@@ -420,7 +423,7 @@ describe('rr-live-view playing a video file', () => {
     // An ended file pauses itself and hands over no more frames, so the
     // viewer's `rr-video-pause` is what re-renders the transport.
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     const video = standIn();
@@ -439,7 +442,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('seeks to where the slider is dragged, and reads the position out', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const video = standIn({ currentTime: 12 });
     standInVideo(el, video);
@@ -463,7 +466,7 @@ describe('rr-live-view playing a video file', () => {
     // A `<video>` reports NaN before its metadata arrives, and Infinity for a
     // file with no end. Neither may reach the screen as "NaN:NaN".
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     standInVideo(el, standIn({ currentTime: 0, duration: NaN }));
     await pickVideo(el, VIDEO);
@@ -475,7 +478,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('goes back to the camera, releasing the file', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     standInVideo(el, standIn());
@@ -500,7 +503,7 @@ describe('rr-live-view playing a video file', () => {
     // window names a file that is gone and acts on the viewer's `<video>`.
     const el = await fixture<RRLiveView>(
       open
-        ? html`<rr-live-view .archive=${archive}></rr-live-view>`
+        ? html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`
         : html`<rr-live-view></rr-live-view>`,
     );
     standInVideo(el, standIn());
@@ -524,7 +527,7 @@ describe('rr-live-view playing a video file', () => {
 
   it('releases the file when the view is left', async () => {
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     standInVideo(el, standIn());
@@ -541,7 +544,7 @@ describe('rr-live-view playing a video file', () => {
     // readout goes back to unmeasured and the next sample is the file's.
     check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
     standInVideo(el, standIn());
@@ -561,7 +564,7 @@ describe('rr-live-view playing a video file', () => {
     let answer!: (result: { displacementPx: number; refIndex: number }) => void;
     check.mockImplementation(() => new Promise(resolve => (answer = resolve)));
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`,
     );
     const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
     standInVideo(el, standIn());

@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
-import { R49Archive, MANIFEST_VERSION, make_id, type Layout, type ManifestData } from '@rails49/r49';
+import { R49Archive, MANIFEST_VERSION, getDPT, make_id, type Layout, type ManifestData } from '@rails49/r49';
 import '@rails49/look';
 import '@rails49/look/look.css';
 import { lookTheme, type LookPressDetail, type LookViewDetail } from '@rails49/look';
@@ -1074,6 +1074,8 @@ export class RRApp extends LitElement {
       // Ignore if manifest not yet ready
     }
     const layout: Layout | null = manifest?.layout ?? null;
+    // The live and diagnostics views take DPT from here, per render (#166).
+    const dpt = manifest ? getDPT(manifest) : null;
 
     return html`
       <look-shell>
@@ -1093,6 +1095,7 @@ export class RRApp extends LitElement {
             : this._viewMode === 'live'
               ? html`<rr-live-view
                   .archive=${this._session?.archive ?? null}
+                  .dpt=${dpt}
                   .sources=${this._service}
                   @rr-frame-add=${this._onFrameAdd}
                 ></rr-live-view>`
@@ -1101,7 +1104,10 @@ export class RRApp extends LitElement {
               // releases its ORT session. Keeping them alive to preserve state
               // would leave a camera light on, or twenty seconds of WASM running
               // for a view nobody is looking at.
-              : html`<rr-diagnostics-view .archive=${this._session?.archive ?? null}></rr-diagnostics-view>`
+              : html`<rr-diagnostics-view
+                  .archive=${this._session?.archive ?? null}
+                  .dpt=${dpt}
+                ></rr-diagnostics-view>`
           }
         </main>
       </look-shell>

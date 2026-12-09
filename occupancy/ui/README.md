@@ -144,6 +144,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#148]: https://github.com/rails49/occupancy/issues/148
 > [#149]: https://github.com/rails49/occupancy/issues/149
 > [#151]: https://github.com/rails49/occupancy/issues/151
+> [#166]: https://github.com/rails49/occupancy/issues/166
 > [#206]: https://github.com/rails49/occupancy/issues/206
 > [#217]: https://github.com/rails49/occupancy/issues/217
 > [#252]: https://github.com/rails49/occupancy/issues/252
@@ -229,8 +230,9 @@ rr-app ─────────── rr-editor-view ────────
   change and a live chain, New and Open drop it, and a **reveal pans to keep what an undo changed on
   screen** — panning at the same zoom level where the changed objects fit, and fitting where they do
   not.
-* **`rr-live-view` owns:** the loop, the drift check and what it decides, the recording, the
-  layout's DPT and the frame rate. **The frames and the answers are a source's** ([#330],
+* **`rr-live-view` owns:** the loop, the drift check and what it decides, the recording and the
+  frame rate. The layout's DPT is `rr-app`'s, resolved from the session's manifest and handed down
+  as `dpt` to this view and `rr-diagnostics-view` ([#166]). **The frames and the answers are a source's** ([#330],
   `liveSources.ts`): a `FrameSource` hands over a frame and a `ResultSource` answers it, which is
   the camera and the shipped detector unless the view is given others. A source may bring its own
   layout, and then the view draws from that and not from the archive ([#331]). It never mutates the
@@ -1518,7 +1520,12 @@ Camera stream — or a video file ([#286]) — under the two layers of the occup
 | Property | Type |
 |---|---|
 | `archive` | `R49Archive \| null` |
+| `dpt` | `number \| null` |
 | `sources` | `LiveSources \| null` |
+
+`dpt` is the archive's DPT, which `rr-app` resolves from the session's manifest on every render, so
+a settings edit reaches this view ([#166]). It is read on the camera path; a source that brings its
+own layout brings its own DPT.
 
 **Emits:** `rr-frame-add` (`FrameAddDetail`: `{ bytes, frameId }`) when **Freeze** is pressed
 ([#334]). `rr-app` owns the session and the toasts, so it is what adds the frame; this view holds no
@@ -1654,6 +1661,11 @@ The shipped detector run over an opened archive, read against the labels a human
 | Property | Type |
 |---|---|
 | `archive` | `R49Archive \| null` |
+| `dpt` | `number \| null` |
+
+`dpt` is the archive's DPT, from `rr-app` as for `rr-live-view` ([#166]). A new value or a new
+archive restarts the sweep: detections made at the old DPT are not reused. With `dpt` `null` the
+view says the layout has no calibration and runs no sweep.
 
 * **This is the first thing that measures the artifact that ships.** Nothing else scores the
   quantized model this app loads against labels; how it is trained and quantized is

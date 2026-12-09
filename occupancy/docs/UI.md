@@ -756,7 +756,8 @@ holds the detector's lifetime, the inference time and the load error, and is the
 `occupancy()` in the live path.
 
 **What stays in the view is its own judgement**: the drift check and the refusal, the three notices,
-the recording, `_dpt` — resolved once from the archive, so #166 stays one fix — the frame rate, and
+the recording, `_dpt` — the source's layout's where it brings one, else the `dpt` `rr-app` resolves
+from the session's manifest (#166) — the frame rate, and
 showing the source's error and inference time. None of it changes with what is answering, which is
 the whole point: a video file or a service (#286, #331, rails49/detector#64) reaches the same gate.
 

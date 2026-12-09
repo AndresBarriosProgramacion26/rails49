@@ -3,7 +3,6 @@ import { lookTheme } from '@rails49/look';
 import type { LookGapMoveDetail } from '@rails49/look';
 import { customElement, property, state, query } from 'lit/decorators.js';
 import type { R49Archive } from '@rails49/r49';
-import { getDPT } from '@rails49/r49';
 import type { Detection, Frame } from '@rails49/detector';
 import type { DriftResult } from '@occupancy/drift';
 import { cameraFrameSource } from './cameraFrameSource.js';
@@ -134,12 +133,18 @@ export interface FrameAddDetail {
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
  *
- * **Properties:** `archive`, `sources`. **Emits:** `rr-frame-add`
+ * **Properties:** `archive`, `dpt`, `sources`. **Emits:** `rr-frame-add`
  * ({@link FrameAddDetail}).
  */
 @customElement('rr-live-view')
 export class RRLiveView extends LitElement {
   @property({ attribute: false }) archive: R49Archive | null = null;
+  /**
+   * The archive's DPT, or `null` when its calibration resolves none, from
+   * `rr-app` (#166). Read on the camera path only: a source that brings its
+   * own layout brings its own DPT.
+   */
+  @property({ attribute: false }) dpt: number | null = null;
   /**
    * Where frames and results come from, or `null` for the camera and the model
    * in this page.
@@ -216,17 +221,6 @@ export class RRLiveView extends LitElement {
    * event stream reconnects, and a sensor that moved has to reach the viewer.
    */
   @state() private _sourceLayout: SourceLayout | null = null;
-  /**
-   * The archive's DPT, or `null` when its calibration resolves none.
-   *
-   * Resolved when the archive arrives rather than once per frame, and that is
-   * what makes the "no calibration" notice honest: computed in the loop it
-   * would start at `null` and stay there for any session where no frame ever
-   * runs — a camera that was refused, a stream that never reaches `readyState`
-   * 2 — and accuse a perfectly calibrated layout. The live view never edits the
-   * manifest, so nothing else can move it.
-   */
-  @state() private _archiveDpt: number | null = null;
   /**
    * Why the result source cannot answer, or `null` when it can.
    *
@@ -392,26 +386,17 @@ export class RRLiveView extends LitElement {
   `,
   ];
 
-  protected willUpdate(changed: Map<string, unknown>) {
-    if (changed.has('archive')) {
-      const manifest = this.archive?.getManifest();
-      this._archiveDpt = manifest ? getDPT(manifest) : null;
-    }
-  }
-
   /**
    * The DPT everything here reads: the source's layout where it brings one,
-   * this view's archive on the camera path, and `null` in service mode with no
-   * layout yet.
+   * `dpt` on the camera path, and `null` in service mode with no layout yet.
    *
    * A service's DPT is the service's manifest's, and it is what the service's
-   * own boxes are sized by (#331). Nothing in this file resolves it twice, so
-   * #166 stays one fix either way. The archive is a fallback for the camera
-   * only, for the reason `render()` gives (#353).
+   * own boxes are sized by (#331). `dpt` is a fallback for the camera only,
+   * for the reason `render()` gives (#353).
    */
   private get _dpt(): number | null {
     if (this._sourceLayout) return this._sourceLayout.dpt;
-    return this._judging ? this._archiveDpt : null;
+    return this._judging ? this.dpt : null;
   }
 
   /**
@@ -921,10 +906,9 @@ export class RRLiveView extends LitElement {
         this._shownFrame = null;
       }
 
-      // `drifted` is the refusal and `_dpt` is resolved once — from the source's
-      // layout where it brings one, from the archive on the camera path, and
-      // `null` in service mode with no layout yet (#353) — rather than per
-      // frame, so #166 stays one fix. The source turns the two into one state
+      // `drifted` is the refusal and `_dpt` is read, not resolved, per frame —
+      // from the source's layout where it brings one, from `dpt` on the camera
+      // path, and `null` in service mode with no layout yet (#353). The source turns the two into one state
       // per sensor: this view never builds an `unknown` of its own.
       //
       // A getter, not a value: drift lands beside the loop, and a sample that

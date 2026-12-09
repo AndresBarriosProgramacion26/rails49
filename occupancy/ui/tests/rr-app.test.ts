@@ -323,6 +323,41 @@ describe('rr-app', () => {
       expect(archive.getManifest().layout.calibration.camera_height_mm).toBe(1000);
       expect(readout(view)).toContain(`DPT ${getDPT(archive.getManifest())!.toFixed(1)}`);
     });
+
+    // A settings edit changes the manifest on the same archive object, so the
+    // views take DPT from rr-app rather than from `archive` (#166).
+    async function show(el: RRApp, mode: 'live' | 'diagnostics') {
+      (el as unknown as { _viewMode: string })._viewMode = mode;
+      await el.updateComplete;
+      return el.renderRoot.querySelector<HTMLElement & { dpt: number | null }>(`rr-${mode}-view`)!;
+    }
+
+    it('hands the live view the DPT a scale edit gives', async () => {
+      const { el } = await mountCalibrated();
+      const live = await show(el, 'live');
+      // 10 px/mm times the N-scale gauge, 1435/160 mm.
+      expect(live.dpt).toBe(89.6875);
+
+      await (el as any)._session.editLayout({ scale: 'HO' });
+      await el.updateComplete;
+
+      // 10 px/mm times the HO gauge, 1435/87 mm.
+      expect(live.dpt).toBeCloseTo(14350 / 87, 6);
+    });
+
+    it('hands the diagnostics view the DPT a camera-height edit gives', async () => {
+      // Points above the reference plane resolve DPT only once a camera height is known.
+      const { el } = await mountCalibrated();
+      for (const point of archive.getManifest().layout.calibration.points) point.world.z = 10;
+      el.requestUpdate();
+      const diagnostics = await show(el, 'diagnostics');
+      expect(diagnostics.dpt).to.be.null;
+
+      await (el as any)._session.setCameraHeight(1000);
+      await el.updateComplete;
+
+      expect(diagnostics.dpt).toBeGreaterThan(0);
+    });
   });
 
   // These prove the listener is registered and reads `isDirty`, and nothing

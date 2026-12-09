@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, html } from '@open-wc/testing';
-import { R49Archive } from '@rails49/r49';
+import { R49Archive, getDPT } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
@@ -86,6 +86,9 @@ global.ResizeObserver = vi.fn().mockImplementation(() => ({
   disconnect: vi.fn(),
 }));
 
+/** The DPT `rr-app` hands down with an archive. */
+const dptOf = (archive: R49Archive) => getDPT(archive.getManifest());
+
 describe('rr-live-view', () => {
   let archive: R49Archive;
 
@@ -120,7 +123,7 @@ describe('rr-live-view', () => {
   });
 
   it('renders viewer and stats bar', async () => {
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
 
     expect(el.shadowRoot!.querySelector('rr-viewer')).to.exist;
     expect(el.shadowRoot!.querySelector('rr-stats-bar')).to.exist;
@@ -141,14 +144,14 @@ describe('rr-live-view', () => {
   });
 
   it('loads the detector the bundle ships, and no classifier', async () => {
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
     await waitFor(el, () => loadDetector.mock.calls.length > 0);
 
     expect(loadDetector).toHaveBeenCalledWith(DETECTOR_MODEL_URL, MODEL_JSON);
   });
 
   it('passes the layout sensors and their states down, never markers', async () => {
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
 
     expect(viewer.sensors.map(s => s.id)).to.deep.equal(['S1abcdefghi']);
@@ -158,7 +161,7 @@ describe('rr-live-view', () => {
   });
 
   it("draws every sensor's name (#420)", async () => {
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     await viewer.updateComplete;
 
@@ -168,7 +171,7 @@ describe('rr-live-view', () => {
   it('warns that every sensor reads unknown when the model will not load', async () => {
     loadDetector.mockRejectedValue(new Error(`404 on ${DETECTOR_MODEL_URL}`));
 
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
     // The load goes through `openDetector`, which fetches the JSON file first,
     // so the rejection lands some turns after the first render.
     await waitFor(el, () => (el.shadowRoot!.textContent ?? '').includes('No detector loaded'));
@@ -185,7 +188,7 @@ describe('rr-live-view', () => {
     archive.getManifest().layout.sensors.push({ id: 'S2abcdefghi', x: 20, y: 80 });
     loadDetector.mockRejectedValue(new Error(`404 on ${DETECTOR_MODEL_URL}`));
 
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
     standInReadySource(el);
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     await waitFor(el, () => (viewer.sensorStates?.size ?? 0) === 2);
@@ -201,7 +204,7 @@ describe('rr-live-view', () => {
     // nothing. The notice must not wait on the loop: a session where the camera
     // is refused runs no frame at all, and a warning that never appears is
     // worse than none.
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
 
     const notice = el.shadowRoot!.textContent!.replace(/\s+/g, ' ');
     expect(notice).to.contain('no calibration');
@@ -212,7 +215,7 @@ describe('rr-live-view', () => {
     // The live view listens to no pointer events, and its job is watching
     // occupancy across the whole layout — where a zoomed-in partial view hides
     // the thing being monitored. A deferral, not a principle.
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
 
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     expect(viewer.zoom).to.be.null;
@@ -257,7 +260,7 @@ describe('rr-live-view', () => {
       // DPT 89.7 and outside it at DPT 44.8.
       check.mockImplementation(async () => ({ displacementPx: 30, refIndex: 0 }));
 
-      const near = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const near = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(near);
       await waitFor(near, () => check.mock.calls.length > 0);
       expect(30).to.be.lessThan(TOLERANCE_PX);
@@ -265,7 +268,7 @@ describe('rr-live-view', () => {
 
       // Half the pixels per track: the same camera motion is now half a track.
       calibrate(50);
-      const far = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const far = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(far);
       await waitFor(far, () => far.shadowRoot!.querySelector('.notice.refusing') !== null);
       expect(far.shadowRoot!.querySelector('.notice.refusing')).to.not.be.null;
@@ -277,7 +280,7 @@ describe('rr-live-view', () => {
       // in the stats bar and it shows the tolerance beside the measurement.
       check.mockImplementation(async () => ({ displacementPx: 4, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       const stats = el.shadowRoot!.querySelector('rr-stats-bar')! as any;
       await waitFor(el, () => stats.alignment !== null);
@@ -296,7 +299,7 @@ describe('rr-live-view', () => {
       archive.getManifest().layout.calibration = { points: [] };
       check.mockImplementation(async () => ({ displacementPx: 500, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => check.mock.calls.length > 0);
 
@@ -309,7 +312,7 @@ describe('rr-live-view', () => {
       // No green bar for a steady camera. The view says that by working, and a
       // row that reports success every session is a row nobody reads when it
       // starts reporting a refusal.
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => check.mock.calls.length > 0);
 
@@ -321,7 +324,7 @@ describe('rr-live-view', () => {
     it('refuses to classify once the camera has moved past the tolerance', async () => {
       check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => el.shadowRoot!.querySelector('.notice.refusing') !== null);
 
@@ -352,7 +355,7 @@ describe('rr-live-view', () => {
       // the clearest statement of why the view is refusing.
       check.mockImplementation(async () => ({ displacementPx: 70, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => el.shadowRoot!.querySelector('.notice.refusing') !== null);
 
@@ -363,7 +366,7 @@ describe('rr-live-view', () => {
     it('classifies again when the user overrides, and says that it is doing so', async () => {
       check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => el.shadowRoot!.querySelector('.notice.refusing') !== null);
 
@@ -386,7 +389,7 @@ describe('rr-live-view', () => {
       // A gate that stopped measuring the moment it fired could not see the fix.
       check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => el.shadowRoot!.querySelector('.notice.refusing') !== null);
 
@@ -404,7 +407,7 @@ describe('rr-live-view', () => {
     it('says drift is unchecked, not absent, for a layout with no images', async () => {
       openDriftCheck.mockImplementation(async () => null as any);
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       await waitFor(el, () => (el.shadowRoot!.textContent ?? '').includes('not being checked'));
 
       const text = el.shadowRoot!.textContent ?? '';
@@ -420,7 +423,7 @@ describe('rr-live-view', () => {
         throw new Error('decode failed');
       });
 
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       standInReadySource(el);
       await waitFor(el, () => (el.shadowRoot!.textContent ?? '').includes('decode failed'));
 
@@ -465,7 +468,7 @@ describe('rr-live-view', () => {
       it('downloads one row per sample when stopped, and keeps recording while refusing', async () => {
         check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
 
-        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
         recordButton(el).click();
         await el.updateComplete;
         expect(recordButton(el).getAttribute('aria-pressed')).to.equal('true');
@@ -496,7 +499,7 @@ describe('rr-live-view', () => {
         );
         openDriftCheck.mockImplementation(async () => ({ check: { check: held }, refName: 'test.jpg' }) as any);
 
-        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
         standInReadySource(el);
         await waitFor(el, () => held.mock.calls.length > 0);
 
@@ -511,7 +514,7 @@ describe('rr-live-view', () => {
       });
 
       it('downloads what it has when the view is left mid-recording', async () => {
-        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
         recordButton(el).click();
         await el.updateComplete;
         standInReadySource(el);
@@ -524,7 +527,7 @@ describe('rr-live-view', () => {
       });
 
       it('records nothing until asked', async () => {
-        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+        const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
         standInReadySource(el);
         await waitFor(el, () => check.mock.calls.length > 0);
         await el.updateComplete;
@@ -568,7 +571,7 @@ describe('rr-live-view', () => {
     it('reads rate 0 and every sensor unknown / no-frame, instead of the last answer', async () => {
       // #343: the bar read 7.2 for twelve seconds with the `<video>` at
       // `readyState` 0, and the sensor states were the last frame's too.
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       const video = standInSource(el);
       const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
       const stats = el.shadowRoot!.querySelector('rr-stats-bar')! as any;
@@ -597,7 +600,7 @@ describe('rr-live-view', () => {
     });
 
     it('answers frames again when the camera comes back', async () => {
-      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+      const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${dptOf(archive)}></rr-live-view>`);
       const video = standInSource(el);
       const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
       const stats = el.shadowRoot!.querySelector('rr-stats-bar')! as any;

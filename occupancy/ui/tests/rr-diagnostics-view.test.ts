@@ -130,6 +130,9 @@ async function waitFor(el: RRDiagnosticsView, done: () => boolean, budgetMs = 10
   await el.updateComplete;
 }
 
+/** `archiveOf`'s DPT: 1 px/mm times the N-scale gauge, 1435/160 mm. */
+const DPT = 1435 / 160;
+
 const report = (el: RRDiagnosticsView) =>
   el.shadowRoot!.querySelector('rr-diagnostics-report') as RRDiagnosticsReport | null;
 const queue = (el: RRDiagnosticsView) =>
@@ -174,19 +177,99 @@ describe('rr-diagnostics-view', () => {
     expect(openDetector).not.toHaveBeenCalled();
   });
 
-  it('refuses an uncalibrated archive without loading a detector', async () => {
+  // `dpt` is what rr-app resolves from the session's manifest. A settings edit
+  // changes it on the same archive object (#166).
+  it('shows the no-calibration message and runs no sweep while dpt is null', async () => {
     // No DPT means no car width, so there is no rectangle to compare a
     // prediction against — the view has nothing to say and should not spend
     // twenty seconds of WASM discovering that.
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(1, false)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${null}></rr-diagnostics-view>`
     );
     await waitFor(el, () => text(el).includes('calibration'));
 
     expect(el.shadowRoot!.querySelector('.notice')).to.exist;
-    expect(text(el)).to.contain('calibration');
+    expect(text(el)).to.contain('no calibration');
     expect(report(el)).to.be.null;
     expect(openDetector).not.toHaveBeenCalled();
+  });
+
+  it('restarts the sweep at a new dpt, with the archive unchanged', async () => {
+    const el = await fixture<RRDiagnosticsView>(
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
+    );
+    await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
+    expect(detect.mock.calls[0]![2]).to.equal(DPT);
+
+    el.dpt = 2 * DPT;
+    await waitFor(el, () => detect.mock.calls.length === 2);
+
+    expect(detect.mock.calls[1]![2]).to.equal(2 * DPT);
+    expect(openDetector).toHaveBeenCalledTimes(2);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes a detector that finished loading after its sweep was abandoned', async () => {
+    const held = gate();
+    const first = { detect: vi.fn(async () => [detection(0.9)]), dispose: vi.fn(async () => {}) };
+    openDetector.mockImplementationOnce(async () => {
+      await held.passed;
+      return first;
+    });
+    const el = await fixture<RRDiagnosticsView>(
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
+    );
+    await waitFor(el, () => openDetector.mock.calls.length === 1);
+
+    el.dpt = 2 * DPT;
+    await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
+    held.open();
+    await waitFor(el, () => first.dispose.mock.calls.length === 1);
+
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(first.detect).not.toHaveBeenCalled();
+    expect(detect.mock.calls.map(call => call[2])).toEqual([2 * DPT]);
+  });
+
+  it('runs one sweep for two dpt changes made while the last detector is being disposed', async () => {
+    const held = gate();
+    dispose.mockImplementationOnce(() => held.passed);
+    const el = await fixture<RRDiagnosticsView>(
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
+    );
+    await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
+
+    el.dpt = 2 * DPT;
+    await el.updateComplete;
+    el.dpt = 3 * DPT;
+    await waitFor(el, () => detect.mock.calls.length === 2);
+    held.open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await el.updateComplete;
+
+    expect(openDetector).toHaveBeenCalledTimes(2);
+    expect(detect.mock.calls.map(call => call[2])).toEqual([DPT, 3 * DPT]);
+  });
+
+  it('says nothing about a detector load that failed after its sweep was abandoned', async () => {
+    const held = gate();
+    openDetector.mockImplementationOnce(async () => {
+      await held.passed;
+      throw new Error('fetch failed');
+    });
+    const el = await fixture<RRDiagnosticsView>(
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
+    );
+    await waitFor(el, () => openDetector.mock.calls.length === 1);
+
+    el.dpt = 2 * DPT;
+    await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
+    held.open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await el.updateComplete;
+
+    expect(text(el)).to.not.contain('No detector could be loaded');
+    expect(report(el)?.diagnostics?.images).toHaveLength(1);
   });
 
   it('treats a failed detector load as fatal, and says where it looked', async () => {
@@ -195,7 +278,7 @@ describe('rr-diagnostics-view', () => {
     // the entire content of the view, so there is no partial answer to give.
     openDetector.mockRejectedValue(new Error('404 fetching the model'));
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(2)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(2)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => el.shadowRoot!.querySelector('.notice.error') !== null);
 
@@ -209,7 +292,7 @@ describe('rr-diagnostics-view', () => {
   it('reports a failure mid-sweep rather than a half-finished run', async () => {
     detect.mockRejectedValueOnce(new Error('tensor shape'));
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(2)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(2)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => el.shadowRoot!.querySelector('.notice.error') !== null);
 
@@ -228,7 +311,7 @@ describe('rr-diagnostics-view', () => {
     };
 
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${archive}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${archive} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => text(el).includes('2 of 3'));
 
@@ -261,7 +344,7 @@ describe('rr-diagnostics-view', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${archive}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${archive} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.sweeping === false);
 
@@ -279,7 +362,7 @@ describe('rr-diagnostics-view', () => {
     };
     const archive = await archiveOf(1);
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${archive}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${archive} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => detect.mock.calls.length === 1);
 
@@ -292,7 +375,7 @@ describe('rr-diagnostics-view', () => {
     // The live view takes `detect`'s default, which is this constant; the
     // report has to start from the same number to describe what ships (#232).
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(1)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
 
@@ -305,7 +388,7 @@ describe('rr-diagnostics-view', () => {
     // rectangles, where re-running inference is twenty seconds of WASM.
     detect.mockResolvedValue([detection(0.4)]);
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(1)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
 
@@ -329,7 +412,7 @@ describe('rr-diagnostics-view', () => {
 
   it('runs inference once per image, at a floor below the reporting threshold', async () => {
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(2)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(2)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => detect.mock.calls.length === 2);
 
@@ -342,7 +425,7 @@ describe('rr-diagnostics-view', () => {
 
   it('opens a per-image queue on review, and returns to the report on close', async () => {
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(2)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(2)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.diagnostics?.images.length === 2);
 
@@ -385,7 +468,7 @@ describe('rr-diagnostics-view', () => {
     };
 
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${archive}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${archive} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => blobs.issued === 1);
 
@@ -409,7 +492,7 @@ describe('rr-diagnostics-view', () => {
     };
 
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${first}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${first} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => blobs.issued === 1);
 
@@ -434,7 +517,7 @@ describe('rr-diagnostics-view', () => {
     // reference-counted, so a sweep that dropped its session would leave a WASM
     // heap held for a view nobody is using.
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${await archiveOf(1)}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${await archiveOf(1)} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
     expect(openDetector).toHaveBeenCalledTimes(1);
@@ -453,7 +536,7 @@ describe('rr-diagnostics-view', () => {
       filename === 'img0.jpg' ? null : original(filename);
 
     const el = await fixture<RRDiagnosticsView>(
-      html`<rr-diagnostics-view .archive=${archive}></rr-diagnostics-view>`
+      html`<rr-diagnostics-view .archive=${archive} .dpt=${DPT}></rr-diagnostics-view>`
     );
     await waitFor(el, () => report(el)?.diagnostics?.images.length === 1);
 

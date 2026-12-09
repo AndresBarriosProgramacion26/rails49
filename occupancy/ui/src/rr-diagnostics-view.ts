@@ -2,7 +2,6 @@ import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { R49Archive } from '@rails49/r49';
-import { getDPT } from '@rails49/r49';
 import { CONFIDENCE_THRESHOLD } from '@rails49/detector';
 import type { Detection, Frame } from '@rails49/detector';
 import type { Detector } from '@rails49/detector/browser';
@@ -61,16 +60,20 @@ type RunState =
  * disagreements. They are one surface at two zoom levels rather than two views
  * to choose between (#86).
  *
- * **Properties:** `archive`.
+ * **Properties:** `archive`, `dpt`.
  */
 @customElement('rr-diagnostics-view')
 export class RRDiagnosticsView extends LitElement {
   @property({ attribute: false }) archive: R49Archive | null = null;
+  /**
+   * The archive's DPT, or `null` when its calibration resolves none, from
+   * `rr-app` (#166). A new value restarts the sweep.
+   */
+  @property({ attribute: false }) dpt: number | null = null;
 
   @state() private _run: RunState = { kind: 'idle' };
   @state() private _raw: readonly RawImageResult[] = [];
   @state() private _urls: ReadonlyMap<string, string> = new Map();
-  @state() private _dpt: number | null = null;
   @state() private _threshold = CONFIDENCE_THRESHOLD;
   /** The image whose queue is open, or `null` on the report. */
   @state() private _reviewing: string | null = null;
@@ -141,14 +144,8 @@ export class RRDiagnosticsView extends LitElement {
     void this._teardown();
   }
 
-  protected willUpdate(changed: Map<string, unknown>) {
-    if (!changed.has('archive')) return;
-    const manifest = this.archive?.getManifest();
-    this._dpt = manifest ? getDPT(manifest) : null;
-  }
-
   protected updated(changed: Map<string, unknown>) {
-    if (changed.has('archive')) void this._restart();
+    if (changed.has('archive') || changed.has('dpt')) void this._restart();
   }
 
   private async _teardown() {
@@ -162,12 +159,15 @@ export class RRDiagnosticsView extends LitElement {
   }
 
   private async _restart() {
-    await this._teardown();
+    const teardown = this._teardown();
+    const abandon = new AbortController();
+    this._abandon = abandon;
     this._raw = [];
     this._reviewing = null;
     this._run = { kind: 'idle' };
-    if (!this.archive || this._dpt === null) return;
-    await this._sweep();
+    await teardown;
+    if (abandon.signal.aborted || !this.archive || this.dpt === null) return;
+    await this._sweep(abandon);
   }
 
   /**
@@ -178,22 +178,22 @@ export class RRDiagnosticsView extends LitElement {
    * making the progress count meaningless and holding every decoded bitmap in
    * memory at once.
    */
-  private async _sweep() {
+  private async _sweep(abandon: AbortController) {
     const archive = this.archive;
-    const dpt = this._dpt;
+    const dpt = this.dpt;
     if (!archive || dpt === null) return;
 
-    const abandon = new AbortController();
-    this._abandon = abandon;
     const manifest = archive.getManifest();
     const frame = manifest.camera.resolution ?? DEFAULT_RESOLUTION;
     const images = manifest.images;
 
     this._run = { kind: 'running', done: 0, total: images.length };
 
+    let detector;
     try {
-      this._detector = await openDetector();
+      detector = await openDetector();
     } catch (err) {
+      if (abandon.signal.aborted) return;
       // Fatal here, unlike the live view. There, `occupancy()` is total and a
       // missing model still yields an honest `unknown` per sensor; here there
       // is no partial answer to give — the entire content of this view is the
@@ -207,6 +207,11 @@ export class RRDiagnosticsView extends LitElement {
       };
       return;
     }
+    if (abandon.signal.aborted) {
+      await detector.dispose();
+      return;
+    }
+    this._detector = detector;
 
     const urls = new Map<string, string>();
     const raw: RawImageResult[] = [];
@@ -281,7 +286,7 @@ export class RRDiagnosticsView extends LitElement {
    */
   private get _diagnostics(): ArchiveDiagnostics | null {
     const manifest = this.archive?.getManifest();
-    if (!manifest || this._dpt === null) return null;
+    if (!manifest || this.dpt === null) return null;
 
     const byFilename = new Map(this._raw.map(r => [r.filename, r.detections]));
     const scored = manifest.images
@@ -294,7 +299,7 @@ export class RRDiagnosticsView extends LitElement {
           detections: byFilename
             .get(image.filename)!
             .filter(d => d.confidence >= this._threshold),
-          dpt: this._dpt!,
+          dpt: this.dpt!,
         })
       );
 
@@ -320,7 +325,7 @@ export class RRDiagnosticsView extends LitElement {
       </div>`;
     }
 
-    if (this._dpt === null) {
+    if (this.dpt === null) {
       return html`<div class="notice">
         This layout has no calibration, so no DPT resolves and no car width can be derived — there
         is no rectangle to compare a prediction against. Place calibration points in the editor.
@@ -361,14 +366,14 @@ export class RRDiagnosticsView extends LitElement {
         ? html`<rr-diagnostics-queue
             .image=${reviewing}
             .imageUrl=${this._urls.get(reviewing.filename) ?? null}
-            .dpt=${this._dpt}
+            .dpt=${this.dpt}
             .resolution=${resolution}
             @rr-diagnostics-close=${this._onCloseReview}
           ></rr-diagnostics-queue>`
         : html`<rr-diagnostics-report
             .diagnostics=${diagnostics}
             .imageUrls=${this._urls}
-            .dpt=${this._dpt}
+            .dpt=${this.dpt}
             .resolution=${resolution}
             .threshold=${this._threshold}
             .sweeping=${this._run.kind === 'running'}

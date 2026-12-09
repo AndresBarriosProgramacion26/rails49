@@ -180,7 +180,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
@@ -205,7 +205,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`
     );
     const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
     await waitFor(el, () => stats.cars === 1);
@@ -224,7 +224,7 @@ describe('rr-live-view with sources of its own', () => {
     results.l0 = [];
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`
     );
     const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
     await waitFor(el, () => results.asked.length > 0 && stats.cars !== null);
@@ -239,7 +239,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     await waitFor(el, () => results.asked.length > 0);
 
@@ -254,11 +254,34 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     await waitFor(el, () => results.asked.some(context => context.drifted));
 
     expect(results.asked.some(context => context.drifted)).toBe(true);
+    expect(el.shadowRoot!.querySelector('.notice.refusing')).to.not.be.null;
+  });
+
+  // A settings edit changes DPT on the same archive object, and rr-app hands
+  // the new value down as `dpt` (#166).
+  it('reads a new dpt for car width and the drift tolerance, with the archive unchanged', async () => {
+    check.mockImplementation(async () => ({ displacementPx: 60, refIndex: 0 }));
+    const frames = fakeFrames();
+    const results = fakeResults();
+
+    // Tolerance 100 px at DPT 200: 60 px of drift is inside it.
+    const el = await fixture<RRLiveView>(
+      html`<rr-live-view .archive=${archive} .dpt=${200} .sources=${{ frames, results }}></rr-live-view>`,
+    );
+    await waitFor(el, () => results.asked.length > 0 && check.mock.calls.length > 0);
+    expect(results.asked.at(-1)!.dpt).toBe(200);
+    expect(el.shadowRoot!.querySelector('.notice.refusing')).to.be.null;
+
+    // Tolerance 44.8 px at DPT 89.7: the same 60 px is past it.
+    el.dpt = DPT;
+    await waitFor(el, () => results.asked.at(-1)!.dpt === DPT);
+
+    expect(results.asked.at(-1)!.dpt).toBe(DPT);
     expect(el.shadowRoot!.querySelector('.notice.refusing')).to.not.be.null;
   });
 
@@ -273,7 +296,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     await waitFor(el, () => el.shadowRoot!.querySelector('.notice.refusing') !== null);
 
@@ -287,7 +310,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     await waitFor(el, () => results.asked.length > 0);
 
@@ -310,7 +333,7 @@ describe('rr-live-view with sources of its own', () => {
     const results = fakeResults();
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     el.remove();
     frames.grant();
@@ -330,7 +353,7 @@ describe('rr-live-view with sources of its own', () => {
     results.failNext = true;
 
     const el = await fixture<RRLiveView>(
-      html`<rr-live-view .archive=${archive} .sources=${{ frames, results }}></rr-live-view>`,
+      html`<rr-live-view .archive=${archive} .dpt=${DPT} .sources=${{ frames, results }}></rr-live-view>`,
     );
     await waitFor(el, () => results.asked.length > 1);
 
@@ -451,10 +474,15 @@ describe('rr-live-view with sources of its own', () => {
       return source satisfies FrameSource & ResultSource;
     }
 
-    const mount = (source: FrameSource & ResultSource, archive: R49Archive | null = null) =>
+    const mount = (
+      source: FrameSource & ResultSource,
+      archive: R49Archive | null = null,
+      dpt: number | null = null
+    ) =>
       fixture<RRLiveView>(
         html`<rr-live-view
           .archive=${archive}
+          .dpt=${dpt}
           .sources=${{ frames: source, results: source, service: true }}
         ></rr-live-view>`
       );
@@ -635,6 +663,21 @@ describe('rr-live-view with sources of its own', () => {
       const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
       expect(stats.alignment).to.be.null;
       expect(stats.alignmentTolerance).to.be.null;
+    });
+
+    // `dpt` is the bound archive's, and the service sizes its own boxes by its
+    // own manifest (#166).
+    it("draws the source's DPT whatever dpt is", async () => {
+      const source = fakeService([{ src: 'blob:one' }]);
+
+      const el = await mount(source, archive, DPT);
+      const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+      await waitFor(el, () => viewer.dpt !== null);
+      expect(viewer.dpt).toBe(20);
+
+      el.dpt = 7;
+      await el.updateComplete;
+      expect(viewer.dpt).toBe(20);
     });
 
     // #333 binds the service's own archive to the page while the live view is
@@ -1203,7 +1246,7 @@ describe('rr-live-view with sources of its own', () => {
   });
 
   it('runs on the camera and the shipped model when given none', async () => {
-    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive}></rr-live-view>`);
+    const el = await fixture<RRLiveView>(html`<rr-live-view .archive=${archive} .dpt=${DPT}></rr-live-view>`);
     await waitFor(el, () => loadDetector.mock.calls.length > 0);
 
     expect(loadDetector).toHaveBeenCalledTimes(1);
