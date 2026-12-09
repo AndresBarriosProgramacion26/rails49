@@ -14,10 +14,12 @@
  */
 
 /** The detector's browser model, `DETECTOR_ORT_FILE`. */
-export const DETECTOR_ORT = '';
+export const DETECTOR_ORT: string =
+  'https://github.com/rails49/detector/releases/download/model-2026-12-09/detector_int8.ort#sha256=dfee5ba913c5810e809807de119fb5dabefe6dea82d7fff4852cf3f7833371a7';
 
 /** The JSON file beside it, `DETECTOR_JSON_FILE`. */
-export const DETECTOR_JSON = '';
+export const DETECTOR_JSON: string =
+  'https://github.com/rails49/detector/releases/download/model-2026-12-09/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32';
 
 /** The detector's two pins, as the build takes them. */
 export type DetectorPins = { ort: string; json: string };
