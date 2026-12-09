@@ -159,8 +159,11 @@ def run(
     sizes: dict[str, Callable[[], nn.Module]],
     setup: Setup,
     device: torch.device,
+    final: bool = True,
 ) -> dict[str, Any]:
-    """Train and score each of ``sizes``' classifiers; see the module."""
+    """Train and score each of ``sizes``' classifiers; see the module. Without
+    ``final``, no classifier is trained on all archives, and the CPU time is
+    that of the first fold's."""
     out.mkdir(parents=True, exist_ok=True)
     index = read_index(cache / "index.csv", setup.shape.dpt)
     fold = folds(index.archive, index.image, index.placement)
@@ -176,13 +179,16 @@ def run(
             train(model, cut, index.take(fold != archive), setup, device)
             score[fold == archive] = predict(model, cut, index.take(fold == archive), device)
             export_onnx(model, setup.shape, out / f"{size}-{archive}.onnx")
-        print(" all", flush=True)
-        model = make()
-        train(model, cut, index, setup, device)
-        export_onnx(model, setup.shape, out / f"{size}.onnx")
+        names = [f"{size}-{archive}" for archive in archives]
+        if final:
+            print(" all", flush=True)
+            model = make()
+            train(model, cut, index, setup, device)
+            export_onnx(model, setup.shape, out / f"{size}.onnx")
+            names.insert(0, size)
         t = threshold(score, index.occupied, FALSE_CLEAR)
         settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
-        for name in [size, *(f"{size}-{archive}" for archive in archives)]:
+        for name in names:
             (out / f"{name}.json").write_text(json.dumps(settings, indent=2) + "\n")
         rng = np.random.default_rng(setup.seed)
         result: dict[str, Any] = {
@@ -195,7 +201,7 @@ def run(
         }
         result["compute"] = compute(make(), setup.shape)
         result["onnx_cpu_ms"] = {
-            f"threads_{n or 'auto'}": onnx_cpu_ms(out / f"{size}.onnx", setup.shape, n)
+            f"threads_{n or 'auto'}": onnx_cpu_ms(out / f"{names[0]}.onnx", setup.shape, n)
             for n in (1, 0)
         }
         metrics[size] = result

@@ -25,6 +25,9 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   trains it on all archives, and writes `runs/baseline/`. `src/classifier/train.py`
   describes the output and the threshold. It uses MPS when
   it can, and the sandbox blocks MPS, so run it outside the sandbox.
+- `uv run python -m classifier.sweep --model lenet --across 2.6 --dpt 13`: trains and scores
+  one setting of the #6 sweep in 3 folds and writes `runs/sweep/<setting>/`.
+  `src/classifier/sweep.py` lists the options.
 - `pnpm -C bench bench <threads> runs/baseline/*.onnx`: times a batch of 50 patches in
   onnxruntime-web WASM under Node.
 
