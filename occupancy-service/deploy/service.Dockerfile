@@ -13,8 +13,8 @@
 # /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
 # rails49-detector carries.
 ARG DETECTOR_VERSION=0.0.3
-ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.onnx#sha256=1fa4dbb0bb14166055b9ede269c3e3b5caf08cb329b7d2f7de15aa971a7f8d54
-ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-08/classifier.json#sha256=1b81e099ffa11b1943af266000b89dda9dbd5636979bc3583331564eeee5b274
+ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-09/classifier.onnx#sha256=f8fa4636c7276b4bced01783abe0dd0cd4171d0deec6a75bf9a81ac2e644dbc7
+ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-09/classifier.json#sha256=7c127ed31b1fd2f64f972884905223e68aa326f879cc38095a083f313bc7d568
 ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-09/detector.onnx#sha256=a18fe05c2bc3f861d7859145c62c97f214fa5a9b750986ac4adaebcc958421ee
 ARG DETECTOR_JSON=https://github.com/rails49/detector/releases/download/model-2026-12-09/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32
 
