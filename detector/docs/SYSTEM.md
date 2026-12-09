@@ -21,6 +21,7 @@ Each directory is a stage in one data path.
                 ▼
             detector/runs/.../best.pt  ── detector/evaluate.py: misses, phantoms on held-out frames
                 │                     ── detector/detect.py: detections drawn on an unlabeled archive
+                │                     ── detector/folds.py: three fold models predict the rest
                 │  detector/export_onnx.py ONNX → static INT8 → .ort
                 ▼
             detector/models/             detector.onnx, detector_int8.ort, each with

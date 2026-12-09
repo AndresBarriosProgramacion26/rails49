@@ -99,29 +99,39 @@ def read_corpus(archives: Path) -> tuple[list[r49.Manifest], list[str]]:
 
 
 def write_split(split: Split, data: Path, run: Path, names: Sequence[str]) -> None:
-    """Write `split` into `run`: `split.json`, the image list of each of
-    `train.txt`, `val.txt` and `test.txt`, and the `data.yaml` that names them
-    and the class `names`. A list holds the tiles of its images, which
-    `data/tiles.json` names, as files under `data/images/`."""
+    """Write `split` into `run`: `split.json` and the lists of `write_lists`,
+    with the held-out images as `test.txt`."""
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "split.json").write_text(json.dumps(asdict(split), indent=2) + "\n")
+    write_lists(data, run, split.train, split.validation, split.held_out, names)
+
+
+def write_lists(
+    data: Path,
+    directory: Path,
+    train: Sequence[str],
+    val: Sequence[str],
+    test: Sequence[str],
+    names: Sequence[str],
+) -> None:
+    """Write into `directory` the image lists `train.txt`, `val.txt` and
+    `test.txt`, and the `data.yaml` that names them and the class `names`. A
+    list holds the tiles of its images, which `data/tiles.json` names, as
+    files under `data/images/`."""
     frames = json.loads((data / "tiles.json").read_text())["frames"]
     tiles = {
         f"{frame['archive']}/{frame['filename']}": [t["stem"] for t in frame["tiles"]]
         for frame in frames
     }
     images = (data / "images").resolve()
-    run.mkdir(parents=True, exist_ok=True)
-    (run / "split.json").write_text(json.dumps(asdict(split), indent=2) + "\n")
-    for name, entries in [
-        ("train", split.train),
-        ("val", split.validation),
-        ("test", split.held_out),
-    ]:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, entries in [("train", train), ("val", val), ("test", test)]:
         paths = [f"{images / stem}.jpg\n" for entry in entries for stem in tiles[entry]]
-        (run / f"{name}.txt").write_text("".join(paths))
-    (run / "data.yaml").write_text(
+        (directory / f"{name}.txt").write_text("".join(paths))
+    (directory / "data.yaml").write_text(
         yaml.safe_dump(
             {
-                "path": str(run.resolve()),
+                "path": str(directory.resolve()),
                 "train": "train.txt",
                 "val": "val.txt",
                 "test": "test.txt",

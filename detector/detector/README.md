@@ -59,8 +59,8 @@ Before training it reads every manifest and the held-out list,
 - validation: whole placements, taken in order of a hash of their first image
   until they hold `detector.val_split` of the images not held out;
 - train: the rest;
-- three folds over the images not held out, by the rule in `docs/MODELS.md`.
-  No training uses them yet.
+- three folds over the images not held out, by the rule in `docs/MODELS.md`,
+  which `folds.py` trains.
 
 A placement with images on both sides of the list stops the run, naming them.
 The run directory `runs/<name>/` holds:
@@ -109,6 +109,35 @@ With no model tag, or when the releases cannot be listed or the model
 downloaded, `model_tag` is `{"tag": null or the tag, "reason": "..."}`, and the
 run goes on. `uv run python figures.py runs/<name>` scores a finished run
 again.
+
+## The folds
+
+```bash
+uv run python folds.py runs/<name> [--data ../dataset/yolo]
+```
+
+gives every other labeled-complete image boxes from a model that did not train
+on it. It trains the run's three folds one at a time, about two hours on an
+Apple M2 Max at 49 images. A comparison of settings does not need it, and a
+model tag does not require it. The dataset must be the run's: its
+`r49-commit` must match the run's.
+
+Fold `k` (0, 1, 2, as in `split.json`) trains on the other two folds with the
+settings Ultralytics saved for the run in `runs/<name>/args.yaml`, for the
+run's `epochs`, or its `time` where the run set `--hours`. Validation and early
+stopping are off, and the fold keeps its last weights. Its directory
+`runs/<name>/fold-<k>/` holds:
+
+```
+train.txt    the tiles of the other two folds' images
+val.txt      the same tiles: Ultralytics validates on them after the last epoch
+test.txt     the tiles of the fold's own images
+data.yaml    the Ultralytics dataset
+weights/     last.pt, which predicts the fold
+```
+
+and Ultralytics' other output. After each fold its boxes are added to
+`predictions.json` with `main_model: false`, beside the held-out images' boxes.
 
 ## Three export findings that are easy to rediscover the hard way
 

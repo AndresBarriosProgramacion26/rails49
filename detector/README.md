@@ -37,6 +37,7 @@ noted.
 | Rewrite the resample cases from the installed sharp | `pnpm --filter dataset run conformance:resample` (see [conformance/README.md](conformance/README.md)) |
 | Derive the detector dataset | `pnpm --filter dataset run export:yolo -- [--r49 <commit>] [--dpt <n>]`, r49's `archives/` at that commit, the tip of `main` when absent; `--in <dir>` for a local directory (writes `dataset/yolo/`; see [dataset/README.md](dataset/README.md)) |
 | Fine-tune, measure and export the detector | `cd detector && uv run python train.py --epochs 20 && uv run python evaluate.py runs/tracer/weights/best.pt && uv run python export_onnx.py` (see [detector/README.md](detector/README.md)) |
+| Train a finished run's three folds and add their predictions to its `predictions.json` | `cd detector && uv run python folds.py runs/<name>`, about two hours (see [detector/README.md](detector/README.md)) |
 | Draw a model's detections on a new, unlabeled archive | `cd detector && uv run python detect.py runs/<name>/weights/best.pt <archive.r49> --dpt <dpt> --out <dir>` (see [detector/README.md](detector/README.md)) |
 | Run occupancy's gate, or its UI, against this checkout's package | in a [rails49/occupancy](https://github.com/rails49/occupancy) checkout beside this one, `bin/with-detector.sh` (or `bin/with-detector.sh pnpm --filter @occupancy/ui dev`); it packs `../detector` |
 | Build and deploy the Safari test page for #42 | see [bench/README.md](bench/README.md) |
