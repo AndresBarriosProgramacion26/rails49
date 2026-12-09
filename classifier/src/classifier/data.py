@@ -21,8 +21,9 @@ HELD_OUT = -1
 @dataclass(frozen=True)
 class Index:
     """The positions of ``index.csv``, one array entry each. ``x`` and ``y`` are in
-    the pixels of the image cache at DPT ``dpt``; a blank ``ahead_g`` or
-    ``behind_g`` is NaN. ``fold`` is the image's fold, or ``HELD_OUT``."""
+    the pixels of the image cache at DPT ``dpt``, and ``x · archive_dpt / dpt`` in
+    the archive's image pixels; a blank ``ahead_g`` or ``behind_g`` is NaN.
+    ``fold`` is the image's fold, or ``HELD_OUT``."""
 
     dpt: float
     archive: npt.NDArray[np.str_]
@@ -37,6 +38,9 @@ class Index:
     ahead_g: npt.NDArray[np.float64]
     behind_g: npt.NDArray[np.float64]
     fold: npt.NDArray[np.int64]
+    track: npt.NDArray[np.int64]
+    along_g: npt.NDArray[np.int64]
+    archive_dpt: npt.NDArray[np.float64]
 
     def __len__(self) -> int:
         return len(self.x)
@@ -56,7 +60,8 @@ def read_index(path: Path, dpt: float) -> Index:
     def column(name: str) -> npt.NDArray[np.float64]:
         return np.array([float(r[name] or "nan") for r in rows])
 
-    scale = dpt / column("dpt")
+    archive_dpt = column("dpt")
+    scale = dpt / archive_dpt
     return Index(
         dpt=dpt,
         archive=np.array([r["archive"] for r in rows]),
@@ -71,6 +76,9 @@ def read_index(path: Path, dpt: float) -> Index:
         ahead_g=column("ahead_g"),
         behind_g=column("behind_g"),
         fold=np.array([HELD_OUT if r["fold"] == "held-out" else int(r["fold"]) for r in rows]),
+        track=np.array([int(r["track"]) for r in rows]),
+        along_g=np.array([int(r["along_g"]) for r in rows]),
+        archive_dpt=archive_dpt,
     )
 
 

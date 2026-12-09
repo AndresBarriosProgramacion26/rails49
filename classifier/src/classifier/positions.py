@@ -48,6 +48,10 @@ _STEP_PX = 1.0
 class Position:
     """A position on a track, labeled for one image."""
 
+    track: int
+    """The track's index in the layout's tracks."""
+    along_g: int
+    """Whole gauges along the track from its first node."""
     x: float
     y: float
     heading: float
@@ -102,8 +106,9 @@ def label_positions(
         ]
         here = {id(car) for car, track, _, _ in spans if track == index}
         beside = [car for car in cars if id(car) not in here]
-        for s in np.arange(math.floor(line.length / dpt + 1e-9) + 1) * dpt:
-            x, y, heading = line.at(float(s))
+        for along_g in range(math.floor(line.length / dpt + 1e-9) + 1):
+            s = along_g * dpt
+            x, y, heading = line.at(s)
             if not (0 <= x < size[0] and 0 <= y < size[1]):
                 left_out.outside += 1
                 continue
@@ -126,6 +131,8 @@ def label_positions(
             spans_behind = [max(s - max(s0, s1), 0.0) for s0, s1 in on_track if min(s0, s1) <= s]
             positions.append(
                 Position(
+                    track=index,
+                    along_g=along_g,
                     x=x,
                     y=y,
                     heading=heading,

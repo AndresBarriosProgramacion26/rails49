@@ -17,7 +17,11 @@ def index_at(x: float, y: float, heading: float) -> Index:
         return np.array([value])
 
     return Index(
-        G, *map(one, ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0])
+        G,
+        *map(
+            one,
+            ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0, 0, 0, G],
+        ),
     )
 
 
@@ -55,7 +59,9 @@ def test_a_batch_drops_the_positions_its_moves_put_in_the_band():
     def one(value: object) -> np.ndarray:
         return np.array([value])
 
-    index = Index(G, *map(one, ["a", "i.jpg", 0.0, 0.0, 0.0, False, "end", 0.0, 0, 2.7, np.nan, 0]))
+    index = Index(
+        G, *map(one, ["a", "i.jpg", 0.0, 0.0, 0.0, False, "end", 0.0, 0, 2.7, np.nan, 0, 0, 0, G])
+    )
 
     positions, moves = batch(index, np.random.default_rng(0), Setup(per_region=1000))
 

@@ -104,6 +104,26 @@ def test_positions_outside_the_image_are_left_out():
     assert left_out.outside == 3
 
 
+def test_each_position_names_its_track_and_its_whole_gauges_from_the_track_s_first_node():
+    # Track 0 starts 3 G left of the image; track 1 lies 5 G below it.
+    tracks = [straight(-30, 150, 50, 150), straight(100, 200, 130, 200)]
+
+    positions, _ = label_positions(tracks, [], G, SIZE)
+
+    assert [(p.track, p.along_g) for p in positions] == [
+        (0, 3),
+        (0, 4),
+        (0, 5),
+        (0, 6),
+        (0, 7),
+        (0, 8),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (1, 3),
+    ]
+
+
 def test_along_track_distance_to_the_nearest_car_span_ahead_and_behind():
     # The car spans x 133..167; the track runs toward +x, so ahead is +x.
     positions, _ = label_positions(

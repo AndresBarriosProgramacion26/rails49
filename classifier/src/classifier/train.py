@@ -22,6 +22,10 @@ Writes, under the output directory:
 - ``r49-commit``: the rails49/r49 commit the cache was exported from, copied
   from the cache. A cache exported from archives given as paths has none, and
   neither has the run.
+- ``scored-positions.json``: the score of every position, in the format
+  rails49/occupancy's ``docs/SYSTEM.md`` defines, from the first input size's
+  models: each fold model's for its fold, the published model's for the
+  held-out positions. A run without a published model writes none.
 - ``metrics.json``: per input size, with rates those of ``scoring.report`` at
   the threshold:
 
@@ -52,6 +56,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.utils.flop_counter import FlopCounterMode
 
+from . import scored_positions
 from .augment import Augment
 from .data import FOLDS, HELD_OUT, REGIONS, Index, load_images, read_index
 from .models import MobileNetV3Small
@@ -216,9 +221,13 @@ def run(
             train(model, cut, index, setup, device)
             export_onnx(model, setup.shape, out / f"{size}.onnx")
             names.insert(0, size)
+            held_out_score = predict(model, cut, held_out, device) if len(held_out) else score[:0]
             if len(held_out):
-                held_out_score = predict(model, cut, held_out, device)
                 result["held_out"] = per_archive(held_out_score, held_out, t, rng)
+            if size == next(iter(sizes)):
+                scored_positions.write(
+                    out, [(index, score), (held_out, held_out_score)], t, setup.shape
+                )
         settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
         for name in names:
             (out / f"{name}.json").write_text(json.dumps(settings, indent=2) + "\n")

@@ -83,6 +83,9 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
         ("a", "done.jpg", "0", "0")
     }
     by_x = {round(float(r["x"]) / DPT): r for r in rows}
+    assert [(r["track"], r["along_g"]) for r in rows] == [
+        ("0", str(k)) for k in range(23) if k != 19
+    ]
     assert by_x[11]["label"] == "occupied"
     assert by_x[11]["region"] == "inside"
     assert by_x[0]["label"] == "clear"

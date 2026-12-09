@@ -53,7 +53,10 @@ def grid_sampled(
 
     index = Index(
         dpt,
-        *map(one, ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0]),
+        *map(
+            one,
+            ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0, 0, 0, dpt],
+        ),
     )
     patch = Cutter({("a", "i.jpg"): frame}, dpt, SHAPE, Jitter())(index, Moves.none(1))[0]
     return patch.permute(1, 2, 0).numpy() * 255

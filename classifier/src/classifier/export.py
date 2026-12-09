@@ -12,13 +12,14 @@ both sides of the list stops the export, which names its images.
 Writes, under the output directory:
 
 - ``index.csv``: one row per labeled position of each labeled-complete image.
-  ``archive`` is the manifest's ``id``. ``x`` and ``y`` are in the archive's
-  image pixels, ``heading`` in radians as ``TrackNode.heading``, and ``dpt`` is
-  the archive's. A position at DPT ``d`` is at ``x · d / dpt``. ``ahead_g`` and
-  ``behind_g`` are ``Position``'s: the distance along the track, in gauges, to
-  the nearest car span on it, with and against ``heading``; blank when no span
-  lies that way. ``fold`` is the image's fold, 0 to 2, or ``held-out``
-  (``data.folds``).
+  ``archive`` is the manifest's ``id``. ``track`` is the track's index in the
+  layout's ``tracks`` and ``along_g`` the whole gauges along it from its first
+  node. ``x`` and ``y`` are in the archive's image pixels, ``heading`` in
+  radians as ``TrackNode.heading``, and ``dpt`` is the archive's. A position
+  at DPT ``d`` is at ``x · d / dpt``. ``ahead_g`` and ``behind_g`` are
+  ``Position``'s: the distance along the track, in gauges, to the nearest car
+  span on it, with and against ``heading``; blank when no span lies that way.
+  ``fold`` is the image's fold, 0 to 2, or ``held-out`` (``data.folds``).
 - ``counts.json``: per archive, the positions written and those left out, by reason.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
@@ -48,6 +49,8 @@ from .positions import OFF_TRACK_G, LeftOut, label_positions, off_track_ends
 COLUMNS = [
     "archive",
     "image",
+    "track",
+    "along_g",
     "x",
     "y",
     "heading",
@@ -110,6 +113,8 @@ def export(
                         [
                             name,
                             image.filename,
+                            p.track,
+                            p.along_g,
                             f"{p.x:.2f}",
                             f"{p.y:.2f}",
                             f"{p.heading:.4f}",

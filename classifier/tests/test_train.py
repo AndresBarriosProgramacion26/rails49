@@ -35,9 +35,9 @@ HELD_OUT = {("a", "3.jpg"), ("b", "3.jpg")}
 
 
 def write_cache(cache: Path, held_out: bool = True) -> None:
-    """Two archives of four placements, one image each, with an occupied and a clear position.
-    Image 3.jpg of each archive is held out, unless not ``held_out``; the others are dealt to
-    the three folds."""
+    """Two archives of four placements, one image each, with an occupied and a clear position,
+    on two tracks. The archives are at DPT 16 and the cache at 8. Image 3.jpg of each archive
+    is held out, unless not ``held_out``; the others are dealt to the three folds."""
     rng = np.random.default_rng(0)
     rows = []
     for archive, first_placement in (("a", 0), ("b", 4)):
@@ -45,17 +45,19 @@ def write_cache(cache: Path, held_out: bool = True) -> None:
         for i in range(4):
             pixels = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
             Image.fromarray(pixels).save(cache / "dpt8" / archive / f"{i}.png")
-            for label, region, x, ahead in (
-                ("occupied", "inside", 50, 0),
-                ("clear", "end", 110, 3),
+            for label, region, track, along_g, x, ahead in (
+                ("occupied", "inside", 1, 4, 100, 0),
+                ("clear", "end", 0, 7, 220, 3),
             ):
                 rows.append(
                     {
                         "archive": archive,
                         "image": f"{i}.jpg",
-                        "dpt": 8,
+                        "track": track,
+                        "along_g": along_g,
+                        "dpt": 16,
                         "x": x,
-                        "y": 60,
+                        "y": 120,
                         "heading": 0,
                         "label": label,
                         "region": region,
@@ -206,3 +208,92 @@ def test_a_run_holds_the_r49_commit_of_its_cache_and_a_run_from_local_archives_n
     (cache / "r49-commit").unlink()
     run(cache, out, {"tiny": Tiny}, setup, torch.device("cpu"), final=False)
     assert not (out / "r49-commit").exists()
+
+
+REFERENCE = Path(__file__).parent / "cases" / "scored-positions.json"
+
+
+def shape(value: Any) -> Any:
+    """A JSON value's shape: each object's keys with their values' shapes, a list as the
+    shape of its first entry, and a type name for the rest."""
+    if isinstance(value, dict):
+        return {key: shape(v) for key, v in value.items()}
+    if isinstance(value, list):
+        return [shape(value[0])]
+    if isinstance(value, int | float):
+        return "number"
+    return type(value).__name__
+
+
+def test_the_scored_positions_file_has_the_format_and_shape_of_occupancy_s_example(
+    tmp_path: Path,
+):
+    write_cache(tmp_path / "cache")
+
+    run(
+        tmp_path / "cache",
+        tmp_path / "out",
+        {"tiny": Tiny},
+        Setup(shape=SHAPE, steps=2, per_region=2),
+        torch.device("cpu"),
+    )
+
+    written = json.loads((tmp_path / "out" / "scored-positions.json").read_text())
+    reference = json.loads(REFERENCE.read_text())
+    assert written["format"] == reference["format"] == "scored-positions-1"
+    assert shape(written) == shape(reference)
+
+
+def test_the_scored_positions_file_holds_each_position_once_with_its_model_s_score(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cache, out = tmp_path / "cache", tmp_path / "out"
+    write_cache(cache)
+    commit = "3425d0e" + "0" * 33
+    (cache / "r49-commit").write_text(f"{commit}\n")
+    scored: dict[tuple[str, str, bool], float] = {}
+    models: list[str] = []
+
+    def spy_predict(model: nn.Module, cut: Cutter, index: Index, *args: Any) -> np.ndarray:
+        score = real_predict(model, cut, index, *args)
+        models.append("fold" if len(models) < 3 else "published")
+        for archive, image, occupied, s in zip(
+            index.archive, index.image, index.occupied, score, strict=True
+        ):
+            scored[(str(archive), str(image), bool(occupied))] = round(float(s), 4)
+        return score
+
+    monkeypatch.setattr(classifier.train, "predict", spy_predict)
+
+    metrics = run(
+        cache, out, {"tiny": Tiny}, Setup(shape=SHAPE, steps=2, per_region=2), torch.device("cpu")
+    )
+
+    assert models == ["fold", "fold", "fold", "published"]
+    written = json.loads((out / "scored-positions.json").read_text())
+    assert written["r49_commit"] == commit
+    assert written["threshold"] == metrics["tiny"]["threshold"]
+    assert written["patch"] == {"across_g": 2.0, "along_g": 4.0}
+    assert [(i["archive"], i["image"]) for i in written["images"]] == [
+        (a, f"{k}.jpg") for a in "ab" for k in range(4)
+    ]
+    for image in written["images"]:
+        a, f = image["archive"], image["image"]
+        assert image["tracks"] == [
+            {
+                "track": 0,
+                "along_g": [7],
+                "x": [220],
+                "y": [120],
+                "occupied": [0],
+                "score": [scored[(a, f, False)]],
+            },
+            {
+                "track": 1,
+                "along_g": [4],
+                "x": [100],
+                "y": [120],
+                "occupied": [1],
+                "score": [scored[(a, f, True)]],
+            },
+        ]
