@@ -23,9 +23,8 @@ This has run on a layout box, a 2018 Mac mini with a USB camera:
 - On 2026-12-09 the store was backed up, one sensor in the archive's manifest
   was renamed, the store was restored to the earlier backup, and the railroad
   was loaded again. The manifest came back byte for byte as backed up. The
-  service opened the archive again by itself 8.5 s after the rename, with no
-  restart, and reported the sensor under its old name. All eight trains kept
-  their blocks.
+  service opened the archive again with no restart and reported the sensor
+  under its old name. All eight trains kept their blocks.
 
 ## Decision
 
@@ -40,9 +39,9 @@ This has run on a layout box, a 2018 Mac mini with a USB camera:
    keeps it.
 4. **The service opens the archive of the loaded railroad.** It is given a
    path pattern that holds the railroad's name, and a profile names the topic
-   that says which railroad is loaded. The service's code names no
-   controller. A railroad loaded again opens its archive again, and this is
-   how a restore reaches the service.
+   that says which railroad is loaded, so the code that opens the archive
+   names no controller. A railroad loaded again opens its archive again, and
+   this is how a restore reaches the service.
 5. **The service runs with no archive when there is none.** It publishes no
    L1 and still serves frames, and the service page makes the railroad's
    first archive from them.
@@ -71,7 +70,8 @@ and [Creating an archive](../../LIVE.md#creating-an-archive).
   one archive and one camera, and the loaded railroad already says which one
   is wanted.
 - **Archives as documents in control's store,** loaded as railroads are. It
-  ties the service to control, and the service's code names no controller
+  ties the service to control. The service is given a path and names no
+  controller
   ([rails49/.github#60](https://github.com/rails49/.github/issues/60)).
 - **An upload on the box's page**
   ([rails49/occupancy#380](https://github.com/rails49/occupancy/issues/380),
