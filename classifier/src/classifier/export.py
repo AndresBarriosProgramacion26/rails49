@@ -5,9 +5,10 @@ into ``r49/<commit>/`` unless already there: the tip of ``main`` as of the
 export's start, or the commit ``--r49`` names. Archives given as paths are
 read instead, and the export records no commit.
 
-The held-out list is r49's ``archives/held-out.txt`` at that commit. Archives
-given as paths have none, and nothing is held out. A placement with images on
-both sides of the list stops the export, which names its images.
+The held-out list is r49's ``archives/held-out.txt`` at that commit, and a
+commit without one stops the export. Archives given as paths have none, and
+nothing is held out. A placement with images on both sides of the list stops
+the export, which names its images.
 
 Writes, under the output directory:
 
@@ -202,6 +203,5 @@ def main() -> None:
         print(f"Exported {len(args.archives)} archives, at no r49 commit.")
         return
     corpus = fetch(R49_REMOTE, args.r49, Path("r49"))
-    held_out = (corpus.archives / "held-out.txt").read_text().splitlines()
-    export(sorted(corpus.archives.rglob("*.r49")), args.out, dpts, corpus.commit, held_out)
+    export(sorted(corpus.archives.rglob("*.r49")), args.out, dpts, corpus.commit, corpus.held_out)
     print(f"Exported rails49/r49 at {corpus.commit}.")

@@ -19,19 +19,22 @@ class Corpus:
     """The full commit hash."""
     archives: Path
     """The ``archives/`` directory of that commit."""
+    held_out: list[str]
+    """The entries of its ``held-out.txt``: ``<archive id>/<filename>``."""
 
 
 def fetch(remote: str, ref: str | None, cache: Path) -> Corpus:
     """Check out ``archives/`` of ``remote`` at ``ref`` (a commit, full or short;
     the tip of ``main`` when ``None``) into ``<cache>/<commit>/archives``, and
     return it. A commit already in ``cache`` is reused without the remote.
+    Stops on a commit with no ``archives/held-out.txt``.
 
     The fetch takes commits and trees, then only the files under ``archives/``
     of the one commit. The checkout's ``.git`` is dropped. A checkout is moved
     into place only when complete."""
     held = None if ref is None else _held(cache, ref)
     if held is not None:
-        return Corpus(held, cache / held / "archives")
+        return _corpus(held, cache / held / "archives")
 
     cache.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".fetch-", dir=cache))
@@ -53,7 +56,17 @@ def fetch(remote: str, ref: str | None, cache: Path) -> Corpus:
             work.rename(target)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return Corpus(commit, target / "archives")
+    return _corpus(commit, target / "archives")
+
+
+def _corpus(commit: str, archives: Path) -> Corpus:
+    listed = archives / "held-out.txt"
+    if not listed.exists():
+        raise SystemExit(
+            f"{listed} does not exist. A corpus names its held-out images there,"
+            " one <archive id>/<filename> per line."
+        )
+    return Corpus(commit, archives, listed.read_text(encoding="utf-8").splitlines())
 
 
 def _held(cache: Path, ref: str) -> str | None:

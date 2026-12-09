@@ -15,10 +15,11 @@ def git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def commit(repo: Path, archive: str) -> str:
+def commit(repo: Path, archive: str, held_out: bool = True) -> str:
     (repo / "archives" / "example").mkdir(parents=True, exist_ok=True)
     (repo / "archives" / "example" / archive).write_text(archive)
-    (repo / "archives" / "held-out.txt").write_text(f"a/{archive}.jpg\n")
+    if held_out:
+        (repo / "archives" / "held-out.txt").write_text(f"a/{archive}.jpg\n")
     (repo / "conformance").mkdir(exist_ok=True)
     (repo / "conformance" / f"{archive}.txt").write_text("not a corpus file")
     git(repo, "add", ".")
@@ -65,6 +66,7 @@ def test_fetch_checks_out_a_commit_named_by_its_short_hash(tmp_path: Path, r49):
 
     assert corpus.commit == first
     assert listing(corpus.archives) == ["example", "example/west.r49", "held-out.txt"]
+    assert corpus.held_out == ["a/west.r49.jpg"]
 
 
 def test_fetch_reuses_a_commit_it_already_holds_without_the_remote(tmp_path: Path, r49):
@@ -82,3 +84,13 @@ def test_fetch_stops_on_a_commit_the_remote_does_not_have(tmp_path: Path, r49):
 
     with pytest.raises(SystemExit, match="has no commit 0123456"):
         fetch(remote, "0123456", tmp_path / "cache")
+
+
+def test_fetch_stops_on_a_commit_with_no_held_out_list(tmp_path: Path):
+    repo = tmp_path / "r49"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    first = commit(repo, "west.r49", held_out=False)
+
+    with pytest.raises(SystemExit, match=f"{first}/archives/held-out.txt does not exist"):
+        fetch(repo.as_uri(), None, tmp_path / "cache")
