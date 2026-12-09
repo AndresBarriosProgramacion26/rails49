@@ -117,6 +117,9 @@ def main() -> None:
         default=PRETRAINED,
         help="Pretrained checkpoint to fine-tune, e.g. yolo26l-obb.pt.",
     )
+    parser.add_argument(
+        "--seed", type=int, default=0, help="Ultralytics' training seed."
+    )
     parser.add_argument("--name", default="tracer", help="Run directory under runs/.")
     args = parser.parse_args()
 
@@ -160,7 +163,7 @@ def main() -> None:
         scale=0.0,
         flipud=0.5,
         degrees=180.0,
-        seed=0,
+        seed=args.seed,
         plots=True,
     )
     elapsed = time.monotonic() - started
