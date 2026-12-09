@@ -18,6 +18,12 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from onnxruntime.capi.onnxruntime_pybind11_state import (
+    Fail,
+    InvalidArgument,
+    InvalidGraph,
+    InvalidProtobuf,
+)
 
 from .data import Index, load_images
 from .runtime import Classifier, Sensor
@@ -25,6 +31,10 @@ from .scoring import per_archive
 
 REPOSITORY = "https://github.com/rails49/classifier"
 TAG = re.compile(r"model-\d{4}-\d{2}-\d{2}[b-z]?")
+UNREADABLE = (ValueError, KeyError, InvalidProtobuf, InvalidGraph, InvalidArgument, Fail)
+"""What loading and scoring a model tag raise when its files are not what the
+runtime reads: another ``format``, a missing key, an ONNX file onnxruntime
+refuses or a graph that takes other input."""
 
 
 def newest() -> str | None:
@@ -51,20 +61,27 @@ def figures(cache: Path, index: Index, rng: np.random.Generator) -> dict[str, An
     """The newest model tag's ``tag`` and its ``measure`` on ``index``'s
     positions, cut from the image cache in ``cache``. With no model tag, or
     when rails49/classifier cannot be reached, ``tag`` is ``None`` and
-    ``reason`` says why."""
+    ``reason`` says why. A model tag the run cannot load or score, one of
+    ``UNREADABLE``, is ``tag`` with the ``reason``."""
     try:
         tag = newest()
         if tag is None:
-            reason = "rails49/classifier has no model tag"
-        else:
-            with tempfile.TemporaryDirectory() as directory:
-                model = download(tag, Path(directory))
-                print(f" newest model tag {tag}", flush=True)
-                return {"tag": tag, **measure(model, load_images(cache, index), index, rng)}
+            return _not_scored(None, "rails49/classifier has no model tag")
+        with tempfile.TemporaryDirectory() as directory:
+            model = download(tag, Path(directory))
+            print(f" newest model tag {tag}", flush=True)
+            images = load_images(cache, index)
+            try:
+                return {"tag": tag, **measure(model, images, index, rng)}
+            except UNREADABLE as e:
+                return _not_scored(tag, f"could not read {tag}: {type(e).__name__}: {e}")
     except (subprocess.CalledProcessError, OSError) as e:
-        reason = f"could not reach rails49/classifier: {e}"
+        return _not_scored(None, f"could not reach rails49/classifier: {e}")
+
+
+def _not_scored(tag: str | None, reason: str) -> dict[str, Any]:
     print(f" newest model tag not scored: {reason}", flush=True)
-    return {"tag": None, "reason": reason}
+    return {"tag": tag, "reason": reason}
 
 
 def measure(

@@ -38,7 +38,8 @@ Writes, under the output directory:
   - ``newest_model_tag``: beside ``held_out``, the newest model tag of
     rails49/classifier scored on the same positions at its own threshold, as
     ``model_tag.figures`` gives it: its ``tag``, ``threshold``, ``archives``
-    and ``all``, or a ``tag`` of ``None`` and the ``reason``;
+    and ``all``, or its ``tag``, ``None`` when there is none, and the
+    ``reason`` it was not scored;
   - ``compute``: compute per patch;
   - ``onnx_cpu_ms``: CPU time for a batch of 50 in native onnxruntime.
 """

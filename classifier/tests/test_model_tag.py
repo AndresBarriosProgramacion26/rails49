@@ -1,9 +1,14 @@
+import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pytest
 from graphs import write_model
+from PIL import Image
 
+from classifier import model_tag
 from classifier.data import HELD_OUT, Index
 from classifier.model_tag import measure
 
@@ -55,3 +60,56 @@ def test_a_model_is_scored_with_its_own_patch_size_and_threshold_per_archive_and
     assert counts(figures["archives"]["a"]) == [(0, 1), (1, 1)]
     assert counts(figures["archives"]["b"]) == [(1, 1), (0, 1)]
     assert counts(figures["all"]) == [(1, 2), (1, 2)]
+
+
+def write_cache(cache: Path, index: Index, images: dict[tuple[str, str], np.ndarray]) -> None:
+    for (archive, image), frame in images.items():
+        directory = cache / f"dpt{index.dpt:g}" / archive
+        directory.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(frame).save(directory / f"{Path(image).stem}.png")
+
+
+def unreadable_format(directory: Path) -> None:
+    write_model(directory, format=2)
+
+
+def missing_threshold(directory: Path) -> None:
+    json_file = write_model(directory).with_suffix(".json")
+    settings = json.loads(json_file.read_text())
+    del settings["threshold"]
+    json_file.write_text(json.dumps(settings))
+
+
+def not_an_onnx_file(directory: Path) -> None:
+    write_model(directory).write_bytes(b"not a model")
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [unreadable_format, missing_threshold, not_an_onnx_file],
+    ids=["format", "key", "onnx"],
+)
+def test_a_model_tag_the_run_cannot_read_is_recorded_with_the_reason(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    spoil: Callable[[Path], None],
+):
+    index, images = held_out({"a": 230})
+    write_cache(tmp_path / "cache", index, images)
+
+    def download(tag: str, directory: Path) -> Path:
+        spoil(directory)
+        model = directory / "model.onnx"
+        model.with_suffix(".json").rename(directory / "classifier.json")
+        return model.rename(directory / "classifier.onnx")
+
+    monkeypatch.setattr(model_tag, "newest", lambda: "model-2026-01-01")
+    monkeypatch.setattr(model_tag, "download", download)
+
+    figures = model_tag.figures(tmp_path / "cache", index, np.random.default_rng(0))
+
+    assert set(figures) == {"tag", "reason"}
+    assert figures["tag"] == "model-2026-01-01"
+    assert "model-2026-01-01" in figures["reason"]
+    assert f" newest model tag not scored: {figures['reason']}" in capsys.readouterr().out
