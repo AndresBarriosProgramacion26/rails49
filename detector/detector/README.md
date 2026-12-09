@@ -18,8 +18,11 @@ A model is published as a model tag, apart from the packages' release
 #    `-- --in <dir>` for a local directory of .r49 files, relative to dataset/
 pnpm --filter dataset run export:yolo
 
-# 1. fine-tune from the DOTA-pretrained OBB checkpoint
+# 1. fine-tune from the DOTA-pretrained OBB checkpoint; the run then saves
+#    the figures of the new model and the newest model tag in its directory
 uv run python train.py --epochs 20
+#    score a finished run again, e.g. one that ran offline
+uv run python figures.py runs/tracer
 
 # 2. misses and phantoms on the held-out frames
 uv run python evaluate.py runs/tracer/weights/best.pt
@@ -73,6 +76,8 @@ data.yaml    the Ultralytics dataset: the three lists and the class names
 predictions.json
              the main model's boxes for the held-out images, written after
              training from best.pt at full precision
+figures.json the figures of the new model and the newest model tag
+<model tag>/ detector.onnx of the newest model tag, downloaded
 ```
 
 `predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
@@ -81,6 +86,29 @@ predictions.json
 boxes are in the archive's image pixels, duplicates dropped as `evaluate.py`
 drops them, down to `predictions.CONFIDENCE_FLOOR`, 0.05. The file states the
 run's r49 commit, or `null` without one, and `detector.confidence_threshold`.
+
+## The figures
+
+After training, `figures.py` scores the new model, `weights/best.pt`, and
+the newest model tag of rails49/detector on the held-out images, with the
+same code: misses and phantoms at `detector.confidence_threshold`, as
+`evaluate.py` counts them, and Ultralytics' mAP50, per archive and in total.
+The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release; its
+`detector.onnx`, FP32, is downloaded into the run directory and run on the
+CPU. `figures.json` holds:
+
+```
+{"confidence_threshold": 0.25,
+ "new":       {"weights": "weights/best.pt", "archives": {<archive id>: F}, "total": F},
+ "model_tag": {"tag": "model-2026-12-09", "archives": {<archive id>: F}, "total": F}}
+
+F = {"images", "cars", "misses", "phantoms", "map50"}
+```
+
+With no model tag, or when the releases cannot be listed or the model
+downloaded, `model_tag` is `{"tag": null or the tag, "reason": "..."}`, and the
+run goes on. `uv run python figures.py runs/<name>` scores a finished run
+again.
 
 ## Three export findings that are easy to rediscover the hard way
 

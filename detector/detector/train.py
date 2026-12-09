@@ -7,9 +7,10 @@ scale augmentation off.
 Before training, the run splits the images by the corpus's held-out list
 (`split.py`) and writes the split into its directory: `split.json`, the tile
 lists `train.txt`, `val.txt` and `test.txt`, and the `data.yaml` that names
-them. Accuracy is measured afterwards on the held-out tiles by `evaluate.py`;
-the validation images only pick `best.pt`. After training, `best.pt` predicts
-the held-out images into the run's `predictions.json` (`predictions.py`).
+them. The validation images only pick `best.pt`. After training, `best.pt`
+predicts the held-out images into the run's `predictions.json`
+(`predictions.py`), and `figures.py` scores it and the newest model tag on the
+held-out images into the run's `figures.json`.
 
 Usage:
     uv run python train.py [--epochs 20] [--data ../dataset/yolo]
@@ -38,6 +39,7 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 
+from figures import save_figures, summary
 from predictions import write_held_out
 from split import read_corpus, split_corpus, write_split
 
@@ -196,6 +198,8 @@ def main() -> None:
         print(
             f"🔎 {write_held_out(run, args.data, model, manifests, config, args.device)}"
         )
+        print(f"\n{summary(save_figures(run, args.data, args.device))}")
+        print(f"📊 {run / 'figures.json'}")
     print("\nNext: uv run python export_onnx.py")
 
 

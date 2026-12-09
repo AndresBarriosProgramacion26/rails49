@@ -15,7 +15,9 @@ Each directory is a stage in one data path.
                 ▼
             dataset/yolo/                canvas tiles of every labeled-complete image
                 │  detector/train.py       split by r49's held-out list, then
-                │                          YOLO26-OBB fine-tune from DOTA
+                │                          YOLO26-OBB fine-tune from DOTA, then
+                │                          figures.json: the new model and the
+                │                          newest model tag on the held-out images
                 ▼
             detector/runs/.../best.pt  ── detector/evaluate.py: misses, phantoms on held-out frames
                 │                     ── detector/detect.py: detections drawn on an unlabeled archive

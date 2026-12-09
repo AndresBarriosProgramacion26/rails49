@@ -1,0 +1,222 @@
+"""Score a run's new model and the newest model tag on the held-out images.
+
+Both models go through one scoring: `evaluate.py`'s detections, misses and
+phantoms at `detector.confidence_threshold`, and Ultralytics' mAP50, per
+archive and in total. The figures go to `figures.json` in the run directory,
+in the shape `README.md` § The figures gives.
+
+The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release of
+rails49/detector. Its `detector.onnx`, FP32, is downloaded into
+`<run>/<tag>/` and scored on the CPU. The new model is `weights/best.pt`.
+
+`train.py` saves the figures after training. To score a finished run again:
+
+    uv run python figures.py runs/<name>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import tempfile
+import urllib.request
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
+from typing import cast
+
+import torch
+import yaml
+from ultralytics import YOLO
+from ultralytics.utils.ops import xywhr2xyxyxyxy
+
+from evaluate import car_midpoints, count, frame_detections, held_out_frames
+
+HERE = Path(__file__).parent
+REPO = HERE.parent
+
+REPOSITORY = "rails49/detector"
+RELEASES = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"
+DOWNLOAD = f"https://github.com/{REPOSITORY}/releases/download/{{tag}}/detector.onnx"
+MODEL_TAG = re.compile(r"model-\d{4}-\d{2}-\d{2}[b-z]?")
+
+
+def figures(
+    frames: Sequence[dict],
+    detections: Sequence[tuple[torch.Tensor, torch.Tensor]],
+    threshold: float,
+    map50: Callable[[list[dict]], float],
+) -> dict:
+    """Images, cars, misses, phantoms and mAP50, per archive and in total.
+
+    `frames` are `tiles.json` frames; `detections` gives each frame's boxes as
+    `(N, 4, 2)` corners and their confidences. Misses and phantoms count the
+    boxes at `threshold` and above. `map50` gives the mAP50 of a list of
+    frames.
+    """
+    rows = [
+        (frame, *count(corners[conf >= threshold], car_midpoints(frame["cars"])))
+        for frame, (corners, conf) in zip(frames, detections, strict=True)
+    ]
+
+    def figure(scored: list[tuple[dict, int, int]]) -> dict:
+        chosen = [frame for frame, _, _ in scored]
+        return {
+            "images": len(scored),
+            "cars": sum(len(frame["cars"]) for frame in chosen),
+            "misses": sum(misses for _, misses, _ in scored),
+            "phantoms": sum(phantoms for _, _, phantoms in scored),
+            "map50": map50(chosen),
+        }
+
+    archives = sorted({frame["archive"] for frame in frames})
+    return {
+        "archives": {
+            archive: figure([row for row in rows if row[0]["archive"] == archive])
+            for archive in archives
+        },
+        "total": figure(rows),
+    }
+
+
+def newest_model_tag(tags: Iterable[str]) -> str | None:
+    """The newest of the model tags among `tags`, or `None` if there is none."""
+    return max((tag for tag in tags if MODEL_TAG.fullmatch(tag)), default=None)
+
+
+def model_tag_figures(
+    tags: Callable[[], list[str]], score: Callable[[str], dict]
+) -> dict:
+    """The figures `score` gives the newest model tag of the repository's
+    `tags`, under `"tag"`, or the tag and the reason there are none."""
+    tag = None
+    try:
+        tag = newest_model_tag(tags())
+        if tag is None:
+            return {"tag": None, "reason": f"{REPOSITORY} has no model tag"}
+        return {"tag": tag, **score(tag)}
+    except OSError as error:
+        return {"tag": tag, "reason": f"could not score the newest model tag: {error}"}
+
+
+def release_tags() -> list[str]:
+    """The tags of rails49/detector's releases."""
+    with urllib.request.urlopen(RELEASES, timeout=30) as response:
+        return [release["tag_name"] for release in json.load(response)]
+
+
+def download(tag: str, run: Path) -> Path:
+    """`tag`'s `detector.onnx`, downloaded into `run/<tag>/` once."""
+    path = run / tag / "detector.onnx"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        urllib.request.urlretrieve(DOWNLOAD.format(tag=tag), partial)
+        partial.replace(path)
+    return path
+
+
+def score_model(
+    weights: Path, frames: list[dict], data: Path, device: str, config: dict
+) -> dict:
+    """`figures` for the model at `weights` on `frames`, whose tiles are in
+    `data`, at the threshold and NMS IoU of `config`."""
+    canvas = int(json.loads((data / "tiles.json").read_text())["canvas"])
+    model = YOLO(weights, task="obb")
+    images = data / "images"
+    detections = []
+    for frame in frames:
+        tiles = ((images / f"{t['stem']}.jpg", t["x"], t["y"]) for t in frame["tiles"])
+        xywhr, conf = frame_detections(model, tiles, canvas, device, config["nms_iou"])
+        detections.append((cast(torch.Tensor, xywhr2xyxyxyxy(xywhr)), conf))
+
+    def map50(chosen: list[dict]) -> float:
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "test.txt"
+            listed.write_text(
+                "".join(
+                    f"{(images / tile['stem']).resolve()}.jpg\n"
+                    for frame in chosen
+                    for tile in frame["tiles"]
+                )
+            )
+            (Path(tmp) / "data.yaml").write_text(
+                yaml.safe_dump(
+                    {
+                        "path": tmp,
+                        "train": "test.txt",
+                        "val": "test.txt",
+                        "test": "test.txt",
+                        "names": dict(enumerate(config["classes"])),
+                    }
+                )
+            )
+            metrics = model.val(
+                data=str(Path(tmp) / "data.yaml"),
+                split="test",
+                imgsz=canvas,
+                batch=2,
+                device=device,
+                plots=False,
+                project=tmp,
+                verbose=False,
+            )
+            return float(metrics.box.map50)
+
+    return figures(frames, detections, float(config["confidence_threshold"]), map50)
+
+
+def save_figures(run: Path, data: Path, device: str) -> dict:
+    """Score `run`'s `weights/best.pt` and the newest model tag on the run's
+    held-out images, write the figures to `run/figures.json` and return them."""
+    config = yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
+    frames = held_out_frames(json.loads((data / "tiles.json").read_text()), run)
+    new = score_model(run / "weights" / "best.pt", frames, data, device, config)
+    model_tag = model_tag_figures(
+        release_tags,
+        lambda tag: score_model(download(tag, run), frames, data, "cpu", config),
+    )
+    saved = {
+        "confidence_threshold": config["confidence_threshold"],
+        "new": {"weights": "weights/best.pt", **new},
+        "model_tag": model_tag,
+    }
+    (run / "figures.json").write_text(json.dumps(saved, indent=2) + "\n")
+    return saved
+
+
+def summary(saved: dict) -> str:
+    """The totals of a `figures.json`, one line per model."""
+    lines = []
+    for name, entry in [("new", saved["new"]), ("model tag", saved["model_tag"])]:
+        label = f"{name} {entry.get('tag') or ''}".strip()
+        if "total" not in entry:
+            lines.append(f"{label}: {entry['reason']}")
+            continue
+        t = entry["total"]
+        lines.append(
+            f"{label}: {t['misses']} of {t['cars']} cars missed, "
+            f"{t['phantoms']} phantoms, mAP50 {t['map50']:.4f} on {t['images']} images"
+        )
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("run", type=Path, help="The run directory, runs/<name>.")
+    parser.add_argument(
+        "--data",
+        type=Path,
+        default=REPO / "dataset" / "yolo",
+        help="The dataset root export:yolo wrote.",
+    )
+    parser.add_argument("--device", default="mps", help="cpu, mps, or a CUDA index.")
+    args = parser.parse_args()
+    print(summary(save_figures(args.run, args.data, args.device)))
+    print(f"📊 {args.run / 'figures.json'}")
+
+
+if __name__ == "__main__":
+    main()
