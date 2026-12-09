@@ -109,7 +109,9 @@ export type MenuSubject =
       readonly gap?: { readonly index: number; readonly straight: boolean };
     }
   /** Click `index` of a track; `px` is where it was. */
-  | { readonly kind: 'track-click'; readonly line: number; readonly index: number; readonly px: Point };
+  | { readonly kind: 'track-click'; readonly line: number; readonly index: number; readonly px: Point }
+  /** A checked point of the image on screen, at `px`. */
+  | { readonly kind: 'checked'; readonly px: Point };
 
 /**
  * The menu hit-tests the objects drawn over the cars first. Car ends are left
@@ -671,9 +673,10 @@ export class EditSession {
    * would act on: under the track tool a line's click, else the line and the
    * gap under the pointer; then a
    * sensor or reference point under `at`, else the car whose body is under
-   * it, else null.
+   * it, else null. With `checked`, while the editor draws checked points, a
+   * checked point within the grab radius comes before all of these.
    */
-  rightClick(at: Point, scale: number): MenuSubject | null {
+  rightClick(at: Point, scale: number, checked = false): MenuSubject | null {
     if (this._chain) {
       const traced = this._chain instanceof TrackChain ? this._tracedClick(this._chain, at, scale) : null;
       const subject = traced && this._clickSubject(traced);
@@ -681,6 +684,10 @@ export class EditSession {
       this.endChain();
       return null;
     }
+    const point = checked
+      ? this.image?.checked?.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= grabRadius(scale))
+      : undefined;
+    if (point) return { kind: 'checked', px: point };
     const click = this._clickHit(at, scale);
     if (click) return this._clickSubject(click);
     const trackHit = this._trackHit(at, scale);
@@ -803,6 +810,9 @@ export class EditSession {
         await recordLine(this._context, 'delete click', line, withoutClick(clicks, index));
         return;
       }
+      case 'checked':
+        await this.removeCheckedPoint(subject.px);
+        return;
       case 'car': {
         // Deleting a car clears labeled_complete in the same entry (ADR 0011).
         const { id } = subject;

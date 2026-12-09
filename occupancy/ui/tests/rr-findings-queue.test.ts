@@ -138,6 +138,40 @@ describe('rr-findings-queue', () => {
     expect(event.detail).to.deep.equal({ delta: -1 });
   });
 
+  it('shows the count of findings hidden by checked points', async () => {
+    const el = await render();
+    el.hiddenByChecked = 4;
+    await el.updateComplete;
+
+    expect(text(el, '.hidden')).to.equal('4 hidden by checked points');
+  });
+
+  it('asks for a check with c or its button, and not with a modifier held', async () => {
+    const el = await render();
+    el.canCheck = true;
+    await el.updateComplete;
+    let checks = 0;
+    el.addEventListener('rr-findings-check', () => checks++);
+
+    press('c');
+    el.shadowRoot!.querySelector<HTMLElement>('sl-button.check')!.click();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true }));
+
+    expect(checks).to.equal(2);
+  });
+
+  it('asks for no check while it cannot, and disables its button', async () => {
+    const el = await render(null);
+    let checks = 0;
+    el.addEventListener('rr-findings-check', () => checks++);
+
+    press('c');
+
+    expect(checks).to.equal(0);
+    expect(el.shadowRoot!.querySelector<HTMLButtonElement>('sl-button.check')!.disabled).to.be.true;
+  });
+
   it('declines a key typed into a field', async () => {
     const el = await render();
     let stepped = false;

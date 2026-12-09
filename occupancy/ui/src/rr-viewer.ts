@@ -17,6 +17,7 @@ import type { CarSymbolSize, CarWarning, PendingCar } from './carMarker.js';
 import { renderTrack, renderPendingTrack, renderStretch, renderTrackCues, trackMarkerStyles } from './trackMarker.js';
 import type { Stretch, TrackCues, TrackSymbolSize } from './trackMarker.js';
 import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
+import { renderCheckedPoint, checkedMarkerStyles } from './checkedMarker.js';
 import type { RulerDrawing } from './rulerMarker.js';
 import type { Track } from './track.js';
 import {
@@ -335,7 +336,7 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  *
  * **Properties:** `src`, `stream`, `videoSrc`, `calibrationPoints`, `sensors`,
  * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
- * `highlight`, `zoom`, `zoomPreview`, `dpt`, `resolution`.
+ * `checkedPoints`, `highlight`, `zoom`, `zoomPreview`, `dpt`, `resolution`.
  *
  * @fires rr-pointer-down - Pointer pressed. Detail: {@link ViewerPointerDetail}
  * @fires rr-pointer-move - Pointer moved. Detail: {@link ViewerPointerDetail}
@@ -360,6 +361,7 @@ export class RrViewer extends LitElement {
     carMarkerStyles,
     trackMarkerStyles,
     rulerMarkerStyles,
+    checkedMarkerStyles,
     // Last, and shared by the calibration, sensor and car markers: the glow is
     // an annotation on whichever symbol a reveal points at, not a symbol of its
     // own.
@@ -497,6 +499,11 @@ export class RrViewer extends LitElement {
    * like `pendingCar`.
    */
   @property({ attribute: false }) stretch: Stretch | null = null;
+  /**
+   * The current image's checked points (#441). The editor passes them while
+   * a findings file is open, and none otherwise. Display only.
+   */
+  @property({ attribute: false }) checkedPoints: readonly Point[] = [];
   /**
    * Whether tracks show their rails and click dots, or the centerline
    * alone. The editor sets it while the track tool is chosen.
@@ -1092,6 +1099,8 @@ export class RrViewer extends LitElement {
                 this.sensorNames || highlighted
               );
             })}
+
+            ${this.checkedPoints.map(p => renderCheckedPoint(p, this.symbolSize))}
 
             <!-- The ruler over every object it measures between. -->
             ${this.ruler

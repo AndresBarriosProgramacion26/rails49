@@ -435,6 +435,8 @@ field, and writes them through the history like any other edit.
 * A drag checks once, on release, against the labels it began with. A point the car only passed
   over stays, and so does every point under a cancelled drag.
 * Reclassifying a car, `labeled_complete` and track edits remove no checked point.
+* The editor sets one with the key that says the label is right, and draws and removes them while a
+  findings file is open (#441): § The editor steps through a findings file.
 
 ## The calibration gate
 
@@ -1259,6 +1261,12 @@ files:
   with the manifest as it is now. A finding with a label under it added, moved, deleted or given
   another class is struck: `findingsQueue` leaves it out for the session, even once the label is
   back.
+* A finding covered by a checked point of its image is left out and counted (`hiddenByChecked`,
+  #441). A point covers a miss or a pose-off when it lies in the label's box at the archive's DPT
+  (`carCovering`), a phantom when it lies in the box the model gave, at the model's width, and a
+  classifier finding when it lies within one patch width of one of the stretch's positions. The
+  patch width is the patch's extent across the track, the scored-positions file's `patch.across_g`,
+  times the archive's DPT. One point can cover findings of both models.
 * Images go in order of their highest-scoring finding of either model, and findings within an image
   in order of score. The two models' findings are never merged with each other.
 
@@ -1280,7 +1288,18 @@ kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a clas
 stretch as a line a gauge wide along its positions. A false clear takes the miss colour and a false
 occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows each open file's r49 commit
 and its count for other archives, the finding's kind, score and description, and steps with its
-buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens either file. A file opened replaces the
+buttons, `↓`/`j` and `↑`/`k`. The rail's Review group opens either file.
+
+The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
+checked point at `findingCentre` of the current finding, through `EditSession.addCheckedPoint`, and
+goes to the first finding after it that is still in the queue. The centre is the label's middle for a
+miss or a pose-off, the box's centre for a phantom, and the stretch's middle position for a
+classifier finding, so the point covers the finding it was set on. It is one history entry; an undo
+takes the point away and the finding is back in the queue. The bar shows the archive's count of
+findings hidden by checked points. While a file is open the viewer draws the image's checked points,
+a white tick in a dark disc over the sensors, and a right-click within the grab radius of one names
+it before anything else; the menu's **Remove checked point** removes it through
+`removeCheckedPoint`. With no file open checked points are neither drawn nor reachable by the menu. A file opened replaces the
 one of its model, and a scored-positions file starts with no finding struck. A file the reader
 refuses closes the open one of its model, and its error stays in a bar until the next file is
 opened. The files stay open when the archive is replaced, which forgets the struck findings, and are

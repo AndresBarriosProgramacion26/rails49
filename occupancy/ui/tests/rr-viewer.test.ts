@@ -446,6 +446,33 @@ describe('rr-viewer', () => {
     });
   });
 
+  describe('checked points (#441)', () => {
+    it('draws each one over the sensors', async () => {
+      const el = await fixture<RrViewer>(html`
+        <rr-viewer
+          .sensors=${[{ id: 'S1abcdefghi', x: 100, y: 100 }]}
+          .checkedPoints=${[{ x: 100, y: 100 }, { x: 400, y: 300 }]}
+          .resolution=${resolution}
+        ></rr-viewer>
+      `);
+
+      const groups = [...el.shadowRoot!.querySelectorAll('g.frame > g')];
+      const checked = groups.filter(g => g.classList.contains('checked-point'));
+      expect(checked.map(g => [g.getAttribute('data-x'), g.getAttribute('data-y')])).to.deep.equal([
+        ['100', '100'],
+        ['400', '300'],
+      ]);
+      expect(groups.findIndex(g => g.classList.contains('sensor'))).to.be.lessThan(
+        groups.indexOf(checked[0])
+      );
+    });
+
+    it('draws none by default', async () => {
+      const el = await fixture<RrViewer>(html`<rr-viewer .resolution=${resolution}></rr-viewer>`);
+      expect(el.shadowRoot!.querySelector('.checked-point')).to.not.exist;
+    });
+  });
+
   describe('sensor states (L1)', () => {
     const sensors = [{ id: 'S1abcdefghi', x: 100, y: 100 }];
 

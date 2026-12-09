@@ -324,6 +324,132 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queue.finding?.score).to.equal(0.3);
   });
 
+  it('keeps the zoom the person set on a classifier finding', async () => {
+    const el = await mount();
+    await open(el, scoredPositionsFile(), 'openScoredPositions');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await el.updateComplete;
+
+    expect(el.shadowRoot!.querySelector('rr-viewer')!.zoom).to.equal(null);
+  });
+
+  describe('the label is right (#441)', () => {
+    const checked = (el: RREditorView, filename: string) =>
+      el.session!.archive.getManifest().images.find(image => image.filename === filename)!.checked;
+
+    async function press(el: RREditorView, key: string) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      await flush();
+      await el.updateComplete;
+    }
+
+    it("adds a checked point at the finding's centre and steps on; undo brings the finding back", async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+
+      await press(el, 'c');
+
+      expect(checked(el, 'b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
+      expect(el.session!.history.size).to.equal(1);
+      const queue = queueOf(el)!;
+      expect(queue.total).to.equal(2);
+      expect(queue.hiddenByChecked).to.equal(1);
+      expect(el.session!.image?.filename).to.equal('b.jpg');
+      expect(queue.finding?.score).to.equal(0.3);
+
+      await el.session!.undo();
+      await el.updateComplete;
+
+      expect(checked(el, 'b.jpg')).to.equal(undefined);
+      expect(queueOf(el)!.total).to.equal(3);
+      expect(queueOf(el)!.hiddenByChecked).to.equal(0);
+    });
+
+    it("steps on to the next image from an image's last finding", async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+      await stepOn(el);
+
+      await press(el, 'c');
+
+      expect(checked(el, 'b.jpg')).to.deep.equal([{ x: 1150, y: 500 }]);
+      expect(el.session!.image?.filename).to.equal('a.jpg');
+      expect(queueOf(el)!.finding?.score).to.equal(0.6);
+    });
+
+    it('steps on to a classifier finding on the next image', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+      // c.jpg's stretch scores 0.8: after b.jpg's 0.9 and 0.3, before a.jpg's 0.6.
+      await open(el, scoredPositionsFile(null, 0.6), 'openScoredPositions');
+      await stepOn(el);
+      expect(queueOf(el)!.finding?.score).to.equal(0.3);
+
+      await press(el, 'c');
+
+      expect(el.session!.image?.filename).to.equal('c.jpg');
+      expect(queueOf(el)!.finding?.kind).to.equal('false-occupied');
+    });
+
+    it('adds nothing with a modifier held', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true }));
+      await flush();
+
+      expect(checked(el, 'b.jpg')).to.equal(undefined);
+    });
+
+    it('draws the checked points while a findings file is open, and not otherwise', async () => {
+      const el = await mount();
+      el.session!.selectImage('b.jpg');
+      await el.session!.addCheckedPoint({ x: 2000, y: 100 });
+      await el.updateComplete;
+      const viewer = () => el.shadowRoot!.querySelector('rr-viewer')!;
+      expect(viewer().checkedPoints).to.deep.equal([]);
+
+      await open(el, predictionsFile());
+
+      expect(el.session!.image?.filename).to.equal('b.jpg');
+      expect(viewer().checkedPoints).to.deep.equal([{ x: 2000, y: 100 }]);
+    });
+
+    it('removes a checked point from the context menu, and the finding it covered is back', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+      await press(el, 'c');
+      expect(queueOf(el)!.total).to.equal(2);
+
+      el.shadowRoot!.querySelector('rr-viewer')!.dispatchEvent(
+        new CustomEvent('rr-pointer-contextmenu', {
+          detail: {
+            point: { x: 155, y: 500 },
+            imagePxPerScreenPx: 1,
+            originalEvent: new MouseEvent('contextmenu', { cancelable: true }),
+          },
+          bubbles: true,
+          composed: true,
+        })
+      );
+      await flush();
+      const menu = el.shadowRoot!.querySelector('rr-context-menu')!;
+      await menu.updateComplete;
+      const item = menu.shadowRoot!.querySelector('sl-menu-item[value="delete"]')!;
+      expect(item.textContent).to.contain('Remove checked point');
+      menu.shadowRoot!.querySelector('sl-menu')!.dispatchEvent(
+        new CustomEvent('sl-select', { detail: { item }, bubbles: true, composed: true })
+      );
+      await flush();
+      await el.updateComplete;
+
+      expect(checked(el, 'b.jpg')).to.equal(undefined);
+      expect(queueOf(el)!.total).to.equal(3);
+      expect(queueOf(el)!.hiddenByChecked).to.equal(0);
+    });
+  });
+
   /** A press and a release at one pixel, shaped the way `rr-viewer` emits them. */
   async function clickAt(el: RREditorView, point: Point) {
     for (const name of ['rr-pointer-down', 'rr-pointer-up']) {

@@ -25,15 +25,19 @@ export interface FindingsFileSummary {
 /**
  * The editor's bar for the open findings files (#439, #440): each file's r49
  * commit and its entries for other archives, the current finding's kind,
- * score and description, and the step back and on. The editor decides what a
- * step does.
+ * score and description, the count of findings hidden by checked points, the
+ * step back and on, and the label-is-right button (#441). The editor decides
+ * what a step and a check do.
  *
  * **Properties:** `finding` (the current one, or `null` on an image with
  * none), `position` (its place in the queue, from 1), `total`, `files` (one
- * `FindingsFileSummary` per open file), `canPrevious`, `canNext`.
+ * `FindingsFileSummary` per open file), `hiddenByChecked`, `canPrevious`,
+ * `canNext`, `canCheck`.
  *
  * @fires rr-findings-step - `FindingsStepDetail`, from the buttons, the arrow
  *   keys, `j` and `k`.
+ * @fires rr-findings-check - No detail, from the button and `c` with no
+ *   modifier, while `canCheck`.
  */
 @customElement('rr-findings-queue')
 export class RRFindingsQueue extends LitElement {
@@ -41,8 +45,10 @@ export class RRFindingsQueue extends LitElement {
   @property({ attribute: false }) position = 0;
   @property({ attribute: false }) total = 0;
   @property({ attribute: false }) files: readonly FindingsFileSummary[] = [];
+  @property({ attribute: false }) hiddenByChecked = 0;
   @property({ attribute: false }) canPrevious = false;
   @property({ attribute: false }) canNext = false;
+  @property({ attribute: false }) canCheck = false;
 
   static styles = [
     lookTheme,
@@ -84,7 +90,8 @@ export class RRFindingsQueue extends LitElement {
       }
 
       .file,
-      .counter {
+      .counter,
+      .hidden {
         color: var(--sl-color-neutral-600);
         white-space: nowrap;
       }
@@ -105,9 +112,15 @@ export class RRFindingsQueue extends LitElement {
     if (isTypingTarget(event) || isInsideOpenDialog(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'j') this._step(1);
     else if (event.key === 'ArrowUp' || event.key === 'k') this._step(-1);
+    else if (event.key === 'c' && !event.metaKey && !event.ctrlKey && !event.altKey) this._check();
     else return;
     event.preventDefault();
   };
+
+  private _check() {
+    if (!this.canCheck) return;
+    this.dispatchEvent(new CustomEvent('rr-findings-check', { bubbles: true, composed: true }));
+  }
 
   private _step(delta: 1 | -1) {
     this.dispatchEvent(
@@ -144,6 +157,7 @@ export class RRFindingsQueue extends LitElement {
       <span class="counter">
         ${finding ? `${this.position} of ${this.total}` : `${this.total} findings`}
       </span>
+      <span class="hidden">${this.hiddenByChecked} hidden by checked points</span>
       <sl-tooltip content="Previous finding — ↑ arrow, or k">
         <sl-button size="small" ?disabled=${!this.canPrevious} @click=${() => this._step(-1)}>
           ↑ Previous
@@ -152,6 +166,11 @@ export class RRFindingsQueue extends LitElement {
       <sl-tooltip content="Next finding — ↓ arrow, or j">
         <sl-button size="small" ?disabled=${!this.canNext} @click=${() => this._step(1)}>
           Next ↓
+        </sl-button>
+      </sl-tooltip>
+      <sl-tooltip content="The label is right: set a checked point here and go on — c">
+        <sl-button class="check" size="small" ?disabled=${!this.canCheck} @click=${() => this._check()}>
+          ✓ Label is right
         </sl-button>
       </sl-tooltip>
     </div>`;

@@ -36,6 +36,7 @@ import { readPredictions, readScoredPositions } from './findingsFiles.js';
 import {
   FINDING_COLOR,
   findingAt,
+  findingCentre,
   findingsQueue,
   queuedFindingBounds,
   settle,
@@ -216,6 +217,8 @@ function itemsFor(subject: MenuSubject): readonly ContextMenuItem[] {
         { id: 'delete', label: 'Delete click' },
         { id: 'delete-line', label: 'Delete line' },
       ];
+    case 'checked':
+      return [{ id: 'delete', label: 'Remove checked point' }];
   }
 }
 
@@ -367,7 +370,7 @@ function unreadNotice(filenames: readonly string[]): string {
 /**
  * Whether two findings name the same place: the same kind on the same image,
  * and for the detector the same box from the file and the same label by id,
- * for the classifier the same stretch from the file.
+ * for the classifier the same track and the same first position from the file.
  */
 function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
   if (a === null || b === null) return a === b;
@@ -375,7 +378,12 @@ function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean 
   if (a.model === 'detector' && b.model === 'detector') {
     return a.match.detection === b.match.detection && a.match.label?.id === b.match.label?.id;
   }
-  return a.model === 'classifier' && b.model === 'classifier' && a.positions === b.positions;
+  return (
+    a.model === 'classifier' &&
+    b.model === 'classifier' &&
+    a.track === b.track &&
+    a.positions[0] === b.positions[0]
+  );
 }
 
 /** What a page on a read-only occupancy service says (#381). `rr-app` toasts it too. */
@@ -772,6 +780,32 @@ export class RREditorView extends LitElement {
     if (next) this._goTo(next);
   }
 
+  /**
+   * The label is right (#441): sets a checked point at the current finding's
+   * centre, which takes it out of the queue, and goes to the first finding
+   * after it that is still in the queue.
+   */
+  private async _onFindingsCheck() {
+    const queue = this._queue;
+    const place = this._place;
+    const finding = queue && place && findingAt(queue, place);
+    if (!finding || !this.session || this.readOnly) return;
+    const later = queue!.images
+      .slice(place!.rank)
+      .flatMap((image, i) => (i === 0 ? image.findings.slice(place!.finding + 1) : image.findings));
+    await this.session.addCheckedPoint(findingCentre(finding));
+    this._settleQueue();
+    for (const wanted of later) {
+      for (const [rank, image] of this._queue!.images.entries()) {
+        const index = image.findings.findIndex(found => sameFinding(found, wanted));
+        if (index >= 0) {
+          this._goTo({ filename: image.filename, finding: index, rank });
+          return;
+        }
+      }
+    }
+  }
+
   /** The refusal of the last file, and the bar for the open files. */
   private _renderFindings() {
     const refusal = this._findingsRefusal
@@ -802,9 +836,12 @@ export class RREditorView extends LitElement {
       .position=${finding && place ? position + place.finding + 1 : 0}
       .total=${total}
       .files=${files}
+      .hiddenByChecked=${queue.hiddenByChecked}
       .canPrevious=${place !== null && step(queue, place, -1) !== null}
       .canNext=${place !== null && step(queue, place, 1) !== null}
+      .canCheck=${finding !== null && !this.readOnly}
       @rr-findings-step=${this._onFindingsStep}
+      @rr-findings-check=${this._onFindingsCheck}
     ></rr-findings-queue>`;
   }
 
@@ -1491,13 +1528,18 @@ export class RREditorView extends LitElement {
   /**
    * Right-click. The browser's own menu is suppressed for every right-click
    * in the viewer. A live chain ends; otherwise a menu opens on whatever the
-   * session finds under the pointer. Ignored while a press is in flight.
+   * session finds under the pointer, a checked point first while a findings
+   * file is open. Ignored while a press is in flight.
    */
   private async _onViewerContextMenu(e: CustomEvent<ViewerContextMenuDetail>) {
     e.detail.originalEvent.preventDefault();
     if (this._gesture || !this.session || this.readOnly) return;
 
-    const subject = this.session.rightClick(e.detail.point, e.detail.imagePxPerScreenPx);
+    const subject = this.session.rightClick(
+      e.detail.point,
+      e.detail.imagePxPerScreenPx,
+      this._queue !== null
+    );
     this._menuSubject = null;
     this._contextMenu.hide();
     if (!subject) return;
@@ -1830,6 +1872,7 @@ export class RREditorView extends LitElement {
                 .detections=${inks.detections}
                 .detectionInks=${inks.detectionInks}
                 .stretch=${inks.stretch}
+                .checkedPoints=${this._queue ? currentImage?.checked ?? [] : []}
                 .pendingCar=${this._pendingCar()}
                 .tracks=${this._tracks()}
                 .pendingTrack=${this._pendingTrack()}

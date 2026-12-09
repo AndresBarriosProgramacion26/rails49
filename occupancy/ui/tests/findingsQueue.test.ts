@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { getDPT } from '@rails49/r49';
-import type { CarLabel, Image, ManifestData } from '@rails49/r49';
+import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection } from '@rails49/detector';
+import { carWidthPx } from '../src/geometry.js';
 import type {
   PredictedImage,
   Predictions,
@@ -9,7 +10,14 @@ import type {
   ScoredPosition,
   ScoredPositions,
 } from '../src/findingsFiles.js';
-import { findingAt, findingsQueue, settle, step, strike } from '../src/findingsQueue.js';
+import {
+  findingAt,
+  findingCentre,
+  findingsQueue,
+  settle,
+  step,
+  strike,
+} from '../src/findingsQueue.js';
 import type { FindingsFiles, FindingsQueue, QueuePlace } from '../src/findingsQueue.js';
 
 const ARCHIVE = 'archive-a';
@@ -184,7 +192,12 @@ describe('findingsQueue', () => {
       predictions: predictions([predicted('gone.jpg', [box(0, 300, 0.9)])]),
     });
 
-    expect(queue).toEqual({ images: [], predictionsElsewhere: 0, scoredPositionsElsewhere: 0 });
+    expect(queue).toEqual({
+      images: [],
+      predictionsElsewhere: 0,
+      scoredPositionsElsewhere: 0,
+      hiddenByChecked: 0,
+    });
   });
 
   it('is empty with no file open', () => {
@@ -193,6 +206,7 @@ describe('findingsQueue', () => {
       images: [],
       predictionsElsewhere: 0,
       scoredPositionsElsewhere: 0,
+      hiddenByChecked: 0,
     });
   });
 });
@@ -377,6 +391,152 @@ describe('classifier findings', () => {
 
       expect(stretches(back)).toEqual([['a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
     });
+  });
+});
+
+describe('checked points', () => {
+  const dpt = getDPT(manifest([]))!;
+  /** Half a label's box across the track, in pixels. */
+  const halfCar = carWidthPx(dpt) / 2;
+  /** One patch width across the track, in pixels: `scored`'s `acrossG` of 3. */
+  const patchPx = 3 * dpt;
+
+  function checkedImage(filename: string, labels: CarLabel[], checked: Point[]): Image {
+    return { ...image(filename, labels), checked };
+  }
+
+  /** The queue's findings as kinds, and the count hidden by checked points. */
+  function kinds(queue: FindingsQueue) {
+    return {
+      kinds: queue.images.flatMap(queued => queued.findings.map(finding => finding.kind)),
+      hidden: queue.hiddenByChecked,
+    };
+  }
+
+  const missFile = predictions([predicted('a.jpg', [box(2000, 2300, 0.9)])]);
+
+  it('counts nothing hidden with no checked point', () => {
+    const queue = findingsQueue(manifest([image('a.jpg', [car('c1', 0, 300)])]), {
+      scoredPositions: null,
+      predictions: missFile,
+    });
+
+    expect(kinds(queue)).toEqual({ kinds: ['missed', 'phantom'], hidden: 0 });
+  });
+
+  it("hides a miss with a point in the label's box, and counts it", () => {
+    const at = { x: 150, y: 500 + halfCar - 1 };
+    const queue = findingsQueue(
+      manifest([checkedImage('a.jpg', [car('c1', 0, 300)], [at])]),
+      { scoredPositions: null, predictions: missFile }
+    );
+
+    expect(kinds(queue)).toEqual({ kinds: ['phantom'], hidden: 1 });
+  });
+
+  it("leaves a miss with a point just outside the label's box", () => {
+    const at = { x: 150, y: 500 + halfCar + 1 };
+    const queue = findingsQueue(
+      manifest([checkedImage('a.jpg', [car('c1', 0, 300)], [at])]),
+      { scoredPositions: null, predictions: missFile }
+    );
+
+    expect(kinds(queue)).toEqual({ kinds: ['missed', 'phantom'], hidden: 0 });
+  });
+
+  it("hides a pose-off with a point in the label's box, outside the model's", () => {
+    // The box covers x 0 to 180; the label goes on to 300.
+    const files = { scoredPositions: null, predictions: predictions([predicted('a.jpg', [box(0, 180, 0.7)])]) };
+    const inside = findingsQueue(
+      manifest([checkedImage('a.jpg', [car('c1', 0, 300)], [{ x: 250, y: 500 }])]),
+      files
+    );
+    const outside = findingsQueue(
+      manifest([checkedImage('a.jpg', [car('c1', 0, 300)], [{ x: 301, y: 500 }])]),
+      files
+    );
+
+    expect(kinds(inside)).toEqual({ kinds: [], hidden: 1 });
+    expect(kinds(outside)).toEqual({ kinds: ['pose-off'], hidden: 0 });
+  });
+
+  it('hides a phantom with a point in the box the model gave, at its own width', () => {
+    // `box` is 20 pixels wide, much narrower than a label.
+    const files = { scoredPositions: null, predictions: predictions([predicted('a.jpg', [box(0, 300, 0.9)])]) };
+    const inside = findingsQueue(
+      manifest([checkedImage('a.jpg', [], [{ x: 299, y: 509 }])]),
+      files
+    );
+    const outside = findingsQueue(
+      manifest([checkedImage('a.jpg', [], [{ x: 150, y: 511 }])]),
+      files
+    );
+
+    expect(kinds(inside)).toEqual({ kinds: [], hidden: 1 });
+    expect(kinds(outside)).toEqual({ kinds: ['phantom'], hidden: 0 });
+  });
+
+  it('hides a classifier finding with a point within one patch width across of the stretch', () => {
+    const files = {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('a.jpg', [
+          { track: 0, positions: [at(10, 'clear', 0.9), at(11, 'clear', 0.8)] },
+        ]),
+      ]),
+    };
+    const inside = findingsQueue(
+      manifest([checkedImage('a.jpg', [], [{ x: 110, y: 500 + patchPx - 1 }])]),
+      files
+    );
+    const outside = findingsQueue(
+      manifest([checkedImage('a.jpg', [], [{ x: 110, y: 500 + patchPx + 1 }])]),
+      files
+    );
+
+    expect(kinds(inside)).toEqual({ kinds: [], hidden: 1 });
+    expect(kinds(outside)).toEqual({ kinds: ['false-occupied'], hidden: 0 });
+  });
+
+  it('hides a detector finding and a classifier finding at the same place with one point', () => {
+    const queue = findingsQueue(
+      manifest([checkedImage('a.jpg', [], [{ x: 150, y: 500 }])]),
+      {
+        predictions: predictions([predicted('a.jpg', [box(0, 300, 0.9)])]),
+        scoredPositions: scored([
+          scoredImage('a.jpg', [{ track: 0, positions: [at(15, 'clear', 0.9)] }]),
+        ]),
+      }
+    );
+
+    expect(kinds(queue)).toEqual({ kinds: [], hidden: 2 });
+  });
+
+  it("gives a finding's centre, which hides it", () => {
+    const files: FindingsFiles = {
+      predictions: predictions([predicted('a.jpg', [box(2000, 2400, 0.9), box(500, 680, 0.8)])]),
+      scoredPositions: scored([
+        scoredImage('a.jpg', [
+          { track: 0, positions: [at(100, 'clear', 0.97), at(101, 'clear', 0.9), at(102, 'clear', 0.9)] },
+        ]),
+      ]),
+    };
+    const labels = [car('c1', 3000, 3300), car('c2', 500, 800)];
+    const queue = findingsQueue(manifest([image('a.jpg', labels)]), files);
+    const findings = queue.images[0].findings;
+    const centres = findings.map(finding => [finding.kind, findingCentre(finding)]);
+
+    expect(centres).toEqual([
+      ['false-occupied', { x: 1010, y: 500 }],
+      ['missed', { x: 3150, y: 500 }],
+      ['phantom', { x: 2200, y: 500 }],
+      ['pose-off', { x: 650, y: 500 }],
+    ]);
+    for (const finding of findings) {
+      const checked = [findingCentre(finding)];
+      const hidden = findingsQueue(manifest([checkedImage('a.jpg', labels, checked)]), files);
+      expect(kinds(hidden).kinds).not.toContain(finding.kind);
+    }
   });
 });
 

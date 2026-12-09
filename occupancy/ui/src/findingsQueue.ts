@@ -11,7 +11,7 @@
  */
 
 import { getDPT } from '@rails49/r49';
-import type { CarLabel, ManifestData } from '@rails49/r49';
+import type { CarLabel, ManifestData, Point } from '@rails49/r49';
 import type { Detection, Frame } from '@rails49/detector';
 import { polygonIoU } from '@rails49/detector';
 import {
@@ -134,6 +134,8 @@ export interface FindingsQueue {
   readonly predictionsElsewhere: number;
   /** How many entries of the scored-positions file are for other archives. */
   readonly scoredPositionsElsewhere: number;
+  /** How many findings of this archive a checked point covers, and so left out. */
+  readonly hiddenByChecked: number;
 }
 
 /** The findings files open beside the archive: at most one of each model. */
@@ -147,7 +149,8 @@ export interface FindingsFiles {
  * listed side by side, never merged with each other.
  *
  * An entry of this archive for an image it no longer holds gives nothing.
- * An archive whose DPT does not resolve gives no findings.
+ * An archive whose DPT does not resolve gives no findings. A finding that a
+ * checked point of its image covers ({@link covers}) is left out and counted.
  *
  * @param struck Keys of classifier findings struck for the session, from
  *               {@link strike}. They are left out.
@@ -165,11 +168,20 @@ export function findingsQueue(
   const scoredPositionsElsewhere =
     (files.scoredPositions?.images.length ?? 0) - scored.length;
   const dpt = getDPT(manifest);
-  if (dpt === null) return { images: [], predictionsElsewhere, scoredPositionsElsewhere };
+  if (dpt === null) {
+    return { images: [], predictionsElsewhere, scoredPositionsElsewhere, hiddenByChecked: 0 };
+  }
 
   const labelsOf = new Map(manifest.images.map(image => [image.filename, image]));
+  const patchPx = (files.scoredPositions?.patch.acrossG ?? 0) * dpt;
   const findingsOf = new Map<string, QueuedFinding[]>();
+  let hiddenByChecked = 0;
   const add = (finding: QueuedFinding) => {
+    const checked = labelsOf.get(finding.filename)?.checked ?? [];
+    if (checked.some(point => covers(point, finding, dpt, patchPx))) {
+      hiddenByChecked++;
+      return;
+    }
     const findings = findingsOf.get(finding.filename);
     if (findings) findings.push(finding);
     else findingsOf.set(finding.filename, [finding]);
@@ -194,7 +206,48 @@ export function findingsQueue(
     findings: findings.sort((a, b) => b.score - a.score),
   }));
   images.sort((a, b) => b.findings[0].score - a.findings[0].score);
-  return { images, predictionsElsewhere, scoredPositionsElsewhere };
+  return { images, predictionsElsewhere, scoredPositionsElsewhere, hiddenByChecked };
+}
+
+/**
+ * Whether a checked point at `point` covers `finding`: a point in the label's
+ * box covers a miss or a pose-off, a point in the box the model gave covers a
+ * phantom, and a point within `patchPx` of one of its positions covers a
+ * classifier finding.
+ */
+function covers(point: Point, finding: QueuedFinding, dpt: number, patchPx: number): boolean {
+  if (finding.model === 'classifier') {
+    return finding.positions.some(
+      position => Math.hypot(position.point.x - point.x, position.point.y - point.y) <= patchPx
+    );
+  }
+  const { label, detection } = finding.match;
+  if (finding.kind === 'phantom') return inBox(point, detection!);
+  return carCovering({ cars: [label!], sensors: [], calibrationPoints: [], dpt }, point) !== null;
+}
+
+/** Whether `point` lies in `box` at the width the model gave, boundary inside. */
+function inBox(point: Point, box: Detection): boolean {
+  const dx = point.x - box.centre.x;
+  const dy = point.y - box.centre.y;
+  const along = dx * Math.cos(box.angle) + dy * Math.sin(box.angle);
+  const across = -dx * Math.sin(box.angle) + dy * Math.cos(box.angle);
+  return Math.abs(along) <= box.length / 2 && Math.abs(across) <= box.width / 2;
+}
+
+/**
+ * Where the key that says the label is right sets its checked point: the
+ * label's centre for a miss or a pose-off, the box's centre for a phantom, and
+ * the middle position of a classifier finding's stretch. The point covers the
+ * finding.
+ */
+export function findingCentre(finding: QueuedFinding): Point {
+  if (finding.model === 'classifier') {
+    return finding.positions[Math.floor(finding.positions.length / 2)].point;
+  }
+  if (finding.kind === 'phantom') return finding.match.detection!.centre;
+  const { p0, p1 } = finding.match.label!;
+  return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
 }
 
 /** The detector's findings on this archive's entries, matched against the labels as they are now. */

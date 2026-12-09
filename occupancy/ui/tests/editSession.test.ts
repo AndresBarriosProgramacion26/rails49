@@ -4325,6 +4325,22 @@ describe('EditSession checked points (#438)', () => {
     expect(s.history.size).toBe(1);
   });
 
+  it('names a checked point under the pointer for the menu while they are shown, and delete removes it', async () => {
+    const s = session();
+    await s.addCheckedPoint({ x: 250, y: 300 });
+
+    expect(s.rightClick({ x: 260, y: 300 }, SCALE, true)).toEqual({
+      kind: 'checked',
+      px: { x: 250, y: 300 },
+    });
+    expect(s.rightClick({ x: 280, y: 300 }, SCALE, true)).toBeNull();
+    expect(s.rightClick({ x: 260, y: 300 }, SCALE)).toBeNull();
+
+    await s.delete(s.rightClick({ x: 260, y: 300 }, SCALE, true)!);
+    expect(checked(s)).toBeUndefined();
+    expect(s.history.size).toBe(2);
+  });
+
   describe('a car label edit removes the checked points in its box', () => {
     /** On the car from (100, 100) to (400, 100), and off every car. */
     const ON = { x: 250, y: 100 };
