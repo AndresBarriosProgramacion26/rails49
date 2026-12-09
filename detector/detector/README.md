@@ -13,11 +13,10 @@ A model is published as a model tag, apart from the packages' release
 ## The path
 
 ```bash
-# 0. the dataset, derived from the corpus: have rails49/r49 cloned beside
-#    this repo (dataset/README.md)
+# 0. the dataset, derived from r49's archives/ at the tip of main
+#    (dataset/README.md); add `-- --r49 <commit>` for another commit, or
+#    `-- --in <dir>` for a local directory of .r49 files, relative to dataset/
 pnpm --filter dataset run export:yolo
-#    add `-- --in <dir>` for any other directory of .r49 files, relative to
-#    dataset/
 
 # 1. fine-tune from the DOTA-pretrained OBB checkpoint
 uv run python train.py --epochs 20

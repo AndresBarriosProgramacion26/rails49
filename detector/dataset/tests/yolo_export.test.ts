@@ -1,9 +1,8 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -38,9 +37,10 @@ const jpeg = () =>
   sharp({ create: { ...FRAME, channels: 3, background: { r: 90, g: 120, b: 60 } } }).jpeg().toBuffer();
 
 let tmp: string | undefined;
+let cached: string | undefined;
 afterEach(async () => {
-  if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-  tmp = undefined;
+  for (const dir of [tmp, cached]) if (dir) await fs.rm(dir, { recursive: true, force: true });
+  tmp = cached = undefined;
 });
 
 describe('export:yolo', () => {
@@ -74,28 +74,28 @@ describe('export:yolo', () => {
     expect(await images('train')).toEqual(['east__b', 'west__a']);
     expect(await images('val')).toEqual(['east__a', 'west__c']);
     expect(await images('test')).toEqual(['west__IMG_2866']);
+    await expect(fs.access(path.join(out, 'r49-commit'))).rejects.toThrow();
   }, 30_000);
 
-  it('reads the archives/ of the r49 checkout beside this repo by default', async () => {
+  it('exports a commit the r49 cache holds, and records the commit', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
-    const cwd = path.join(tmp, 'detector', 'dataset');
-    await fs.mkdir(cwd, { recursive: true });
-
-    const folder = path.join(tmp, 'r49', 'archives', 'example', 'west.r49');
+    // A commit no remote has: the export must read it from the cache.
+    const commit = 'f'.repeat(40);
+    cached = path.join(DATASET, 'r49', commit);
+    const folder = path.join(cached, 'archives', 'example', 'west.r49');
     await fs.mkdir(folder, { recursive: true });
     const images = ['a.jpg', 'c.jpg'];
     await fs.writeFile(path.join(folder, 'manifest.json'), JSON.stringify(manifest('0Rc97ho9K88', images)));
     for (const filename of images) await fs.writeFile(path.join(folder, filename), await jpeg());
-    // Outside archives/, as r49's conformance cases are: never read.
-    await fs.mkdir(path.join(tmp, 'r49', 'conformance', 'broken.r49'), { recursive: true });
 
-    const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+    const out = path.join(tmp, 'yolo');
     const { stdout } = await promisify(execFile)(
       process.execPath,
-      ['--import', tsx, path.join(DATASET, 'src/yolo_export.ts'), '--out', path.join(tmp, 'yolo')],
-      { cwd }
+      ['--import', 'tsx', 'src/yolo_export.ts', '--r49', 'fffffff', '--out', out],
+      { cwd: DATASET }
     );
     expect(stdout).toContain('Exported 2 images (0 cars) from 1 archives.');
+    expect(await fs.readFile(path.join(out, 'r49-commit'), 'utf8')).toBe(`${commit}\n`);
   }, 30_000);
 
   it('names a folder archive it cannot read', async () => {

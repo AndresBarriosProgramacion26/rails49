@@ -3,9 +3,11 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { DETECTOR_CANVAS, DETECTOR_CLASSES, DETECTOR_DPT, DETECTOR_VAL_SPLIT } from '@detector/config';
 import { R49Archive } from '@rails49/r49';
+import { fetchCorpus, R49_REMOTE } from './r49_corpus.ts';
 import { decodeResampled } from './yolo_pixels.ts';
 import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } from './yolo_rules.ts';
 
@@ -17,6 +19,7 @@ import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } 
  *     labels/{train,val,test}/<archive>__<image>__<x>_<y>.txt
  *     test/tiles.json
  *     data.yaml
+ *     r49-commit        the rails49/r49 commit read; absent with --in
  *
  * Each image is resampled to `--dpt` (`detector.dpt` when absent) and cut into
  * `detector.canvas` tiles at the positions `inputLayout` gives, the same ones
@@ -31,11 +34,13 @@ import { planArchive, type ImageDecoder, type Span, type Split, type TilePlan } 
  * directories, writes what it is handed, and reports.
  */
 
-const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--in <dir>] [--out <dir>] [--dpt <n>]
+const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--r49 <commit> | --in <dir>] [--out <dir>] [--dpt <n>]
 
-  --in   Directory of .r49 archives, zips or folders, scanned recursively.
-         Default: ../../r49/archives, the archives of the rails49/r49 checkout
-         beside this repo.
+  --r49  The rails49/r49 commit whose archives/ to export, fetched from GitHub
+         into ./r49/<commit>/ (gitignored) unless already there.
+         Default: the tip of r49's main.
+  --in   Directory of .r49 archives, zips or folders, scanned recursively,
+         instead of r49. The export then records no commit.
   --out  Dataset root to write. Default: ./yolo — gitignored, and replaced
          wholesale on every run.
   --dpt  DPT to resample every image to. Default: detector.dpt (${DETECTOR_DPT}).
@@ -44,15 +49,18 @@ const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--in <dir>] [--o
 `;
 
 const HOLDOUT = new URL('../holdout.json', import.meta.url);
+const R49_CACHE = fileURLToPath(new URL('../r49/', import.meta.url));
 
 interface Options {
-  readonly inDir: string;
+  readonly inDir: string | undefined;
+  readonly r49: string | undefined;
   readonly outDir: string;
   readonly dpt: number;
 }
 
 function parseArgs(argv: readonly string[]): Options {
-  let inDir = '../../r49/archives';
+  let inDir: string | undefined;
+  let r49: string | undefined;
   let outDir = 'yolo';
   let dpt = DETECTOR_DPT;
 
@@ -66,6 +74,8 @@ function parseArgs(argv: readonly string[]): Options {
       process.exit(0);
     } else if (arg === '--in') {
       inDir = argv[++i] ?? fail(`--in needs a directory\n\n${USAGE}`);
+    } else if (arg === '--r49') {
+      r49 = argv[++i] ?? fail(`--r49 needs a commit\n\n${USAGE}`);
     } else if (arg === '--out') {
       outDir = argv[++i] ?? fail(`--out needs a directory\n\n${USAGE}`);
     } else if (arg === '--dpt') {
@@ -76,7 +86,8 @@ function parseArgs(argv: readonly string[]): Options {
     }
   }
 
-  return { inDir: path.resolve(inDir), outDir: path.resolve(outDir), dpt };
+  if (inDir !== undefined && r49 !== undefined) fail(`--in and --r49 exclude each other\n\n${USAGE}`);
+  return { inDir: inDir && path.resolve(inDir), r49, outDir: path.resolve(outDir), dpt };
 }
 
 function fail(message: string): never {
@@ -284,7 +295,10 @@ function renderDataYaml(outDir: string): string {
 }
 
 async function main(): Promise<void> {
-  const { inDir, outDir, dpt } = parseArgs(process.argv.slice(2));
+  const options = parseArgs(process.argv.slice(2));
+  const { outDir, dpt } = options;
+  const corpus = options.inDir === undefined ? await fetchCorpus(R49_REMOTE, options.r49, R49_CACHE) : undefined;
+  const inDir = corpus?.archives ?? options.inDir!;
   const holdout = new Set<string>(JSON.parse(await fs.readFile(HOLDOUT, 'utf8')));
 
   const archives = await findArchives(inDir).catch(() => {
@@ -336,6 +350,7 @@ async function main(): Promise<void> {
   }
 
   await fs.writeFile(path.join(outDir, 'data.yaml'), renderDataYaml(outDir));
+  if (corpus) await fs.writeFile(path.join(outDir, 'r49-commit'), `${corpus.commit}\n`);
 
   for (const warning of tally.warnings) {
     console.warn(`⚠️  ${warning}`);
@@ -349,6 +364,7 @@ async function main(): Promise<void> {
       `  ${tally.imagesSkipped} images skipped: not labeled_complete`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
+      corpus ? `  from rails49/r49 at ${corpus.commit}` : `  from ${inDir}, at no r49 commit`,
       `  → ${path.join(outDir, 'data.yaml')}`,
     ].join('\n')
   );

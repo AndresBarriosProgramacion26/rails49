@@ -34,7 +34,9 @@ Each directory is a stage in one data path.
 The archives live in [`rails49/r49`](https://github.com/rails49/r49), not here
 (rails49/occupancy#63). Its `archives/<handle>/<slug>.r49` tree is the corpus for
 training and testing. It holds the ceiling captures, in `archives/iot49/`.
-`--in` takes any directory of `.r49` archives, zip files or folders.
+The export reads its `archives/` at a commit, fetched from GitHub, and records
+the commit; `--in` takes a local directory of `.r49` archives, zip files or
+folders instead, and records none.
 
 Training and `detect` resample with one filter. The export decodes each image
 to raw pixels and resizes those with sharp's default (`dataset/src/yolo_pixels.ts`);

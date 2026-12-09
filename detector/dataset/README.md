@@ -11,14 +11,21 @@ Derives the Ultralytics OBB layout directly from a directory of archives, with
 no intermediate database:
 
 ```bash
-pnpm --filter dataset run export:yolo -- --in ../../r49/archives --out yolo
+pnpm --filter dataset run export:yolo -- --r49 3425d0e --out yolo
 ```
 
-`--in` defaults to `../../r49/archives`, the `archives/` of the
-[`rails49/r49`](https://github.com/rails49/r49) checkout beside this repo; the
-labels live there, not here. Its `archives/iot49/` holds the ceiling captures.
-`--in` is scanned recursively, and takes any directory of `.r49` archives, zip
-files or folders. `--out` defaults to `yolo`, is gitignored, and is **replaced
+The corpus is the `archives/` of [`rails49/r49`](https://github.com/rails49/r49)
+at the commit `--r49` names, full or short, or at the tip of its `main` when
+`--r49` is absent; the labels live there, not here. Its `archives/iot49/` holds
+the ceiling captures. The export fetches only `archives/` of that commit from
+GitHub into `r49/<commit>/`, which git ignores, and reuses a commit it already
+holds there. It writes the commit to `yolo/r49-commit`, and `train.py` copies
+that into the run.
+
+`--in <dir>` exports a local directory instead, such as archives not yet in r49.
+It is scanned recursively, and takes any directory of `.r49` archives, zip files
+or folders. A dataset built that way records no commit, and `train.py` says so.
+`--out` defaults to `yolo`, is gitignored, and is **replaced
 wholesale** on every run (it refuses to delete a directory that holds no
 `data.yaml`, so a mistyped `--out` cannot eat your home directory).
 
@@ -34,6 +41,7 @@ yolo/
   images/{train,val,test}/<archive>__<image>__<x>_<y>.jpg   one canvas tile
   labels/{train,val,test}/<archive>__<image>__<x>_<y>.txt   class + 8 normalized corners
   test/tiles.json                                   each held-out tile's place in its frame, and the frame's cars
+  r49-commit                                        the r49 commit read; absent with --in
 ```
 
 The rules it applies are `SPEC.md` § YOLO annotations:
@@ -78,8 +86,10 @@ There are no `.r49` archives here any more (rails49/occupancy#63). The corpus,
 for training and testing, is the `archives/<handle>/<slug>.r49` tree of
 [`rails49/r49`](https://github.com/rails49/r49), which takes submissions by pull
 request under CC BY 4.0. It holds the ceiling captures, in `archives/iot49/`.
-No number derived from them predicts model accuracy (`SPEC.md` § Accuracy). Training reads archives from a
-local directory passed as `--in`.
+No number derived from them predicts model accuracy (`SPEC.md` § Accuracy).
+
+*   `r49/<commit>/archives/`: r49's archives at each commit the export has read
+    (gitignored).
 
 *   `yolo/`: The generated detector dataset (gitignored; `export:yolo` writes
     it). `data.yaml` names an absolute path, so it is machine-specific by

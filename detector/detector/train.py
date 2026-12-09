@@ -18,7 +18,8 @@ falling, a model stopped early rather than converged.
 overwrites its `runs/<name>/weights/`.
 
 Weights land in `runs/`, which is gitignored. Nothing here is published
-(`SPEC.md` § Accuracy).
+(`SPEC.md` § Accuracy). The run's `r49-commit` names the rails49/r49 commit
+the dataset was exported from; a dataset exported with `--in` has none.
 """
 
 from __future__ import annotations
@@ -49,6 +50,22 @@ def detector_canvas() -> int:
     """
     config = yaml.safe_load((REPO / "config.yaml").read_text())
     return int(config["detector"]["canvas"])
+
+
+def record_corpus(data: Path, run: Path) -> str | None:
+    """Copy the dataset's `r49-commit` into `run`, and return the commit.
+
+    `None` for a dataset exported with `--in`; an `r49-commit` left in `run`
+    by an earlier run of the same name is removed.
+    """
+    source = data.parent / "r49-commit"
+    target = run / "r49-commit"
+    if not source.exists():
+        target.unlink(missing_ok=True)
+        return None
+    run.mkdir(parents=True, exist_ok=True)
+    target.write_text(source.read_text())
+    return source.read_text().strip()
 
 
 def main() -> None:
@@ -106,8 +123,15 @@ def main() -> None:
     if not args.data.exists():
         raise SystemExit(
             f"{args.data} does not exist. Export the dataset first:\n"
-            f"    pnpm --filter dataset run export:yolo -- --in <corpus>\n"
+            f"    pnpm --filter dataset run export:yolo -- --r49 <commit>\n"
         )
+
+    commit = record_corpus(args.data, HERE / "runs" / args.name)
+    print(
+        f"📚 rails49/r49 at {commit}"
+        if commit
+        else "⚠️  The dataset records no r49 commit: it was exported with --in."
+    )
 
     model = YOLO(args.model)
 

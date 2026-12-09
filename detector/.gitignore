@@ -23,6 +23,9 @@ detector/*.log
 # directory on first use. Fetched, not authored.
 detector/*.pt
 
+# r49's archives/ at each commit the export has read, one directory per commit.
+dataset/r49/
+
 # YOLO OBB dataset derived by dataset/src/yolo_export.ts. Regenerated rather
 # than versioned — the labels live in rails49/r49, and data.yaml carries an
 # absolute path to this machine.
