@@ -8,7 +8,8 @@ Before training, the run splits the images by the corpus's held-out list
 (`split.py`) and writes the split into its directory: `split.json`, the tile
 lists `train.txt`, `val.txt` and `test.txt`, and the `data.yaml` that names
 them. Accuracy is measured afterwards on the held-out tiles by `evaluate.py`;
-the validation images only pick `best.pt`.
+the validation images only pick `best.pt`. After training, `best.pt` predicts
+the held-out images into the run's `predictions.json` (`predictions.py`).
 
 Usage:
     uv run python train.py [--epochs 20] [--data ../dataset/yolo]
@@ -37,6 +38,7 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 
+from predictions import write_held_out
 from split import read_corpus, split_corpus, write_split
 
 HERE = Path(__file__).parent
@@ -189,6 +191,11 @@ def main() -> None:
     weights = HERE / "runs" / args.name / "weights" / "best.pt"
     print(f"\n⏱  {elapsed / 60:.1f} min wall clock on {args.device}")
     print(f"📦 {weights}" if weights.exists() else f"⚠️  expected weights at {weights}")
+    if weights.exists():
+        model = YOLO(weights, task="obb")
+        print(
+            f"🔎 {write_held_out(run, args.data, model, manifests, config, args.device)}"
+        )
     print("\nNext: uv run python export_onnx.py")
 
 

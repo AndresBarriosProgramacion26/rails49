@@ -70,7 +70,17 @@ train.txt    one tile path per line, the tiles of the training images
 val.txt      the tiles of the validation images
 test.txt     the tiles of the held-out images, which evaluate.py scores
 data.yaml    the Ultralytics dataset: the three lists and the class names
+predictions.json
+             the main model's boxes for the held-out images, written after
+             training from best.pt at full precision
 ```
+
+`predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
+`docs/SYSTEM.md` § Findings files), for the editor's label review.
+`tests/cases/predictions.json` is a copy of occupancy's example. Each image's
+boxes are in the archive's image pixels, duplicates dropped as `evaluate.py`
+drops them, down to `predictions.CONFIDENCE_FLOOR`, 0.05. The file states the
+run's r49 commit, or `null` without one, and `detector.confidence_threshold`.
 
 ## Three export findings that are easy to rediscover the hard way
 

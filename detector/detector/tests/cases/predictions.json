@@ -1,0 +1,55 @@
+{
+  "format": "predictions-1",
+  "r49_commit": "8d0e41a3b7c2f95e6a1d4c07b3e9f2a5c6d81b40",
+  "confidence_threshold": 0.25,
+  "confidence_floor": 0.05,
+  "images": [
+    {
+      "archive": "example-a",
+      "image": "IMG_0001.jpg",
+      "main_model": true,
+      "boxes": [
+        {
+          "cx": 1210.5,
+          "cy": 846.0,
+          "length": 412.0,
+          "width": 96.5,
+          "angle": 0.1234,
+          "class": "stock",
+          "confidence": 0.931
+        },
+        {
+          "cx": 2050.0,
+          "cy": 1490.2,
+          "length": 380.4,
+          "width": 101.0,
+          "angle": -1.4802,
+          "class": "stock",
+          "confidence": 0.12
+        }
+      ]
+    },
+    {
+      "archive": "example-a",
+      "image": "IMG_0002.jpg",
+      "main_model": false,
+      "boxes": []
+    },
+    {
+      "archive": "example-b",
+      "image": "captures/capture_0001.jpg",
+      "main_model": false,
+      "boxes": [
+        {
+          "cx": 640.0,
+          "cy": 360.0,
+          "length": 250.0,
+          "width": 60.0,
+          "angle": 3.1,
+          "class": "stock",
+          "confidence": 0.05
+        }
+      ]
+    }
+  ]
+}

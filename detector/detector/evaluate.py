@@ -194,8 +194,15 @@ def frame_detections(
         boxes.append(xywhr)
         scores.append(cast(torch.Tensor, obb.conf).cpu())
     xywhr, conf = torch.cat(boxes), torch.cat(scores)
-    keep = TorchNMS.fast_nms(xywhr, conf, nms_iou, iou_func=batch_probiou)
+    keep = suppress_duplicates(xywhr, conf, nms_iou)
     return xywhr[keep], conf[keep]
+
+
+def suppress_duplicates(
+    xywhr: torch.Tensor, conf: torch.Tensor, nms_iou: float
+) -> torch.Tensor:
+    """The indices of the boxes a frame keeps once duplicates are dropped."""
+    return TorchNMS.fast_nms(xywhr, conf, nms_iou, iou_func=batch_probiou)
 
 
 def main() -> None:
