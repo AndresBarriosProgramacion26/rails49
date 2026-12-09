@@ -10,8 +10,8 @@ catalogs:
       specifier: 0.0.3
       version: 0.0.3
     '@rails49/r49':
-      specifier: 0.4.0
-      version: 0.4.0
+      specifier: 0.5.0
+      version: 0.5.0
 
 overrides:
   lit: ^3.3.2
@@ -22,7 +22,7 @@ importers:
     devDependencies:
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       eslint:
         specifier: ^9.39.5
         version: 9.39.5
@@ -49,7 +49,7 @@ importers:
         version: link:../../lib/drift
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       sharp:
         specifier: ^0.33.4
         version: 0.33.5
@@ -83,7 +83,7 @@ importers:
         version: https://codeload.github.com/rails49/look/tar.gz/21f43c0a9799263d98c4ddf59e28eae6e78a8bf7(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@shoelace-style/shoelace':
         specifier: ^2.20.1
         version: 2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14)
@@ -888,6 +888,9 @@ packages:
 
   '@rails49/r49@0.4.0':
     resolution: {integrity: sha512-CRX6vWoM7egb0tyDluFGhBfJKJb1OCQrNWpSODTmE1ayOnoPpMzowxq8KL1WTyQ2tWODSLQ5Hp9C5+/YTUbqhw==}
+
+  '@rails49/r49@0.5.0':
+    resolution: {integrity: sha512-YeouRtuzLK5atnMIvGCymdwisA3VAsSJN84aUDcwbCAailYIN0sIA6hiAsuA8pj4OTOxip9u2APsOQp1Aro7rg==}
 
   '@rollup/rollup-android-arm-eabi@4.60.3':
     resolution: {integrity: sha512-x35CNW/ANXG3hE/EZpRU8MXX1JDN86hBb2wMGAtltkz7pc6cxgjpy1OMMfDosOQ+2hWqIkag/fGok1Yady9nGw==}
@@ -3391,6 +3394,11 @@ snapshots:
       lit: 3.3.2
 
   '@rails49/r49@0.4.0':
+    dependencies:
+      jszip: 3.10.1
+      zod: 3.25.76
+
+  '@rails49/r49@0.5.0':
     dependencies:
       jszip: 3.10.1
       zod: 3.25.76

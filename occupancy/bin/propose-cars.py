@@ -5,7 +5,7 @@
 #   "anthropic==2.18.0",
 #   "numpy==2.5.5",
 #   "pillow==13.0.0",
-#   "rails49-r49==0.4.0",
+#   "rails49-r49==0.5.0",
 # ]
 # ///
 """Proposes car labels with Claude for the images of an archive (#419).
