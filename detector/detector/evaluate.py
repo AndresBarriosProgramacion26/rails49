@@ -170,18 +170,21 @@ def frame_detections(
     device: str,
     nms_iou: float,
     quantize: int | None = None,
-):
-    """A frame's detections in frame pixels, as `(xywhr, conf)`, from its tiles
-    given as `(image, x, y)`: a file or a BGR array, and the tile's offset.
-    `quantize` is Ultralytics' precision: 16 for FP16, `None` for FP32."""
-    boxes, scores = [], []
+    *,
+    floor: float = PREDICT_CONF,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """A frame's detections in frame pixels, as `(xywhr, conf, cls)`, from its
+    tiles given as `(image, x, y)`: a file or a BGR array, and the tile's
+    offset. `quantize` is Ultralytics' precision: 16 for FP16, `None` for FP32.
+    `floor` is the confidence the model is asked to keep boxes from."""
+    boxes, scores, classes = [], [], []
     for source, x, y in tiles:
         [result] = cast(
             list[Results],
             model.predict(
                 source,
                 imgsz=canvas,
-                conf=PREDICT_CONF,
+                conf=floor,
                 device=device,
                 quantize=quantize,
                 verbose=False,
@@ -193,9 +196,10 @@ def frame_detections(
         xywhr[:, 1] += y
         boxes.append(xywhr)
         scores.append(cast(torch.Tensor, obb.conf).cpu())
-    xywhr, conf = torch.cat(boxes), torch.cat(scores)
+        classes.append(cast(torch.Tensor, obb.cls).cpu())
+    xywhr, conf, cls = torch.cat(boxes), torch.cat(scores), torch.cat(classes)
     keep = suppress_duplicates(xywhr, conf, nms_iou)
-    return xywhr[keep], conf[keep]
+    return xywhr[keep], conf[keep], cls[keep]
 
 
 def suppress_duplicates(
@@ -249,7 +253,7 @@ def main() -> None:
     frames = []
     for frame in held_out_frames(tiles, run):
         tiles = ((images / f"{t['stem']}.jpg", t["x"], t["y"]) for t in frame["tiles"])
-        xywhr, conf = frame_detections(
+        xywhr, conf, _ = frame_detections(
             model, tiles, canvas, args.device, nms_iou, quantize
         )
         corners = cast(torch.Tensor, xywhr2xyxyxyxy(xywhr))

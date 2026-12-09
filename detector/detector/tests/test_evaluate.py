@@ -1,7 +1,11 @@
 import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import cv2
 import numpy as np
+import pytest
 import torch
 
 from evaluate import (
@@ -9,6 +13,7 @@ from evaluate import (
     contains,
     count,
     draw,
+    frame_detections,
     frame_image,
     held_out_frames,
     matches,
@@ -87,3 +92,42 @@ def test_held_out_frames_are_the_frames_of_the_runs_held_out_images(tmp_path):
     )
     held_out = held_out_frames({"canvas": 4, "frames": frames}, tmp_path)
     assert [frame["stem"] for frame in held_out] == ["a__2", "b__1"]
+
+
+class Model:
+    """Stands in for a trained YOLO: each tile, named by its file's stem, gives
+    the boxes `(cx, cy, w, h, r, conf, cls)` in tile pixels that `boxes` lists."""
+
+    def __init__(self, boxes: dict[str, list[tuple[float, ...]]]):
+        self.boxes = boxes
+        self.floors: list[float] = []
+
+    def predict(self, source: Path, **options: Any) -> list[SimpleNamespace]:
+        self.floors.append(options["conf"])
+        rows = self.boxes[source.stem]
+        obb = SimpleNamespace(
+            xywhr=torch.tensor([row[:5] for row in rows]).reshape(-1, 5),
+            conf=torch.tensor([row[5] for row in rows]),
+            cls=torch.tensor([row[6] for row in rows]),
+        )
+        return [SimpleNamespace(obb=obb)]
+
+
+def test_frame_detections_move_tiles_by_their_offset_and_keep_a_car_two_found_once():
+    # Two tiles that overlap from x 100 to 200. One car at frame (150, 50) is in
+    # both; a second, of class 1, at frame (180, 150) is in the right-hand tile
+    # only.
+    model: Any = Model(
+        {
+            "left": [(150, 50, 40, 10, 0, 0.9, 0)],
+            "right": [(50, 50, 40, 10, 0, 0.8, 0), (80, 150, 40, 10, 0, 0.7, 1)],
+        }
+    )
+    tiles = [(Path("left.jpg"), 0, 0), (Path("right.jpg"), 100, 0)]
+
+    xywhr, conf, cls = frame_detections(model, tiles, 64, "cpu", 0.5, floor=0.05)
+
+    assert xywhr.tolist() == [[150, 50, 40, 10, 0], [180, 150, 40, 10, 0]]
+    assert conf.tolist() == pytest.approx([0.9, 0.7])
+    assert cls.tolist() == [0, 1]
+    assert model.floors == [0.05, 0.05]

@@ -80,7 +80,13 @@ def train_folds(
         write_predictions(
             run / FILENAME,
             predict_images(
-                model, fold, data, manifests, config, settings["device"], False
+                model,
+                fold,
+                data,
+                manifests,
+                config,
+                settings["device"],
+                main_model=False,
             ),
             commit,
             config["confidence_threshold"],

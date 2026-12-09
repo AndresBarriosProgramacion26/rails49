@@ -150,7 +150,9 @@ def score_model(
     detections = []
     for frame in frames:
         tiles = ((images / f"{t['stem']}.jpg", t["x"], t["y"]) for t in frame["tiles"])
-        xywhr, conf = frame_detections(model, tiles, canvas, device, config["nms_iou"])
+        xywhr, conf, _ = frame_detections(
+            model, tiles, canvas, device, config["nms_iou"]
+        )
         detections.append((cast(torch.Tensor, xywhr2xyxyxyxy(xywhr)), conf))
 
     def map50(chosen: list[dict]) -> float:

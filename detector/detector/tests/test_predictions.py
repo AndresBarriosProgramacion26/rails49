@@ -11,7 +11,6 @@ import torch
 from predictions import (
     CONFIDENCE_FLOOR,
     FILENAME,
-    TileBoxes,
     image_boxes,
     write_held_out,
     write_predictions,
@@ -23,22 +22,22 @@ COMMIT = "3425d0e" + "0" * 33
 NMS_IOU = 0.5
 
 
-def tile(x: int, y: int, *boxes: tuple[float, ...]) -> TileBoxes:
-    """A tile at `(x, y)` in its frame, with boxes `(cx, cy, w, h, r, conf)` in
-    tile pixels, all of class 0."""
+def frame(
+    *boxes: tuple[float, ...],
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """A frame's detections `(xywhr, conf, cls)` from boxes
+    `(cx, cy, w, h, r, conf)` in frame pixels, all of class 0."""
     rows = torch.tensor([box[:5] for box in boxes]).reshape(-1, 5)
     conf = torch.tensor([box[5] for box in boxes])
-    return TileBoxes(rows, conf, torch.zeros(len(boxes)), x, y)
+    return rows, conf, torch.zeros(len(boxes))
 
 
-def test_image_boxes_adds_the_tile_offset_and_writes_a_box_two_tiles_found_once():
-    # Two tiles that overlap from x 100 to 200. One car at frame (150, 50) is in
-    # both; a second at frame (180, 150) is in the right-hand tile only.
-    tiles = [
-        tile(0, 0, (150, 50, 40, 10, 0, 0.9)),
-        tile(100, 0, (50, 50, 40, 10, 0, 0.8), (80, 150, 40, 10, 0, 0.7)),
-    ]
-    boxes = image_boxes(tiles, (2.0, 2.0), NMS_IOU, ["stock"])
+def test_image_boxes_scales_to_image_pixels_in_descending_confidence():
+    boxes = image_boxes(
+        *frame((180, 150, 40, 10, 0, 0.7), (150, 50, 40, 10, 0, 0.9)),
+        (2.0, 2.0),
+        ["stock"],
+    )
     assert boxes == [
         {
             "cx": pytest.approx(300),
@@ -64,8 +63,8 @@ def test_image_boxes_adds_the_tile_offset_and_writes_a_box_two_tiles_found_once(
 def test_image_boxes_names_the_long_side_length_and_drops_boxes_below_the_floor():
     # A box whose long side the model gave as h, pointing along +y, and a box
     # just below the floor.
-    tiles = [tile(0, 0, (10, 20, 4, 30, 0, 0.5), (80, 80, 30, 4, 0, 0.049))]
-    [box] = image_boxes(tiles, (1.0, 1.0), NMS_IOU, ["stock"])
+    detections = frame((10, 20, 4, 30, 0, 0.5), (80, 80, 30, 4, 0, 0.049))
+    [box] = image_boxes(*detections, (1.0, 1.0), ["stock"])
     assert (box["length"], box["width"]) == (pytest.approx(30), pytest.approx(4))
     assert box["angle"] == pytest.approx(math.pi / 2)
 

@@ -3,10 +3,9 @@
 The format is occupancy's, `predictions-1` (rails49/occupancy `docs/SYSTEM.md`
 § Findings files). `tests/cases/predictions.json` is a copy of its example.
 
-Each image's tiles are predicted by the trained weights at full precision.
-Their boxes are moved into the frame by the tile's offset, duplicates are
-dropped as `evaluate.py` drops them, and the boxes at or above
-`CONFIDENCE_FLOOR` are scaled to the archive's image pixels.
+Each image's boxes in its frame are `evaluate.frame_detections`' from the
+trained weights at full precision. The boxes at or above `CONFIDENCE_FLOOR`
+are scaled to the archive's image pixels.
 
 After training, `train.py` writes the held-out images' boxes from the main
 model with `write_held_out`. `write_predictions(..., add=True)` adds other
@@ -18,15 +17,13 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import r49
 import torch
-from ultralytics.engine.results import OBB, Results
 
-from evaluate import suppress_duplicates
+from evaluate import frame_detections
 
 FORMAT = "predictions-1"
 FILENAME = "predictions.json"
@@ -35,41 +32,25 @@ FILENAME = "predictions.json"
 CONFIDENCE_FLOOR = 0.05
 
 
-@dataclass(frozen=True)
-class TileBoxes:
-    """One tile's boxes as the model gave them, and the tile's place `(x, y)` in
-    its frame. `xywhr` is `(n, 5)` in tile pixels; `conf` and `cls` are `(n,)`."""
-
-    xywhr: torch.Tensor
-    conf: torch.Tensor
-    cls: torch.Tensor
-    x: int
-    y: int
-
-
 def image_boxes(
-    tiles: Sequence[TileBoxes],
+    xywhr: torch.Tensor,
+    conf: torch.Tensor,
+    cls: torch.Tensor,
     scale: tuple[float, float],
-    nms_iou: float,
     classes: Sequence[str],
 ) -> list[dict[str, Any]]:
-    """An image's boxes, as the predictions file holds them, from its tiles'.
+    """An image's boxes, as the predictions file holds them, from its frame's
+    detections: `xywhr` is `(n, 5)` in frame pixels, `conf` and `cls` are `(n,)`.
 
     `scale` takes frame pixels to the archive's image pixels, `(kx, ky)`.
-    Boxes are in descending confidence.
+    Boxes are in descending confidence, from `CONFIDENCE_FLOOR`.
     """
-    xywhr = torch.cat(
-        [t.xywhr + torch.tensor([t.x, t.y, 0.0, 0.0, 0.0]) for t in tiles]
-    )
-    conf = torch.cat([t.conf for t in tiles])
-    cls = torch.cat([t.cls for t in tiles])
-    keep = suppress_duplicates(xywhr, conf, nms_iou)
-    keep = keep[conf[keep] >= CONFIDENCE_FLOOR]
-    keep = keep[conf[keep].argsort(descending=True)]
+    order = conf.argsort(descending=True)
+    order = order[conf[order] >= CONFIDENCE_FLOOR]
     return [
         _box(row, score, classes[int(index)], scale)
         for row, score, index in zip(
-            xywhr[keep].tolist(), conf[keep].tolist(), cls[keep].tolist()
+            xywhr[order].tolist(), conf[order].tolist(), cls[order].tolist()
         )
     ]
 
@@ -106,6 +87,7 @@ def predict_images(
     manifests: Sequence[r49.Manifest],
     config: dict[str, Any],
     device: str,
+    *,
     main_model: bool,
 ) -> list[dict[str, Any]]:
     """The predictions file's entry for each image `entries` names, as
@@ -122,36 +104,23 @@ def predict_images(
             resolution.width / frame["width"],
             resolution.height / frame["height"],
         )
-        found = []
-        for t in frame["tiles"]:
-            [result] = cast(
-                list[Results],
-                model.predict(
-                    data / "images" / f"{t['stem']}.jpg",
-                    imgsz=tiles["canvas"],
-                    conf=CONFIDENCE_FLOOR,
-                    device=device,
-                    verbose=False,
-                ),
-            )
-            obb = cast(OBB, result.obb)
-            found.append(
-                TileBoxes(
-                    cast(torch.Tensor, obb.xywhr).cpu(),
-                    cast(torch.Tensor, obb.conf).cpu(),
-                    cast(torch.Tensor, obb.cls).cpu(),
-                    t["x"],
-                    t["y"],
-                )
-            )
+        xywhr, conf, cls = frame_detections(
+            model,
+            (
+                (data / "images" / f"{t['stem']}.jpg", t["x"], t["y"])
+                for t in frame["tiles"]
+            ),
+            tiles["canvas"],
+            device,
+            config["nms_iou"],
+            floor=CONFIDENCE_FLOOR,
+        )
         images.append(
             {
                 "archive": frame["archive"],
                 "image": frame["filename"],
                 "main_model": main_model,
-                "boxes": image_boxes(
-                    found, scale, config["nms_iou"], config["classes"]
-                ),
+                "boxes": image_boxes(xywhr, conf, cls, scale, config["classes"]),
             }
         )
     return images
@@ -214,7 +183,9 @@ def write_held_out(
     path = run / FILENAME
     write_predictions(
         path,
-        predict_images(model, held_out, data, manifests, config, device, True),
+        predict_images(
+            model, held_out, data, manifests, config, device, main_model=True
+        ),
         commit.read_text().strip() if commit.exists() else None,
         config["confidence_threshold"],
     )

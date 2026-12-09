@@ -95,7 +95,7 @@ def main() -> None:
     for entry in manifest["images"]:
         data = np.frombuffer(archive.read(entry["filename"]), np.uint8)
         image = cv2.imdecode(data, cv2.IMREAD_COLOR)
-        xywhr, conf = frame_detections(
+        xywhr, conf, _ = frame_detections(
             model,
             tiles(image, overlap, canvas),
             canvas,
