@@ -53,25 +53,37 @@ def choose_classifier[Model](
     ``openvino_devices``, and is asked only when it can change the choice. Raises what ``load``
     raises, except on a GPU that ``auto`` tried."""
     listed = devices() if engine == AUTO or (engine == "openvino" and device == AUTO) else None
+    why = None
     if engine == AUTO:
         engine = "onnxruntime" if listed is None else "openvino"
+        why = "openvino did not import" if listed is None else None
     if device != AUTO:
         return _loaded(load, engine, device)
     gpu_error = None
+    if engine == "openvino" and listed is not None and _GPU not in listed:
+        why = f"OpenVINO lists no GPU, only {', '.join(listed)}"
     if engine == "openvino" and listed is not None and _GPU in listed:
         try:
             return _loaded(load, engine, _GPU)
         except Exception as error:  # What a model or an engine raises is theirs to choose.
             gpu_error = " ".join(str(error).split()) or type(error).__name__
-    return _loaded(load, engine, "CPU", gpu_error)
+    return _loaded(load, engine, "CPU", gpu_error, why)
 
 
 def _loaded[Model](
-    load: Callable[[Engine, str], Model], engine: Engine, device: str, gpu_error: str | None = None
+    load: Callable[[Engine, str], Model],
+    engine: Engine,
+    device: str,
+    gpu_error: str | None = None,
+    why: str | None = None,
 ) -> tuple[Model, Choice]:
     model = load(engine, device)
     line = f"the classifier runs on {engine} {device}"
-    _log.info(line if gpu_error is None else f"{line}; it did not load on the GPU: {gpu_error}")
+    if gpu_error is not None:
+        line += f"; it did not load on the GPU: {gpu_error}"
+    elif why is not None:
+        line += f"; {why}"
+    _log.info(line)
     return model, Choice(engine, device, gpu_error)
 
 

@@ -52,7 +52,7 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 
 For the detector, OpenVINO on `CPU` when `openvino` imports, else onnxruntime with no device. `latest` reports that as `CPU`, where `rails49-detector` runs a model given no device. It never tries the GPU, which rails49/occupancy-service#13 measures. An explicit `--detector-device=GPU` still works.
 
-One log line at start names the classifier's engine and device, with the error when it did not load on a listed GPU. Another names the detector's, when one loads. `latest` reports them in [`classifier` and `detector`](LIVE.md#optional-fields).
+One log line at start names the classifier's engine and device, with the reason it is not on the GPU: the error when the model did not load on a listed GPU, the devices OpenVINO lists when it lists no `GPU`, or that `openvino` did not import. Another names the detector's, when one loads. `latest` reports them in [`classifier` and `detector`](LIVE.md#optional-fields).
 
 Each of these refuses the process: it exits 1 with one line on stderr, with no `ffmpeg` started and no port left bound. A flag that argparse refuses, such as a malformed `--broker`, exits 2.
 

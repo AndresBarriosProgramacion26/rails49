@@ -58,18 +58,28 @@ def test_a_listed_gpu_that_fails_falls_back_to_the_cpu_and_logs_why(
 
 
 @pytest.mark.parametrize("devices", [["CPU"], ["CPU", "GPU.0", "GPU.1"], ["AUTO", "CPU"]])
-def test_with_no_device_named_gpu_openvino_runs_on_the_cpu(devices: list[str]) -> None:
+def test_with_no_device_named_gpu_openvino_runs_on_the_cpu_and_logs_the_devices(
+    devices: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
     load = Loads()
-    model, choice = choose_classifier("auto", "auto", listed(devices), load)
+    with caplog.at_level(logging.INFO):
+        model, choice = choose_classifier("auto", "auto", listed(devices), load)
     assert (model, choice) == ("model on openvino CPU", Choice("openvino", "CPU"))
     assert load.tried == [("openvino", "CPU")]
+    assert caplog.messages == [
+        f"the classifier runs on openvino CPU; OpenVINO lists no GPU, only {', '.join(devices)}"
+    ]
 
 
-def test_with_no_openvino_onnxruntime_runs_on_the_cpu() -> None:
+def test_with_no_openvino_onnxruntime_runs_on_the_cpu_and_logs_why(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     load = Loads()
-    model, choice = choose_classifier("auto", "auto", listed(None), load)
+    with caplog.at_level(logging.INFO):
+        model, choice = choose_classifier("auto", "auto", listed(None), load)
     assert (model, choice) == ("model on onnxruntime CPU", Choice("onnxruntime", "CPU"))
     assert load.tried == [("onnxruntime", "CPU")]
+    assert caplog.messages == ["the classifier runs on onnxruntime CPU; openvino did not import"]
 
 
 def test_an_explicit_engine_and_device_are_used_and_nothing_else_is_tried() -> None:
