@@ -25,6 +25,17 @@ occupied = results["s1"].p_occupied >= model.threshold
 
 The training code needs the `train` extra.
 
+## Speed
+
+Rate for 50 sensors scoring one batch per frame, with the 2× model, on random input with no camera. It covers the classifier only, not decoding or patch cutting. A rate holds for the model version it was measured on, and no row has been measured on the current model, `model-2026-12-09`.
+
+| Machine | Model | Engine, device | Rate | Measured | Details |
+|---|---|---|---:|---|---|
+| 2018 Mac mini, Core i7-8700B, UHD 630 graphics, Ubuntu 26.04 | 2× model; the note names no file | OpenVINO, GPU | 70 Hz, short runs only | 2026-11-04 | [hardware-v2.md](docs/research/hardware-v2.md) |
+| Raspberry Pi 4, 8 GB, Raspberry Pi OS 64-bit | `2x-ceiling-2026-10-29.onnx` | OpenVINO, CPU, 4 threads | 4.2 Hz | 2026-11-12 | [hardware-v3.md](docs/research/hardware-v3.md) |
+
+Update this section whenever a model change is measured, and link the new research note. The notes in `docs/research/` stay as written.
+
 ## Development
 
 - `bin/test.sh` runs the checks and tests a change must pass.
