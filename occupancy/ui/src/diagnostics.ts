@@ -165,7 +165,7 @@ export const AGREE_IOU = 0.7;
  * model found the car and lay along it. The raw width is still reported, in
  * {@link PoseDeviation}.
  */
-function normalizedBoxCorners(detection: Detection, dpt: number): readonly Point[] {
+export function normalizedBoxCorners(detection: Detection, dpt: number): readonly Point[] {
   return boxCorners({ ...detection, width: carWidthPx(dpt) });
 }
 
