@@ -1,22 +1,25 @@
-"""Train and score a classifier in 3 folds, one per archive, and measure its cost.
+"""Train a classifier in 3 folds, one per archive, then on all archives, and
+measure its cost.
 
-For each input size and fold, the classifier trains on the other archives
-minus a quarter of their placements. Those placements set the threshold: the
-highest that calls at most ``FALSE_CLEAR`` of their occupied positions clear.
-The held-out archive is scored at that threshold.
+For each input size and fold, the classifier trains on the other archives and
+scores the held-out archive. The held-out scores of all folds together set the
+threshold: the highest that calls at most ``FALSE_CLEAR`` of their occupied
+positions clear. The classifier trained on all archives takes that threshold.
+Its own rates are not measured on held-out positions.
 
 Writes, under the output directory:
 
-- ``<size>-<archive>.onnx``: the classifier of each input size and fold. It
-  takes ``patches``, B × RGB × 48 × 96 in [0, 1] with the track along the
-  width, and returns ``occupied``, B scores in [0, 1].
-- ``<size>-<archive>.json``: beside each ONNX file, its ``format``, the
-  ``across_g``, ``along_g`` and ``dpt`` of its patches, and its ``threshold``.
-  ``classifier.Classifier`` reads it.
-- ``metrics.json``: per input size, compute per patch, CPU time for a batch of
-  50 in native onnxruntime, and per fold the threshold and the rates on the
-  held-out archive; the rates of all held-out positions together, each at its
-  own fold's threshold. Rates are those of ``scoring.report``.
+- ``<size>.onnx``: the classifier of each input size trained on all archives,
+  and ``<size>-<archive>.onnx`` that of each fold. It takes ``patches``,
+  B × RGB × 48 × 96 in [0, 1] with the track along the width, and returns
+  ``occupied``, B scores in [0, 1].
+- ``<size>.json`` and ``<size>-<archive>.json``: beside each ONNX file, its
+  ``format``, the ``across_g``, ``along_g`` and ``dpt`` of its patches, and
+  the size's ``threshold``. ``classifier.Classifier`` reads it.
+- ``metrics.json``: per input size, the threshold, compute per patch, CPU time
+  for a batch of 50 in native onnxruntime, and the rates at the threshold on
+  each fold's held-out archive and on all of them together. Rates are those of
+  ``scoring.report``.
 """
 
 from __future__ import annotations
@@ -30,7 +33,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import numpy.typing as npt
 import onnxruntime as ort
 import torch
 import torch.nn.functional as F
@@ -45,9 +47,7 @@ from .runtime import FORMAT
 from .scoring import report, threshold
 
 FALSE_CLEAR = 0.001
-"""The share of occupied positions the threshold may call clear."""
-THRESHOLD_SHARE = 0.25
-"""Share of the training archives' placements held out to set the threshold."""
+"""The share of held-out occupied positions the threshold may call clear."""
 
 
 @dataclass(frozen=True)
@@ -110,13 +110,6 @@ def predict(model: nn.Module, cut: Cutter, index: Index, device: torch.device) -
     return torch.cat(scores).double().numpy()
 
 
-def held_out_for_threshold(index: Index, rng: np.random.Generator) -> npt.NDArray[np.bool_]:
-    """The positions of ``THRESHOLD_SHARE`` of ``index``'s placements, drawn at random."""
-    placements = np.unique(index.placement)
-    n = max(1, round(THRESHOLD_SHARE * len(placements)))
-    return np.isin(index.placement, rng.choice(placements, n, replace=False))
-
-
 def compute(model: nn.Module, shape: Shape) -> dict[str, float]:
     """Multiply-accumulates and parameters per patch."""
     model.cpu().eval()
@@ -167,7 +160,7 @@ def run(
     setup: Setup,
     device: torch.device,
 ) -> dict[str, Any]:
-    """Train and score each of ``sizes``' classifiers in 3 folds; see the module."""
+    """Train and score each of ``sizes``' classifiers; see the module."""
     out.mkdir(parents=True, exist_ok=True)
     index = read_index(cache / "index.csv", setup.shape.dpt)
     fold = folds(index.archive, index.image, index.placement)
@@ -176,34 +169,33 @@ def run(
     metrics: dict[str, Any] = {"setup": asdict(setup), "false_clear_target": FALSE_CLEAR}
     for size, make in sizes.items():
         print(f"{size}", flush=True)
-        result: dict[str, Any] = {"folds": {}}
-        over_threshold = np.zeros(len(index))
+        score = np.zeros(len(index))
         for archive in archives:
             print(f" {archive}", flush=True)
-            rng = np.random.default_rng(setup.seed)
-            training = index.take(fold != archive)
-            for_threshold = held_out_for_threshold(training, rng)
             model = make()
-            train(model, cut, training.take(~for_threshold), setup, device)
-            setting = training.take(for_threshold)
-            t = threshold(predict(model, cut, setting, device), setting.occupied, FALSE_CLEAR)
-            held_out = index.take(fold == archive)
-            score = predict(model, cut, held_out, device)
-            over_threshold[fold == archive] = score - t
-            result["folds"][archive] = {
-                "threshold": t,
-                "threshold_placements": np.unique(training.placement[for_threshold]).tolist(),
-                "held_out": report(score, held_out, t, rng),
-            }
+            train(model, cut, index.take(fold != archive), setup, device)
+            score[fold == archive] = predict(model, cut, index.take(fold == archive), device)
             export_onnx(model, setup.shape, out / f"{size}-{archive}.onnx")
-            settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
-            (out / f"{size}-{archive}.json").write_text(json.dumps(settings, indent=2) + "\n")
-        result["all"] = report(over_threshold, index, 0.0, np.random.default_rng(setup.seed))
+        print(" all", flush=True)
+        model = make()
+        train(model, cut, index, setup, device)
+        export_onnx(model, setup.shape, out / f"{size}.onnx")
+        t = threshold(score, index.occupied, FALSE_CLEAR)
+        settings = {"format": FORMAT, **asdict(setup.shape), "threshold": t}
+        for name in [size, *(f"{size}-{archive}" for archive in archives)]:
+            (out / f"{name}.json").write_text(json.dumps(settings, indent=2) + "\n")
+        rng = np.random.default_rng(setup.seed)
+        result: dict[str, Any] = {
+            "threshold": t,
+            "folds": {
+                archive: report(score[fold == archive], index.take(fold == archive), t, rng)
+                for archive in archives
+            },
+            "all": report(score, index, t, rng),
+        }
         result["compute"] = compute(make(), setup.shape)
         result["onnx_cpu_ms"] = {
-            f"threads_{n or 'auto'}": onnx_cpu_ms(
-                out / f"{size}-{archives[0]}.onnx", setup.shape, n
-            )
+            f"threads_{n or 'auto'}": onnx_cpu_ms(out / f"{size}.onnx", setup.shape, n)
             for n in (1, 0)
         }
         metrics[size] = result
@@ -212,7 +204,9 @@ def run(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train and score MobileNetV3-Small in 3 folds.")
+    parser = argparse.ArgumentParser(
+        description="Train MobileNetV3-Small at 2× in 3 folds, then on all archives."
+    )
     parser.add_argument("--cache", type=Path, default=Path("cache"), help="default: cache")
     parser.add_argument(
         "--out", type=Path, default=Path("runs/baseline"), help="default: runs/baseline"
@@ -221,8 +215,5 @@ def main() -> None:
     args = parser.parse_args()
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"device: {device}", flush=True)
-    sizes: dict[str, Callable[[], nn.Module]] = {
-        "1x": lambda: MobileNetV3Small(upsample=1),
-        "2x": lambda: MobileNetV3Small(upsample=2),
-    }
+    sizes: dict[str, Callable[[], nn.Module]] = {"2x": lambda: MobileNetV3Small(upsample=2)}
     run(args.cache, args.out, sizes, Setup(steps=args.steps), device)
