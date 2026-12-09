@@ -54,8 +54,8 @@ detector:
   # overlap.
   nms_iou: 0.5
   # Fraction of the images not held out that validate. Validation takes whole
-  # placements, so no validation image has a twin in training, and the same
-  # r49 commit gives the same validation images (detector/split.py).
+  # placements, and the same r49 commit gives the same validation images
+  # (detector/split.py).
   val_split: 0.2
   #
   # ⚠️  APPEND-ONLY. A list position *is* a YOLO class index, so reordering or

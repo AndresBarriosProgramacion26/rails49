@@ -56,4 +56,4 @@ A canvas-sized piece of a capture larger than the canvas. See [ADR 0014](docs/ad
 The organisation's term, defined in its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
 
 **Validation image**:
-An image not trained on that chooses which weights to keep during training. Validation images are whole placements, so none has a twin in training. Their scores are optimistic, so they never stand as a model's accuracy.
+An image not trained on that chooses which weights to keep during training. Validation images are whole placements. Their scores are optimistic, so they never stand as a model's accuracy.
