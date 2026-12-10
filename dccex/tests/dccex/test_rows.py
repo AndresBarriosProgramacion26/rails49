@@ -1,5 +1,6 @@
-"""The five readers of the desired half and the fast clock's, a table per
-reader: what each row reads as, and what reads as nothing.
+"""The five readers of the desired half, the fast clock's and the CV
+request's, a table per reader: what each row reads as, and what reads as
+nothing.
 
 The cases for the five are `control`'s for the same functions at 8950c92
 (`tests/lib/test_payload.py`), where they were taken from.
@@ -8,12 +9,15 @@ The cases for the five are `control`'s for the same functions at 8950c92
 from tc49.lib.inventory import OFF, ON
 
 from dccex.rows import (
+    CvRequest,
     clock,
     commanded_power,
+    cv_request,
     desired_aspect,
     desired_function,
     desired_position,
     desired_speed,
+    readable_id,
 )
 
 
@@ -116,3 +120,62 @@ def test_a_clock_that_is_no_time_or_no_speed_up_reads_as_none() -> None:
     ]
     for payload in unreadable:
         assert clock(payload) is None, payload
+
+
+READ = {"id": "k3x9-1", "track": "programming", "cv": 8}
+WRITE = {"id": "k3x9-2", "track": "main", "addr": "11", "cv": 5, "value": 84}
+
+
+def test_a_cv_request_reads_as_the_request_it_states() -> None:
+    assert cv_request(READ) == CvRequest("k3x9-1", "programming", 8)
+    assert cv_request(WRITE) == CvRequest("k3x9-2", "main", 5, 84, "11")
+
+
+def test_a_cv_request_is_not_checked_against_its_track() -> None:
+    """Which combinations make sense is the translator's; a field the
+    contract does not name is ignored."""
+    without_addr = {k: v for k, v in WRITE.items() if k != "addr"}
+    for payload in (
+        {**READ, "track": "main"},
+        without_addr,
+        {**READ, "addr": "11"},
+        {**READ, "junk": 1},
+    ):
+        assert cv_request(payload) is not None, payload
+
+
+def test_a_cv_request_that_cannot_be_read_reads_as_none() -> None:
+    without = {
+        field: {k: v for k, v in READ.items() if k != field}
+        for field in ("id", "track", "cv")
+    }
+    unreadable: list[object] = [
+        "k3x9-1",  # not an object at all
+        without["id"],
+        {**READ, "id": ""},
+        {**READ, "id": 7},
+        without["track"],
+        {**READ, "track": "siding"},
+        without["cv"],
+        {**READ, "cv": 0},
+        {**READ, "cv": 1025},
+        {**READ, "cv": 5.0},
+        {**READ, "cv": True},
+        {**READ, "cv": "5"},
+        {**WRITE, "value": -1},
+        {**WRITE, "value": 256},
+        {**WRITE, "value": 84.0},
+        {**WRITE, "value": True},
+        {**WRITE, "value": None},
+        {**WRITE, "addr": ""},
+        {**WRITE, "addr": 11},
+        {**WRITE, "addr": None},
+    ]
+    for payload in unreadable:
+        assert cv_request(payload) is None, payload
+
+
+def test_the_id_of_a_request_that_cannot_be_read_is_still_read() -> None:
+    assert readable_id({"id": "k3x9-1", "cv": "x"}) == "k3x9-1"
+    for payload in ("k3x9-1", {}, {"id": ""}, {"id": 7}):
+        assert readable_id(payload) is None, payload
