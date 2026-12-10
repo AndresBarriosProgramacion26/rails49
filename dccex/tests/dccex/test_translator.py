@@ -84,6 +84,11 @@ class Station:
             for _ in range(count)
         ]
 
+    async def heard_so_far(self) -> bytes:
+        """What the app has sent that the test has not read yet, where the
+        count is not the test's to know: a fast poll's lines among it."""
+        return await asyncio.wait_for(self._reader.read(65536), TIMEOUT_S)
+
     async def heard_nothing_more(self) -> None:
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(self._reader.read(1), QUIET_S)
@@ -172,6 +177,7 @@ async def running(
     now: Callable[[], float] = time.monotonic,
     journal: Journal | None = None,
     scripts: Scripts | None = None,
+    cv_limit_s: float = translator.CV_LIMIT_S,
 ) -> AsyncGenerator[DccEx]:
     """The app, constructed on the bus and keeping its link, until the test
     is done with it.
@@ -191,6 +197,7 @@ async def running(
         journal=journal,
         scripts=scripts,
         poll_s=poll_s,
+        cv_limit_s=cv_limit_s,
         first_backoff_s=backoff_s,
         max_backoff_s=backoff_s * 4,
     )
@@ -2398,6 +2405,359 @@ async def _clock_the_station_says_is_not_published() -> None:
         bus.drain()
         assert CLOCK not in tap.topics()
         assert "tc49/layout/clock_wanted" not in tap.topics()
+
+
+# -- CV requests (#431) ---------------------------------------------------
+
+CV_ASKED = "tc49/layout/cv_asked"
+CV_ANSWERED = "tc49/layout/cv_answered"
+
+READ = {"id": "k3x9-1", "track": "programming", "cv": 8}
+WRITE = {"id": "k3x9-2", "track": "main", "addr": "11", "cv": 5, "value": 84}
+
+
+def test_the_cv_topics_are_the_inventorys() -> None:
+    assert translator.CV_ASKED == CV_ASKED
+    assert translator.CV_ANSWERED == CV_ANSWERED
+    assert CV_ASKED in TOPICS
+    assert CV_ANSWERED in TOPICS
+
+
+async def asked(bus: InProcessBus, *requests: Payload) -> None:
+    """Each of `requests` asked on `cv_asked`, and the app has acted on
+    them."""
+    for request in requests:
+        bus.publish(CV_ASKED, request)
+    bus.drain()
+    await asyncio.sleep(QUIET_S)
+
+
+async def answered(bus: InProcessBus, tap: Tap) -> list[Payload]:
+    """What has been answered on `cv_answered` so far."""
+    await asyncio.sleep(QUIET_S)
+    bus.drain()
+    return tap.values(CV_ANSWERED)
+
+
+def test_a_cv_request_becomes_a_command_and_its_reply_the_answer() -> None:
+    asyncio.run(_cv_request_becomes_a_command_and_its_reply_the_answer())
+
+
+async def _cv_request_becomes_a_command_and_its_reply_the_answer() -> None:
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, READ)
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        assert await answered(bus, tap) == []
+        await hears(station, b"<r32000|1|8 151>")
+        assert await answered(bus, tap) == [{"id": "k3x9-1", "cv": 8, "value": 151}]
+
+
+def test_a_write_on_the_programming_track_is_answered_by_its_reply() -> None:
+    asyncio.run(_write_on_the_programming_track_is_answered_by_its_reply())
+
+
+async def _write_on_the_programming_track_is_answered_by_its_reply() -> None:
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, {"id": "w1", "track": "programming", "cv": 5, "value": 84})
+        assert await station.heard(1) == [b"<W 5 84 32000 1>"]
+        await hears(station, b"<r32000|1|5 84>")
+        assert await answered(bus, tap) == [{"id": "w1", "cv": 5, "value": 84}]
+
+
+def test_two_requests_go_one_after_the_other() -> None:
+    asyncio.run(_two_requests_go_one_after_the_other())
+
+
+async def _two_requests_go_one_after_the_other() -> None:
+    """The station takes one programming command at a time and refuses the
+    next with `<X>` while it runs."""
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, READ, {**READ, "id": "k3x9-3", "cv": 7})
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        await station.heard_nothing_more()
+        await hears(station, b"<r32000|1|8 151>")
+        assert await station.heard(1) == [b"<R 7 32000 2>"]
+        await hears(station, b"<r32000|2|7 96>")
+        assert await answered(bus, tap) == [
+            {"id": "k3x9-1", "cv": 8, "value": 151},
+            {"id": "k3x9-3", "cv": 7, "value": 96},
+        ]
+
+
+def test_a_negative_reply_is_answered_failed() -> None:
+    asyncio.run(_negative_reply_is_answered_failed())
+
+
+async def _negative_reply_is_answered_failed() -> None:
+    """A read says which of three things went wrong; a write says `-1` for
+    all of them."""
+    for said, why in (
+        (b"<r32000|1|8 -1>", "no acknowledgement"),
+        (b"<r32000|1|8 -2>", "cannot measure current"),
+        (b"<r32000|1|8 -3>", "no programming track"),
+    ):
+        bus, tap = bus_and_tap()
+        port = Port()
+        async with running(bus, port):
+            station = await port.opened()
+            await hears(station, b"<p1>")
+            await asked(bus, READ)
+            await station.heard(1)
+            await hears(station, said)
+            [answer] = await answered(bus, tap)
+            assert set(answer) == {"id", "cv", "failed"}
+            assert (answer["id"], answer["cv"]) == ("k3x9-1", 8)
+            assert why in answer["failed"]
+
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, {"id": "w1", "track": "programming", "cv": 5, "value": 84})
+        await station.heard(1)
+        await hears(station, b"<r32000|1|5 -1>")
+        [answer] = await answered(bus, tap)
+        assert "not acknowledged" in answer["failed"]
+
+
+def test_a_refusal_fails_the_outstanding_command() -> None:
+    asyncio.run(_refusal_fails_the_outstanding_command())
+
+
+async def _refusal_fails_the_outstanding_command() -> None:
+    """An `<X>` names no command and no client, so one that arrives while a
+    command is outstanding fails it. With none outstanding it is another
+    client's and is passed over."""
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>", b"<X>")
+        assert await answered(bus, tap) == []
+
+        await asked(bus, READ, {**READ, "id": "k3x9-3", "cv": 7})
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        await hears(station, b"<X>")
+        [answer] = await answered(bus, tap)
+        assert answer["id"] == "k3x9-1"
+        assert "refused" in answer["failed"]
+        assert await station.heard(1) == [b"<R 7 32000 2>"]
+
+
+def test_another_clients_reply_is_not_taken() -> None:
+    asyncio.run(_another_clients_reply_is_not_taken())
+
+
+async def _another_clients_reply_is_not_taken() -> None:
+    """Another first number, another second number, another CV: each is a
+    reply to some other command."""
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, READ)
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        await hears(station, b"<r0|82|8 3>", b"<r32000|9|8 3>", b"<r32000|1|7 3>")
+        assert await answered(bus, tap) == []
+        await hears(station, b"<r32000|1|8 151>")
+        assert await answered(bus, tap) == [{"id": "k3x9-1", "cv": 8, "value": 151}]
+
+
+def test_a_command_with_no_reply_is_answered_failed_at_the_limit() -> None:
+    asyncio.run(_command_with_no_reply_is_answered_failed_at_the_limit())
+
+
+async def _command_with_no_reply_is_answered_failed_at_the_limit() -> None:
+    """The limit is below the ten polls that lower the link, so the link
+    stays up and the next request goes. A late reply to the first then
+    matches nothing."""
+    bus, tap = bus_and_tap()
+    port = Port()
+    clock = [0.0]
+    async with running(
+        bus,
+        port,
+        poll_s=FAST_POLL_S,
+        now=lambda: clock[0],
+        cv_limit_s=3 * FAST_POLL_S,
+    ):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, READ, {**READ, "id": "k3x9-3", "cv": 7})
+        clock[0] = 2 * FAST_POLL_S
+        await asyncio.sleep(QUIET_S)
+        assert await answered(bus, tap) == []
+
+        clock[0] = 3 * FAST_POLL_S
+        await asyncio.sleep(QUIET_S)
+        [answer] = await answered(bus, tap)
+        assert answer["id"] == "k3x9-1"
+        assert "no reply" in answer["failed"]
+        heard = await station.heard_so_far()
+        assert b"<R 7 32000 2>" in heard
+        assert b"<s>" in heard
+        assert b"<JM 32000>" in heard
+
+        await hears(station, b"<r32000|1|8 151>")
+        assert len(await answered(bus, tap)) == 1
+        await hears(station, b"<r32000|2|7 96>")
+        assert (await answered(bus, tap))[-1] == {
+            "id": "k3x9-3",
+            "cv": 7,
+            "value": 96,
+        }
+
+
+def test_a_request_with_the_link_down_is_answered_failed() -> None:
+    asyncio.run(_request_with_the_link_down_is_answered_failed())
+
+
+async def _request_with_the_link_down_is_answered_failed() -> None:
+    """Nothing is queued for the connect: a request is an event, not a
+    desired value."""
+    unreachable = {"id": "k3x9-1", "cv": 8, "failed": "DCC-EX not reachable"}
+    bus, tap = bus_and_tap()
+    port = Port()
+    app = DccEx(bus, connect=port.connect, poll_s=NEVER_S)
+    bus.drain()
+    await asked(bus, READ)
+    assert await answered(bus, tap) == [unreachable]
+    keeping = asyncio.create_task(app.run())
+    try:
+        station = await port.opened()
+        await asked(bus, READ)
+        assert await answered(bus, tap) == [unreachable, unreachable]
+        await hears(station, b"<p1>")
+        await station.heard_nothing_more()
+    finally:
+        keeping.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await keeping
+
+
+def test_a_write_on_the_main_is_answered_as_sent() -> None:
+    asyncio.run(_write_on_the_main_is_answered_as_sent())
+
+
+async def _write_on_the_main_is_answered_as_sent() -> None:
+    """The station sends no reply to `<w>`, and takes it while a programming
+    command runs."""
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, WRITE)
+        assert await station.heard(1) == [b"<w 11 5 84>"]
+        assert tap.values(CV_ANSWERED) == [{"id": "k3x9-2", "cv": 5, "value": 84}]
+
+        await asked(bus, READ)
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        await asked(bus, WRITE)
+        assert await station.heard(1) == [b"<w 11 5 84>"]
+        assert tap.values(CV_ANSWERED)[-1] == {"id": "k3x9-2", "cv": 5, "value": 84}
+
+
+def test_a_request_is_not_sent_again_after_a_reconnect() -> None:
+    asyncio.run(_request_is_not_sent_again_after_a_reconnect())
+
+
+async def _request_is_not_sent_again_after_a_reconnect() -> None:
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        first = await port.opened()
+        await hears(first, b"<p1>")
+        await asked(bus, READ, {**READ, "id": "k3x9-3", "cv": 7})
+        assert await first.heard(1) == [b"<R 8 32000 1>"]
+        first.hangs_up()
+        second = await port.opened(2)
+        answers = await answered(bus, tap)
+        assert [answer["id"] for answer in answers] == ["k3x9-1", "k3x9-3"]
+        assert all("stopped answering" in answer["failed"] for answer in answers)
+        await second.heard_nothing_more()
+
+
+def test_a_station_restart_fails_the_outstanding_command() -> None:
+    asyncio.run(_station_restart_fails_the_outstanding_command())
+
+
+async def _station_restart_fails_the_outstanding_command() -> None:
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, READ)
+        assert await station.heard(1) == [b"<R 8 32000 1>"]
+        await hears(station, EMPTY)
+        [answer] = await answered(bus, tap)
+        assert "stopped answering" in answer["failed"]
+        assert await station.heard(3) == [MARK, *ASKS]
+        await station.heard_nothing_more()
+
+
+def test_a_request_that_cannot_be_read_is_answered_where_its_id_reads() -> None:
+    asyncio.run(_request_that_cannot_be_read_is_answered_where_its_id_reads())
+
+
+async def _request_that_cannot_be_read_is_answered_where_its_id_reads() -> None:
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, {"id": "u1", "track": "siding", "cv": 8})
+        await asked(bus, {"track": "programming", "cv": 8})
+        assert await answered(bus, tap) == [
+            {"id": "u1", "failed": "the request could not be read"}
+        ]
+        await station.heard_nothing_more()
+
+
+def test_a_request_the_station_cannot_serve_is_answered_failed() -> None:
+    asyncio.run(_request_the_station_cannot_serve_is_answered_failed())
+
+
+async def _request_the_station_cannot_serve_is_answered_failed() -> None:
+    """The three combinations `layout` refuses (rails49/control#1613), should
+    one reach here, and an address the station cannot take."""
+    without_addr = {k: v for k, v in WRITE.items() if k != "addr"}
+    refused: list[Payload] = [
+        {**READ, "track": "main", "addr": "11"},
+        without_addr,
+        {**READ, "addr": "11"},
+        {**WRITE, "addr": "0"},
+        {**WRITE, "addr": "10240"},
+        {**WRITE, "addr": "LT3"},
+    ]
+    bus, tap = bus_and_tap()
+    port = Port()
+    async with running(bus, port):
+        station = await port.opened()
+        await hears(station, b"<p1>")
+        await asked(bus, *refused)
+        answers = await answered(bus, tap)
+        assert [(a["id"], a["cv"]) for a in answers] == [
+            (r["id"], r["cv"]) for r in refused
+        ]
+        assert all(set(a) == {"id", "cv", "failed"} for a in answers)
+        assert "'LT3' is no locomotive address" in answers[-1]["failed"]
+        await station.heard_nothing_more()
 
 
 # -- standing the railroad down -------------------------------------------

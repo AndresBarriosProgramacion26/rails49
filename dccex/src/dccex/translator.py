@@ -8,11 +8,12 @@ port 2560 so that JMRI and hand-held throttles share the same command station.
 That mirror is the other app in this repository (`src/dccex_usb`) and this one
 is a client of its port beside the others; the USB device is never opened here.
 
-*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed` and
-`tc49/layout/state/clock`.
-*Publishes* `tc49/layout/state/device/track` and
+*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed`,
+`tc49/layout/state/clock` and `tc49/layout/cv_asked`.
+*Publishes* `tc49/layout/state/device/track`,
 `tc49/layout/state/device/link/<id>`, where the id is the one this app is
-started with (control ADR-0059), and a script posts on
+started with (control ADR-0059), and `tc49/layout/cv_answered`, and a script
+posts on
 `tc49/ui/state/text/<name>` (ADR-0029 d.1) and reports on
 `tc49/layout/state/device/point/<address>` (ADR-0030).
 
@@ -36,6 +37,11 @@ a link (`_poll`, `_heard`, ADR-0021).
 **The station's fast clock follows `layout`'s**, told once a fast minute and
 again on connect and after a restart. Nothing the station says about its clock
 reaches the bus (`_on_clock`, #348).
+
+**It serves CV requests**, one programming-track command at a time and the
+rest queued in order of arrival. Each reply is matched by the two numbers the
+command carried, and a request is never sent again: not on a connect and not
+after a restart (`_on_cv_asked`, `_cv_next`, `_cv_overdue`, #431).
 
 **It runs one railroad's script**: a handler keyed on a desired value runs in
 place of the command this app would have sent, one keyed on something the
@@ -78,21 +84,25 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import NamedTuple, cast
 
 from tc49.lib.bus import Bus, Payload
-from tc49.lib.inventory import OFF, ON, device_topic, split_device
+from tc49.lib.inventory import MAIN, OFF, ON, device_topic, split_device
 
 from dccex import commands, replies, script
 from dccex.journal import Journal, Line
 from dccex.rows import (
+    CvRequest,
     clock,
     commanded_power,
+    cv_request,
     desired_aspect,
     desired_function,
     desired_position,
     desired_speed,
+    readable_id,
 )
 from dccex.store import Scripts, Unanswered
 
@@ -127,6 +137,16 @@ ALIVE_CONFIRMED = "tc49/layout/alive_confirmed"
 CLOCK = "tc49/layout/state/clock"
 """The fast clock, said by `layout` once a second while a railroad is loaded
 and cleared when another is (control ADR-0090)."""
+
+CV_ASKED = "tc49/layout/cv_asked"
+CV_ANSWERED = "tc49/layout/cv_answered"
+"""A CV request and its answer (rails49/control#1612). Both are events: a
+request is not a desired value, is not held and is never sent again."""
+
+CV_LIMIT_S = 10.0
+"""How long a programming command may go without a reply before its request
+is answered `failed`. Counted from the moment the command is sent and checked
+once a poll, so the answer comes 10 to 11 s after it."""
 
 SCRIPT_ROW = {
     WANTED_TRACK: script.ROW_POWER,
@@ -240,6 +260,15 @@ class Asked(NamedTuple):
 
     text: str | None
     away: str | None
+
+
+class Sent(NamedTuple):
+    """The one programming command outstanding: the request it serves, the
+    second of the two numbers it carried, and when it was sent."""
+
+    request: CvRequest
+    number: int
+    at: float
 
 
 class Wanted(NamedTuple):
@@ -437,6 +466,7 @@ class DccEx:
         scripts: Scripts | None = None,
         journal: Journal | None = None,
         poll_s: float = POLL_S,
+        cv_limit_s: float = CV_LIMIT_S,
         script_s: float = SCRIPT_S,
         first_backoff_s: float = FIRST_BACKOFF_S,
         max_backoff_s: float = MAX_BACKOFF_S,
@@ -454,6 +484,7 @@ class DccEx:
         self._journal = journal
         self._script_s = script_s
         self._poll_s = poll_s
+        self._cv_limit_s = cv_limit_s
         self._first_backoff_s = first_backoff_s
         self._max_backoff_s = max_backoff_s
         self._writer: asyncio.StreamWriter | None = None
@@ -533,6 +564,13 @@ class DccEx:
         self._link: tuple[bool, str] | None = None
         # The last `<JC>` sent; an equal one is not sent again.
         self._clocked: bytes | None = None
+        # Programming-track requests not yet sent, in order of arrival, and
+        # the one command outstanding. The station takes one at a time.
+        self._cv_queue: deque[CvRequest] = deque()
+        self._cv_sent: Sent | None = None
+        # The last second number sent. Never reset, so a late reply to an
+        # earlier command cannot carry the number of a later one.
+        self._cv_number = 0
         # The station's own half of the link row, before the script's trouble
         # is said beside it.
         self._reached = (False, f"not connected to {self._where}")
@@ -545,6 +583,7 @@ class DccEx:
         bus.subscribe(RAILROAD, self._on_railroad)
         bus.subscribe(ALIVE_CONFIRMED, self._on_alive)
         bus.subscribe(CLOCK, self._on_clock)
+        bus.subscribe(CV_ASKED, self._on_cv_asked)
 
     # -- the bus: what the hardware should do --------------------------------
 
@@ -589,6 +628,126 @@ class DccEx:
         self._wanted[topic] = wanted
         if self._writer is not None:
             self._act(wanted)
+
+    def _on_cv_asked(self, topic: str, payload: Payload) -> None:
+        """One CV request, answered at once or sent to the station.
+
+        A request that cannot be read is answered `failed` where its `id`
+        reads, and dropped where it does not. One that `layout` refuses, an
+        address the station cannot take, and any request while the link is
+        down are answered `failed` and nothing is sent. A write on the main
+        is sent and answered with the value as sent: the station sends no
+        reply to it and takes it while a programming command runs. A request
+        on the programming track joins the queue.
+        """
+        request = cv_request(payload)
+        if request is None:
+            rid = readable_id(payload)
+            if rid is not None:
+                said: Payload = {"id": rid, "failed": "the request could not be read"}
+                self._bus.publish(CV_ANSWERED, said)
+            return
+        command = None
+        if request.track == MAIN:
+            if request.value is None:
+                self._cv_failed(request, "a CV cannot be read on the main")
+                return
+            if request.addr is None:
+                self._cv_failed(request, "a write on the main needs an address")
+                return
+            command = commands.cv_write_main(request.addr, request.cv, request.value)
+            if command is None:
+                self._cv_failed(
+                    request,
+                    f"'{request.addr}' is no locomotive address: the station"
+                    f" takes 1 to {commands.ADDRESS_MAX}",
+                )
+                return
+        elif request.addr is not None:
+            self._cv_failed(
+                request, "a request on the programming track takes no address"
+            )
+            return
+        if not self._answered:
+            self._cv_failed(request, UNREACHABLE_REASON)
+            return
+        if command is not None:
+            self._send(command)
+            self._cv_answer(request, {"value": request.value})
+            return
+        self._cv_queue.append(request)
+        self._cv_next()
+
+    def _cv_next(self) -> None:
+        """Send the first queued request, where no command is outstanding."""
+        while self._cv_sent is None and self._cv_queue:
+            request = self._cv_queue.popleft()
+            number = commands.cv_number_after(self._cv_number)
+            if request.value is None:
+                command = commands.cv_read(request.cv, number)
+            else:
+                command = commands.cv_write(request.cv, request.value, number)
+            if command is None:
+                self._cv_failed(request, "the station cannot take these numbers")
+                continue
+            self._cv_number = number
+            self._send(command)
+            self._cv_sent = Sent(request, number, self._now())
+
+    def _cv_replied(self, told: replies.Programmed) -> None:
+        """A reply to a programming command, answered where its number and
+        CV are the outstanding command's and passed over otherwise."""
+        sent = self._cv_sent
+        if sent is None or (told.number, told.cv) != (sent.number, sent.request.cv):
+            return
+        self._cv_sent = None
+        if 0 <= told.value <= commands.VALUE_MAX:
+            self._cv_answer(sent.request, {"value": told.value})
+        else:
+            self._cv_failed(sent.request, _cv_failure(sent.request, told.value))
+        self._cv_next()
+
+    def _cv_refused(self) -> None:
+        """An `<X>`, which fails the outstanding command. It cannot be told
+        from one that answers another client or another command, so any `<X>`
+        that arrives while a command is outstanding fails it."""
+        sent = self._cv_sent
+        if sent is None:
+            return
+        self._cv_sent = None
+        self._cv_failed(sent.request, "the station refused the command")
+        self._cv_next()
+
+    def _cv_overdue(self) -> None:
+        """Fail the outstanding command where it has had no reply within the
+        limit, and send the next."""
+        sent = self._cv_sent
+        if sent is None or self._now() - sent.at < self._cv_limit_s:
+            return
+        self._cv_sent = None
+        self._cv_failed(
+            sent.request, f"no reply from the station within {self._cv_limit_s:g} s"
+        )
+        self._cv_next()
+
+    def _cv_lost(self) -> None:
+        """Fail the outstanding command and every queued request, in order:
+        the station no longer holds the command and nothing is carried to
+        the next connection."""
+        lost = [self._cv_sent.request] if self._cv_sent is not None else []
+        lost.extend(self._cv_queue)
+        self._cv_sent = None
+        self._cv_queue.clear()
+        for request in lost:
+            self._cv_failed(request, "the station stopped answering or restarted")
+
+    def _cv_failed(self, request: CvRequest, why: str) -> None:
+        self._cv_answer(request, {"failed": why})
+
+    def _cv_answer(self, request: CvRequest, said: Payload) -> None:
+        """The answer to `request` on `cv_answered`: its `id` and `cv`, then
+        `said`."""
+        self._bus.publish(CV_ANSWERED, {"id": request.id, "cv": request.cv, **said})
 
     def _recognises(self, row: str, address: str) -> bool:
         """Whether this app answers for the address, which is the whole of
@@ -1038,6 +1197,7 @@ class DccEx:
         while True:
             await asyncio.sleep(self._poll_s)
             self._lower_if_silent()
+            self._cv_overdue()
             self._send(commands.STATUS)
             self._send(commands.STASH)
             polls += 1
@@ -1139,6 +1299,10 @@ class DccEx:
             self._limits = dict(zip(replies.TRACKS, told.milliamps, strict=False))
         elif isinstance(told, replies.Banner):
             self._build = told.build
+        elif isinstance(told, replies.Programmed):
+            self._cv_replied(told)
+        elif isinstance(told, replies.Refused):
+            self._cv_refused()
         self._answered = True
         self._last_heard = self._now()
         self._publish_link(True, f"connected to {self._where}")
@@ -1261,6 +1425,7 @@ class DccEx:
         # far end may be another one.
         self._kept_power.clear()
         self._unread(districts)
+        self._cv_lost()
 
     def _send(self, message: bytes) -> None:
         """One whole message to the station, or nothing at all because the
@@ -1460,6 +1625,28 @@ def _asked(scripts: Scripts, railroad: str) -> Asked:
         return Asked(scripts.text(railroad), None)
     except Unanswered as away:
         return Asked(None, str(away))
+
+
+CV_READ_FAILED = {
+    replies.NO_ACK: "no acknowledgement from the locomotive",
+    replies.NO_CURRENT: "the programming track cannot measure current",
+    replies.NO_TRACK: "the station has no programming track",
+}
+CV_WRITE_FAILED = (
+    "the write was not acknowledged: no acknowledgement from the locomotive,"
+    " no programming track, or a programming track that cannot measure current"
+)
+"""Why a programming command failed, by the value its reply carried. A write
+fails with `-1` whatever the cause, so its text names all three."""
+
+
+def _cv_failure(request: CvRequest, value: int) -> str:
+    """Why the station's reply `value` to `request` is no value."""
+    if request.value is None and value in CV_READ_FAILED:
+        return CV_READ_FAILED[value]
+    if request.value is not None and value == replies.NO_ACK:
+        return CV_WRITE_FAILED
+    return f"the station answered {value}"
 
 
 def _topic(row: str, address: str | None) -> str:

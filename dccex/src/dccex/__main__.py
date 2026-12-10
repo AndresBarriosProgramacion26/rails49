@@ -62,7 +62,9 @@ by the constructor. Last the *desired* picture, which is `layout`'s to write and
 the broker's to retain, waited for **before the link is opened** so that the
 whole of it is held when the first connection is handed it — and after the
 script, so that what a connect replays goes out through the handlers that are
-going to run (control#333, control ADR-0054).
+going to run (control#333, control ADR-0054). A CV request is an event, so
+none is waited for, and one that arrives before the station answers is
+answered `failed`.
 
 Then the loop: `DccEx.run()` keeping the link, `DccEx.following()` asking the
 store for the script, and beside them a wait for the bus (`MqttBus.wait`, on a
