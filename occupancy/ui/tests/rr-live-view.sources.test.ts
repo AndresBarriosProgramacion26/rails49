@@ -390,7 +390,6 @@ describe('rr-live-view with sources of its own', () => {
       src?: string;
       fresh?: boolean;
       detections?: Detection[];
-      l0Age?: number;
       notice?: string;
       states?: ReadonlyMap<string, SensorState>;
       details?: ServiceDetails;
@@ -465,7 +464,6 @@ describe('rr-live-view with sources of its own', () => {
           if (answer.fail) throw new Error('the source broke its contract');
           return {
             ...(answer.detections !== undefined ? { detections: answer.detections } : {}),
-            ...(answer.l0Age !== undefined ? { l0Age: answer.l0Age } : {}),
             ...(answer.notice !== undefined ? { notice: answer.notice } : {}),
             ...(answer.details !== undefined ? { details: answer.details } : {}),
             sensorStates: answer.states ?? new Map<string, SensorState>(),
@@ -495,7 +493,7 @@ describe('rr-live-view with sources of its own', () => {
         ['Sunreported', { state: 'unknown', reason: 'not-reported' }],
         ['Srefused001', { state: 'unknown', serviceReason: 'camera cannot see this sensor' }],
       ]);
-      const source = fakeService([{ src: 'blob:one', detections, l0Age: 120, states }]);
+      const source = fakeService([{ src: 'blob:one', detections, states }]);
 
       const el = await mount(source);
       const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
@@ -977,6 +975,22 @@ describe('rr-live-view with sources of its own', () => {
         expect(written).toEqual([]);
       });
 
+      it('sends nothing for an empty or non-numeric entry, and puts the interval in use back', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        for (const entry of ['', 'abc']) {
+          const input = type(el, entry);
+          input.blur();
+          await waitFor(el, () => input.value === '10');
+          expect(input.value).toBe('10');
+        }
+        const turns = source.asked;
+        await waitFor(el, () => source.asked > turns + 2);
+        expect(written).toEqual([]);
+      });
+
       it('is hidden without a detector, with one that failed, and without `every_s`', async () => {
         const cases: (ServiceDetails | undefined)[] = [
           undefined,
@@ -1011,6 +1025,20 @@ describe('rr-live-view with sources of its own', () => {
         expect(interval(el)!.value).toBe('10');
       });
 
+      it('shows a write the network failed as a refusal', async () => {
+        answer = () => {
+          throw new TypeError('Failed to fetch');
+        };
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => source.asked > 0);
+
+        button(el, 'Reset')!.click();
+        await waitFor(el, () => notices(el).some(n => n.includes('Failed to fetch')));
+
+        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('Cannot reach');
+      });
+
       it("shows the service's reason for a refused reset, and clears it when a write takes", async () => {
         answer = () => new Response(null, { status: 403 });
         const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
@@ -1020,6 +1048,8 @@ describe('rr-live-view with sources of its own', () => {
         button(el, 'Reset')!.click();
         await waitFor(el, () => notices(el).some(n => n.includes('403')));
         expect(notices(el).filter(n => n.includes('403'))).toHaveLength(1);
+        // A refusal, in the danger colours.
+        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('403');
 
         answer = () => new Response(null, { status: 204 });
         button(el, 'Reset')!.click();

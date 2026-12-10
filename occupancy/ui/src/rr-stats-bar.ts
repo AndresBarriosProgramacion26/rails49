@@ -3,6 +3,7 @@ import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { LiveDelays } from './liveContract.js';
+import { localTime } from './serviceTime.js';
 
 /**
  * Overlay for live detection statistics: frame rate, what the model found, what
@@ -176,7 +177,7 @@ export class RRStatsBar extends LitElement {
       </div>
       <div class="stat">
         <span class="label">Since:</span>
-        <span>${new Date(delays.since).toLocaleString()}</span>
+        <span>${localTime(delays.since)}</span>
       </div>
     `;
   }

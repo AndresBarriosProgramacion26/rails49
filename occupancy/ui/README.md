@@ -72,6 +72,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   └── calibrationMarker.ts ← calibration points, while Details is open in service mode
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
+│   ├── serviceTime.ts          ← module: a service's time in local time, for the stats bar and Details
 │   └── rr-service-details      ← service mode's Details panel: a service's fields, patches and slowest frames
 ```
 
@@ -1632,9 +1633,10 @@ against it would be this page second-guessing the judgement it is only relaying.
   follows Freeze and sends `POST /live/delays/reset`, which starts a new period of service delays.
   Beside it a **Detector every … s** field shows `detector.every_s` from the last answer, and is
   absent unless `detector` is `ok` with `every_s`. Enter, or leaving the field, sends
-  `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing.
-  A refused or failed write shows a notice with the service's `error`, or its status, until the next
-  write, and a refused interval puts the one in use back in the field.
+  `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
+  and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
+  refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
+  status, until the next write, and a refused interval puts the one in use back in the field.
 * **Details** ([#332]): in service mode a Details button stands where the recorder does in local
   mode. It is closed each time the view opens. While it is open, `rr-service-details` sits below the
   viewer with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as
@@ -1837,6 +1839,17 @@ The height of the live view's Details panel, which a person sets by dragging the
 | `heightAt(view, at)` | The panel's height with the divider at a client point, measured from the view's bottom edge and held to the two limits, by look's `dividerSizeAt` |
 | `kept()`, `keep(height)` | The height in the browser's `localStorage`, under `occupancy.details`, by look's `keptDivider` and `keepDivider` |
 
+### `serviceTime.ts`
+
+A time from an occupancy service in this page's local time, so the stats bar's Since and the
+Details panel's times read the same way (rails49/occupancy-service#188). A time that does not read
+is shown as sent.
+
+| Export | Description |
+|---|---|
+| `localTime(time)` | The local date and time |
+| `localTimeOfDay(time)` | The local time of day alone, for the Slowest table |
+
 ---
 
 ### `liveContract.ts`
@@ -1859,7 +1872,7 @@ a field, a method or a header of it.
 | `resetDelays(base?)`, `putDetectEvery(seconds, base?)` | `POST <base>/delays/reset` and `PUT <base>/detect-every` with `{"seconds": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
 | `findService(base?)` | The service check: the manifest `Response` where this origin serves a service, else `null` |
 | `readLatest(response)` | One answer: `{ payload, frame, details }`, with `frame` `null` for an answer with only the `json` part. Throws `LiveError` |
-| `parsePayload(data)`, `l0AgeMs(payload)` | The JSON part validated field by field, and the L0 age in the service's own clock |
+| `parsePayload(data)` | The JSON part validated field by field |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |

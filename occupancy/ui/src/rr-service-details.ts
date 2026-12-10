@@ -8,6 +8,7 @@ import type { LiveDrift, LiveLoad, LiveMessage, LiveSlowFrame } from './liveCont
 import type { ServiceDetails } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
 import { stateText } from './sensorMarker.js';
+import { localTime, localTimeOfDay } from './serviceTime.js';
 
 /** The time stages, in the order a frame passes through them, with their labels. */
 const STAGES = [
@@ -30,7 +31,7 @@ const LOAD_LABELS: Record<LiveLoad, string> = {
 
 /** The Slowest table's columns: each header, and a frame's cell. */
 const SLOWEST_COLUMNS: [string, (frame: LiveSlowFrame) => unknown][] = [
-  ['Time', ({ at }) => html`<time datetime=${at}>${new Date(at).toLocaleTimeString()}</time>`],
+  ['Time', ({ at }) => html`<time datetime=${at}>${localTimeOfDay(at)}</time>`],
   ['Service delay', frame => unit(frame.service_delay_ms, 'ms')],
   ['Capture', frame => unit(frame.capture_ms, 'ms')],
   ['Decode', frame => unit(frame.decode_ms, 'ms')],
@@ -240,12 +241,6 @@ function messagesCell(profiles: ReadonlyMap<string, LiveMessage> | undefined): T
     const text = typeof message === 'string' ? message : JSON.stringify(message);
     return html`<div>${profile}: <code>${text}</code> <time datetime=${time}>${localTime(time)}</time></div>`;
   });
-}
-
-/** A time from the service in local time, or as sent where it does not read. */
-function localTime(time: string): string {
-  const at = new Date(time);
-  return Number.isNaN(at.getTime()) ? time : at.toLocaleString();
 }
 
 declare global {

@@ -7,7 +7,6 @@ import {
   deleteArchiveFile,
   eventsUrl,
   findService,
-  l0AgeMs,
   latestUrl,
   manifestUrl,
   parsePayload,
@@ -333,26 +332,6 @@ describe('parsePayload', () => {
     // SPEC § Confidence: `clear` is the absence of evidence.
     const payload = parsePayload({ ...BARE, l1: { S1: { state: 'clear', confidence: 1 } } });
     expect(payload.l1.S1).toEqual({ state: 'clear' });
-  });
-});
-
-describe('l0AgeMs', () => {
-  it('subtracts within the service\'s own clock', async () => {
-    // Both times are the service's, so a page whose clock is minutes off still
-    // reports the right age.
-    expect(l0AgeMs(FULL)).toBe(400);
-  });
-
-  it('is null where either time is missing or unreadable', async () => {
-    expect(l0AgeMs(BARE)).to.be.null;
-    expect(l0AgeMs({ ...BARE, captured_at: FULL.captured_at })).to.be.null;
-    expect(
-      l0AgeMs({
-        ...BARE,
-        captured_at: 'not a time',
-        l0: { frame_id: 'a', captured_at: '2026-11-05T10:00:01.100Z', detections: [] },
-      })
-    ).to.be.null;
   });
 });
 

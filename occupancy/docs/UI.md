@@ -898,9 +898,11 @@ itself. The page's frame rate, Cars and Occupied are not shown there; the page s
 rate for the camera path. The service bar holds Details, Freeze and Reset, and a detector interval
 field in seconds shown only while the service's `detector` is `ok` with `every_s`, which it shows.
 Reset sends `POST /live/delays/reset`. The field sends `PUT /live/detect-every` on Enter or when it
-loses focus, unless it holds the interval in use. A refused or failed write shows a notice with the
-service's `error`, or its status where it sent none. That notice stays until the next write, not
-only until the next answer, and a refused interval puts the one in use back in the field. The camera
+loses focus, unless it holds the interval in use; an empty or non-numeric entry sends nothing and
+the field shows the interval in use again. A refused or failed write shows a refusal notice, in the
+danger colours, with the service's `error`, or its status where it sent none. That notice stays
+until the next write, not only until the next answer, and a refused interval puts the one in use
+back in the field. The camera
 path, with or without an archive, is as it was, and is the
 cloud page's: a service page always hands in the service (#381). The source's `open()` error is still shown
 either way, in the words that fit who failed.

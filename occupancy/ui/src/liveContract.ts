@@ -129,7 +129,8 @@ export type LiveLoad = (typeof LOADS)[number];
 
 /**
  * `delays`: the service delays of every frame scored in the period, which runs
- * from the service's start or its last reset. `since` is the service's clock.
+ * from the service's start, its last reset or its last change of the detector's
+ * interval. `since` is the service's clock.
  * `slowest` is slowest first. A `by_load` row the service did not send is absent.
  */
 export interface LiveDelays {
@@ -622,12 +623,10 @@ function isHomography(value: unknown): value is Homography {
  */
 function parseDelays(value: unknown): LiveDelays | undefined {
   if (!isRecord(value)) return undefined;
-  const { since, max_ms: max, median_ms: median, mean_ms: mean } = value;
-  const frames = count(value.count);
-  if (!isTime(since)) return undefined;
-  if (frames === undefined || !nonNegative(max) || !nonNegative(median) || !nonNegative(mean)) {
-    return undefined;
-  }
+  // `count`, `max_ms` and `median_ms` are checked as a `by_load` row's are.
+  const all = parseLoadRow(value);
+  const { since, mean_ms: mean } = value;
+  if (all === undefined || !isTime(since) || !nonNegative(mean)) return undefined;
   if (!Array.isArray(value.slowest)) return undefined;
   const slowest = value.slowest.map(parseSlowFrame);
   if (!slowest.every(frame => frame !== undefined)) return undefined;
@@ -639,7 +638,7 @@ function parseDelays(value: unknown): LiveDelays | undefined {
     if (row === undefined) return undefined;
     byLoad[load] = row;
   }
-  return { since, count: frames, max_ms: max, median_ms: median, mean_ms: mean, slowest, by_load: byLoad };
+  return { since, ...all, mean_ms: mean, slowest, by_load: byLoad };
 }
 
 /** Only `state` and `every_s` are read. `every_s` is a number above 0. */
@@ -699,18 +698,6 @@ function count(value: unknown): number | undefined {
 
 function nonNegative(value: unknown): value is number {
   return finite(value) && value >= 0;
-}
-
-/**
- * How far behind the served frame the L0 drawn over it is, in milliseconds, or
- * `null` where either time is missing or unreadable. Both times are the
- * service's clock; this page's clock plays no part.
- */
-export function l0AgeMs(payload: LivePayload): number | null {
-  const frame = payload.captured_at === null ? NaN : Date.parse(payload.captured_at);
-  const l0 = payload.l0 === undefined ? NaN : Date.parse(payload.l0.captured_at);
-  if (Number.isNaN(frame) || Number.isNaN(l0)) return null;
-  return frame - l0;
 }
 
 function parseJson(text: string): unknown {

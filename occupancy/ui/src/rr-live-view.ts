@@ -130,8 +130,8 @@ export interface FrameAddDetail {
  * (#409) and the service is asked for patches (#332). **Freeze** stands beside it: one press sends the
  * frame on screen up as `rr-frame-add` for `rr-app` to add to the archive
  * (#334), and the feed goes on running. **Reset** and the detector interval
- * field write to the service, and a refused write is shown as a notice
- * (rails49/occupancy-service#188).
+ * field write to the service, and a refused or failed write is shown as a
+ * refusal (rails49/occupancy-service#188).
  *
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
@@ -278,10 +278,10 @@ export class RRLiveView extends LitElement {
   /** What the service sent beyond L0 and L1 with the last answer, or `null` (#332). */
   @state() private _details: ServiceDetails | null = null;
   /**
-   * Why the service refused the last Reset or interval write, or `null`. Kept
+   * Why the last Reset or interval write did not take, refused or unsent, or `null`. Kept
    * until the next write, not cleared by the next answer as `_notice` is.
    */
-  @state() private _writeRefusal: string | null = null;
+  @state() private _writeFailure: string | null = null;
 
   @query('rr-viewer') private _viewer!: RrViewer;
 
@@ -831,21 +831,21 @@ export class RRLiveView extends LitElement {
 
   /**
    * Send one write to the service, and say whether it took. A refusal, or a
-   * request that failed, goes in `_writeRefusal`, in the service's words where
+   * request that failed, goes in `_writeFailure`, in the service's words where
    * its answer has an `error`.
    */
   private async _write(send: () => Promise<Response>, what: string): Promise<boolean> {
-    this._writeRefusal = null;
+    this._writeFailure = null;
     let response: Response;
     try {
       response = await send();
     } catch (err) {
-      this._writeRefusal = `Cannot reach the occupancy service to ${what} (${errorText(err)}).`;
+      this._writeFailure = `Cannot reach the occupancy service to ${what} (${errorText(err)}).`;
       return false;
     }
     if (response.ok) return true;
     const rule = await saveRefusalRule(response);
-    this._writeRefusal = `The occupancy service refused to ${what} (${rule ?? `it answered ${response.status}`}).`;
+    this._writeFailure = `The occupancy service refused to ${what} (${rule ?? `it answered ${response.status}`}).`;
     return false;
   }
 
@@ -860,13 +860,18 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * Send the interval in the field, unless it is the one in use. A refused
-   * value is replaced by the one in use.
+   * Send the interval in the field, unless it is the one in use. An empty or
+   * non-numeric entry sends nothing; it, and a refused value, are replaced by
+   * the one in use.
    */
   private async _sendInterval(e: FocusEvent) {
     const input = e.target as HTMLInputElement;
-    const seconds = Number(input.value);
+    const seconds = input.valueAsNumber;
     if (this._everyS === null || seconds === this._everyS) return;
+    if (Number.isNaN(seconds)) {
+      input.value = String(this._everyS);
+      return;
+    }
     const took = await this._write(() => putDetectEvery(seconds), 'set the detector interval');
     if (!took && this._everyS !== null) input.value = String(this._everyS);
   }
@@ -1185,7 +1190,7 @@ export class RRLiveView extends LitElement {
 
       ${this._notice ? html`<div class="notice">${this._notice}</div>` : ''}
 
-      ${this._writeRefusal ? html`<div class="notice">${this._writeRefusal}</div>` : ''}
+      ${this._writeFailure ? html`<div class="notice refusing">${this._writeFailure}</div>` : ''}
 
       ${this._judging && this._dpt === null
         ? html`<div class="notice">

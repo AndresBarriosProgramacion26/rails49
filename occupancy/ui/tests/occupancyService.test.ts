@@ -251,8 +251,6 @@ describe('occupancyService', () => {
       expect(result.sensorStates.size).toBe(2);
 
       expect(result.detections).toEqual([DETECTION]);
-      // The served frame's capture time minus L0's own, both the service's clock.
-      expect(result.l0Age).toBe(300);
       // Nothing of this page's inferred anything.
       expect(result.inference).toBeUndefined();
       expect(result.notice).toBeUndefined();
@@ -309,11 +307,10 @@ describe('occupancyService', () => {
       const result = await source.resultFor(frame, { drifted: false, dpt: null });
 
       expect(result.detections).toBeUndefined();
-      expect(result.l0Age).toBeUndefined();
       source.close();
     });
 
-    it('reports an L0 with no detections as no boxes, with its age', async () => {
+    it('reports an L0 with no detections as no boxes', async () => {
       // `LIVE.md` leaves the rest of `l0` to occupancy-service#8.
       const ids = { ...payload(), l0: { frame_id: 'f-0', captured_at: '2026-11-05T10:00:01.200Z' } };
       const { source } = await opened([multipartAnswer(ids)]);
@@ -322,7 +319,6 @@ describe('occupancyService', () => {
       const result = await source.resultFor(frame, { drifted: false, dpt: null });
 
       expect(result.detections).toBeUndefined();
-      expect(result.l0Age).toBe(300);
       source.close();
     });
 

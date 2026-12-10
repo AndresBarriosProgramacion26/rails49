@@ -36,7 +36,6 @@ import {
   LIVE_BASE,
   errorText,
   eventsUrl,
-  l0AgeMs,
   latestUrl,
   manifestUrl,
   readLatest,
@@ -269,11 +268,9 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       // No L0, which differs from an empty L0: no boxes and no car count.
       return { sensorStates: states };
     }
-    const age = l0AgeMs(payload);
     return {
       ...(l0.detections === undefined ? {} : { detections: l0.detections }),
       sensorStates: states,
-      ...(age === null ? {} : { l0Age: age }),
     };
   }
 

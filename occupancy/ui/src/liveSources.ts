@@ -275,16 +275,6 @@ export interface FrameResult {
    */
   readonly inference?: number;
   /**
-   * How far behind the frame on screen the L0 drawn over it is, in
-   * milliseconds, or absent where the two are the same frame.
-   *
-   * A service infers on its own cadence and draws the newest L0 it has over the
-   * frame it served, so the boxes may belong to an earlier moment than the
-   * picture (#331). Both times are the source's clock; this page's plays no
-   * part.
-   */
-  readonly l0Age?: number;
-  /**
    * What to tell the user about this answer, or absent when there is
    * nothing to say.
    *
