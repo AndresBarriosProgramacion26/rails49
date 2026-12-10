@@ -598,6 +598,7 @@ def _is_by_load(value: Any) -> bool:
         and all(
             isinstance(row, dict)
             and _is_count(row.get("count"))
+            and row["count"] > 0
             and _is_number(row.get("max_ms"))
             and _is_number(row.get("median_ms"))
             for row in value.values()

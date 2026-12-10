@@ -1,14 +1,19 @@
 """The service delays of every scored result over a period, and when other work ran."""
 
 import threading
+from bisect import bisect_right
 from collections import Counter, deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import accumulate
+from typing import Literal
 
 _SLOWEST = 10  # Results the period keeps whole.
-_RUNS_KEPT = 4  # One thread's runs follow each other, so its newest few settle an overlap.
+_RUNS_KEPT = 4  # The newest ended runs a ``Runs`` holds.
+
+LoadName = Literal["neither", "detector", "drift"]
 
 
 class Runs:
@@ -79,7 +84,7 @@ class Delays:
     median_ms: float
     mean_ms: float
     slowest: tuple[ScoredResult, ...]
-    by_load: dict[str, Load]
+    by_load: dict[LoadName, Load]
 
 
 class _Tally:
@@ -97,14 +102,13 @@ class _Tally:
 
     def median_ms(self) -> float:
         """The mean of the one or two middle bins."""
-        low, high = (self.count - 1) // 2, self.count // 2
-        middle: list[int] = []
-        seen = 0
-        for ms in sorted(self._bins):
-            seen += self._bins[ms]
-            while len(middle) < 2 and seen > (low, high)[len(middle)]:
-                middle.append(ms)
-        return sum(middle) / 2
+        bins = sorted(self._bins)
+        # How many delays lie in each bin and the ones below it.
+        through = list(accumulate(self._bins[ms] for ms in bins))
+        # The bin of the delay at an index into all of them, smallest first.
+        low = bins[bisect_right(through, (self.count - 1) // 2)]
+        high = bins[bisect_right(through, self.count // 2)]
+        return (low + high) / 2
 
 
 class Period:
@@ -116,7 +120,7 @@ class Period:
         self._all = _Tally()
         self._sum_ms = 0.0
         self._slowest: list[ScoredResult] = []
-        self._by_load: dict[str, _Tally] = {}
+        self._by_load: dict[LoadName, _Tally] = {}
 
     def add(self, result: ScoredResult) -> None:
         ms = result.service_delay_ms
@@ -125,9 +129,11 @@ class Period:
         self._slowest.append(result)
         self._slowest.sort(key=lambda kept: kept.service_delay_ms, reverse=True)
         del self._slowest[_SLOWEST:]
-        loads = [
-            load for load, ran in (("detector", result.detector), ("drift", result.drift)) if ran
-        ]
+        loads: list[LoadName] = []
+        if result.detector:
+            loads.append("detector")
+        if result.drift:
+            loads.append("drift")
         for load in loads or ["neither"]:
             self._by_load.setdefault(load, _Tally()).add(ms)
 

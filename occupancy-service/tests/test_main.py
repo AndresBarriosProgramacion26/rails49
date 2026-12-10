@@ -378,6 +378,14 @@ def test_detect_every_sets_the_detectors_interval(flags: tuple[str, ...], second
     assert _l1_settings(args).detect_every == seconds
 
 
+@pytest.mark.parametrize("seconds", ["0", "-1", "inf", "nan", "x"])
+def test_detect_every_refuses_what_is_not_a_finite_number_above_0(seconds: str) -> None:
+    with pytest.raises(SystemExit):
+        _parser().parse_args(
+            ["--archive", "a", "--camera", "c", "--broker", "b:1", "--detect-every", seconds]
+        )
+
+
 def test_a_detector_model_that_does_not_load_does_not_refuse_the_process(
     tmp_path: Path,
     camera: FakeFfmpeg,

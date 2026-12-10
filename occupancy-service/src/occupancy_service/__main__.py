@@ -6,6 +6,7 @@ The README's Run section says what refuses the process and what does not.
 
 import argparse
 import logging
+import math
 import signal
 import sys
 import time
@@ -55,6 +56,17 @@ def _broker(text: str) -> tuple[str, int]:
     return host, int(port)
 
 
+def _seconds(text: str) -> float:
+    """A finite number above 0, as ``PUT detect-every`` takes."""
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = math.nan
+    if not (math.isfinite(seconds) and seconds > 0):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds above 0")
+    return seconds
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m occupancy_service",
@@ -97,7 +109,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--detector-device", help="the device that engine runs it on, or auto")
     parser.add_argument(
         "--detect-every",
-        type=float,
+        type=_seconds,
         metavar="SECONDS",
         help="the seconds the detector waits after each run",
     )

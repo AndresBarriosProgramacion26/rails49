@@ -20,7 +20,7 @@ A profile the service publishes on, with what it has sent.
 A sensor's new state or new reason, or the first state of a sensor a reload brought. A new confidence alone is not one.
 
 **Service delay**:
-The time from the arrival of the first frame after the previous scored frame to the L1 of the next scored frame being ready. Report delay is camera delay plus service delay.
+The time from the arrival of the first frame after the previous scored frame to the L1 of the next scored frame being ready. Report delay is camera delay plus service delay. Defined in [LIVE.md](LIVE.md#timings).
 _Avoid_: service time, latency
 
 **Spec sheet**:

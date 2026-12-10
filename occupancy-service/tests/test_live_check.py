@@ -238,7 +238,7 @@ DELAYS: dict[str, Any] = {
     "median_ms": 48,
     "mean_ms": 52.5,
     "slowest": [SLOW, SLOW | {"service_delay_ms": 90}],
-    "by_load": {"neither": LOAD, "detector": LOAD, "drift": LOAD | {"count": 0}},
+    "by_load": {"neither": LOAD, "detector": LOAD, "drift": LOAD | {"count": 1}},
 }
 
 
@@ -457,6 +457,7 @@ FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, 
         ("delays", DELAYS | {"by_load": []}),
         ("delays", DELAYS | {"by_load": {"both": LOAD}}),
         ("delays", DELAYS | {"by_load": {"neither": LOAD | {"count": 1.5}}}),
+        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"count": 0}}}),
         ("delays", DELAYS | {"by_load": {"neither": LOAD | {"max_ms": -1}}}),
         ("delays", DELAYS | {"by_load": {"neither": {"count": 1, "max_ms": 2}}}),
         ("camera", []),

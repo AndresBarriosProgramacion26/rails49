@@ -485,6 +485,20 @@ def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Pa
     assert second < 500
 
 
+def test_a_frame_the_scorer_did_not_run_on_counts_in_the_next_results_wait(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        served(loop, source.show(age_ms=2000))
+        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000))  # Wrong size.
+        served(loop, source.show())
+        stats = loop.stats()
+
+    # The wait runs from the arrival of the first frame after the one scored before it.
+    assert 1000 <= stats.service_ms[-1] < 1500
+
+
 def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
     tmp_path: Path,
 ) -> None:

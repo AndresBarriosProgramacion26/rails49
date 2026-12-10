@@ -170,9 +170,10 @@ class L1Stats:
     those that were scored, the sensors scored on the newest of those, and their rate; with the
     camera and the count of L1 changes per sensor.
 
-    A result's wait starts when the first frame after the one the loop took before it reached the
-    service: its own frame unless the loop skipped some. The first result after start, after a
-    pause, after the camera comes back or after ``reset_delays`` waits from its own frame.
+    A result's wait starts when the first frame after the one scored before it reached the
+    service: its own frame unless the loop skipped some or did not score them. The first result
+    after start, after a pause, after the camera comes back or after ``reset_delays`` waits from
+    its own frame.
     ``capture_ms`` runs from the start of the wait to the loop taking the frame, and the service
     delay from there to its L1 being ready to send, so the stage times add up to the service
     delay. ``service_ms`` holds one per scored result, oldest first, and ``service_frames`` the
@@ -351,8 +352,8 @@ class _Timed:
     service_ms: float
 
 
-def _ms_since(at: datetime) -> float:
-    return max((datetime.now(UTC) - at).total_seconds() * 1000, 0.0)
+def _ms_between(start: datetime, end: datetime) -> float:
+    return max((end - start).total_seconds() * 1000, 0.0)
 
 
 def _mean(values: Sequence[float | None]) -> float | None:
@@ -525,7 +526,8 @@ class L1Loop:
         self._tell_camera(archive)
         self._scored: _Scored | None = None
         self._scored_at = 0.0
-        # The id of the frame the loop took last. None at start, after a pause and after a loss.
+        # The id of the frame the scorer ran on last, or the one in hand. None at start, after a
+        # pause, after a loss and after a reset.
         self._taken: int | None = None
         self._camera_ok_since: float | None = None
         # The times of each result of the last 2 s, and when it was ready, oldest first. It
@@ -852,8 +854,12 @@ class L1Loop:
             homography = _homography(self._drift_reading())
             after = None if self._taken is None else self._source.arrival_after(self._taken)
             since = frame.arrived_at if after is None else after
-            self._taken = frame.id
+            previous, self._taken = self._taken, frame.id
         scored = self._score(frame, geometry, homography, since)
+        if scored is None or scored.cut_ms is None:
+            with self._lock:
+                if self._taken == frame.id:  # Not cleared while the frame was in hand.
+                    self._taken = previous
         if scored is not None:
             now = time.monotonic()
             with self._lock:
@@ -871,7 +877,7 @@ class L1Loop:
                     scored.cut_ms,
                     scored.classify_ms,
                     scored.sensors,
-                    max((ready - since).total_seconds() * 1000, 0.0),
+                    _ms_between(since, ready),
                 )
                 self._window.append((now, timed))
                 self._forget(now)
@@ -904,7 +910,7 @@ class L1Loop:
     ) -> _Scored | None:
         """The result of ``frame``, with each sensor where ``homography`` puts it, and its wait
         counted from ``since``. None when it is dropped."""
-        capture_ms = _ms_since(since)
+        capture_ms = _ms_between(since, datetime.now(UTC))
         start = time.perf_counter()
         image = decode(frame.jpeg)
         decode_ms = (time.perf_counter() - start) * 1000

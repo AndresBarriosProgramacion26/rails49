@@ -98,7 +98,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 
 Each field of `timings` is optional, and each is a number from 0. All but the detector's are over the classifier's results of the last 2 s, the window, whether or not a frame is served. A time from a frame reaching the service counts from when it reached the service's own process.
 
-A frame's wait starts when the first frame after the one the classifier took before it reached the service. That is the frame itself unless the classifier skipped frames while it was busy, so the wait for the loop is counted. The first frame taken after the service starts, after a pause for track power, after the camera comes back, or after a [reset](#post-basedelaysreset) waits from its own arrival.
+A frame's wait starts when the first frame after the one the classifier scored before it reached the service. That is the frame itself unless the classifier skipped frames while it was busy or did not score them, so the wait for the loop is counted. The first frame scored after the service starts, after a pause for track power, after the camera comes back, or after a [reset](#post-basedelaysreset) waits from its own arrival.
 
 | Field | Meaning |
 | :--- | :--- |
@@ -144,7 +144,7 @@ A frame's span runs from the start of its wait, as [Timings](#timings) defines i
 
 | Field of a `by_load` row | Type | Meaning |
 | :--- | :--- | :--- |
-| `count` | integer from 0 | The frames in the row. |
+| `count` | integer from 1 | The frames in the row. |
 | `max_ms`, `median_ms` | numbers from 0 | The largest and the median service delay of those frames. The median may be taken over the delays rounded to whole milliseconds. |
 
 ### Camera
@@ -421,7 +421,7 @@ It is not required, and [`live-check`](#conformance) does not test it.
 
 ## `POST <base>/delays/reset`
 
-Starts a new period of [`delays`](#delays): `since` becomes the time of the reset, and the figures cover only frames scored after it. The first frame taken after a reset waits from its own arrival. A body, if any, is ignored.
+Starts a new period of [`delays`](#delays): `since` becomes the time of the reset, and the figures cover only frames scored after it. The first frame scored after a reset waits from its own arrival. A body, if any, is ignored.
 
 | Status | When |
 | :--- | :--- |
@@ -432,7 +432,7 @@ It is not required, and [`live-check`](#conformance) does not test it.
 
 ## `PUT <base>/detect-every`
 
-Takes `{"seconds": <number above 0>}`. The detector waits that many seconds after each run from now on, the wait in progress included, and a new period of [`delays`](#delays) starts as with a [reset](#post-basedelaysreset). A very large value gives no run after the one in progress. The value is not stored: a restart goes back to the service's own setting. `every_s` in `detector` gives the interval in use.
+Takes `{"seconds": <number above 0>}`. The detector waits that many seconds after each run from now on, the wait in progress included, and a new period of [`delays`](#delays) starts as with a [reset](#post-basedelaysreset). A very large value gives no run after the one in progress. A non-finite `seconds` (NaN, infinity) is refused with `seconds/number`. The value is not stored: a restart goes back to the service's own setting. `every_s` in `detector` gives the interval in use.
 
 The answers, with the refusals checked in this order:
 

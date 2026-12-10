@@ -1326,6 +1326,22 @@ def test_latest_predicts_the_report_delay_from_the_stored_camera_delay_and_bench
     assert setup["camera_delay"]["count"] == 5
 
 
+def test_the_prediction_leaves_out_the_wait_for_skipped_frames(tmp_path: Path) -> None:
+    archive, folder = folder_archive(tmp_path), tmp_path / "setup"
+    store_bench(folder)
+    with live(archive, processor=PROCESSOR, setup=folder, pinned_model=True) as service:
+        plug_in(service)
+        service.put_camera_delay(SAMPLES)
+        wait_until_served(service, service.source.show())
+        # Skipped, or taken with its own wait: either way a result waits about 1000 ms.
+        service.source.show(age_ms=1000)
+        wait_until_served(service, service.source.show())
+        fields = read_latest(service, "?times=1").fields
+
+    assert max(fields["times"].values()) >= 1000
+    assert fields["timings"]["predicted_delay_ms"] == pytest.approx(100.5)
+
+
 def test_with_no_stored_camera_delay_there_is_no_prediction(tmp_path: Path) -> None:
     archive, folder = folder_archive(tmp_path), tmp_path / "setup"
     store_bench(folder)
