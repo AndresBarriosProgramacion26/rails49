@@ -15,11 +15,11 @@
 
 /** The detector's browser model, `DETECTOR_ORT_FILE`. */
 export const DETECTOR_ORT: string =
-  'https://github.com/rails49/detector/releases/download/model-2026-12-10/detector_int8.ort#sha256=48ccb9609abfeb3ebea3953f749aae33ae4777a69a6c95de74a337355e931632';
+  'https://github.com/rails49/detector/releases/download/model-2026-12-10b/detector_int8.ort#sha256=b6320221bc670f6d9ba4338a7c840d01b8d2f66129449809b68e37fc4af7cc25';
 
 /** The JSON file beside it, `DETECTOR_JSON_FILE`. */
 export const DETECTOR_JSON: string =
-  'https://github.com/rails49/detector/releases/download/model-2026-12-10/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32';
+  'https://github.com/rails49/detector/releases/download/model-2026-12-10b/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32';
 
 /** The detector's two pins, as the build takes them. */
 export type DetectorPins = { ort: string; json: string };
