@@ -191,6 +191,48 @@ def test_the_boot_is_nothing() -> None:
     assert replies.reply(b'<@ 0 3 "Free RAM=  312Kb">') is None
 
 
+# -- the reply to a programming command (#431) ---------------------------
+
+
+def test_a_reply_to_this_app_s_programming_command_reads_as_programmed() -> None:
+    """`<r32000|number|cv value>`: the two numbers the command carried, the
+    CV and the value as the station said it."""
+    assert replies.reply(b"<r32000|1|8 151>") == replies.Programmed(
+        number=1, cv=8, value=151
+    )
+
+
+def test_a_negative_value_is_read_as_the_station_said_it() -> None:
+    assert replies.reply(b"<r32000|2|5 -1>") == replies.Programmed(
+        number=2, cv=5, value=replies.NO_ACK
+    )
+    assert replies.reply(b"<r32000|2|5 -2>") == replies.Programmed(
+        number=2, cv=5, value=replies.NO_CURRENT
+    )
+    assert replies.reply(b"<r32000|2|5 -3>") == replies.Programmed(
+        number=2, cv=5, value=replies.NO_TRACK
+    )
+
+
+def test_the_refusal_line_reads_as_refused() -> None:
+    assert replies.reply(b"<X>") == replies.Refused()
+
+
+def test_another_client_s_reply_and_the_other_r_forms_read_as_nothing() -> None:
+    """Another first number is another client's. `<r cv value>`,
+    `<r cab cv value >` and the bit write's reply are commands this app does
+    not send."""
+    for other in (
+        b"<r0|82|8 151>",
+        b"<r 8 151>",
+        b"<r 3 8 151 >",
+        b"<r32000|1|8 1 1>",
+        b"<r32000|1|8>",
+        b"<Xtra>",
+    ):
+        assert replies.reply(other) is None
+
+
 # -- what a track is set to and the most it may draw (ADR-0022 d.2) -------
 
 
@@ -280,6 +322,8 @@ def test_the_journal_keeps_nothing_else_on_the_port() -> None:
         b"<jM 32000 0>",
         b"<H 12 1>",
         b"<l 3 0 128 0>",
+        b"<r32000|1|8 151>",
+        b"<X>",
         b"<>",
     ):
         assert replies.kept(other) is None

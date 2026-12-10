@@ -8,9 +8,10 @@ anyone, and the reading is deliberately narrow: the power each track is in,
 whether the emergency-stop lock is on, the diagnostic lines that say a district
 tripped (ADR-0016), the stash entry a boot clears (ADR-0021), what each track
 is set to and the most each may draw, the **build** off the banner's `G-`
-field, and the turnouts the station keeps of its own, which are read for a
+field, the turnouts the station keeps of its own, which are read for a
 **script** to be keyed on and for nothing else
-(ADR-0013 d.3). Everything else — a slot's speed, a sensor it
+(ADR-0013 d.3), the reply to a programming command of this app's, and the
+refusal line `<X>`. Everything else — a slot's speed, a sensor it
 polls, a fast clock — is another client's business and is passed over unread.
 
 The mode, the limit and the build are read for the **journal**, which stamps
@@ -35,7 +36,7 @@ else of ours.
 import re
 from dataclasses import dataclass
 
-from dccex.commands import STASH_ID
+from dccex.commands import CV_ID, STASH_ID
 
 MAX_MESSAGE = 1024
 """How long a message may grow before it is taken for a broken sender. The
@@ -260,7 +261,54 @@ def messages(buffered: bytes, arrived: bytes) -> tuple[bytes, list[bytes]]:
     return partial, whole
 
 
-Told = Power | Lock | Turnout | Diagnostic | Stash | Mode | Limits | Banner
+NO_ACK = -1
+NO_CURRENT = -2
+NO_TRACK = -3
+"""The three negative values the station replies to a programming command
+with (rails49/CommandStation-EX). `NO_ACK`: no acknowledgement from the
+locomotive after two retries (`DCC.cpp`, `DCCACK.cpp`); on a write it is also
+what every other failure reads as. `NO_CURRENT`: the programming track cannot
+measure current (`DCCACK.cpp`). `NO_TRACK`: the station has no programming
+track (`DCCACK.cpp`)."""
+
+_PROGRAMMED = re.compile(rb"r(\d+)\|(\d+)\|(\d+) (-?\d+)$")
+"""The reply to a read or a write on the programming track:
+`<rn1|n2|cv value>`, with no space after `r` (`DCCEXParser.cpp`)."""
+
+
+@dataclass(frozen=True)
+class Programmed:
+    """What one `<r32000|number|cv value>` line says: the reply to a read or
+    a write on the programming track that this app sent.
+
+    `number` is the second of the two numbers the command carried
+    (`commands.CV_NUMBERS`). `value` is as the station said it: the value
+    read or written, or one of `NO_ACK`, `NO_CURRENT` and `NO_TRACK`.
+    """
+
+    number: int
+    cv: int
+    value: int
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The line `<X>`: the station refused a command. It names neither the
+    command nor the client that sent it."""
+
+
+Told = (
+    Power
+    | Lock
+    | Turnout
+    | Diagnostic
+    | Stash
+    | Mode
+    | Limits
+    | Banner
+    | Programmed
+    | Refused
+)
 """Everything one message can be read into. Named because the union is what
 the translator holds a message as, and what it does with each is one place
 (`DccEx._heard`)."""
@@ -286,6 +334,10 @@ def reply(message: bytes) -> Told | None:
         return Lock(locked=False)
     if body.startswith(b"H "):
         return _turnout(body[2:])
+    if body == b"X":
+        return Refused()
+    if body.startswith(b"r"):
+        return _programmed(body)
     if not body.startswith((b"p0", b"p1")):
         return None
     named = body[2:].strip().decode(errors="replace")
@@ -308,6 +360,18 @@ def _stash(named: bytes) -> Stash | None:
     if len(fields) != 2 or fields[0] != _STASH or not fields[1].isdigit():
         return None
     return Stash(held=fields[1] != b"0")
+
+
+def _programmed(body: bytes) -> Programmed | None:
+    """A `<r32000|number|cv value>` line read, or None where it is no such
+    line or carries another first number, which is another client's. The
+    other `<r…>` forms answer commands this app does not send."""
+    found = _PROGRAMMED.match(body)
+    if found is None or int(found.group(1)) != CV_ID:
+        return None
+    return Programmed(
+        number=int(found.group(2)), cv=int(found.group(3)), value=int(found.group(4))
+    )
 
 
 def _turnout(named: bytes) -> Turnout | None:
