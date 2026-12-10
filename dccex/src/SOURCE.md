@@ -209,3 +209,12 @@ The docstrings are shortened.
 `tests/dccex/test_layout_to_station.py` is deleted. It ran `control`'s
 `tc49.layout` against this app; `tests/dccex/test_main.py` covers this side
 of `wanted/track`.
+
+#431 copied a reader from `control` at `cd1e949`:
+
+| In `control` at `cd1e949` | Here |
+| --- | --- |
+| `src/tc49/lib/cv_request.py`: `CvRequest`, `cv_request`, `_text`, `_whole` | `src/dccex/rows.py` |
+
+`cv_request` reads `track` against `MAIN` and `PROGRAMMING` and takes
+`CV_MAX` and `VALUE_MAX` from `commands`. `readable_id` is this repository's.
