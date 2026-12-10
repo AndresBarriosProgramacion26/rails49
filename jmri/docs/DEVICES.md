@@ -67,6 +67,20 @@ occupancy service's `control` profile and does not go through JMRI. The
 service's JMRI profile sends `unknown` as `ACTIVE`, so a report through JMRI
 would read `occupied`.
 
+## CV requests
+
+A CV request is not one of the rows above. It is a command and not a state, so
+it is an event, not retained and never replayed.
+[BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory)
+gives the payloads.
+
+| Topic | Payload | Description | JMRI |
+| --- | --- | --- | --- |
+| `tc49/layout/cv_asked` | `id`, `track`: `main` \| `programming`, `addr` (with `main` only), `cv`: 1 … 1024, `value`: 0 … 255 *optional* | What `layout` asks of the hardware: read one CV, or write it where `value` is present. A read is on the programming track only. | No JSON type carries it. JMRI's core has `Programmer.readCV` and `writeCV` behind `GlobalProgrammerManager` and `AddressedProgrammerManager`, and the JSON servlet has a `programmer` token and no service. |
+| `tc49/layout/cv_answered` | `id` and `cv` as asked, `value` *optional*, `failed` *optional* | The answer. On the programming track `value` is what the decoder acknowledged. On the main it is what was sent. `failed` says why there is no value. | A translator that reaches JMRI through the JSON servlet has nothing to answer with but `failed`. |
+
+An asker that gets no answer within 15 s treats the request as failed.
+
 ## Two limits worth keeping straight
 
 **JMRI is not its JSON servlet.** The servlet is a plug-in surface built for
@@ -74,7 +88,7 @@ web throttles and panels, and it is narrower than JMRI. `PowerManager.IDLE`
 is the case that matters here: the capability is in JMRI's core interface and
 implemented by several command stations, and the JSON layer neither accepts
 nor reports it. The same pattern holds elsewhere — there is a programmer
-constant and no programmer type, and a connection-status registry no service
+constant and no programmer type, which is why a CV request cannot be served over JSON, and a connection-status registry no service
 publishes. "JMRI supports it" and "we can reach it over JSON" are different
 claims, and only the second binds a translator.
 

@@ -35,6 +35,9 @@ Sources are pinned:
   `java/src/jmri/` unless they start with `help/`. Cloned shallow and read
   only.
 
+Row 17 was brought up to date on the day this ticket lands, from
+rails49/.github#116; the other rows stand as read at the pinned commits.
+
 The control column says where the capability stands in this repository:
 
 - `today`: `layout` writes the row, or a participant publishes it, now.
@@ -72,7 +75,7 @@ The control column says where the capability stands in this repository:
 | Track setup | | | | | |
 | 16 | Set each district's mode and current limit, so a railroad's wiring works (reversing sections, a programming track) | translator, through the railroad's script (dccex ADR-0013, ADR-0018) | `<= X MODE>` (`DCCEXParser.cpp:772`), `<JG X mA>` (rails49 set form, `:843-856`); `<=>` and `<JG>` read them back | No core interface for a track mode or a current limit. JMRI's DCC-EX connection reads modes from `<=>` into `DCCppCommandStation.setTrackMode` (`DCCppPowerManager.java:90-93`) and track currents as `Meter`s (`jmrix/dccpp/DCCppPredefinedMeters.java`, `Meter.java`). JSON: none | Station-specific on both sides. |
 | Programming | | | | | |
-| 17 | Read and write decoder CVs | out ([MILESTONE-2.md:171](https://github.com/rails49/control/blob/29a67ba20fd79af75c00529bddafaff64481afa5/docs/MILESTONE-2.md#out-of-scope); a different row per [ADR-0063](https://github.com/rails49/control/blob/29a67ba20fd79af75c00529bddafaff64481afa5/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)) | Programming track `<W>`, `<V>`, `<B>`, `<R>` (`DCCEXParser.cpp:564-635`); on the main `<w cab cv val>`, `<b …>` (`:509`, `:525`), `<r cab cv>` with RailCom (`:516`) | `GlobalProgrammerManager.getGlobalProgrammer` (`GlobalProgrammerManager.java:46`), `AddressedProgrammerManager.getAddressedProgrammer` (`AddressedProgrammerManager.java:50`), `Programmer.writeCV`/`readCV` (`Programmer.java:94`, `:116`). DCC-EX: direct byte mode on the programming track (`jmrix/dccpp/DCCppProgrammer.java:56-60`), ops byte and bit on the main (`DCCppOpsModeProgrammer.java:109-113`). JSON: a `programmer` token and no service (`server/json/JSON.java:253`; no `programmer` package) | NCE and XpressNet register programmers only for some station models (`NceSystemConnectionMemo.java:127-133`, `XNetSystemConnectionMemo.java:80-85`). DecoderPro reaches the station on 2560 today, outside control. |
+| 17 | Read and write decoder CVs | today, as an event and not a row: `layout` passes `tc49/layout/cv_wanted` on as `tc49/layout/cv_asked`, and the answer is `tc49/layout/cv_answered` ([BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory), [rails49/.github#116](https://github.com/rails49/.github/issues/116)). A read is on the programming track only | Programming track `<W>`, `<V>`, `<B>`, `<R>` (`DCCEXParser.cpp:564-635`); on the main `<w cab cv val>`, `<b …>` (`:509`, `:525`), `<r cab cv>` with RailCom (`:516`) | `GlobalProgrammerManager.getGlobalProgrammer` (`GlobalProgrammerManager.java:46`), `AddressedProgrammerManager.getAddressedProgrammer` (`AddressedProgrammerManager.java:50`), `Programmer.writeCV`/`readCV` (`Programmer.java:94`, `:116`). DCC-EX: direct byte mode on the programming track (`jmrix/dccpp/DCCppProgrammer.java:56-60`), ops byte and bit on the main (`DCCppOpsModeProgrammer.java:109-113`). JSON: a `programmer` token and no service (`server/json/JSON.java:253`; no `programmer` package) | NCE and XpressNet register programmers only for some station models (`NceSystemConnectionMemo.java:127-133`, `XNetSystemConnectionMemo.java:80-85`). The DCC-EX translator serves the requests (rails49/dccex#431). No JSON service does, so a JMRI translator on the servlet cannot. |
 
 ## Gaps
 
