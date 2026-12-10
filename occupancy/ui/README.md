@@ -72,7 +72,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   └── calibrationMarker.ts ← calibration points, while Details is open in service mode
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
-│   └── rr-service-details      ← service mode's Details panel: a service's fields and patches
+│   └── rr-service-details      ← service mode's Details panel: a service's fields, patches and slowest frames
 ```
 
 > **The editor authors calibration points, track, sensors and cars.** v3's point-marker
@@ -1782,17 +1782,22 @@ What an occupancy service sent beyond L1, below the live view's viewer while Det
 | `details` | `ServiceDetails \| null` | The last answer's optional fields, with each patch as an object URL. `null` after a failed answer |
 | `sensors` | `readonly Sensor[]` | The held manifest's sensors, in order: one row each |
 | `states` | `ReadonlyMap<string, SensorState>` | L1, for the State column |
-| `rate` | `number` | Frames per second the page gets |
 
 **Emits:** nothing.
 
-* Above the table, as far as the service sent them: camera state, the page's rate and the
-  service's, time per stage, frame age, L0 age, threshold and drift (how far the alignment moved
-  a sensor and its error against the tolerance, a failed fit's reason, or why it is unmeasured).
-  The page's rate is always shown.
-* Columns: Sensor (id, and the name when it has one) and State always; Patch, Score, Changes and
-  Last messages only when the service sent `patches`, `scores`, `changes` and `last_messages`. A
-  sensor with no entry has an empty cell.
+* Above the table, as far as the service sent them: camera state, the service's, camera's and
+  detector's rates, time per stage, frame age, L0 age, threshold and drift (how far the alignment
+  moved a sensor and its error against the tolerance, a failed fit's reason, or why it is
+  unmeasured). The page's own rate is not shown (rails49/occupancy-service#188).
+* From `delays`, the service delay split by load: Neither ran, Detector ran and Drift check ran,
+  each with its frame count, max and median, one line per `by_load` row sent. A row the service did
+  not send has no line.
+* A Slowest table, from `delays.slowest`, slowest first: Time (local time of day), Service delay,
+  Capture, Decode, Cut, Classify, Sensors, and Detector and Drift check (`yes` where that run
+  overlapped the frame). Absent where the service sent no slow frame.
+* Sensor table columns: Sensor (id, and the name when it has one) and State always; Patch, Score,
+  Changes and Last messages only when the service sent `patches`, `scores`, `changes` and
+  `last_messages`. A sensor with no entry has an empty cell.
 * State is `sensorMarker.ts`'s `stateText`, the marker's tooltip wording, so a clear sensor's score
   shows only in Score.
 * A message's time is shown in local time, or as sent where it does not parse. It is never
@@ -1849,6 +1854,7 @@ a field, a method or a header of it.
 | `parsePayload(data)`, `l0AgeMs(payload)` | The JSON part validated field by field, and the L0 age in the service's own clock |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
+| `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a

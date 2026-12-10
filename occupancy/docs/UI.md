@@ -1013,7 +1013,11 @@ to a different frame than the picture under it. The rules it keeps:
 `patches=1`, and each result carries the answer's optional fields as `details`, with every patch as
 an object URL that the next answer releases. A field the service did not send, or sent in the wrong
 shape, has no line or column. An answer with no frame carries no patches and keeps what it sent,
-such as `camera`; a failed answer carries no details at all.
+such as `camera`; a failed answer carries no details at all. From `delays` the panel shows the
+slowest frames of the period as a Slowest table and the service delay split by what else ran, one
+line per `by_load` row sent; a row the service did not send has no line, never a zero
+(rails49/occupancy-service#188). The Rate line holds only the service's, the camera's and the
+detector's rates: the page's own rate is not shown in service mode.
 
 **The overlay is drawn through the service's alignment** (#409). The service's sensors, tracks,
 calibration points and L0 are in reference pixels, the pixels of the archive's `images[0]`. Where an

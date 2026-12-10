@@ -384,7 +384,22 @@ describe('the optional fields (#332)', () => {
         text: { message: 'ON', time: '2026-11-05T10:15:30.141Z' },
       },
     },
-    delays: { since: '2026-11-05T09:58:12.500Z', count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5 },
+    delays: {
+      since: '2026-11-05T09:58:12.500Z',
+      count: 1716,
+      max_ms: 212,
+      median_ms: 45,
+      mean_ms: 47.5,
+      slowest: [
+        { at: '2026-11-05T10:03:41.882Z', service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2, detector: true, drift: false },
+        { at: '2026-11-05T10:11:07.310Z', service_delay_ms: 96, capture_ms: 40, decode_ms: 11, cut_ms: 1.25, classify_ms: 43.75, sensors: 2, detector: false, drift: true },
+      ],
+      by_load: {
+        neither: { count: 1452, max_ms: 88, median_ms: 44 },
+        detector: { count: 171, max_ms: 212, median_ms: 61 },
+        drift: { count: 95, max_ms: 96, median_ms: 52 },
+      },
+    },
   };
 
   const PATCHES = [
@@ -484,6 +499,17 @@ describe('the optional fields (#332)', () => {
       ['delays', { ...DETAILED.delays, max_ms: -1 }],
       ['delays', { ...DETAILED.delays, median_ms: '45' }],
       ['delays', { ...DETAILED.delays, mean_ms: undefined }],
+      ['delays', { ...DETAILED.delays, slowest: undefined }],
+      ['delays', { ...DETAILED.delays, slowest: {} }],
+      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], at: 'then' }] }],
+      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], cut_ms: -1 }] }],
+      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], sensors: 2.5 }] }],
+      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], detector: 1 }] }],
+      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], drift: undefined }] }],
+      ['delays', { ...DETAILED.delays, by_load: undefined }],
+      ['delays', { ...DETAILED.delays, by_load: [] }],
+      ['delays', { ...DETAILED.delays, by_load: { neither: { count: 1, max_ms: 5 } } }],
+      ['delays', { ...DETAILED.delays, by_load: { drift: { count: -1, max_ms: 5, median_ms: 5 } } }],
     ];
     for (const [field, value] of wrong) {
       warned.mockClear();
@@ -499,12 +525,18 @@ describe('the optional fields (#332)', () => {
     }
   });
 
-  it('reads the top-level fields of `delays` and drops `slowest`', async () => {
-    const slowest = [
-      { at: '2026-11-05T10:03:41.882Z', service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2 },
-    ];
-    const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, slowest } }));
-    expect(details.delays).toEqual(DETAILED.delays);
+  it('reads the rows of `by_load` that were sent, and none it does not know', async () => {
+    const by_load = { detector: { count: 3, max_ms: 120, median_ms: 70 }, both: { count: 1, max_ms: 1, median_ms: 1 } };
+    const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, by_load } }));
+    expect(details.delays!.by_load).toEqual({ detector: { count: 3, max_ms: 120, median_ms: 70 } });
+  });
+
+  it('reads an empty `slowest`', async () => {
+    const { details } = await readLatest(
+      multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, slowest: [], by_load: {} } })
+    );
+    expect(details.delays!.slowest).toEqual([]);
+    expect(details.delays!.by_load).toEqual({});
   });
 
   it('asks for patches only when told to', () => {

@@ -99,9 +99,37 @@ export type LiveDrift =
   | { readonly unmeasured: string };
 
 /**
+ * One of the slowest frames of the period: when its L1 was ready (the
+ * service's clock), its service delay and stage times, the sensors scored, and
+ * whether a detector run or a drift fit overlapped it.
+ */
+export interface LiveSlowFrame {
+  readonly at: string;
+  readonly service_delay_ms: number;
+  readonly capture_ms: number;
+  readonly decode_ms: number;
+  readonly cut_ms: number;
+  readonly classify_ms: number;
+  readonly sensors: number;
+  readonly detector: boolean;
+  readonly drift: boolean;
+}
+
+/** One row of `by_load`: the frames scored while that load ran. */
+export interface LiveLoadRow {
+  readonly count: number;
+  readonly max_ms: number;
+  readonly median_ms: number;
+}
+
+/** What ran during a frame's span, as `by_load` names it. */
+export const LOADS = ['neither', 'detector', 'drift'] as const;
+export type LiveLoad = (typeof LOADS)[number];
+
+/**
  * `delays`: the service delays of every frame scored in the period, which runs
  * from the service's start or its last reset. `since` is the service's clock.
- * The list of the slowest frames is not read here.
+ * `slowest` is slowest first. A `by_load` row the service did not send is absent.
  */
 export interface LiveDelays {
   readonly since: string;
@@ -109,6 +137,8 @@ export interface LiveDelays {
   readonly max_ms: number;
   readonly median_ms: number;
   readonly mean_ms: number;
+  readonly slowest: readonly LiveSlowFrame[];
+  readonly by_load: Readonly<Partial<Record<LiveLoad, LiveLoadRow>>>;
 }
 
 /** One message a profile last published for a sensor. `time` is the service's clock. */
@@ -558,16 +588,58 @@ function isHomography(value: unknown): value is Homography {
   return Array.isArray(value) && value.length === 9 && value.every(finite) && value[8] === 1;
 }
 
-/** Every top-level field of `delays` is required, and `since` must read as a time. */
+/**
+ * Every field of `delays` is required, and each time must read as one. A
+ * `by_load` row other than `LOADS` is dropped.
+ */
 function parseDelays(value: unknown): LiveDelays | undefined {
   if (!isRecord(value)) return undefined;
   const { since, max_ms: max, median_ms: median, mean_ms: mean } = value;
   const frames = count(value.count);
-  if (typeof since !== 'string' || Number.isNaN(Date.parse(since))) return undefined;
+  if (!isTime(since)) return undefined;
   if (frames === undefined || !nonNegative(max) || !nonNegative(median) || !nonNegative(mean)) {
     return undefined;
   }
-  return { since, count: frames, max_ms: max, median_ms: median, mean_ms: mean };
+  if (!Array.isArray(value.slowest)) return undefined;
+  const slowest = value.slowest.map(parseSlowFrame);
+  if (!slowest.every(frame => frame !== undefined)) return undefined;
+  if (!isRecord(value.by_load)) return undefined;
+  const byLoad: Partial<Record<LiveLoad, LiveLoadRow>> = {};
+  for (const load of LOADS) {
+    if (value.by_load[load] === undefined) continue;
+    const row = parseLoadRow(value.by_load[load]);
+    if (row === undefined) return undefined;
+    byLoad[load] = row;
+  }
+  return { since, count: frames, max_ms: max, median_ms: median, mean_ms: mean, slowest, by_load: byLoad };
+}
+
+const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;
+
+function parseSlowFrame(value: unknown): LiveSlowFrame | undefined {
+  if (!isRecord(value) || !isTime(value.at)) return undefined;
+  if (!SLOW_FRAME_TIMES.every(key => nonNegative(value[key]))) return undefined;
+  const sensors = count(value.sensors);
+  const { detector, drift } = value;
+  if (sensors === undefined || typeof detector !== 'boolean' || typeof drift !== 'boolean') return undefined;
+  const times = Object.fromEntries(SLOW_FRAME_TIMES.map(key => [key, value[key]])) as Record<
+    (typeof SLOW_FRAME_TIMES)[number],
+    number
+  >;
+  return { at: value.at, ...times, sensors, detector, drift };
+}
+
+function parseLoadRow(value: unknown): LiveLoadRow | undefined {
+  if (!isRecord(value)) return undefined;
+  const frames = count(value.count);
+  const { max_ms: max, median_ms: median } = value;
+  if (frames === undefined || !nonNegative(max) || !nonNegative(median)) return undefined;
+  return { count: frames, max_ms: max, median_ms: median };
+}
+
+/** A string that reads as a time. */
+function isTime(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
 function parseMessage(value: unknown): LiveMessage | undefined {

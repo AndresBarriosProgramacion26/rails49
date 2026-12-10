@@ -3,7 +3,8 @@ import type { TemplateResult } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
 import type { Sensor } from '@rails49/r49';
-import type { LiveDrift, LiveMessage } from './liveContract.js';
+import { LOADS } from './liveContract.js';
+import type { LiveDrift, LiveLoad, LiveMessage, LiveSlowFrame } from './liveContract.js';
 import type { ServiceDetails } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
 import { stateText } from './sensorMarker.js';
@@ -20,26 +21,46 @@ const STAGES = [
 /** A number to one decimal, with its unit. */
 const unit = (value: number, name: string) => `${value.toFixed(1)} ${name}`;
 
+/** Each `by_load` row's line label. */
+const LOAD_LABELS: Record<LiveLoad, string> = {
+  neither: 'Neither ran',
+  detector: 'Detector ran',
+  drift: 'Drift check ran',
+};
+
+/** The Slowest table's columns: each header, and a frame's cell. */
+const SLOWEST_COLUMNS: [string, (frame: LiveSlowFrame) => unknown][] = [
+  ['Time', ({ at }) => html`<time datetime=${at}>${new Date(at).toLocaleTimeString()}</time>`],
+  ['Service delay', frame => unit(frame.service_delay_ms, 'ms')],
+  ['Capture', frame => unit(frame.capture_ms, 'ms')],
+  ['Decode', frame => unit(frame.decode_ms, 'ms')],
+  ['Cut', frame => unit(frame.cut_ms, 'ms')],
+  ['Classify', frame => unit(frame.classify_ms, 'ms')],
+  ['Sensors', frame => frame.sensors],
+  ['Detector', frame => (frame.detector ? 'yes' : 'no')],
+  ['Drift check', frame => (frame.drift ? 'yes' : 'no')],
+];
+
 /**
  * What an occupancy service sent beyond L1 (#332): a few lines about the
- * camera, the rates, the time per stage, the frame age, the threshold and
- * drift, then one row per sensor with its patch, score, L1 changes, state and
- * last MQTT messages.
+ * camera, the rates, the time per stage, the frame age, the threshold, drift
+ * and the service delay split by load; the slowest frames of the period
+ * (rails49/occupancy-service#188); then one row per sensor with its patch,
+ * score, L1 changes, state and last MQTT messages.
  *
  * Only what the service sent is shown: a field it did not send has no line or
  * column. Times from the service show in local time and are never compared
  * with this page's clock.
  *
  * **Properties:** `details` (`null` before the first answer and after a failed
- * one), `sensors` (the held manifest's, in order), `states` (L1 by sensor id),
- * `rate` (frames per second this page gets). **Events:** none.
+ * one), `sensors` (the held manifest's, in order), `states` (L1 by sensor id).
+ * **Events:** none.
  */
 @customElement('rr-service-details')
 export class RRServiceDetails extends LitElement {
   @property({ attribute: false }) details: ServiceDetails | null = null;
   @property({ attribute: false }) sensors: readonly Sensor[] = [];
   @property({ attribute: false }) states: ReadonlyMap<string, SensorState> = new Map();
-  @property({ attribute: false }) rate = 0;
 
   static styles = [
     lookTheme,
@@ -71,6 +92,15 @@ export class RRServiceDetails extends LitElement {
         border-collapse: collapse;
       }
 
+      caption {
+        text-align: left;
+        color: var(--sl-color-neutral-600);
+      }
+
+      .slowest {
+        margin-bottom: 0.5rem;
+      }
+
       th,
       td {
         padding: 0.25rem 0.5rem;
@@ -100,15 +130,15 @@ export class RRServiceDetails extends LitElement {
 
   /** The lines above the table, each `[label, value]`, leaving out what was not sent. */
   private _lines(): [string, string][] {
-    const { camera, timings, threshold, drift } = this.details ?? {};
+    const { camera, timings, threshold, drift, delays } = this.details ?? {};
     const lines: [string, string][] = [];
     if (camera?.state !== undefined) lines.push(['Camera', camera.state]);
 
-    const rates = [`page ${unit(this.rate, 'fps')}`];
+    const rates: string[] = [];
     if (timings?.rate_fps !== undefined) rates.push(`service ${unit(timings.rate_fps, 'fps')}`);
     if (camera?.rate_fps !== undefined) rates.push(`camera ${unit(camera.rate_fps, 'fps')}`);
     if (timings?.l0_rate_fps !== undefined) rates.push(`detector ${unit(timings.l0_rate_fps, 'fps')}`);
-    lines.push(['Rate', rates.join(' · ')]);
+    if (rates.length > 0) lines.push(['Rate', rates.join(' · ')]);
 
     const stages = STAGES.flatMap(([key, label]) =>
       timings?.[key] === undefined ? [] : [`${label} ${unit(timings[key], 'ms')}`]
@@ -121,7 +151,28 @@ export class RRServiceDetails extends LitElement {
     if (timings?.l0_age_ms !== undefined) lines.push(['L0 age', `${Math.round(timings.l0_age_ms)} ms`]);
     if (threshold !== undefined) lines.push(['Threshold', threshold.toFixed(2)]);
     if (drift !== undefined) lines.push(['Drift', driftText(drift)]);
+    for (const load of LOADS) {
+      const row = delays?.by_load[load];
+      if (row === undefined) continue;
+      const value = `${row.count} frames · max ${unit(row.max_ms, 'ms')} · median ${unit(row.median_ms, 'ms')}`;
+      lines.push([LOAD_LABELS[load], value]);
+    }
     return lines;
+  }
+
+  /** The slowest frames of the period, or nothing where the service sent none. */
+  private _slowest() {
+    const frames = this.details?.delays?.slowest ?? [];
+    if (frames.length === 0) return nothing;
+    return html`<table class="slowest">
+      <caption>Slowest</caption>
+      <thead>
+        <tr>${SLOWEST_COLUMNS.map(([header]) => html`<th>${header}</th>`)}</tr>
+      </thead>
+      <tbody>
+        ${frames.map(frame => html`<tr>${SLOWEST_COLUMNS.map(([, cell]) => html`<td>${cell(frame)}</td>`)}</tr>`)}
+      </tbody>
+    </table>`;
   }
 
   render() {
@@ -148,7 +199,8 @@ export class RRServiceDetails extends LitElement {
             html`<div class="line"><span class="label">${label}</span><span class="value">${value}</span></div>`
         )}
       </div>
-      <table>
+      ${this._slowest()}
+      <table class="sensors">
         <thead>
           <tr>
             <th>Sensor</th>

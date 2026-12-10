@@ -37,29 +37,41 @@ const FULL: ServiceDetails = {
   last_messages: new Map([
     ['C3.A', new Map([['occupancy', { message: { state: 'occupied' }, time: SENT_AT }]])],
   ]),
+  delays: {
+    since: '2026-11-05T09:58:12.500Z', count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5,
+    slowest: [
+      { at: SENT_AT, service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2, detector: true, drift: true },
+    ],
+    by_load: { drift: { count: 95, max_ms: 96, median_ms: 52 } },
+  },
 };
 
-async function mount(details: ServiceDetails | null, rate = 4) {
+async function mount(details: ServiceDetails | null) {
   return fixture<RRServiceDetails>(html`
     <rr-service-details
       .details=${details}
       .sensors=${SENSORS}
       .states=${STATES}
-      .rate=${rate}
     ></rr-service-details>
   `);
 }
 
-const headers = (el: RRServiceDetails) =>
-  [...el.shadowRoot!.querySelectorAll('th')].map(th => th.textContent!.trim());
+const headers = (el: RRServiceDetails, table = '.sensors') =>
+  [...el.shadowRoot!.querySelectorAll(`${table} th`)].map(th => th.textContent!.trim());
 
 /** Each row's cells, by column header. */
-function rows(el: RRServiceDetails): Record<string, HTMLTableCellElement>[] {
-  const names = headers(el);
-  return [...el.shadowRoot!.querySelectorAll('tbody tr')].map(tr =>
+function rows(el: RRServiceDetails, table = '.sensors'): Record<string, HTMLTableCellElement>[] {
+  const names = headers(el, table);
+  return [...el.shadowRoot!.querySelectorAll(`${table} tbody tr`)].map(tr =>
     Object.fromEntries([...tr.querySelectorAll('td')].map((td, i) => [names[i], td]))
   );
 }
+
+/** Each row of the Slowest table as text, by column header. */
+const slowest = (el: RRServiceDetails) =>
+  rows(el, '.slowest').map(row =>
+    Object.fromEntries(Object.entries(row).map(([name, td]) => [name, td.textContent!.trim()]))
+  );
 
 /** The summary's lines, by label. */
 function lines(el: RRServiceDetails): Record<string, string> {
@@ -98,22 +110,31 @@ describe('rr-service-details', () => {
 
     expect(lines(el)).toEqual({
       Camera: 'ok',
-      Rate: 'page 4.0 fps · service 14.5 fps · camera 15.0 fps',
+      Rate: 'service 14.5 fps · camera 15.0 fps',
       'Time per stage': 'capture 2.5 ms · decode 11.0 ms · cut 1.3 ms · classify 30.0 ms · detect 80.0 ms',
       'Frame age': '20 ms',
       Threshold: '0.50',
       Drift: 'moved 2.0 px, error 0.4 px within 9.8 px',
+      'Drift check ran': '95 frames · max 96.0 ms · median 52.0 ms',
     });
+    expect(slowest(el)).toHaveLength(1);
   });
 
-  it('shows id and state only, and the page\'s rate, where the service sent nothing optional', async () => {
+  it('shows id and state only, and no line, where the service sent nothing optional', async () => {
     for (const details of [{}, null]) {
       const el = await mount(details);
 
       expect(headers(el)).toEqual(['Sensor', 'State']);
       expect(rows(el)[1].State.textContent!.trim()).toBe('clear');
-      expect(lines(el)).toEqual({ Rate: 'page 4.0 fps' });
+      expect(lines(el)).toEqual({});
+      expect(el.shadowRoot!.querySelector('.slowest')).to.be.null;
     }
+  });
+
+  it('has no page rate to be given', async () => {
+    const el = await mount(FULL);
+    expect('rate' in el).toBe(false);
+    expect(el.shadowRoot!.textContent).to.not.contain('page');
   });
 
   it('gives a clear sensor\'s score its own column, and no confidence in its state', async () => {
@@ -126,7 +147,7 @@ describe('rr-service-details', () => {
 
   it('shows a detector\'s rate and L0 age', async () => {
     const el = await mount({ timings: { l0_rate_fps: 3, l0_age_ms: 250 } });
-    expect(lines(el)).toEqual({ Rate: 'page 4.0 fps · detector 3.0 fps', 'L0 age': '250 ms' });
+    expect(lines(el)).toEqual({ Rate: 'detector 3.0 fps', 'L0 age': '250 ms' });
   });
 
   it('shows an error past the tolerance, a failed fit and an unmeasured drift, each with its reason', async () => {
@@ -139,6 +160,55 @@ describe('rr-service-details', () => {
 
     const unmeasured = await mount({ drift: { unmeasured: 'no reference image' } });
     expect(lines(unmeasured).Drift).toBe('not measured: no reference image');
+  });
+
+  it('lists the slowest frames, slowest first, with the time of day in local time', async () => {
+    const at = ['2026-11-05T10:03:41.882Z', '2026-11-05T10:11:07.310Z'];
+    const el = await mount({
+      delays: {
+        since: '2026-11-05T09:58:12.500Z', count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5,
+        slowest: [
+          { at: at[0], service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2, detector: true, drift: false },
+          { at: at[1], service_delay_ms: 96, capture_ms: 40, decode_ms: 11, cut_ms: 1.25, classify_ms: 43.75, sensors: 3, detector: false, drift: true },
+        ],
+        by_load: {},
+      },
+    });
+
+    expect(el.shadowRoot!.querySelector('.slowest caption')!.textContent!.trim()).toBe('Slowest');
+    expect(headers(el, '.slowest')).toEqual([
+      'Time', 'Service delay', 'Capture', 'Decode', 'Cut', 'Classify', 'Sensors', 'Detector', 'Drift check',
+    ]);
+    expect(slowest(el)).toEqual([
+      {
+        Time: new Date(at[0]).toLocaleTimeString(), 'Service delay': '212.0 ms', Capture: '150.0 ms',
+        Decode: '12.0 ms', Cut: '1.5 ms', Classify: '48.5 ms', Sensors: '2', Detector: 'yes', 'Drift check': 'no',
+      },
+      {
+        Time: new Date(at[1]).toLocaleTimeString(), 'Service delay': '96.0 ms', Capture: '40.0 ms',
+        Decode: '11.0 ms', Cut: '1.3 ms', Classify: '43.8 ms', Sensors: '3', Detector: 'no', 'Drift check': 'yes',
+      },
+    ]);
+    expect(rows(el, '.slowest')[0].Time.querySelector('time')!.getAttribute('datetime')).toBe(at[0]);
+  });
+
+  it('shows the service delay split by load, and no line for a row the service did not send', async () => {
+    const el = await mount({
+      delays: {
+        since: '2026-11-05T09:58:12.500Z', count: 1623, max_ms: 212, median_ms: 45, mean_ms: 47.5,
+        slowest: [],
+        by_load: {
+          neither: { count: 1452, max_ms: 88, median_ms: 44 },
+          detector: { count: 171, max_ms: 212, median_ms: 61.5 },
+        },
+      },
+    });
+
+    expect(lines(el)).toEqual({
+      'Neither ran': '1452 frames · max 88.0 ms · median 44.0 ms',
+      'Detector ran': '171 frames · max 212.0 ms · median 61.5 ms',
+    });
+    expect(el.shadowRoot!.querySelector('.slowest')).to.be.null;
   });
 
   it('shows a message sent as text as it was sent', async () => {

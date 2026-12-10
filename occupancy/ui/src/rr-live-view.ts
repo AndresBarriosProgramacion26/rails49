@@ -1138,7 +1138,6 @@ export class RRLiveView extends LitElement {
               .details=${this._details}
               .sensors=${sensors}
               .states=${this._sensorStates}
-              .rate=${this._fps}
             ></rr-service-details>`
         : ''}
     `;

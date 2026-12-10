@@ -538,7 +538,9 @@ describe('rr-live-view with sources of its own', () => {
     });
 
     it('hands the stats bar the service delays the service sent', async () => {
-      const delays = { since: '2026-11-05T09:58:12.500Z', count: 3, max_ms: 212, median_ms: 45, mean_ms: 47.5 };
+      const delays = {
+        since: '2026-11-05T09:58:12.500Z', count: 3, max_ms: 212, median_ms: 45, mean_ms: 47.5, slowest: [], by_load: {},
+      };
       const source = fakeService([{ src: 'blob:one', details: { delays } }]);
 
       const el = await mount(source);
