@@ -31,6 +31,7 @@ import { downloadDriftCsv, driftCsvName, driftRow } from './driftRecording.js';
 import type { DriftRow } from './driftRecording.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
+import { errorText, putDetectEvery, resetDelays, saveRefusalRule } from './liveContract.js';
 import './rr-viewer.js';
 import './rr-stats-bar.js';
 import './rr-service-details.js';
@@ -128,7 +129,9 @@ export interface FrameAddDetail {
  * while it is open the viewer draws the layout's tracks and calibration points
  * (#409) and the service is asked for patches (#332). **Freeze** stands beside it: one press sends the
  * frame on screen up as `rr-frame-add` for `rr-app` to add to the archive
- * (#334), and the feed goes on running.
+ * (#334), and the feed goes on running. **Reset** and the detector interval
+ * field write to the service, and a refused write is shown as a notice
+ * (rails49/occupancy-service#188).
  *
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
@@ -274,6 +277,11 @@ export class RRLiveView extends LitElement {
   @state() private _shownFrame: ShownFrame | null = null;
   /** What the service sent beyond L0 and L1 with the last answer, or `null` (#332). */
   @state() private _details: ServiceDetails | null = null;
+  /**
+   * Why the service refused the last Reset or interval write, or `null`. Kept
+   * until the next write, not cleared by the next answer as `_notice` is.
+   */
+  @state() private _writeRefusal: string | null = null;
 
   @query('rr-viewer') private _viewer!: RrViewer;
 
@@ -360,6 +368,15 @@ export class RRLiveView extends LitElement {
     /* The divider's grey at rest. */
     .divider {
       background: var(--sl-color-neutral-200);
+    }
+
+    .details-bar label {
+      margin-left: 0.75rem;
+    }
+
+    .details-bar input {
+      width: 5em;
+      font: inherit;
     }
 
     .notice button,
@@ -804,7 +821,59 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * The service bar: Details, and Freeze beside it.
+   * The detector's interval in seconds as the service last sent it, or `null`
+   * where it sent no `detector` that is `ok` with `every_s`.
+   */
+  private get _everyS(): number | null {
+    const detector = this._details?.detector;
+    return detector?.state === 'ok' ? detector.every_s ?? null : null;
+  }
+
+  /**
+   * Send one write to the service, and say whether it took. A refusal, or a
+   * request that failed, goes in `_writeRefusal`, in the service's words where
+   * its answer has an `error`.
+   */
+  private async _write(send: () => Promise<Response>, what: string): Promise<boolean> {
+    this._writeRefusal = null;
+    let response: Response;
+    try {
+      response = await send();
+    } catch (err) {
+      this._writeRefusal = `Cannot reach the occupancy service to ${what} (${errorText(err)}).`;
+      return false;
+    }
+    if (response.ok) return true;
+    const rule = await saveRefusalRule(response);
+    this._writeRefusal = `The occupancy service refused to ${what} (${rule ?? `it answered ${response.status}`}).`;
+    return false;
+  }
+
+  /** Reset: the service starts a new period of service delays. */
+  private _resetDelays() {
+    void this._write(() => resetDelays(), 'reset the service delays');
+  }
+
+  /** Enter leaves the interval field, and leaving it is what sends. */
+  private _onIntervalKey(e: KeyboardEvent) {
+    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+  }
+
+  /**
+   * Send the interval in the field, unless it is the one in use. A refused
+   * value is replaced by the one in use.
+   */
+  private async _sendInterval(e: FocusEvent) {
+    const input = e.target as HTMLInputElement;
+    const seconds = Number(input.value);
+    if (this._everyS === null || seconds === this._everyS) return;
+    const took = await this._write(() => putDetectEvery(seconds), 'set the detector interval');
+    if (!took && this._everyS !== null) input.value = String(this._everyS);
+  }
+
+  /**
+   * The service bar: Details, Freeze, Reset, and the detector's interval where
+   * the service runs a detector and sends `every_s`.
    *
    * Freeze is disabled while the current answer has no frame — before the
    * first one, on an answer with only the `json` part, and on a request that
@@ -813,11 +882,27 @@ export class RRLiveView extends LitElement {
    * the service has just said it cannot see.
    */
   private _renderServiceBar() {
+    const everyS = this._everyS;
     return html`<div class="details-bar">
       <button aria-pressed=${this._detailsOpen ? 'true' : 'false'} @click=${this._toggleDetails}>
         Details
       </button>
       <button ?disabled=${this._shownFrame === null} @click=${this._freeze}>Freeze</button>
+      <button @click=${this._resetDelays}>Reset</button>
+      ${everyS === null
+        ? ''
+        : html`<label
+            >Detector every
+            <input
+              type="number"
+              min="0"
+              step="any"
+              .value=${String(everyS)}
+              @keydown=${this._onIntervalKey}
+              @blur=${this._sendInterval}
+            />
+            s</label
+          >`}
     </div>`;
   }
 
@@ -1099,6 +1184,8 @@ export class RRLiveView extends LitElement {
       ${this._renderSourceError()}
 
       ${this._notice ? html`<div class="notice">${this._notice}</div>` : ''}
+
+      ${this._writeRefusal ? html`<div class="notice">${this._writeRefusal}</div>` : ''}
 
       ${this._judging && this._dpt === null
         ? html`<div class="notice">

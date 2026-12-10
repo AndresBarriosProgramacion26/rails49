@@ -895,7 +895,13 @@ service publishes states this page cannot withhold (drift in service mode is #33
 shows only the service delay from the service's `delays`: the max, the median / mean, and Since, the
 local time of `since` (rails49/occupancy-service#188). With no `delays` it shows no row and hides
 itself. The page's frame rate, Cars and Occupied are not shown there; the page still computes its
-rate for the camera path. The camera path, with or without an archive, is as it was, and is the
+rate for the camera path. The service bar holds Details, Freeze and Reset, and a detector interval
+field in seconds shown only while the service's `detector` is `ok` with `every_s`, which it shows.
+Reset sends `POST /live/delays/reset`. The field sends `PUT /live/detect-every` on Enter or when it
+loses focus, unless it holds the interval in use. A refused or failed write shows a notice with the
+service's `error`, or its status where it sent none. That notice stays until the next write, not
+only until the next answer, and a refused interval puts the one in use back in the field. The camera
+path, with or without an archive, is as it was, and is the
 cloud page's: a service page always hands in the service (#381). The source's `open()` error is still shown
 either way, in the words that fit who failed.
 
@@ -966,8 +972,9 @@ the page to be wrong about what it is watching.
 
 **`liveContract.ts` is the only file that names the wire.** The paths, the part names (`json` and
 `frame`), the field names, the version, the five-second timeout, and the methods, headers and
-refusal statuses an archive is written back with (#333), and the align's request and refusal
-fields (#410) are there, and `readLatest` is one
+refusal statuses an archive is written back with (#333), the align's request and refusal
+fields (#410), and the delays reset and the detector interval write (rails49/occupancy-service#188)
+are there, and `readLatest` is one
 function over `response.formData()` — the browser already has a multipart parser, and the hand-rolled
 one in rails49/control#950 exists only because WebKit refused that type there. If `formData()` turns
 out to fail on a real iPhone (#331's human step) that function is the one place that changes. It

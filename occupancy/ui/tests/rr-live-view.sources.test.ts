@@ -792,7 +792,7 @@ describe('rr-live-view with sources of its own', () => {
         // Details first, as #332 put it there; Freeze is the second button of
         // the same bar, where the recorder stands in local mode.
         const bar = [...el.shadowRoot!.querySelectorAll('.details-bar button')];
-        expect(bar.map(b => b.textContent!.trim())).toEqual(['Details', 'Freeze']);
+        expect(bar.map(b => b.textContent!.trim())).toEqual(['Details', 'Freeze', 'Reset']);
 
         const turns = source.asked;
         freeze(el)!.click();
@@ -875,6 +875,156 @@ describe('rr-live-view with sources of its own', () => {
         await el.updateComplete;
 
         expect(sent).toEqual([]);
+      });
+    });
+
+    describe('Reset and the detector interval (rails49/occupancy-service#188)', () => {
+      const button = (el: RRLiveView, label: string) =>
+        [...el.shadowRoot!.querySelectorAll('button')].find(b => b.textContent!.trim() === label);
+      const interval = (el: RRLiveView) =>
+        el.shadowRoot!.querySelector<HTMLInputElement>('.details-bar input');
+      const notices = (el: RRLiveView) =>
+        [...el.shadowRoot!.querySelectorAll('.notice')].map(n => n.textContent!.replace(/\s+/g, ' ').trim());
+      const detector = (every_s?: number): ServiceDetails => ({
+        detector: every_s === undefined ? { state: 'ok' } : { state: 'ok', every_s },
+      });
+
+      let written: { url: string; init: RequestInit }[];
+      let answer: () => Response;
+
+      beforeEach(() => {
+        written = [];
+        answer = () => new Response(null, { status: 204 });
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (url: string, init: RequestInit) => {
+            written.push({ url, init });
+            return answer();
+          })
+        );
+      });
+
+      afterEach(() => vi.unstubAllGlobals());
+
+      /** Type `value` into the interval field, as a person does: focus first. */
+      function type(el: RRLiveView, value: string) {
+        const input = interval(el)!;
+        input.focus();
+        input.value = value;
+        return input;
+      }
+
+      it('Reset sends the reset request', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => source.asked > 0);
+
+        button(el, 'Reset')!.click();
+        await waitFor(el, () => written.length > 0);
+
+        expect(written).toHaveLength(1);
+        expect(written[0].url).toBe('/live/delays/reset');
+        expect(written[0].init.method).toBe('POST');
+      });
+
+      it('shows the interval the service is using now', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        expect(interval(el)!.value).toBe('10');
+
+        source.say({ src: 'blob:two', details: detector(2.5) });
+        await waitFor(el, () => interval(el)!.value === '2.5');
+        expect(interval(el)!.value).toBe('2.5');
+      });
+
+      it('sends the entered seconds on Enter', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        type(el, '2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await waitFor(el, () => written.length > 0);
+
+        // Enter takes the focus off the field, and that blur sends nothing more.
+        expect(written).toHaveLength(1);
+        expect(written[0].url).toBe('/live/detect-every');
+        expect(written[0].init.method).toBe('PUT');
+        expect(JSON.parse(written[0].init.body as string)).toEqual({ seconds: 2 });
+      });
+
+      it('sends the entered seconds on blur', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        type(el, '0.5').blur();
+        await waitFor(el, () => written.length > 0);
+
+        expect(written.map(w => w.url)).toEqual(['/live/detect-every']);
+        expect(JSON.parse(written[0].init.body as string)).toEqual({ seconds: 0.5 });
+      });
+
+      it('sends nothing when the field leaves with the interval in use', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        type(el, '10').blur();
+        await waitFor(el, () => source.asked > 3);
+
+        expect(written).toEqual([]);
+      });
+
+      it('is hidden without a detector, with one that failed, and without `every_s`', async () => {
+        const cases: (ServiceDetails | undefined)[] = [
+          undefined,
+          {},
+          { detector: { state: 'failed' } },
+          detector(),
+        ];
+        for (const details of cases) {
+          const source = fakeService([{ src: 'blob:one', ...(details ? { details } : {}) }]);
+          const el = await mount(source);
+          await waitFor(el, () => source.asked > 1);
+
+          expect(interval(el), JSON.stringify(details)).to.be.null;
+          // Reset stands whatever the detector is.
+          expect(button(el, 'Reset')).to.not.be.undefined;
+        }
+      });
+
+      it("shows the service's reason for a refused interval, and keeps it over the next answers", async () => {
+        answer = () => jsonAnswer({ error: 'detector/none' }, 409);
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => interval(el) !== null);
+
+        type(el, '2').blur();
+        await waitFor(el, () => notices(el).some(n => n.includes('detector/none')));
+        const turns = source.asked;
+        await waitFor(el, () => source.asked > turns + 2);
+
+        expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
+        // The field goes back to the interval in use.
+        expect(interval(el)!.value).toBe('10');
+      });
+
+      it("shows the service's reason for a refused reset, and clears it when a write takes", async () => {
+        answer = () => new Response(null, { status: 403 });
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => source.asked > 0);
+
+        button(el, 'Reset')!.click();
+        await waitFor(el, () => notices(el).some(n => n.includes('403')));
+        expect(notices(el).filter(n => n.includes('403'))).toHaveLength(1);
+
+        answer = () => new Response(null, { status: 204 });
+        button(el, 'Reset')!.click();
+        await waitFor(el, () => !notices(el).some(n => n.includes('403')));
+        expect(notices(el)).toEqual([]);
       });
     });
 

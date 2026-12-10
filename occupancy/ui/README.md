@@ -1628,6 +1628,13 @@ against it would be this page second-guessing the judgement it is only relaying.
   record a moment the service has just said it cannot see. Nothing here judges or records the add,
   and the camera path has no Freeze — the editor's camera button is that path, and on a service
   page it adds the service's next frame ([#381]).
+* **Reset and the detector interval** (rails49/occupancy-service#188). In service mode **Reset**
+  follows Freeze and sends `POST /live/delays/reset`, which starts a new period of service delays.
+  Beside it a **Detector every … s** field shows `detector.every_s` from the last answer, and is
+  absent unless `detector` is `ok` with `every_s`. Enter, or leaving the field, sends
+  `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing.
+  A refused or failed write shows a notice with the service's `error`, or its status, until the next
+  write, and a refused interval puts the one in use back in the field.
 * **Details** ([#332]): in service mode a Details button stands where the recorder does in local
   mode. It is closed each time the view opens. While it is open, `rr-service-details` sits below the
   viewer with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as
@@ -1849,12 +1856,14 @@ a field, a method or a header of it.
 | `putArchiveFile`, `deleteArchiveFile` | `PUT` and `DELETE` one file, with `If-Match` ([#333]) |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
 | `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
+| `resetDelays(base?)`, `putDetectEvery(seconds, base?)` | `POST <base>/delays/reset` and `PUT <base>/detect-every` with `{"seconds": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
 | `findService(base?)` | The service check: the manifest `Response` where this origin serves a service, else `null` |
 | `readLatest(response)` | One answer: `{ payload, frame, details }`, with `frame` `null` for an answer with only the `json` part. Throws `LiveError` |
 | `parsePayload(data)`, `l0AgeMs(payload)` | The JSON part validated field by field, and the L0 age in the service's own clock |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
+| `LiveDetector` | `detector`: `ok`, with `every_s` where the service sent it, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0 drops `detector` (rails49/occupancy-service#188) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a
@@ -1867,8 +1876,8 @@ archive is loaded ([#333]). **Only a JSON content type counts**: the cloud copy 
 every unknown path with 200 `text/html`, so `response.ok` alone would find a service on a static
 host. Any other answer, and any network failure, is "no service", with no toast.
 
-**A write carries a `Blob` body** so the request has a `Content-Length`: a service following
-`LIVE.md` answers 411 without one. Each path segment is percent-encoded, so an image named with a
+**An archive write carries a `Blob` body**, and the interval write a string, so the request has a
+`Content-Length`: a service following `LIVE.md` answers 411 without one. Each path segment is percent-encoded, so an image named with a
 space or a `#` addresses the file it names.
 
 **`readLatest` uses `response.formData()`.** The browser already has a multipart parser; the

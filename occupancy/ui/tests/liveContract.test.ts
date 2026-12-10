@@ -400,6 +400,7 @@ describe('the optional fields (#332)', () => {
         drift: { count: 95, max_ms: 96, median_ms: 52 },
       },
     },
+    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', every_s: 10 },
   };
 
   const PATCHES = [
@@ -417,6 +418,7 @@ describe('the optional fields (#332)', () => {
     expect(details.camera).toEqual(DETAILED.camera);
     expect(details.drift).toEqual(DETAILED.drift);
     expect(details.delays).toEqual(DETAILED.delays);
+    expect(details.detector).toEqual({ state: 'ok', every_s: 10 });
     expect(details.last_messages!.get('Soccupied01')).toEqual(
       new Map([
         ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
@@ -510,6 +512,9 @@ describe('the optional fields (#332)', () => {
       ['delays', { ...DETAILED.delays, by_load: [] }],
       ['delays', { ...DETAILED.delays, by_load: { neither: { count: 1, max_ms: 5 } } }],
       ['delays', { ...DETAILED.delays, by_load: { drift: { count: -1, max_ms: 5, median_ms: 5 } } }],
+      ['detector', { ...DETAILED.detector, every_s: 0 }],
+      ['detector', { ...DETAILED.detector, every_s: '10' }],
+      ['detector', { state: 'loading' }],
     ];
     for (const [field, value] of wrong) {
       warned.mockClear();
@@ -529,6 +534,15 @@ describe('the optional fields (#332)', () => {
     const by_load = { detector: { count: 3, max_ms: 120, median_ms: 70 }, both: { count: 1, max_ms: 1, median_ms: 1 } };
     const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, by_load } }));
     expect(details.delays!.by_load).toEqual({ detector: { count: 3, max_ms: 120, median_ms: 70 } });
+  });
+
+  it('reads a detector with no `every_s`, and one that failed', async () => {
+    const ok = { state: 'ok', engine: 'openvino', device: 'CPU' };
+    const failed = { state: 'failed', reason: 'no model file' };
+    expect((await readLatest(multipartAnswer({ ...BARE, detector: ok }))).details.detector).toEqual({ state: 'ok' });
+    expect((await readLatest(multipartAnswer({ ...BARE, detector: failed }))).details.detector).toEqual({
+      state: 'failed',
+    });
   });
 
   it('reads an empty `slowest`', async () => {

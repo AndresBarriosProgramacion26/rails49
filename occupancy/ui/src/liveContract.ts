@@ -3,7 +3,8 @@
  * `LIVE.md` states (#331). It is the only file here that names a path, a part,
  * a field, a method or a header of the contract. `occupancyService.ts` runs the
  * loop over it, `serviceArchive.ts` opens and saves the archive over it (#333),
- * `serviceAlign.ts` aligns a frame over it (#410), and `rr-app` runs
+ * `serviceAlign.ts` aligns a frame over it (#410), `rr-live-view` resets the
+ * service delays and sets the detector's interval over it, and `rr-app` runs
  * {@link findService}.
  *
  * {@link readLatest} throws a {@link LiveError} naming what was wrong with an
@@ -141,6 +142,12 @@ export interface LiveDelays {
   readonly by_load: Readonly<Partial<Record<LiveLoad, LiveLoadRow>>>;
 }
 
+/**
+ * `detector`: whether the detector loaded, and while it did, `every_s`, the
+ * seconds it waits after each run, where the service sends it.
+ */
+export type LiveDetector = { readonly state: 'ok'; readonly every_s?: number } | { readonly state: 'failed' };
+
 /** One message a profile last published for a sensor. `time` is the service's clock. */
 export interface LiveMessage {
   readonly message: string | Readonly<Record<string, unknown>>;
@@ -166,6 +173,7 @@ export interface LiveDetails {
   /** Sensor id to profile name to its last message. */
   readonly last_messages?: ReadonlyMap<string, ReadonlyMap<string, LiveMessage>>;
   readonly delays?: LiveDelays;
+  readonly detector?: LiveDetector;
 }
 
 /** A `latest` answer: the JSON part, and the frame where there was one. */
@@ -345,7 +353,8 @@ export function deleteArchiveFile(base: string, name: string, etag: string): Pro
 
 /**
  * The rule a refusal names, from the answer's `error` field, or `null` where
- * the body is not JSON or carries no such field.
+ * the body is not JSON or carries no such field. Read for a refused save and
+ * for the live view's refused writes.
  *
  * The field is the service's own words, quoted rather than interpreted: this
  * page cannot know which rules a service holds its archive to.
@@ -371,6 +380,24 @@ export function postAlign(base: string, frame: Blob): Promise<Response> {
     method: 'POST',
     headers: { 'Content-Type': 'image/jpeg' },
     body: frame,
+  });
+}
+
+/** `POST <base>/delays/reset`: a new period of `delays` starts. A 204 is success. */
+export function resetDelays(base: string = LIVE_BASE): Promise<Response> {
+  return fetch(`${base}/delays/reset`, { method: 'POST' });
+}
+
+/**
+ * `PUT <base>/detect-every`: the detector waits `seconds` after each run, until
+ * the service restarts. A 204 is success. The body is a string, so the request
+ * carries a `Content-Length`.
+ */
+export function putDetectEvery(seconds: number, base: string = LIVE_BASE): Promise<Response> {
+  return fetch(`${base}/detect-every`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seconds }),
   });
 }
 
@@ -493,6 +520,7 @@ const OPTIONAL_FIELDS: {
   drift: parseDrift,
   last_messages: value => mapOf(value, profiles => mapOf(profiles, parseMessage)),
   delays: parseDelays,
+  detector: parseDetector,
 };
 
 /**
@@ -612,6 +640,16 @@ function parseDelays(value: unknown): LiveDelays | undefined {
     byLoad[load] = row;
   }
   return { since, count: frames, max_ms: max, median_ms: median, mean_ms: mean, slowest, by_load: byLoad };
+}
+
+/** Only `state` and `every_s` are read. `every_s` is a number above 0. */
+function parseDetector(value: unknown): LiveDetector | undefined {
+  if (!isRecord(value)) return undefined;
+  if (value.state === 'failed') return { state: 'failed' };
+  if (value.state !== 'ok') return undefined;
+  const { every_s: every } = value;
+  if (every === undefined) return { state: 'ok' };
+  return finite(every) && every > 0 ? { state: 'ok', every_s: every } : undefined;
 }
 
 const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;
