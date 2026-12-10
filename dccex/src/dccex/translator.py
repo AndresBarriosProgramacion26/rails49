@@ -139,9 +139,12 @@ CLOCK = "tc49/layout/state/clock"
 and cleared when another is (control ADR-0090)."""
 
 CV_ASKED = "tc49/layout/cv_asked"
+"""A CV request (rails49/control#1612). An event: a request is not a desired
+value, is not held and is never sent again."""
+
 CV_ANSWERED = "tc49/layout/cv_answered"
-"""A CV request and its answer (rails49/control#1612). Both are events: a
-request is not a desired value, is not held and is never sent again."""
+"""The answer to a CV request (rails49/control#1612), an event like the
+request."""
 
 CV_LIMIT_S = 10.0
 """How long a programming command may go without a reply before its request
@@ -700,12 +703,10 @@ class DccEx:
         sent = self._cv_sent
         if sent is None or (told.number, told.cv) != (sent.number, sent.request.cv):
             return
-        self._cv_sent = None
         if 0 <= told.value <= commands.VALUE_MAX:
-            self._cv_answer(sent.request, {"value": told.value})
+            self._cv_ended(sent, {"value": told.value})
         else:
-            self._cv_failed(sent.request, _cv_failure(sent.request, told.value))
-        self._cv_next()
+            self._cv_ended(sent, {"failed": _cv_failure(sent.request, told.value)})
 
     def _cv_refused(self) -> None:
         """An `<X>`, which fails the outstanding command. It cannot be told
@@ -714,9 +715,7 @@ class DccEx:
         sent = self._cv_sent
         if sent is None:
             return
-        self._cv_sent = None
-        self._cv_failed(sent.request, "the station refused the command")
-        self._cv_next()
+        self._cv_ended(sent, {"failed": "the station refused the command"})
 
     def _cv_overdue(self) -> None:
         """Fail the outstanding command where it has had no reply within the
@@ -724,10 +723,16 @@ class DccEx:
         sent = self._cv_sent
         if sent is None or self._now() - sent.at < self._cv_limit_s:
             return
-        self._cv_sent = None
-        self._cv_failed(
-            sent.request, f"no reply from the station within {self._cv_limit_s:g} s"
+        self._cv_ended(
+            sent,
+            {"failed": f"no reply from the station within {self._cv_limit_s:g} s"},
         )
+
+    def _cv_ended(self, sent: Sent, said: Payload) -> None:
+        """End the outstanding command `sent` with the answer `said`, and send
+        the next."""
+        self._cv_sent = None
+        self._cv_answer(sent.request, said)
         self._cv_next()
 
     def _cv_lost(self) -> None:
@@ -1632,12 +1637,15 @@ CV_READ_FAILED = {
     replies.NO_CURRENT: "the programming track cannot measure current",
     replies.NO_TRACK: "the station has no programming track",
 }
+"""Why a read on the programming track failed, by the value its reply
+carried."""
+
 CV_WRITE_FAILED = (
     "the write was not acknowledged: no acknowledgement from the locomotive,"
     " no programming track, or a programming track that cannot measure current"
 )
-"""Why a programming command failed, by the value its reply carried. A write
-fails with `-1` whatever the cause, so its text names all three."""
+"""Why a write on the programming track failed. A write fails with `-1`
+whatever the cause, so the text names all three."""
 
 
 def _cv_failure(request: CvRequest, value: int) -> str:
