@@ -7,10 +7,14 @@ in. The `<…>` syntax is this app's private business and appears nowhere else
 in the repository (control ADR-0043);
 [docs/dccex/README.md](../../docs/dccex/README.md) is where it is written down.
 
-Three of the seven functions answer `None`. A value this app cannot put on a
+The three CV commands a request on `tc49/layout/cv_asked` becomes are here
+too: a read and a write on the programming track, and a write on the main.
+
+Six of the eleven functions answer `None`. A value this app cannot put on a
 wire — a position that is neither `closed` nor `thrown`, an aspect no head
-here is wired for, a function value the station's binary `<F>` cannot express
-— sends **nothing** rather than something near it: a translator that guessed
+here is wired for, a function value the station's binary `<F>` cannot express,
+a CV number or value the station cannot take — sends **nothing** rather than
+something near it: a translator that guessed
 would move a turnout the layout did not ask for, and a faked action is worse
 than silence, which is the same rule that keeps a commanded position from
 being echoed back as a measured one (control ADR-0022, control ADR-0050).
@@ -210,6 +214,67 @@ def clock(time: int, speed_up: float) -> bytes:
     """
     rate = min(max(round(speed_up), 1), RATE_MAX)
     return f"<JC {time // 60} {rate}>".encode()
+
+
+ADDRESS_MAX = 10239
+"""The highest locomotive address the station takes
+(rails49/CommandStation-EX `DCCEXParser.cpp`)."""
+
+CV_MAX = 1024
+VALUE_MAX = 255
+"""A CV's number runs from 1 to `CV_MAX`, its value from 0 to `VALUE_MAX`."""
+
+CV_ID = 32000
+"""The first of the two numbers a programming command carries and its reply
+repeats. It is this app's own, the same number as `STASH_ID`, and fixed: a
+reply with another first number is another client's."""
+
+CV_NUMBERS = 32767
+"""The second of the two numbers runs from 1 to this and starts again at 1.
+The station reads a parameter as a 16-bit signed number."""
+
+
+def cv_number_after(last: int) -> int:
+    """The second number after `last`, `0` being the one held before any
+    command was sent."""
+    return last % CV_NUMBERS + 1
+
+
+def cv_read(cv: int, number: int) -> bytes | None:
+    """A read on the programming track: `<R cv 32000 number>`."""
+    if not 1 <= cv <= CV_MAX or not 1 <= number <= CV_NUMBERS:
+        return None
+    return f"<R {cv} {CV_ID} {number}>".encode()
+
+
+def cv_write(cv: int, value: int, number: int) -> bytes | None:
+    """A write on the programming track: `<W cv value 32000 number>`.
+
+    Always four parameters. The station takes its busy flag before it counts
+    them, so a `<W>` with three, or five or more, is refused with the flag
+    still set, and every programming command after it is refused until the
+    station restarts (`DCCEXParser.cpp`).
+    """
+    if (
+        not 1 <= cv <= CV_MAX
+        or not 0 <= value <= VALUE_MAX
+        or not 1 <= number <= CV_NUMBERS
+    ):
+        return None
+    return f"<W {cv} {value} {CV_ID} {number}>".encode()
+
+
+def cv_write_main(addr: str, cv: int, value: int) -> bytes | None:
+    """A write on the main to the locomotive at `addr`: `<w addr cv value>`.
+
+    The station checks none of the three: address `0` is the broadcast
+    address, a CV over 1024 wraps and the value is cut to a byte, so this is
+    where each stops.
+    """
+    address = _number(addr, ADDRESS_MAX, least=1)
+    if address is None or not 1 <= cv <= CV_MAX or not 0 <= value <= VALUE_MAX:
+        return None
+    return f"<w {address} {cv} {value}>".encode()
 
 
 def _number(addr: str, most: int, *, least: int) -> int | None:

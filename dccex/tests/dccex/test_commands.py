@@ -124,3 +124,49 @@ def test_the_fast_clock_rate_is_rounded_into_what_the_station_holds() -> None:
     assert commands.clock(0, 0.4) == b"<JC 0 1>"
     assert commands.clock(0, 100) == b"<JC 0 63>"
     assert commands.clock(0, 2.6) == b"<JC 0 3>"
+
+
+# -- CV requests (#431) ---------------------------------------------------
+
+
+def test_a_cv_command_carries_the_two_numbers_the_station_repeats() -> None:
+    """A read and a write on the programming track carry `32000` and a
+    second number, which the reply repeats. A write on the main has no
+    reply and carries neither."""
+    assert commands.cv_read(8, 1) == b"<R 8 32000 1>"
+    assert commands.cv_write(5, 84, 2) == b"<W 5 84 32000 2>"
+    assert commands.cv_write_main("11", 5, 84) == b"<w 11 5 84>"
+
+
+def test_the_edges_of_a_cv_command_build() -> None:
+    assert commands.cv_read(1024, 32767) == b"<R 1024 32000 32767>"
+    assert commands.cv_write(1, 0, 1) == b"<W 1 0 32000 1>"
+    assert commands.cv_write(1, 255, 1) == b"<W 1 255 32000 1>"
+    assert commands.cv_write_main("1", 1, 0) == b"<w 1 1 0>"
+    assert commands.cv_write_main("10239", 1024, 255) == b"<w 10239 1024 255>"
+
+
+def test_a_number_the_station_cannot_take_sends_nothing() -> None:
+    """A CV outside 1 to 1024, a value outside 0 to 255, a second number
+    outside 1 to 32767, and an address that is not a decimal number from 1
+    to 10239."""
+    assert commands.cv_read(0, 1) is None
+    assert commands.cv_read(1025, 1) is None
+    assert commands.cv_read(8, 0) is None
+    assert commands.cv_read(8, 32768) is None
+    assert commands.cv_write(5, -1, 1) is None
+    assert commands.cv_write(5, 256, 1) is None
+    assert commands.cv_write(0, 1, 1) is None
+    assert commands.cv_write_main("0", 5, 84) is None
+    assert commands.cv_write_main("10240", 5, 84) is None
+    assert commands.cv_write_main("LT3", 5, 84) is None
+    assert commands.cv_write_main("3/2", 5, 84) is None
+    assert commands.cv_write_main("", 5, 84) is None
+    assert commands.cv_write_main("11", 5, 256) is None
+    assert commands.cv_write_main("11", 1025, 1) is None
+
+
+def test_the_second_number_counts_from_1_to_32767_and_starts_again() -> None:
+    assert commands.cv_number_after(0) == 1
+    assert commands.cv_number_after(1) == 2
+    assert commands.cv_number_after(32767) == 1
