@@ -30,6 +30,7 @@ _KILL_WAIT = 1.0  # Seconds to wait for a killed ffmpeg, which may be stuck in a
 _RATE_WINDOW = 2.0  # Seconds of arrivals the capture rate is measured over.
 _POLL = 0.05  # Seconds between looks at the pipe, the hang limit and stop().
 _FRAME_POLL = 0.01  # Seconds between looks for a new frame.
+_ARRIVALS_KEPT = 1000  # Frames whose arrival is kept: over 30 s at 30 fps.
 _READ_SIZE = 1 << 16
 _SOI, _EOI, _SOS = 0xD8, 0xD9, 0xDA
 UNDECODABLE = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
@@ -259,6 +260,8 @@ class Capture:
         self._queues: list[queue.SimpleQueue[Frame]] = []
         self._next_id = 1
         self._arrivals = Rate(_RATE_WINDOW)
+        # The id and arrival of each of the newest frames, oldest first. Ids are consecutive.
+        self._arrived: deque[tuple[int, datetime]] = deque(maxlen=_ARRIVALS_KEPT)
         self._last_arrival: float | None = None
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
@@ -292,6 +295,14 @@ class Capture:
         """The newest frame, however old. None before the first one."""
         with self._lock:
             return self._latest
+
+    def arrival_after(self, frame_id: int) -> datetime | None:
+        """When the first frame after ``frame_id`` arrived, or the oldest frame kept when that one
+        is no longer kept. None with no newer frame."""
+        with self._lock:
+            if not self._arrived or frame_id >= self._arrived[-1][0]:
+                return None
+            return self._arrived[max(frame_id + 1 - self._arrived[0][0], 0)][1]
 
     @contextmanager
     def every_frame(self) -> Iterator[tuple[Frame | None, queue.SimpleQueue[Frame]]]:
@@ -391,6 +402,7 @@ class Capture:
             if size is not None:
                 self._frame_size = size
             self._latest = Frame(jpeg, self._next_id, arrived_at)
+            self._arrived.append((self._next_id, arrived_at))
             for frames in self._queues:
                 frames.put(self._latest)
             self._next_id += 1

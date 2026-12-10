@@ -41,7 +41,7 @@ A binary part needs its `filename` because of `response.formData()`: without one
 ### Query parameters
 
 - `?patches=1` asks for the patch parts. A service that does not offer patches ignores it.
-- `?times=1` asks for `times`, the service time of each frame scored in the last 2 s. A service that does not offer them ignores it.
+- `?times=1` asks for `times`, the service delay of each frame scored in the last 2 s. A service that does not offer them ignores it.
 - `?after=<frame id>` waits up to about 1 s for a frame newer than that one, then answers with what it has.
 
 They work together: `latest?after=<frame id>&patches=1&times=1`.
@@ -86,7 +86,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | `patches` | object | Sensor id to the name of a part in this answer, such as `patch-0`, a different part for each sensor. A sensor with no patch has no entry. Sent only in answer to `?patches=1`. |
 | `changes` | object | Sensor id to the count of [L1 changes](GLOSSARY.md#l1-change), an integer from 0. |
 | `timings` | object | How fast the service works. See [Timings](#timings). |
-| `times` | object | Frame id to that frame's service time in ms, a number from 0: one entry for each frame scored in the [window](#timings), whether or not a frame is served. A key has the form of `frame_id`. `service_delay_ms` is the mean of these times. A reader that pools several answers counts each frame id once. Sent only in answer to `?times=1`. |
+| `times` | object | Frame id to that frame's service delay in ms, a number from 0: one entry for each frame scored in the [window](#timings), whether or not a frame is served. A key has the form of `frame_id`. `service_delay_ms` is the mean of these delays. A reader that pools several answers counts each frame id once. Sent only in answer to `?times=1`. |
 | `camera` | object | Any of `state` (`ok` or `lost`), `rate_fps` and `frame_age_ms`, the last two numbers from 0, and what the camera is. See [Camera](#camera). |
 | `drift` | object | How the camera has moved, from its own sampled frame. See [Drift](#drift). |
 | `last_messages` | object | Sensor id to profile name to `{ message, time }`: the last message that profile published for that sensor, and when. A sensor or a profile with nothing published has no entry. `message` is an object, the payload as sent in JSON. `time` has the form of `captured_at`. |
@@ -95,13 +95,15 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 
 Each field of `timings` is optional, and each is a number from 0. All but the detector's are over the classifier's results of the last 2 s, the window, whether or not a frame is served. A time from a frame reaching the service counts from when it reached the service's own process.
 
+A frame's wait starts when the first frame after the one the classifier took before it reached the service. That is the frame itself unless the classifier skipped frames while it was busy, so the wait for the loop is counted. The first frame taken after the service starts, after a pause for track power, or after the camera comes back waits from its own arrival.
+
 | Field | Meaning |
 | :--- | :--- |
 | `rate_fps` | Results per second over the window. |
-| `capture_ms` | The mean time from a frame reaching the service to the classifier taking it. |
+| `capture_ms` | The mean time from the start of a frame's wait to the classifier taking it. |
 | `decode_ms`, `cut_ms`, `classify_ms` | The mean time to decode a frame, to cut its patches and to classify them. `cut_ms` and `classify_ms` count only frames that were classified. |
 | `sensors` | An integer: the sensors scored on the newest frame scored in the window. A sensor outside the frame is not scored. |
-| `service_delay_ms` | The mean time from a frame reaching the service to its L1 being ready to send, over every frame scored in the window. |
+| `service_delay_ms` | The mean service delay, from the start of a frame's wait to its L1 being ready to send, over every frame scored in the window. The stage times of a frame add up to its service delay. |
 | `service_spread_ms` | The 95th percentile of those times less their 5th, 0 for one frame. |
 | `report_delay_ms` | The mean of the camera's measured delay plus `service_delay_ms`. |
 | `spread_ms` | Each of those times is added to each sample of the camera's measured delay. This is the 95th percentile of the sums less their 5th. |

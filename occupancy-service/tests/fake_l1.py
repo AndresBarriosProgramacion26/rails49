@@ -91,12 +91,13 @@ def write_archive(
 class FakeSource:
     """A capture source a test drives by hand. Each frame it is shown gets the next id, and reached
     the service ``age_ms`` before it is shown. ``queues`` holds one queue per reader inside
-    ``every_frame()``."""
+    ``every_frame()``, and ``frames`` every frame shown."""
 
     def __init__(self) -> None:
         self.state: Any = "ok"
         self.next_id = 1
         self.frame: Frame | None = None
+        self.frames: list[Frame] = []
         self.queues: list[queue.SimpleQueue[Frame]] = []
         self.model: str | None = None
         self.usb_id: str | None = None
@@ -106,6 +107,7 @@ class FakeSource:
         arrived_at = datetime.now(UTC) - timedelta(milliseconds=age_ms)
         self.frame = Frame(jpeg() if data is None else data, self.next_id, arrived_at)
         self.next_id += 1
+        self.frames.append(self.frame)
         for frames in self.queues:
             frames.put(self.frame)
         return self.frame
@@ -122,6 +124,9 @@ class FakeSource:
 
     def latest(self) -> Frame | None:
         return self.frame
+
+    def arrival_after(self, frame_id: int) -> datetime | None:
+        return next((f.arrived_at for f in self.frames if f.id > frame_id), None)
 
     def status(self) -> CaptureStatus:
         return CaptureStatus(

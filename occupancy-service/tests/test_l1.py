@@ -440,6 +440,90 @@ def test_a_slow_scorer_takes_the_newest_frame(tmp_path: Path) -> None:
     assert scorer.calls == 2
 
 
+def test_a_skipped_frame_lengthens_service_delay_and_capture_by_its_wait(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    scorer = FakeScorer({"s1": 0.9}, release)
+
+    try:
+        with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+            assert scorer.started.acquire(timeout=5)
+            source.show(age_ms=1000)  # Skipped: it arrives while the first frame is scored.
+            newest = source.show()
+            release.set()
+            served(loop, newest)
+            stats = loop.stats()
+    finally:
+        release.set()
+
+    first, second = stats.service_ms
+    assert first < 500
+    assert 1000 <= second < 1500
+    # The mean of the two results' capture times: about 0 ms and about 1000 ms.
+    assert stats.capture_ms is not None and 500 <= stats.capture_ms < 750
+
+
+def test_a_frame_taken_with_none_skipped_waits_from_its_own_arrival(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    first = source.show(age_ms=1000)
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        served(loop, first)
+        served(loop, source.show())
+        stats = loop.stats()
+
+    first, second = stats.service_ms
+    assert 1000 <= first < 1500  # The first result after start waits from its own frame.
+    assert second < 500
+
+
+def test_the_first_result_after_the_camera_comes_back_waits_from_its_own_frame(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    scorer = FakeScorer({"s1": 0.9}, release)
+
+    try:
+        with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+            assert scorer.started.acquire(timeout=5)
+            source.show(age_ms=1000)  # Skipped, before the camera is lost.
+            source.state = "lost"
+            loop.latest()
+            source.state = "ok"
+            loop.latest()
+            newest = source.show()
+            release.set()
+            served(loop, newest)
+            stats = loop.stats()
+    finally:
+        release.set()
+
+    assert stats.service_ms[-1] < 500
+
+
+def test_the_first_result_after_a_pause_waits_from_its_own_frame(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    frame = source.show()
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        served(loop, frame)
+        loop.pause(True)
+        source.show(age_ms=1000)  # Never taken: it arrives during the pause.
+        newest = source.show()
+        loop.pause(False)
+        served(loop, newest)
+        stats = loop.stats()
+
+    assert stats.service_ms[-1] < 500
+
+
 def test_a_results_frame_id_and_l1_come_from_one_frame(tmp_path: Path) -> None:
     class ByBrightness(FakeScorer):
         """Scores a sensor by the frame it was handed: white is occupied, black is clear."""

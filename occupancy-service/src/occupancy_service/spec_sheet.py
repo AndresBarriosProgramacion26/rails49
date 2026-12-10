@@ -191,7 +191,7 @@ def _round_trip(url: str) -> float:
 
 
 def _latest(base: str) -> dict[str, Any]:
-    """The JSON part of ``latest``, with the service time of each frame in its window."""
+    """The JSON part of ``latest``, with the service delay of each frame in its window."""
     request = urllib.request.Request(f"{base}/latest?times=1")
     with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:
         head = f"Content-Type: {response.headers['Content-Type']}\r\n\r\n".encode()
@@ -324,7 +324,7 @@ def _bench(bench: dict[str, Any] | None, rate: float | None) -> list[str]:
 def _running(readings: list[dict[str, Any]], samples: list[float] | None) -> list[str]:
     """The running service over ``readings`` of ``latest``. A frame in two readings counts once.
     ``samples`` are the camera's delays, and a report delay is one of them plus one frame's
-    service time. With ``samples`` None, there is no report delay."""
+    service delay. With ``samples`` None, there is no report delay."""
     timings = [r.get("timings", {}) for r in readings]
     by_frame: dict[str, float] = {}
     for answer in readings:

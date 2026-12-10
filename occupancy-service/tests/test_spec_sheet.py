@@ -2,6 +2,7 @@
 
 import re
 import sys
+import threading
 import types
 import urllib.error
 from datetime import date
@@ -9,9 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_l1 import HEIGHT, WIDTH, FakeScorer, FakeSource, wait_for, write_archive
 from stub import Stub, answer, serving
 
 from occupancy_service import spec_sheet
+from occupancy_service.capture import Mode
+from occupancy_service.l1 import L1Loop, L1Settings
+from occupancy_service.server import LiveServer, ServerSettings
+from occupancy_service.setup import Processor
 from occupancy_service.spec_sheet import finish_sheet, write_sheet
 
 # 99 delays of 80 to 178 ms: mean 129, 5th percentile 84.9, 95th 173.1. One flip of the 100
@@ -214,6 +220,40 @@ def test_the_sheet_holds_the_running_service_over_its_readings(tmp_path: Path) -
     # 6039 sums, 270 are below 129 ms and 369 above 220 ms, so those are the 5th and 95th
     # percentile.
     assert "| Report delay | 181.0 ms | 91.0 ms | 6039 | 678.0 ms |" in service
+
+
+def test_the_sheet_reads_a_skipped_frames_wait_from_the_running_service(tmp_path: Path) -> None:
+    """The service itself, with the L1 loop's fake frame source and scorer: the second frame
+    waited behind one the loop skipped while it scored the first."""
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source, release = FakeSource(), threading.Event()
+    source.model, source.usb_id = "HD Pro Webcam C920", "046d:082d"
+    source.mode_asked = Mode(WIDTH, HEIGHT, 25)
+    scorer = FakeScorer({"s1": 0.9}, release)
+    loop = L1Loop(L1Settings(archive), source, scorer)
+    server = LiveServer(
+        ServerSettings(port=0), loop, processor=Processor("Cortex-A72"), setup=tmp_path / "setup"
+    )
+    loop.start()
+    server.start()
+    try:
+        source.show()
+        assert scorer.started.acquire(timeout=5)
+        source.show(age_ms=1000)  # Skipped: it arrives while the first frame is scored.
+        newest = source.show()
+        release.set()
+        wait_for(lambda: loop.latest().frame == newest)
+        base = f"http://127.0.0.1:{server.port}/live"
+        path = finish_sheet(base, None, None, tmp_path, None, lambda _: None, window=1)
+    finally:
+        release.set()
+        server.stop()
+        loop.stop()
+
+    service = section(path.read_text(), "Running service")
+    found = re.search(r"\| Service delay \| .+ \| 2 \| ([0-9.]+) ms \|", service)
+    assert found is not None
+    assert 1000 <= float(found[1]) < 1500
 
 
 def test_a_service_that_gives_no_times_has_no_delay_on_the_sheet(tmp_path: Path) -> None:

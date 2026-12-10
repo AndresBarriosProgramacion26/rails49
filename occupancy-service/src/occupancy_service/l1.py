@@ -9,6 +9,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -163,12 +164,15 @@ class DetectorState:
 
 @dataclass(frozen=True)
 class L1Stats:
-    """The results of the last 2 s: their mean stage times in milliseconds, the service times of
+    """The results of the last 2 s: their mean stage times in milliseconds, the service delays of
     those that were scored, the sensors scored on the newest of those, and their rate; with the
     camera and the count of L1 changes per sensor.
 
-    ``capture_ms`` runs from the frame reaching the service to the loop taking it. A service time
-    runs from the frame reaching the service to its L1 being ready to send. ``service_ms`` holds
+    A result's wait starts when the first frame after the one the loop took before it reached the
+    service: its own frame unless the loop skipped some. The first result after start, after a
+    pause or after the camera comes back waits from its own frame. ``capture_ms`` runs from the
+    start of the wait to the loop taking the frame, and the service delay from there to its L1
+    being ready to send, so the stage times add up to the service delay. ``service_ms`` holds
     one per scored result, oldest first, and ``service_frames`` the ``Frame.id`` of each. A result
     is scored when the scorer ran on its frame. A stage time is None with no result in the
     window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when no result in it was scored.
@@ -220,6 +224,10 @@ class CaptureSource(FrameSource, Protocol):
     """Where frames come from, with the camera's state: a ``Capture``, or a test's fake."""
 
     def status(self) -> CaptureStatus: ...
+
+    def arrival_after(self, frame_id: int) -> datetime | None:
+        """When the first frame after ``frame_id`` reached the service. None with none kept."""
+        ...
 
 
 class _ClassifierScorer:
@@ -326,7 +334,7 @@ class _Scored:
 
 @dataclass(frozen=True)
 class _Timed:
-    """What the window keeps of one result: its frame's id, its stage times and its service time,
+    """What the window keeps of one result: its frame's id, its stage times and its service delay,
     in milliseconds, and the sensors given to the scorer. ``cut_ms`` and ``classify_ms`` are None
     when the scorer did not run."""
 
@@ -337,6 +345,10 @@ class _Timed:
     classify_ms: float | None
     sensors: int
     service_ms: float
+
+
+def _ms_since(at: datetime) -> float:
+    return max((datetime.now(UTC) - at).total_seconds() * 1000, 0.0)
 
 
 def _mean(values: Sequence[float | None]) -> float | None:
@@ -509,6 +521,8 @@ class L1Loop:
         self._tell_camera(archive)
         self._scored: _Scored | None = None
         self._scored_at = 0.0
+        # The id of the frame the loop took last. None at start, after a pause and after a loss.
+        self._taken: int | None = None
         self._camera_ok_since: float | None = None
         # The times of each result of the last 2 s, and when it was ready, oldest first. It
         # outlasts ``_scored`` when the camera is lost.
@@ -577,7 +591,7 @@ class L1Loop:
                 return
             self._paused = paused
             if paused:
-                self._scored, self._power_off_shown = None, True
+                self._scored, self._power_off_shown, self._taken = None, True, None
             else:
                 self._scored_at = time.monotonic()
             self._advance()
@@ -811,7 +825,10 @@ class L1Loop:
         with self._lock:
             geometry = self._geometry
             homography = _homography(self._drift_reading())
-        scored = self._score(frame, geometry, homography)
+            after = None if self._taken is None else self._source.arrival_after(self._taken)
+            since = frame.arrived_at if after is None else after
+            self._taken = frame.id
+        scored = self._score(frame, geometry, homography, since)
         if scored is not None:
             now = time.monotonic()
             with self._lock:
@@ -828,7 +845,7 @@ class L1Loop:
                     scored.cut_ms,
                     scored.classify_ms,
                     scored.sensors,
-                    scored.frame.age_ms(),
+                    _ms_since(since),
                 )
                 self._window.append((now, timed))
                 self._forget(now)
@@ -839,11 +856,15 @@ class L1Loop:
                 self._advance()
 
     def _score(
-        self, frame: Frame, geometry: _Geometry, homography: tuple[float, ...] | None
+        self,
+        frame: Frame,
+        geometry: _Geometry,
+        homography: tuple[float, ...] | None,
+        since: datetime,
     ) -> _Scored | None:
-        """The result of ``frame``, with each sensor where ``homography`` puts it. None when it is
-        dropped."""
-        capture_ms = frame.age_ms()
+        """The result of ``frame``, with each sensor where ``homography`` puts it, and its wait
+        counted from ``since``. None when it is dropped."""
+        capture_ms = _ms_since(since)
         start = time.perf_counter()
         image = decode(frame.jpeg)
         decode_ms = (time.perf_counter() - start) * 1000
@@ -909,7 +930,7 @@ class L1Loop:
         now = time.monotonic()
         if self._source.status().state == "lost":
             # Nothing from before the loss is served once the camera is back.
-            self._camera_ok_since, self._scored = None, None
+            self._camera_ok_since, self._scored, self._taken = None, None, None
             if self._l0_loop is not None:
                 self._l0_loop.clear()
         elif self._camera_ok_since is None:

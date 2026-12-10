@@ -183,7 +183,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/latest` | The newest scored frame, not the newest captured one. It does not wait: with no frame to serve it is the JSON part alone. |
 | `GET /live/latest?after=<frame id>` | The same, once there is a newer frame, or after about 1 s. An id from before a restart counts as older than any frame. |
 | `GET /live/latest?patches=1` | Also one PNG part per sensor with a patch, encoded only then. |
-| `GET /live/latest?times=1` | Also `times`, the service time of each frame scored in the last 2 s. |
+| `GET /live/latest?times=1` | Also `times`, the service delay of each frame scored in the last 2 s. |
 | `GET /live/events` | Every sensor's state, then each new state or reason, with a comment line every 15 s. |
 | `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |

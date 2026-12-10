@@ -19,6 +19,10 @@ A profile the service publishes on, with what it has sent.
 **L1 change**:
 A sensor's new state or new reason, or the first state of a sensor a reload brought. A new confidence alone is not one.
 
+**Service delay**:
+The time from the arrival of the first frame after the previous scored frame to the L1 of the next scored frame being ready. Report delay is camera delay plus service delay.
+_Avoid_: service time, latency
+
 **Spec sheet**:
 A Markdown page in `docs/hardware/` for one setup: camera, camera mode, processor and inference engine. The service writes it from what the hardware reports, calibration runs, the bench and a window of the running service. It gives the setup's report delay and spread, and how the report delay grows with the number of sensors.
 _Avoid_: datasheet, benchmark

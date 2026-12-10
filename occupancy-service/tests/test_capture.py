@@ -146,6 +146,21 @@ def test_every_frame_gives_both_of_two_frames_that_arrive_together(tmp_path: Pat
     assert latest == arrived[1]
 
 
+def test_capture_keeps_when_the_frame_after_one_arrived(tmp_path: Path) -> None:
+    before, first, second = noise_jpeg(), noise_jpeg(), noise_jpeg()
+    fake = install(tmp_path, [send(before), exits()], [send(first, second), HANG])
+    with capturing(fake) as capture:
+        taken = frame_of(capture, before)
+        with capture.every_frame() as (_, frames):
+            arrived = [frames.get(timeout=5), frames.get(timeout=5)]
+        after_before = capture.arrival_after(taken.id)
+        after_first = capture.arrival_after(arrived[0].id)
+        after_newest = capture.arrival_after(arrived[1].id)
+    assert after_before == arrived[0].arrived_at
+    assert after_first == arrived[1].arrived_at
+    assert after_newest is None
+
+
 def test_status_is_lost_before_the_first_frame(tmp_path: Path) -> None:
     fake = install(tmp_path, [HANG])
     with capturing(fake) as capture:

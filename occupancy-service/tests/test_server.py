@@ -844,6 +844,38 @@ def test_latest_gives_the_report_delay_and_spread_once_a_camera_delay_is_stored(
     assert timings["spread_ms"] == pytest.approx(1062, abs=50)
 
 
+def test_a_skipped_frames_wait_is_in_times_the_service_delay_and_the_report_delay(
+    tmp_path: Path,
+) -> None:
+    archive = folder_archive(tmp_path)
+    release = threading.Event()
+    with live(archive, processor=PROCESSOR, setup=tmp_path / "setup") as service:
+        plug_in(service)
+        service.put_camera_delay(SAMPLES)
+        service.scorer.gate = release
+        try:
+            first = service.source.show()
+            assert service.scorer.started.acquire(timeout=5)
+            service.source.show(age_ms=1000)  # Skipped: it arrives while the first is scored.
+            newest = service.source.show()
+            release.set()
+            wait_until_served(service, newest)
+        finally:
+            release.set()
+        fields = read_latest(service, "?times=1").fields
+        assert check(service.base) == []
+
+    run = service.server.run_id
+    assert fields["times"][f"{run}-{first.id}"] < 500
+    assert 1000 <= fields["times"][f"{run}-{newest.id}"] < 1500
+    timings = fields["timings"]
+    assert 500 <= timings["service_delay_ms"] < 750
+    assert timings["service_spread_ms"] > 850
+    assert 500 <= timings["capture_ms"] < 750
+    assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
+    assert timings["spread_ms"] > 850
+
+
 def test_a_stored_camera_delay_is_read_again_after_a_restart(tmp_path: Path) -> None:
     archive, folder = folder_archive(tmp_path), tmp_path / "setup"
     with live(archive, processor=PROCESSOR, setup=folder) as service:

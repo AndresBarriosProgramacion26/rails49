@@ -735,7 +735,7 @@ def _timings(stats: L1Stats) -> dict[str, float]:
 
 def _report(stats: L1Stats, delay: CameraDelay | None, bench: Bench | None) -> dict[str, float]:
     """The report delay and its spread, where ``delay`` is the stored camera delay and the window
-    has a scored frame. Each service time in the window is added to each of the camera's samples,
+    has a scored frame. Each service delay in the window is added to each of the camera's samples,
     and the spread is over those sums. With ``bench`` too, the delay the bench's line predicts
     for the sensors scored."""
     if delay is None or stats.sensors is None:
