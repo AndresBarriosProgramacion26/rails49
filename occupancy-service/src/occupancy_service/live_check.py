@@ -24,6 +24,7 @@ from PIL import Image, UnidentifiedImageError
 
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
 _PATCH_PART = re.compile(r"patch-\d+")
+_SLOWEST = 10  # The most results `delays` lists in `slowest`.
 _FOREIGN_ORIGIN = "http://live-check.invalid"
 _ABSENT_FILE = "live-check-absent.jpg"
 _NOT_A_ZIP = b"live-check: not a zip"
@@ -553,6 +554,38 @@ def _is_classifier(value: Any) -> bool:
     )
 
 
+def _is_delays(value: Any) -> bool:
+    """A period's figures, with at most 10 of its slowest results, slowest first."""
+    if not (
+        isinstance(value, dict)
+        and _is_time(value.get("since"))
+        and _is_count(value.get("count"))
+        and all(_is_number(value.get(key)) for key in ("max_ms", "median_ms", "mean_ms"))
+    ):
+        return False
+    slowest: Any = value.get("slowest")
+    if not (
+        isinstance(slowest, list)
+        and len(slowest) <= _SLOWEST
+        and all(_is_slow_result(result) for result in slowest)
+    ):
+        return False
+    delays = [result["service_delay_ms"] for result in slowest]
+    return delays == sorted(delays, reverse=True)
+
+
+def _is_slow_result(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and _is_time(value.get("at"))
+        and all(
+            _is_number(value.get(key))
+            for key in ("service_delay_ms", "capture_ms", "decode_ms", "cut_ms", "classify_ms")
+        )
+        and _is_count(value.get("sensors"))
+    )
+
+
 def _is_last_message(value: Any) -> bool:
     return (
         isinstance(value, dict)
@@ -596,6 +629,7 @@ _OPTIONAL: dict[str, Callable[[Any, set[str]], bool]] = {
         ),
     )
     and _is_count(value.get("sensors", 0)),
+    "delays": lambda value, _: _is_delays(value),
     "camera": lambda value, _: _is_camera(value),
     "drift": lambda value, _: _is_drift(value),
     "last_messages": lambda value, sensors: _by_sensor(value, sensors, _is_by_profile),

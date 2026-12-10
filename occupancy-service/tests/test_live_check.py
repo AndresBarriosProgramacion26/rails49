@@ -219,6 +219,25 @@ def test_asks_for_times_and_refuses_them_malformed() -> None:
     assert "/base/latest?patches=1&times=1" in stub.requests
 
 
+SLOW: dict[str, Any] = {
+    "at": "2026-11-05T10:12:03.250Z",
+    "service_delay_ms": 212.5,
+    "capture_ms": 160,
+    "decode_ms": 11,
+    "cut_ms": 1.5,
+    "classify_ms": 40,
+    "sensors": 12,
+}
+DELAYS: dict[str, Any] = {
+    "since": "2026-11-05T10:00:00.000Z",
+    "count": 9000,
+    "max_ms": 212.5,
+    "median_ms": 48,
+    "mean_ms": 52.5,
+    "slowest": [SLOW, SLOW | {"service_delay_ms": 90}],
+}
+
+
 def every_optional_field() -> dict[str, Any]:
     return {
         "l0": {
@@ -266,6 +285,7 @@ def every_optional_field() -> dict[str, Any]:
             "l0_rate_fps": 0.6,
             "l0_age_ms": 1200,
         },
+        "delays": DELAYS,
         "camera": {
             "state": "ok",
             "rate_fps": 15,
@@ -403,6 +423,23 @@ FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, 
         ("timings", {"report_delay_ms": -1}),
         ("timings", {"spread_ms": "41"}),
         ("timings", {"predicted_delay_ms": -1}),
+        ("delays", []),
+        ("delays", {key: v for key, v in DELAYS.items() if key != "since"}),
+        ("delays", DELAYS | {"since": "soon"}),
+        ("delays", DELAYS | {"count": 1.5}),
+        ("delays", DELAYS | {"count": -1}),
+        ("delays", {key: v for key, v in DELAYS.items() if key != "max_ms"}),
+        ("delays", DELAYS | {"median_ms": "48"}),
+        ("delays", DELAYS | {"mean_ms": -1}),
+        ("delays", {key: v for key, v in DELAYS.items() if key != "slowest"}),
+        ("delays", DELAYS | {"slowest": SLOW}),
+        ("delays", DELAYS | {"slowest": [SLOW] * 11}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"service_delay_ms": 90}, SLOW]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"at": "soon"}]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"capture_ms": None}]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"classify_ms": -1}]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"sensors": 1.5}]}),
+        ("delays", DELAYS | {"slowest": [{key: v for key, v in SLOW.items() if key != "cut_ms"}]}),
         ("camera", []),
         ("camera", {"state": "fine"}),
         ("camera", {"rate_fps": "15"}),

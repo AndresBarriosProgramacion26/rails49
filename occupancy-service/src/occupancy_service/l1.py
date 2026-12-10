@@ -29,6 +29,7 @@ from occupancy_service.capture import (
     decode,
     each_new_frame,
 )
+from occupancy_service.delays import Delays, Period, ScoredResult
 from occupancy_service.drift import (
     BLOCK_SIZE,
     MIN_BLOCKS,
@@ -170,15 +171,16 @@ class L1Stats:
 
     A result's wait starts when the first frame after the one the loop took before it reached the
     service: its own frame unless the loop skipped some. The first result after start, after a
-    pause or after the camera comes back waits from its own frame. ``capture_ms`` runs from the
-    start of the wait to the loop taking the frame, and the service delay from there to its L1
-    being ready to send, so the stage times add up to the service delay. ``service_ms`` holds
-    one per scored result, oldest first, and ``service_frames`` the ``Frame.id`` of each. A result
-    is scored when the scorer ran on its frame. A stage time is None with no result in the
-    window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when no result in it was scored.
-    A sensor outside the frame is not scored. ``l0`` holds the detector's, and ``detector``
-    whether it loaded. Both are None with no detector. ``classifier`` is where the model the
-    settings name runs, None until it loads.
+    pause, after the camera comes back or after ``reset_delays`` waits from its own frame.
+    ``capture_ms`` runs from the start of the wait to the loop taking the frame, and the service
+    delay from there to its L1 being ready to send, so the stage times add up to the service
+    delay. ``service_ms`` holds one per scored result, oldest first, and ``service_frames`` the
+    ``Frame.id`` of each. A result is scored when the scorer ran on its frame. A stage time is
+    None with no result in the window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when
+    no result in it was scored. A sensor outside the frame is not scored. ``l0`` holds the
+    detector's, and ``detector`` whether it loaded. Both are None with no detector.
+    ``classifier`` is where the model the settings name runs, None until it loads. ``delays``
+    holds the service delays of the period, None before its first scored result.
     """
 
     capture_ms: float | None
@@ -194,6 +196,7 @@ class L1Stats:
     l0: L0Stats | None = None
     detector: DetectorState | None = None
     classifier: Choice | None = None
+    delays: Delays | None = None
 
 
 @dataclass(frozen=True)
@@ -527,6 +530,7 @@ class L1Loop:
         # The times of each result of the last 2 s, and when it was ready, oldest first. It
         # outlasts ``_scored`` when the camera is lost.
         self._window: deque[tuple[float, _Timed]] = deque()
+        self._period = Period(datetime.now(UTC))
         self._results = Rate(_RATE_WINDOW)
         self._changes = L1Changes()
         self._stopping = threading.Event()
@@ -595,6 +599,12 @@ class L1Loop:
             else:
                 self._scored_at = time.monotonic()
             self._advance()
+
+    def reset_delays(self) -> None:
+        """Start a new period of service delays. The first result after it waits from its own
+        frame."""
+        with self._lock:
+            self._period, self._taken = Period(datetime.now(UTC)), None
 
     @property
     def archive(self) -> str | os.PathLike[str] | None:
@@ -732,6 +742,7 @@ class L1Loop:
                 l0=l0_stats,
                 detector=self._detector_state,
                 classifier=self._classifier_choice,
+                delays=self._period.delays(),
             )
 
     def _forget(self, now: float) -> None:
@@ -838,6 +849,7 @@ class L1Loop:
                 self._power_off_shown = False
                 self._results.add(now)
                 self._advance()
+                ready = datetime.now(UTC)
                 timed = _Timed(
                     scored.frame.id,
                     scored.capture_ms,
@@ -845,10 +857,22 @@ class L1Loop:
                     scored.cut_ms,
                     scored.classify_ms,
                     scored.sensors,
-                    _ms_since(since),
+                    max((ready - since).total_seconds() * 1000, 0.0),
                 )
                 self._window.append((now, timed))
                 self._forget(now)
+                if timed.cut_ms is not None and timed.classify_ms is not None:
+                    self._period.add(
+                        ScoredResult(
+                            ready,
+                            timed.service_ms,
+                            timed.capture_ms,
+                            timed.decode_ms,
+                            timed.cut_ms,
+                            timed.classify_ms,
+                            timed.sensors,
+                        )
+                    )
 
     def _watch(self) -> None:
         while not self._stopping.wait(_WATCH_EVERY):

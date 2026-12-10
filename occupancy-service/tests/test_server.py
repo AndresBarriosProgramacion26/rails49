@@ -80,6 +80,17 @@ class Live:
         finally:
             connection.close()
 
+    def post(self, path: str, **headers: str) -> int:
+        """POST ``path`` with no body. The status."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        try:
+            connection.request("POST", path, b"", headers)
+            response = connection.getresponse()
+            response.read()
+            return response.status
+        finally:
+            connection.close()
+
     def setup(self) -> Any:
         response = self.get("/live/setup")
         assert response.status == 200
@@ -874,6 +885,69 @@ def test_a_skipped_frames_wait_is_in_times_the_service_delay_and_the_report_dela
     assert 500 <= timings["capture_ms"] < 750
     assert timings["report_delay_ms"] == pytest.approx(80 + timings["service_delay_ms"])
     assert timings["spread_ms"] > 850
+
+
+def test_latest_gives_the_service_delays_of_the_period(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        before = read_latest(service).fields
+        start = datetime.now(UTC)
+        wait_until_served(service, service.source.show(age_ms=1000))
+        wait_until_served(service, service.source.show())
+        end = datetime.now(UTC)
+        delays = read_latest(service).fields["delays"]
+        assert check(service.base) == []
+
+    assert "delays" not in before
+    assert datetime.fromisoformat(delays["since"]) <= start
+    assert delays["count"] == 2
+    assert 1000 <= delays["max_ms"] < 1100
+    assert 500 <= delays["median_ms"] < 600
+    assert 500 <= delays["mean_ms"] < 600
+    slow, fast = delays["slowest"]
+    assert slow.keys() == {
+        "at",
+        "service_delay_ms",
+        "capture_ms",
+        "decode_ms",
+        "cut_ms",
+        "classify_ms",
+        "sensors",
+    }
+    assert start <= datetime.fromisoformat(slow["at"]) <= end
+    assert slow["service_delay_ms"] == delays["max_ms"]
+    assert 1000 <= slow["capture_ms"] < 1100
+    assert slow["decode_ms"] > 0
+    assert (slow["cut_ms"], slow["classify_ms"], slow["sensors"]) == (1.0, 2.0, 1)
+    assert fast["service_delay_ms"] < 100
+
+
+def test_a_reset_answers_204_and_starts_a_new_period(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        wait_until_served(service, service.source.show(age_ms=1000))
+        first = read_latest(service).fields["delays"]
+        status = service.post("/live/delays/reset", Host="layout.example:8000")
+        right_after = read_latest(service).fields
+        wait_until_served(service, service.source.show())
+        second = read_latest(service).fields["delays"]
+
+    assert status == 204
+    assert "delays" not in right_after
+    assert datetime.fromisoformat(second["since"]) > datetime.fromisoformat(first["since"])
+    assert second["count"] == 1
+    assert second["max_ms"] < 100
+
+
+def test_a_reset_from_a_foreign_origin_is_refused_and_keeps_the_period(tmp_path: Path) -> None:
+    named = {"Host": "layout.example:8000"}
+    with live(folder_archive(tmp_path)) as service:
+        wait_until_served(service, service.source.show())
+        foreign = service.post("/live/delays/reset", **named, Origin="http://elsewhere.example")
+        kept = read_latest(service).fields
+        own = service.post("/live/delays/reset", **named, Origin="http://layout.example:8000")
+
+    assert foreign == 403
+    assert kept["delays"]["count"] == 1
+    assert own == 204
 
 
 def test_a_stored_camera_delay_is_read_again_after_a_restart(tmp_path: Path) -> None:

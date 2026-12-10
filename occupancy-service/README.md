@@ -188,6 +188,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
 | `POST /live/row` | [The scores of a row of points along a track past a sensor](LIVE.md#post-baserow), on the newest frame, which is [saved](#scoring-a-row). |
+| `POST /live/delays/reset` | [Starts a new period](LIVE.md#post-basedelaysreset) of `delays`. The period is kept in memory only, so a restart starts one too. |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
 | `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |

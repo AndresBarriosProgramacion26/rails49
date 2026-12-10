@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -522,6 +523,121 @@ def test_the_first_result_after_a_pause_waits_from_its_own_frame(tmp_path: Path)
         stats = loop.stats()
 
     assert stats.service_ms[-1] < 500
+
+
+def serve_each(loop: L1Loop, source: FakeSource, ages_ms: Sequence[float]) -> None:
+    """Show a frame per age, each served before the next, so none is skipped and each result's
+    service delay is about its frame's age."""
+    for age_ms in ages_ms:
+        served(loop, source.show(age_ms=age_ms))
+
+
+def test_the_period_gives_the_max_median_and_mean_service_delay(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    before = datetime.now(UTC)
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        assert loop.stats().delays is None
+        serve_each(loop, source, [400, 100, 1000, 300, 200])
+        delays = loop.stats().delays
+
+    assert delays is not None
+    assert before <= delays.since <= datetime.now(UTC)
+    assert delays.count == 5
+    assert delays.max_ms == pytest.approx(1000, abs=50)
+    assert delays.median_ms == pytest.approx(300, abs=50)
+    assert delays.mean_ms == pytest.approx(400, abs=50)
+
+
+def test_the_period_keeps_the_10_slowest_results_slowest_first(tmp_path: Path) -> None:
+    # s3 lies outside the 320 × 240 frame, so two sensors are scored.
+    sensors = {"s1": (160.0, 120.0), "s2": (170.0, 120.0), "s3": (400.0, 120.0)}
+    archive = write_archive(tmp_path / "a", sensors)
+    source = FakeSource()
+    ages_ms = [300, 50, 600, 150, 450, 0, 550, 100, 500, 250, 400, 200]
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        before = datetime.now(UTC)
+        serve_each(loop, source, ages_ms)
+        after = datetime.now(UTC)
+        delays = loop.stats().delays
+
+    assert delays is not None
+    slowest = delays.slowest
+    expected = [600, 550, 500, 450, 400, 300, 250, 200, 150, 100]
+    assert len(slowest) == len(expected)
+    for s, age_ms in zip(slowest, expected, strict=True):
+        assert s.capture_ms == pytest.approx(age_ms, abs=25)
+        assert s.service_delay_ms == pytest.approx(age_ms, abs=25)
+        assert s.service_delay_ms >= s.capture_ms + s.decode_ms
+        assert s.decode_ms > 0
+        assert (s.cut_ms, s.classify_ms, s.sensors) == (1.0, 2.0, 2)
+        assert before <= s.at <= after
+
+
+def test_a_result_the_scorer_did_not_run_on_is_not_in_the_period(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        served(loop, source.show(jpeg(WIDTH // 2, HEIGHT), age_ms=1000))
+        only_unscored = loop.stats().delays
+        serve_each(loop, source, [100])
+        delays = loop.stats().delays
+
+    assert only_unscored is None
+    assert delays is not None
+    assert delays.count == 1
+    assert delays.max_ms < 500
+
+
+def test_a_reset_starts_a_new_period(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+
+    with running(L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))) as loop:
+        serve_each(loop, source, [1000])
+        first = loop.stats().delays
+        loop.reset_delays()
+        right_after = loop.stats().delays
+        serve_each(loop, source, [100, 200])
+        second = loop.stats().delays
+
+    assert first is not None and second is not None
+    assert right_after is None
+    assert second.since > first.since
+    assert second.count == 2
+    assert second.max_ms == pytest.approx(200, abs=50)
+    assert second.median_ms == pytest.approx(150, abs=50)
+    assert second.mean_ms == pytest.approx(150, abs=50)
+    assert [s.service_delay_ms for s in second.slowest] == [
+        pytest.approx(200, abs=50),
+        pytest.approx(100, abs=50),
+    ]
+
+
+def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    scorer = FakeScorer({"s1": 0.9}, release)
+
+    try:
+        with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+            assert scorer.started.acquire(timeout=5)
+            source.show(age_ms=1000)  # Skipped: it arrives while the first frame is scored.
+            loop.reset_delays()
+            newest = source.show()
+            release.set()
+            served(loop, newest)
+            delays = loop.stats().delays
+    finally:
+        release.set()
+
+    assert delays is not None
+    assert delays.max_ms < 500
 
 
 def test_a_results_frame_id_and_l1_come_from_one_frame(tmp_path: Path) -> None:

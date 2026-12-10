@@ -39,6 +39,7 @@ from occupancy_service.archive_writer import (
 )
 from occupancy_service.camera_delay import CameraDelay, CameraDelays, camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
+from occupancy_service.delays import Delays
 from occupancy_service.drift import (
     DriftReading,
     DriftUnmeasured,
@@ -67,6 +68,7 @@ _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
 _SETUP = f"{_BASE}/setup"
 _ROW = f"{_BASE}/row"
+_DELAYS_RESET = f"{_BASE}/delays/reset"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -239,6 +241,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._flip(self.live.flips)
         elif path == _ROW and self.live.frames is not None:
             self._row(self.live.frames)
+        elif path == _DELAYS_RESET:
+            self._reset_delays()
         else:
             self._unread = _body_length(self.headers)
             self._refuse(404)
@@ -492,6 +496,18 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
+    def _reset_delays(self) -> None:
+        """Start a new period of service delays."""
+        self._unread = _body_length(self.headers)
+        try:
+            if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                self._refuse(403)
+                return
+            self.live.loop.reset_delays()
+            self._no_content()
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
     def _put_camera_delay(self, delays: CameraDelays) -> None:
         """Store the camera delay in the body with the running setup. The README's Camera
         calibration section owns what it takes."""
@@ -646,6 +662,8 @@ def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) 
         fields["l0"] = _l0(result.l0, run_id)
     if stats.detector is not None:
         fields["detector"] = _detector(stats.detector)
+    if stats.delays is not None:
+        fields["delays"] = _delays(stats.delays)
     if stats.classifier is not None:
         fields["classifier"] = {
             "engine": stats.classifier.engine,
@@ -666,6 +684,28 @@ def _detector(detector: DetectorState) -> dict[str, Any]:
     if detector.model is not None:
         named["model"] = detector.model
     return named
+
+
+def _delays(delays: Delays) -> dict[str, Any]:
+    return {
+        "since": delays.since.isoformat(),
+        "count": delays.count,
+        "max_ms": delays.max_ms,
+        "median_ms": delays.median_ms,
+        "mean_ms": delays.mean_ms,
+        "slowest": [
+            {
+                "at": slow.at.isoformat(),
+                "service_delay_ms": slow.service_delay_ms,
+                "capture_ms": slow.capture_ms,
+                "decode_ms": slow.decode_ms,
+                "cut_ms": slow.cut_ms,
+                "classify_ms": slow.classify_ms,
+                "sensors": slow.sensors,
+            }
+            for slow in delays.slowest
+        ],
+    }
 
 
 def _last_messages(
