@@ -221,13 +221,15 @@ ADDRESS_MAX = 10239
 (rails49/CommandStation-EX `DCCEXParser.cpp`)."""
 
 CV_MAX = 1024
-VALUE_MAX = 255
-"""A CV's number runs from 1 to `CV_MAX`, its value from 0 to `VALUE_MAX`."""
+"""The highest CV number; the lowest is 1."""
 
-CV_ID = 32000
+VALUE_MAX = 255
+"""The highest value a CV holds; the lowest is 0."""
+
+CV_ID = STASH_ID
 """The first of the two numbers a programming command carries and its reply
-repeats. It is this app's own, the same number as `STASH_ID`, and fixed: a
-reply with another first number is another client's."""
+repeats. It is this app's own, the same number as its stash entry, and fixed:
+a reply with another first number is another client's."""
 
 CV_NUMBERS = 32767
 """The second of the two numbers runs from 1 to this and starts again at 1.

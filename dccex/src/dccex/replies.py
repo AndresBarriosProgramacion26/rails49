@@ -262,14 +262,17 @@ def messages(buffered: bytes, arrived: bytes) -> tuple[bytes, list[bytes]]:
 
 
 NO_ACK = -1
+"""A reply to a programming command: no acknowledgement from the locomotive
+after two retries (rails49/CommandStation-EX `DCC.cpp`, `DCCACK.cpp`). On a
+write it is also what every other failure reads as."""
+
 NO_CURRENT = -2
+"""A reply to a programming command: the programming track cannot measure
+current (rails49/CommandStation-EX `DCCACK.cpp`)."""
+
 NO_TRACK = -3
-"""The three negative values the station replies to a programming command
-with (rails49/CommandStation-EX). `NO_ACK`: no acknowledgement from the
-locomotive after two retries (`DCC.cpp`, `DCCACK.cpp`); on a write it is also
-what every other failure reads as. `NO_CURRENT`: the programming track cannot
-measure current (`DCCACK.cpp`). `NO_TRACK`: the station has no programming
-track (`DCCACK.cpp`)."""
+"""A reply to a programming command: the station has no programming track
+(rails49/CommandStation-EX `DCCACK.cpp`)."""
 
 _PROGRAMMED = re.compile(rb"r(\d+)\|(\d+)\|(\d+) (-?\d+)$")
 """The reply to a read or a write on the programming track:
