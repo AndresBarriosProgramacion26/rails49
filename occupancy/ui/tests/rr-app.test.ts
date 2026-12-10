@@ -11,7 +11,7 @@ import type { FileBinding } from '../src/persistence.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 import { jpeg } from './jpegFixture.js';
-import type { LookCommand } from '@rails49/look';
+import type { LookCommand, LookView } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
 import { AUTOSAVE_MS, LOST_EDIT_MESSAGE, NO_FRAME_MESSAGE, NO_RAILROAD_MESSAGE } from '../src/rr-app.js';
 import type { RRSettingsDialog } from '../src/rr-settings-dialog.js';
@@ -44,6 +44,12 @@ describe('rr-app', () => {
   it('is defined', () => {
     const el = document.createElement('rr-app');
     expect(el).to.be.instanceOf(RRApp);
+  });
+
+  it("holds Label and Live in the rail's view group (#448)", async () => {
+    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+    const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
+    expect(views.map(view => view.label)).toEqual(['Label', 'Live']);
   });
 
   it('keeps a toast inside the app, so removing the app removes it (#376)', async () => {
@@ -434,7 +440,7 @@ describe('rr-app', () => {
 
     // A settings edit changes the manifest on the same archive object, so the
     // views take DPT from rr-app rather than from `archive` (#166).
-    async function show(el: RRApp, mode: 'live' | 'diagnostics') {
+    async function show(el: RRApp, mode: 'live') {
       (el as unknown as { _viewMode: string })._viewMode = mode;
       await el.updateComplete;
       return el.renderRoot.querySelector<HTMLElement & { dpt: number | null }>(`rr-${mode}-view`)!;
@@ -453,18 +459,18 @@ describe('rr-app', () => {
       expect(live.dpt).toBeCloseTo(14350 / 87, 6);
     });
 
-    it('hands the diagnostics view the DPT a camera-height edit gives', async () => {
+    it('hands the live view the DPT a camera-height edit gives', async () => {
       // Points above the reference plane resolve DPT only once a camera height is known.
       const { el } = await mountCalibrated();
       for (const point of archive.getManifest().layout.calibration.points) point.world.z = 10;
       el.requestUpdate();
-      const diagnostics = await show(el, 'diagnostics');
-      expect(diagnostics.dpt).to.be.null;
+      const live = await show(el, 'live');
+      expect(live.dpt).to.be.null;
 
       await (el as any)._session.setCameraHeight(1000);
       await el.updateComplete;
 
-      expect(diagnostics.dpt).toBeGreaterThan(0);
+      expect(live.dpt).toBeGreaterThan(0);
     });
   });
 
@@ -662,7 +668,7 @@ describe('rr-app', () => {
 
     it('leaves the key to the browser outside the editor view', async () => {
       const { el, save } = await mount();
-      (el as any)._viewMode = 'diagnostics';
+      (el as any)._viewMode = 'live';
       expect(press({ metaKey: true }).defaultPrevented).toBe(false);
       expect(save).not.toHaveBeenCalled();
     });

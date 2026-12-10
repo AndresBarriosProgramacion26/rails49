@@ -75,9 +75,9 @@ export const MARGIN_GAUGES = 2;
  *
  * **Total**: one entry per sensor, always. `detections` and `dpt` are nullable
  * because three of SPEC's `unknown` causes are conditions of the *system*, not
- * of the geometry, and folding them in here is what stops the live view and the
- * diagnostics view from each building unknown-maps in their own branches —
- * three places that would have to agree about a contract SPEC wrote once.
+ * of the geometry, and folding them in here is what stops each caller from
+ * building unknown-maps in its own branches — places that would have to agree
+ * about a contract SPEC wrote once.
  *
  * The box tested is lengthened by the margin: {@link MARGIN_GAUGES} at
  * each end along its long axis, so a box of `length` is tested as

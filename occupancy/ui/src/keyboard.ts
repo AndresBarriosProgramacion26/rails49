@@ -1,11 +1,11 @@
 /**
  * Who owns a keystroke.
  *
- * Two views now bind bare-key shortcuts to `window` — `rr-app`'s Cmd+Z and the
- * diagnostics queue's `j`/`k`/`z`/arrows/Escape — and a `window` listener sees
- * every keystroke on the page, including the ones being typed into a field
- * somewhere else. These predicates are the one place that judgement lives, so
- * the two cannot disagree about it.
+ * Three elements bind shortcuts to `window` — `rr-app`'s Cmd+Z, the editor's
+ * ruler and chain keys, and the findings queue's `j`/`k`/`c`/arrows — and a
+ * `window` listener sees every keystroke on the page, including the ones being
+ * typed into a field somewhere else. These predicates are the one place that
+ * judgement lives, so the three cannot disagree about it.
  *
  * Pure and DOM-only, so jsdom can prove both.
  */
@@ -18,7 +18,7 @@
  * elements, so the event is retargeted to the host and the focused `<input>`
  * sits inside its shadow root. Checking `target` would see `<sl-input>`, decide
  * it is not editable, and hijack Cmd+Z in the middle of typing a layout name —
- * or swallow the `z` of "Zurich" into a diagnostics shortcut.
+ * or swallow a typed `c` into the findings queue's shortcut.
  */
 export function isTypingTarget(event: KeyboardEvent): boolean {
   const node = event.composedPath()[0] as HTMLElement | undefined;
@@ -32,8 +32,8 @@ export function isTypingTarget(event: KeyboardEvent): boolean {
  *
  * A dialog is a mode: while one is up it owns the keyboard, and Escape belongs
  * to it rather than to whatever is behind it. Without this, Escape typed into
- * the settings dialog would close the diagnostics queue underneath and leave
- * the dialog open — dismissing the thing the user is not looking at.
+ * the settings dialog would end the editor's car chain underneath and leave
+ * the dialog open — acting on the thing the user is not looking at.
  *
  * Matched on the composed path rather than by querying the document, because
  * the dialog lives in another component's shadow root and the path is the only

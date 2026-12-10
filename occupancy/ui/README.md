@@ -73,11 +73,6 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
 │   └── rr-service-details      ← service mode's Details panel: a service's fields and patches
-└── rr-diagnostics-view         ← diagnostics mode; sweeps the archive, owns the results
-    ├── rr-diagnostics-report   ← scorecard, sortable per-image table, crop strip
-    │   └── rr-viewer           ← SAME component, one crop per finding (zoom rect)
-    └── rr-diagnostics-queue    ← one disagreement at a time, on one image
-        └── rr-viewer           ← SAME component, zoomed to the finding
 ```
 
 > **The editor authors calibration points, track, sensors and cars.** v3's point-marker
@@ -204,7 +199,7 @@ rr-app                          ← shell: owns the editing session and the view
 
 There is no Lit context and no shared store. `rr-app` creates one `EditSession` per archive on New,
 on Open, and on finding an archive an occupancy service serves ([#333]) (`editSession.ts`,
-ADR 0017), and passes it down as the `.session` property; the live and diagnostics views get its
+ADR 0017), and passes it down as the `.session` property; the live view gets its
 `.archive`. Children report upward with bubbling `rr-*` custom events, and `rr-app` and the editor
 both subscribe to the session:
 
@@ -240,21 +235,14 @@ rr-app ─────────── rr-editor-view ────────
   fitting where they do not.
 * **`rr-live-view` owns:** the loop, the drift check and what it decides, the recording and the
   frame rate. The layout's DPT is `rr-app`'s, resolved from the session's manifest and handed down
-  as `dpt` to this view and `rr-diagnostics-view` ([#166]). **The frames and the answers are a source's** ([#330],
+  as `dpt` to this view ([#166]). **The frames and the answers are a source's** ([#330],
   `liveSources.ts`): a `FrameSource` hands over a frame and a `ResultSource` answers it, which is
   the camera and the shipped detector unless the view is given others. A source may bring its own
   layout, and then the view draws from that and not from the archive ([#331]). It never mutates the
   archive.
-* **`rr-diagnostics-view` owns:** one sweep of the archive — a detector session, blob URLs, the raw
-  detections per image, the confidence floor, and which image (if any) is being reviewed. It never
-  mutates the archive either; diagnostics is read-only by construction, so nothing it shows can
-  change what it is measuring. The sweep runs at a **confidence floor far below the shipped
-  threshold** and filters afterwards, which is what makes the threshold control free: re-scoring is
-  pure arithmetic where re-running inference is twenty seconds of WASM.
-* **Only two views load a model, and they load it the same way.** Both go through
-  `detectorSession.ts`, which is the one place `ort.env.wasm.wasmPaths` is set and the one place the
-  model URL is read. The classifier is in rails49/detector
-  and nothing loads it ([#7], [#85]): L1 is a pure function of L0, so the per-sensor answer is a
+* **Only the live view loads a model.** It goes through `detectorSession.ts`, which is the one
+  place `ort.env.wasm.wasmPaths` is set and the one place the model URL is read. The classifier is
+  in rails49/detector and nothing loads it ([#7], [#85]): L1 is a pure function of L0, so the per-sensor answer is a
   geometric consequence of the detector's boxes and there is nothing for a second model to say.
 
 Lit does not observe mutations *inside* `R49Archive`. The session tells its listeners after every
@@ -272,9 +260,8 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 
 Application shell. Owns the editing session and routes between the views.
 
-**Internal state** (no public properties): `_session`, `_viewMode` (`'editor' | 'live' |
-'diagnostics'`), `_binding`, `_service`, `_camera`, `_cameraReady`, `_findingsFiles`,
-`_findingsRefusal`. Starts with no session and no binding; where this origin serves an occupancy
+**Internal state** (no public properties): `_session`, `_viewMode` (`'editor' | 'live'`),
+`_binding`, `_service`, `_camera`, `_cameraReady`, `_findingsFiles`, `_findingsRefusal`. Starts with no session and no binding; where this origin serves an occupancy
 service, both arrive from it ([#333]) and the page is a service page ([#381]).
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
@@ -388,9 +375,9 @@ Feedback is a Shoelace `sl-alert` toast (`_notify`), not `alert()`.
 draw it; the app styles none of it, and `look-check` in `bin/test.sh` holds it to that. `look-gear`
 opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
-The rail's first group is the three views — Label, Live, Diagnostics — each one click away and the
-current one marked ([#87]). A `look-view` event switches. Live and Diagnostics show the views alone;
-the editor adds four command groups:
+The rail's first group is the two views — Label and Live — each one click away and the current one
+marked ([#87]). A `look-view` event switches. Live shows the views alone; the editor adds four
+command groups:
 
 | Group | Commands | |
 |---|---|---|
@@ -1692,70 +1679,6 @@ against it would be this page second-guessing the judgement it is only relaying.
 
 ---
 
-### `rr-diagnostics-view`
-
-The shipped detector run over an opened archive, read against the labels a human authored ([#87]).
-
-| Property | Type |
-|---|---|
-| `archive` | `R49Archive \| null` |
-| `dpt` | `number \| null` |
-
-`dpt` is the archive's DPT, from `rr-app` as for `rr-live-view` ([#166]). A new value or a new
-archive restarts the sweep: detections made at the old DPT are not reused. With `dpt` `null` the
-view says the layout has no calibration and runs no sweep.
-
-* **This is the first thing that measures the artifact that ships.** Nothing else scores the
-  quantized model this app loads against labels; how it is trained and quantized is
-  rails49/detector's. What this reports is **agreement between one model and one archive's labels**
-  — not accuracy, and not a generalization estimate, which rails49/detector's `SPEC.md` § Accuracy makes a property
-  of a held-out protocol over a corpus that does not exist yet.
-* Sweeps images **sequentially**: one ORT session and one WASM heap, so concurrent `detect` calls
-  would queue inside the session anyway while making the progress count meaningless and holding
-  every decoded bitmap in memory at once.
-* Starts the report at `@rails49/detector`'s `CONFIDENCE_THRESHOLD`, the default `detect` applies
-  in the live view, so an untouched report describes what ships.
-* Runs inference at a confidence floor **far below** `CONFIDENCE_THRESHOLD` and filters
-  afterwards. That is what `detect`'s `minConfidence` override is for: running at the shipped
-  threshold would discard exactly the boxes that answer "what would a lower threshold have caught?".
-* **A missing model is fatal here**, unlike the live view. There, `occupancy()` is total and an
-  honest `unknown` per sensor is still an answer; here the model's output is the entire content of
-  the view and there is no partial result to show.
-* Aborts an in-flight sweep and releases the session on disconnect, so switching modes mid-sweep
-  does not leave twenty seconds of inference running against a detached element.
-
----
-
-### `rr-diagnostics-report`
-
-The document half: scorecard, one sortable row per image, a crop strip behind each row.
-
-| Property | Type | Description |
-|---|---|---|
-| `diagnostics` | `ArchiveDiagnostics \| null` | Scored results; `null` before the first image |
-| `imageUrls` | `ReadonlyMap<string, string>` | Blob URL per filename |
-| `dpt` | `number \| null` | Layout DPT, for the crop rectangles |
-| `resolution` | `Frame` | The authored frame every coordinate is in |
-| `threshold` | `number` | Confidence floor currently applied |
-| `sweeping` | `boolean` | True while inference is still running, so the numbers are partial |
-
-**Emits:** `rr-diagnostics-threshold` — `{ value: number }`; `rr-diagnostics-review` —
-`{ filename: string }`.
-
-* **The wording is "agreed", never "accurate".** The percentage describes this archive against this
-  model; a tile reading "accuracy" would be a claim nothing here can support.
-* **`Duplicate` is its own tile and column, separate from `Phantom`.** A duplicate is a second box
-  on a car that was already found; a phantom is a box over nothing. Both are false positives, but
-  the first is a deduplication failure and the second a detection failure — and the shipped model
-  produces mostly the first, which folding them together would hide.
-* Images **not marked `labeled_complete`** are flagged in the row and counted in the legend: a
-  phantom there may simply be a car nobody has labelled, so it is not evidence against the model.
-  Nothing is filtered on the flag — hiding those images would hide real detections.
-* Sorting by lowest confidence puts the **weakest** box first, because that is the one that decides
-  where a threshold should sit.
-
----
-
 ### `rr-findings-queue`
 
 The editor's bar for the open findings files ([#439], [#440]): each file's r49 commit and its count
@@ -1776,30 +1699,6 @@ right** button ([#441]). What a step and a check do is the editor's.
 **Emits:** `rr-findings-step` (`{ delta: 1 | -1 }`) from the buttons, `↓`/`j` and `↑`/`k`;
 `rr-findings-check` (no detail) from the button and `c` with no modifier, while `canCheck`. A key
 typed into a field or inside an open dialog is declined.
-
-### `rr-diagnostics-queue`
-
-The judging half: one disagreement at a time, on one image.
-
-| Property | Type |
-|---|---|
-| `image` | `ImageDiagnostics \| null` |
-| `imageUrl` | `string \| null` |
-| `dpt` | `number \| null` |
-| `resolution` | `Frame` |
-
-**Emits:** `rr-diagnostics-close` (no detail).
-
-* Shows **exactly one finding**, zoomed to it. A surface that drew all of them would be the report
-  again; the question here is whether *this* box is wrong, which needs the photograph legible.
-* **Agreed findings are not in the queue** — there is nothing to judge about a box that matched, and
-  including them would bury four disagreements among forty.
-* `↓`/`↑` step (with `j`/`k` alongside), `z` toggles zoom, `Esc` returns to the report. The arrows
-  are what the buttons name and what the tooltips teach; the vim pair is muscle memory for whoever
-  has it.
-* The zoom rect spans **label and detection together** (`diagnostics.ts` § `findingBounds`). Framing
-  on one side lets a box that slid two car lengths off its label fall outside the crop meant to show
-  the disagreement.
 
 ---
 
@@ -2095,7 +1994,7 @@ The one colour a work pane may state outright ([#151]).
 
 | Export | Description |
 |---|---|
-| `matteTokens` | `CSSResult`. Declares `--photo-matte` on `:host`. **Include it first** in the `static styles` of the components that mat a photograph — `rr-viewer`, `rr-thumbnail-bar`, `rr-diagnostics-report` |
+| `matteTokens` | `CSSResult`. Declares `--photo-matte` on `:host`. **Include it first** in the `static styles` of the components that mat a photograph — `rr-viewer`, `rr-thumbnail-bar` |
 
 The panes follow the theme and `tests/theme.test.ts` asserts that no pane module carries a hex
 literal at all; this is the black that survives it, and it is a token so a reader can tell a

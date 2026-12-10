@@ -388,7 +388,7 @@ describe('rr-viewer', () => {
     });
 
     it('draws them over the authored cars, and under the sensors', async () => {
-      // Order in the overlay is the claim: the archive diagnostics read a
+      // Order in the overlay is the claim: the editor's findings queue reads a
       // prediction *against* a label, so the box goes on top of the rectangle
       // — but a sensor is a point and must never end up under an area.
       const car = {

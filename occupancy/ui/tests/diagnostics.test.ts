@@ -8,7 +8,6 @@ import {
   describeFinding,
   diagnoseImage,
   findingBounds,
-  rollUp,
 } from '../src/diagnostics.js';
 
 // The polygon arithmetic moved into `@rails49/detector` with the decode's
@@ -236,41 +235,6 @@ describe('diagnoseImage', () => {
     });
     expect(result.disagreements).toBe(0);
     expect(result.worstConfidence).toBeNull();
-  });
-});
-
-describe('rollUp', () => {
-  it('sums the counts and tracks which images carry the completeness claim', () => {
-    const complete = diagnoseImage({
-      filename: 'a.jpg',
-      labeledComplete: true,
-      dpt: DPT,
-      labels: [label('L1', 0, 100)],
-      detections: [box(50, 0, 100)],
-    });
-    const incomplete = diagnoseImage({
-      filename: 'b.jpg',
-      labeledComplete: false,
-      dpt: DPT,
-      labels: [],
-      detections: [box(400, 200, 100)],
-    });
-
-    const archive = rollUp([complete, incomplete]);
-
-    expect(archive.counts).toEqual({
-      agreed: 1,
-      'pose-off': 0,
-      missed: 0,
-      phantom: 1,
-      duplicate: 0,
-    });
-    expect(archive.labels).toBe(1);
-    expect(archive.detections).toBe(2);
-    expect(archive.imagesWithDisagreements).toBe(1);
-    // The phantom above is on the image nobody asserted complete, so it is not
-    // evidence against the model — the surfaces have to be able to say so.
-    expect(archive.incompleteImages).toBe(1);
   });
 });
 

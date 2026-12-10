@@ -1,11 +1,9 @@
 /**
  * Opening a detector session, in one place.
  *
- * Two views need one now — the live view runs it per camera frame, and the
- * diagnostics view runs it over an archive's stills (#87) — and the setup
- * around `loadDetector` is not incidental: it points ORT at the runtime this
- * app serves, and it is the only place that knows the app's base path. Written
- * twice, the second copy is the one that silently 404s under a changed `base`,
+ * The live view runs it per camera frame, and the setup around `loadDetector`
+ * is not incidental: it points ORT at the runtime this app serves, and it is
+ * the only place that knows the app's base path. Written twice, the second copy is the one that silently 404s under a changed `base`,
  * which is exactly the failure `modelAssets.ts` exists to prevent for the model
  * URL.
  *
@@ -57,9 +55,9 @@ function configureRuntime(): void {
  *
  * Rejects rather than resolving null: an unloaded detector is unrepresentable
  * by design (`loadDetector` is a factory for that reason), and what a *view*
- * does about a failure differs — the live view keeps its loop running and
- * reports every sensor `unknown`, the diagnostics view has nothing to report at
- * all and says so. Deciding that here would take the choice away from both.
+ * does about a failure is the caller's — the live view keeps its loop running
+ * and reports every sensor `unknown`. Deciding that here would take the choice
+ * away from it.
  *
  * Each caller owns the session it opens and must `dispose()` it. Two views are
  * never mounted at once, so nothing is shared and nothing is reference-counted:

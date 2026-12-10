@@ -6,8 +6,8 @@ import { MARGIN_GAUGES, covers, occupancy } from '../src/occupancy.js';
 /**
  * L1. The contract SPEC § Occupancy Output writes once, pinned in the one place
  * that implements it — which is the reason the function is total: were it not,
- * the live view and the diagnostics view would each build unknown-maps of their
- * own and these assertions would only cover one of them.
+ * each caller would build unknown-maps of its own and these assertions would
+ * cover none of them.
  */
 
 const FRAME = { width: 1920, height: 1080 };

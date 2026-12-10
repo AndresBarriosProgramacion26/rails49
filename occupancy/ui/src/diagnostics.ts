@@ -9,7 +9,7 @@
  * **Not in `@rails49/detector`, deliberately.** That package's root is the
  * car-box geometry both sides of the model need — `carWidthPx`, `spanToPolygon`,
  * `boxCorners`. Scoring is a different job: it belongs to whoever
- * is *evaluating*, and today that is one view in one app. The detector package's
+ * is *evaluating*, and here that is the editor's findings queue. The detector package's
  * interface notes say to add a `./node` entry point "when something wants to
  * score a corpus offline, not before"; the same restraint applies to the
  * scoring itself. When a second consumer appears — a CI gate, an offline
@@ -108,16 +108,6 @@ export interface ImageDiagnostics {
   readonly disagreements: number;
   /** Lowest confidence among this image's detections; `null` with none. */
   readonly worstConfidence: number | null;
-}
-
-export interface ArchiveDiagnostics {
-  readonly images: readonly ImageDiagnostics[];
-  readonly counts: Readonly<Record<FindingKind, number>>;
-  readonly labels: number;
-  readonly detections: number;
-  readonly imagesWithDisagreements: number;
-  /** Images no human has asserted complete — see {@link ImageDiagnostics}. */
-  readonly incompleteImages: number;
 }
 
 /**
@@ -323,31 +313,6 @@ export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
   };
 }
 
-/** Sum one archive's per-image results. */
-export function rollUp(images: readonly ImageDiagnostics[]): ArchiveDiagnostics {
-  const counts: Record<FindingKind, number> = {
-    agreed: 0,
-    'pose-off': 0,
-    missed: 0,
-    phantom: 0,
-    duplicate: 0,
-  };
-  let labels = 0;
-  let detections = 0;
-  let imagesWithDisagreements = 0;
-  let incompleteImages = 0;
-
-  for (const image of images) {
-    for (const kind of Object.keys(counts) as FindingKind[]) counts[kind] += image.counts[kind];
-    labels += image.labels.length;
-    detections += image.detections.length;
-    if (image.disagreements > 0) imagesWithDisagreements++;
-    if (!image.labeledComplete) incompleteImages++;
-  }
-
-  return { images, counts, labels, detections, imagesWithDisagreements, incompleteImages };
-}
-
 /**
  * A rect containing **both sides** of a finding, padded and clamped to frame.
  *
@@ -450,10 +415,10 @@ export const KIND_LABEL: Readonly<Record<FindingKind, string>> = {
 /**
  * The one place a verdict's colour is named.
  *
- * Here rather than in three components' `static styles` because the same four
- * hues appear as chips, as table cells, as scorecard tiles **and** as ink on
- * the photograph — and the ink is passed to `rr-viewer` as a value, so it
- * cannot come from a stylesheet. Split across the elements that draw them, the
+ * Here rather than in a component's `static styles` because the same hues
+ * appear on the findings queue's card **and** as ink on the photograph — and
+ * the ink is passed to `rr-viewer` as a value, so it cannot come from a
+ * stylesheet. Split across the elements that draw them, the
  * chip and the box it filters would drift apart, which is precisely the
  * legibility failure this scheme exists to fix (#86).
  */
@@ -462,20 +427,6 @@ export const KIND_COLOR: Readonly<Record<FindingKind, string>> = {
   'pose-off': '#ffb300',
   missed: '#ef5350',
   phantom: '#ab47bc',
-  // Blue, well away from the other four. It shares the image with no
-  // calibration crosshair — this view never draws them — so the cyan family is
-  // free here in a way it is not in the editor.
+  // Blue, well away from the other four.
   duplicate: '#42a5f5',
 };
-
-/**
- * Ground truth's ink here — deliberately **not** the editor's authored pink.
- *
- * `carMarker.ts`'s `--car-ink` (#f472b6) and `missed`'s red are
- * indistinguishable on a layout photograph, which defeats colouring the verdict
- * at all (#86). In a comparison surface the human's label is the reference and
- * every hue on the image should mean *what the model got wrong*, so the label
- * goes neutral. A miss is the one finding with no box to colour, so its label
- * carries the red instead.
- */
-export const LABEL_INK = '#e8eaed';

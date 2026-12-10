@@ -53,7 +53,7 @@ export function localModelResultSource(archive: R49Archive): ResultSource {
       closed = false;
       try {
         // The runtime path and the crossOriginIsolated warning live in
-        // `detectorSession.ts`, which the diagnostics view shares (#87).
+        // `detectorSession.ts`.
         const opened = await openDetector();
         // Closed while the session was still loading — leaving the view, in
         // other words. Release it rather than holding a WASM heap for a view

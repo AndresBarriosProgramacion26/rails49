@@ -104,8 +104,8 @@ describe('detectorSession', () => {
   });
 
   it('reports where a failed load was pointed', async () => {
-    // The diagnostics view puts this in a fatal message, so it has to be the
-    // URL actually fetched rather than a description of it.
+    // The live view logs this when a load fails, so it has to be the URL
+    // actually fetched rather than a description of it.
     const { DETECTOR_SOURCE } = await freshSession();
 
     expect(DETECTOR_SOURCE).to.equal(DETECTOR_MODEL_URL);
@@ -119,10 +119,9 @@ describe('detectorSession', () => {
 
   it('rejects on a failed load rather than resolving an unloaded detector', async () => {
     // An unloaded detector is unrepresentable by design — `loadDetector` is a
-    // factory for that reason. What a *view* does about a failure differs: the
-    // live view keeps its loop and reports every sensor `unknown`, the
-    // diagnostics view has nothing to report at all. Resolving null here would
-    // take that choice away from both.
+    // factory for that reason. What a *view* does about a failure is its own:
+    // the live view keeps its loop and reports every sensor `unknown`.
+    // Resolving null here would take that choice away from it.
     const { openDetector } = await freshSession();
     loadDetector.mockRejectedValue(new Error('no such model'));
 

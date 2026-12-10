@@ -3,7 +3,6 @@ import type { CSSResult, CSSResultGroup } from 'lit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { matteTokens } from '../src/matte.js';
-import { RRDiagnosticsReport } from '../src/rr-diagnostics-report.js';
 import { RRThumbnailBar } from '../src/rr-thumbnail-bar.js';
 import { RrViewer } from '../src/rr-viewer.js';
 
@@ -37,9 +36,6 @@ const PANES = [
   'rr-stats-bar.ts',
   'rr-video-bar.ts',
   'rr-thumbnail-bar.ts',
-  'rr-diagnostics-view.ts',
-  'rr-diagnostics-queue.ts',
-  'rr-diagnostics-report.ts',
 ];
 
 /**
@@ -70,7 +66,6 @@ function styleEntries(styles: CSSResultGroup | undefined): CSSResult[] {
 const MATTED = [
   ['rr-viewer', RrViewer],
   ['rr-thumbnail-bar', RRThumbnailBar],
-  ['rr-diagnostics-report', RRDiagnosticsReport],
 ] as const;
 
 describe('the work panes follow the theme', () => {

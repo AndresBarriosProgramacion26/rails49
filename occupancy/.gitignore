@@ -27,8 +27,8 @@ __pycache__/
 # one (a sandboxed install will do this). Never a source artifact.
 .pnpm-store/
 
-# Local dev scaffolding: a symlink to a corpus checkout for driving the
-# diagnostics view without the file picker. Machine-specific.
+# Local dev scaffolding: a symlink to a corpus checkout, served by `pnpm dev`
+# so an archive is fetched without the file picker. Machine-specific.
 #
 # It must stay **out of `ui/public`**, which vite copies verbatim into `dist/`
 # and `bin/deploy.sh` rsyncs to production — dereferencing the symlink on the

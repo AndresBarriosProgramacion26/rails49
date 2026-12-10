@@ -444,8 +444,8 @@ export class RrViewer extends LitElement {
    * Per-detection ink, parallel to {@link detections} (#87).
    *
    * A short array reads as "no override" — the live view passes nothing and
-   * gets the shared car ink, unfilled. The diagnostics view passes each box's
-   * verdict colour. Parallel arrays rather than a richer per-detection object
+   * gets the shared car ink, unfilled. The editor's findings queue passes the
+   * finding's colour. Parallel arrays rather than a richer per-detection object
    * for the reason `rr-thumbnail-bar.complete` is one: a `Detection` is the
    * model's output and colouring is the caller's opinion of it, and putting the
    * opinion inside the data would make the viewer's input something no
@@ -1067,7 +1067,7 @@ export class RrViewer extends LitElement {
             ${this.pendingCar ? renderPendingCar(this.pendingCar, carSize) : ''}
 
             <!-- L0, over the authored cars and under everything else: the two
-                 are drawn together only in the archive diagnostics, and there
+                 are drawn together only for a finding in the editor, and there
                  the prediction is what is being read *against* the label, so it
                  goes on top of it. Sensors and crosshairs still win over both —
                  a point must never be buried under an area. -->

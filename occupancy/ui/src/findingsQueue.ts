@@ -3,10 +3,10 @@
  * and the labels disagree, worst first. No DOM.
  *
  * The detector's boxes come from a predictions file (`findingsFiles.ts`) and
- * are matched with the diagnostics view's matcher (`diagnostics.ts`) at the
- * file's confidence threshold, against the labels as they are now. The
- * classifier's scores come from a scored-positions file and are compared with
- * the labels the run derived. `docs/UI.md` § The editor steps through a
+ * are matched with the matcher in `diagnostics.ts` at the file's confidence
+ * threshold, against the labels as they are now. The classifier's scores come
+ * from a scored-positions file and are compared with the labels the run
+ * derived. `docs/UI.md` § The editor steps through a
  * findings file says how the editor uses it.
  */
 

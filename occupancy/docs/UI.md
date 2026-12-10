@@ -159,8 +159,8 @@ what the archive holds (#256).
 ## State: props down, events up
 
 `rr-app` owns the view mode and one `EditSession` (`src/editSession.ts`) per archive, created on New
-and Open. It passes `.session` to the editor and the session's `.archive` to the live and diagnostics
-views, and listens for bubbling `rr-*` events coming up. Every child event is
+and Open. It passes `.session` to the editor and the session's `.archive` to the live view, and
+listens for bubbling `rr-*` events coming up. Every child event is
 `new CustomEvent('rr-<verb>', { detail, bubbles: true, composed: true })` — `composed` is required to
 escape the shadow root. Children never reach into the archive's parent or mutate global state.
 
@@ -290,8 +290,6 @@ package's (org ADR-0022).
   everything it could not read, and a name that failed is **not asked for again**: `updated()` runs
   the pass after every render, so a retry there is an unbounded loop of failing requests behind an
   unbroken wall of toasts. One pass runs at a time, for the same reason.
-* **The diagnostics sweep passes over an image it cannot read** and scores the rest: a score over
-  what it did read is worth more than no report, and the count under the bar says how many it saw.
 * **A delete whose bytes cannot be read leaves the image in place**, with a notice.
   `history.record`'s `retain` reads them *before* the mutation, so the refusal lands before anything
   is removed — rather than leaving an undo that would restore a manifest entry naming bytes the
@@ -633,21 +631,18 @@ because `tests/ortAssets.test.ts` reads the `wasmPaths` assignment as source tex
 `ui/src/detectorSession.ts` is the sole place that calls `loadDetector`. It points
 `ort.env.wasm.wasmPaths` at `/ort/` — the same path everywhere, deployed or not (#15) — then
 fetches `DETECTOR_JSON_URL` and loads `DETECTOR_MODEL_URL` with it, or rejects at once where the
-build pins no model. **Two views open a session through it**: the live view's local result
-source (`localModelResultSource.ts`, #330), which runs it per camera frame, and
-`rr-diagnostics-view` over an archive's stills.
+build pins no model. **The live view opens a session through it**: its local result source
+(`localModelResultSource.ts`, #330) runs it per camera frame.
 
-It used to live in the live view, which was the only caller. Two callers make the extraction
-load-bearing rather than tidy: `ort.env` is module-global, so a second view setting the path would
-mean **mount order decides whether the runtime resolves** — and the failure is a 404 on a hashed
+`ort.env` is module-global, so a second view setting the path would mean **mount order decides whether the runtime resolves** — and the failure is a 404 on a hashed
 filename in whichever view happened to come up second. `tests/ortAssets.test.ts` now asserts the
 assignment exists in exactly one file, and `tests/modelAssets.test.ts` that no `rr-*` view names the
 model at all.
 
-What the module does **not** do is decide what a failed load means. It rejects; the views differ —
-the live view keeps its loop running and reports every sensor `unknown`, because `occupancy()` is
-total and that is a state SPEC names, while the diagnostics view has no partial answer to give and
-says so. Folding that into the loader would take the choice away from both.
+What the module does **not** do is decide what a failed load means. It rejects, and the caller
+decides — the live view keeps its loop running and reports every sensor `unknown`, because
+`occupancy()` is total and that is a state SPEC names. Folding that into the loader would take the
+choice away from the caller.
 
 **Which model ships is named by its pins in `ui/modelCopy.ts`** (#430). The build's
 `detectorModel` plugin puts each pinned file at `bundlePath(pin)`, and `modelAssets.ts` builds
@@ -1191,26 +1186,28 @@ measuring the moment it fired could not see it happen.
 
 **The editor measures no drift** (ADR 0020).
 
-## Diagnostics reads the model against the labels (#87)
+## `diagnostics.ts` matches the model's boxes to the labels (#87)
 
 `ui/src/diagnostics.ts` is the scoring, and it is pure — same reason `geometry.ts` is: jsdom lays
 nothing out, so anything left in a Lit element is untestable. Rules that are decisions rather than
 implementation:
 
 * **It is not in `@rails49/detector`.** That package's root is the car-box geometry both sides of
-  the model need. Scoring belongs to whoever is evaluating, and that is one view in one app today —
-  the package's own interface note says to add a `./node` entry point "when something wants to score
-  a corpus offline, not before", and the same restraint applies to the scoring itself.
+  the model need. Scoring belongs to whoever is evaluating, and here that is the editor's findings
+  queue — the package's own interface note says to add a `./node` entry point "when something
+  wants to score a corpus offline, not before", and the same restraint applies to the scoring
+  itself.
 * **Matching is confidence-ordered greedy assignment over oriented-box IoU**, not nearest centre.
   The case that decided it is in the tests: a box lying *across* a car sits at zero centre distance
   and reads as a perfect match, where overlap correctly calls it a phantom over a missed car.
-* **`duplicate` is a separate kind from `phantom`, and finding out why is what this view was for.**
-  Its first run against a real archive showed the detector emitting two or three boxes per car — 48
-  duplicates against 29 genuine phantoms on `cars-0-10`. Both are false positives and a scorer counts
+* **`duplicate` is a separate kind from `phantom`.** The matcher's first run against a real archive
+  showed the detector emitting two or three boxes per car — 48 duplicates against 29 genuine
+  phantoms on `cars-0-10`. Both are false positives and a scorer counts
   them alike, but they are different faults: a phantom is the model seeing a car in the ballast, a
   duplicate is nothing having deduplicated the output. Collapsing them reports "77 boxes over
   nothing" and sends the reader looking in the wrong place. A duplicate **carries the label it
-  duplicates** so the crop can frame both — that is not a claim it matched; the kind says otherwise.
+  duplicates** so `findingBounds` can frame both — that is not a claim it matched; the kind says
+  otherwise.
 
   **The cause was found and fixed** (#107): `end2end`'s `TopK` selects the top 300 slots and
   suppresses nothing, at fp32 and INT8 alike. `@rails49/detector`'s decode now suppresses duplicates
@@ -1231,11 +1228,9 @@ implementation:
 * **The vocabulary is "agreed", never "correct" or "accurate".** This measures one model against one
   archive's labels. rails49/detector's `SPEC.md` § Accuracy makes a generalization estimate a property of a held-out
   protocol over a corpus that does not exist yet.
-* **`KIND_COLOR` and `LABEL_INK` live here**, not in three components' `static styles`: the same
-  four hues are chips, table cells, scorecard tiles **and** ink passed to `rr-viewer` as a value, so
-  they cannot come from a stylesheet. Ground truth draws **neutral white** rather than the editor's
-  pink, because pink and the missed-car red are indistinguishable on a layout photograph (#86) —
-  every hue on the image belongs to a verdict, and a miss (which has no box) colours its label.
+* **`KIND_COLOR` lives here**, not in a component's `static styles`: the same hues colour the
+  findings queue's card **and** the ink passed to `rr-viewer` as a value, so they cannot come from a
+  stylesheet.
 
 ## The editor steps through a findings file (#439)
 
@@ -1294,7 +1289,7 @@ progress it does neither: the place and the zoom stay, and the drag strikes on w
 it ends, as § Checked points says for the points. A stretch a car only passed over, and one under a
 cancelled drag, stays in the queue. Whenever the current finding changes, by a step, an image chosen
 from the strip or an edit, the zoom is set to `queuedFindingBounds` of it: for a detector finding
-the diagnostics view's framing of label and box together, and for a classifier finding the same
+`findingBounds`'s framing of label and box together, and for a classifier finding the same
 padding around the stretch's positions. The viewer draws the labels as usual, plus a detector
 finding's box in its kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a
 classifier finding's stretch as a line a gauge wide along its positions. A false clear takes the
@@ -1318,14 +1313,13 @@ finding struck. A file the reader refuses closes the open one of its model, and 
 bar until the next file is opened. The files stay open when the archive is replaced, which forgets
 the struck findings and the place, and `rr-app` closes them on a switch to another view.
 
-The diagnostics view does not change. That a finding lands on the pixel it names and that the zoom
-frames it is checked by hand.
+That a finding lands on the pixel it names and that the zoom frames it is checked by hand.
 
-## What the three views draw, and why the viewer holds all of them
+## What the two views draw, and why the viewer holds all of them
 
 `rr-viewer` takes the editor's authored objects (`calibrationPoints`, `sensors`, `cars`,
 `tracks`), the live view's per-frame answers (`detections` for L0, `sensorStates` for L1), and the
-diagnostics view's per-object inks (`carInks`, `detectionInks`) — and computes none of it. The live
+editor's findings queue's per-object inks (`carInks`, `detectionInks`) — and computes none of it. The live
 view draws tracks and calibration points only in service mode while Details is open, from the
 service's manifest (#332, #409); local mode and a closed panel draw neither.
 Rules the code depends on:
@@ -1360,24 +1354,23 @@ labels; two copies would let a sensor read `occupied` while sitting visibly outs
 
 ## The panes follow the theme (#151)
 
-**The work panes follow the theme** (#151). Every surface and ink in `rr-app`, the three
-`rr-diagnostics-*` elements, `rr-thumbnail-bar`, `rr-stats-bar`, `rr-video-bar`, `rr-live-view` and
-`rr-editor-view`'s `.main-content` is an `--sl-*` neutral, which inverts when the operating system's
+**The work panes follow the theme** (#151). Every surface and ink in `rr-app`, `rr-thumbnail-bar`,
+`rr-stats-bar`, `rr-video-bar`, `rr-live-view` and `rr-editor-view`'s `.main-content` is an `--sl-*` neutral, which inverts when the operating system's
 preference changes. The vocabulary is the one `rr-editor-view` and `index.html` already used, and
 new code takes it rather than picking a fresh step: `neutral-0` a pane, `neutral-50` a raised card,
 `neutral-100` a bar, `neutral-200` a hairline, `neutral-500`/`600`/`700` graded ink, `neutral-900`
 the primary ink.
 
-**Warning and fault are Shoelace's too.** The notice bars, the incomplete flags and the alignment
-row past tolerance are `--sl-color-warning-100`/`-800`, and a refusal `--sl-color-danger-100`/`-800`
+**Warning and fault are Shoelace's too.** The notice bars and the alignment row past
+tolerance are `--sl-color-warning-100`/`-800`, and a refusal `--sl-color-danger-100`/`-800`
 — the pair `rr-editor-view`'s readout bars already used. They invert like the neutrals, so neither
 needs a second amber written for one theme; and both ends of those scales sit clear of the marker
 inks, which are saturated mid-tones stroked onto the photograph rather than a filled bar in a pane.
 
-**A finding's colour is text in three places** — the report's scorecard number and crop caption, and
-the queue card's heading — and `diagnostics.ts`'s `KIND_COLOR` is one vocabulary shared with the
-boxes drawn on the photograph, where a saturated mid-tone is right against any image. As small text
-on a white pane it is not: amber is 1.9:1 there. Those three mix it 65% toward
+**A finding's colour is text in one place** — the kind on `rr-findings-queue`'s bar — and
+`diagnostics.ts`'s `KIND_COLOR` is one vocabulary shared with the boxes drawn on the photograph,
+where a saturated mid-tone is right against any image. As small text on a white pane it is not:
+amber is 1.9:1 there. The bar mixes it 65% toward
 `--sl-color-neutral-1000`, which is black under one preference and white under the other, so one
 declaration darkens it in light and lightens it in dark. A swatch, a bar segment and a border take
 it **undiluted** — a filled shape carries at any lightness, and diluting it would put two greens on
@@ -1385,14 +1378,13 @@ one screen.
 
 **What the panes still state outright is three things, and all three sit off the pane.**
 `src/matte.ts`'s `--photo-matte` is the black a photograph or a video frame is matted against —
-`rr-viewer`'s viewport, a thumbnail, and the report's row image and crop card take it, and nothing
-else may. `rgba()` scrims and drop shadows stay: a shadow is an alpha over whatever is under it, and
+`rr-viewer`'s viewport and a thumbnail take it, and nothing else may. `rgba()` scrims and drop shadows stay: a shadow is an alpha over whatever is under it, and
 the fit control's scrim sits on the photograph. And `color: white` stays on a badge whose background
 is `--sl-color-danger-600` or `--sl-color-success-600` — a saturated fill that does not move with
 the theme, so neither may its ink.
 
 `tests/theme.test.ts` is the guard, and its scope is exactly **no hex literal in a pane module**,
-template included — the report set a tile's tint from an inline `style` attribute. It does not see
+template included, because a tint set from an inline `style` attribute is as hardcoded as a rule. It does not see
 `rgba()` or `white`, which is why those three are argued above rather than asserted. It runs inside
 the required gate: a literal creeping back is this repository's own regression. jsdom does not paint (#109), so the result was
 judged by hand in both OS settings and no browser runner was added for it.
@@ -1406,9 +1398,9 @@ opens a bump pull request here
 
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` naming
-  the bound file once Save would overwrite it, and `look-gear` for the settings dialog. `look-rail` holds the three
-  views, then, in the editor only, File, History and, while a manifest is loaded, Tools. Live and
-  Diagnostics have the views alone. On a service page File is Download alone, and a read-only
+  the bound file once Save would overwrite it, and `look-gear` for the settings dialog. `look-rail` holds the two
+  views, then, in the editor only, File, History and, while a manifest is loaded, Tools. Live has
+  the views alone. On a service page File is Download alone, and a read-only
   service has no History or Tools (#381).
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.
@@ -1429,14 +1421,13 @@ project accepts that. Do not add a second runner without reopening #109.
 
 That decision is not a claim jsdom is sufficient; it is a reading of where the defects actually
 were. Reviewing #106 turned up six, and four were plainly jsdom-testable and had simply never been
-written — the diagnostics components shipped with **zero** test files. A browser runner would have
+written — the components it reviewed shipped with **zero** test files. A browser runner would have
 caught none of the six. Two more things follow, and both are load-bearing:
 
 * **A component with no test file is the failure mode**, not a component whose test file cannot
-  reach the paint. `rr-diagnostics-view` owned the sweep loop, the detector session's lifetime and
-  every blob URL on screen with nothing exercising any of it, which is why #108's leak could live
-  there — and why writing its tests surfaced a second defect of the same family (an abandoned sweep
-  republishing its dead handles over a live sweep's map).
+  reach the paint. #108's leak lived in a component that owned a loop, a detector session's
+  lifetime and every blob URL on screen with nothing exercising any of it, and writing its tests
+  surfaced a second defect of the same family.
 * **jsdom's gaps are stubbable more often than they look.** It implements neither
   `HTMLImageElement.decode` nor `URL.createObjectURL`; both are a few lines in a `beforeEach`, and
   the second must be stubbed *per test* when a test needs to tell handles apart — the global in

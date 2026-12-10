@@ -75,7 +75,7 @@ describe('the views', () => {
   it('offers every mode as its own view, so none is two clicks away (#87)', async () => {
     const el = await mount(null);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
-    expect(labels).toEqual(['Label', 'Live', 'Diagnostics']);
+    expect(labels).toEqual(['Label', 'Live']);
   });
 
   it('marks the current view, on exactly one', async () => {
@@ -87,20 +87,20 @@ describe('the views', () => {
 
   it('switches to the view chosen', async () => {
     const el = await mount(null);
-    const diagnostics = el.renderRoot.querySelector<LookView>('look-view[name="diagnostics"]')!;
+    const live = el.renderRoot.querySelector<LookView>('look-view[name="live"]')!;
 
-    press(diagnostics);
+    press(live);
     await settle(el);
 
-    expect(el.renderRoot.querySelector('rr-diagnostics-view')).not.toBeNull();
-    expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe('Diagnostics');
+    expect(el.renderRoot.querySelector('rr-live-view')).not.toBeNull();
+    expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe('Live');
   });
 
   it('shows only the views outside the editor', async () => {
     const el = await mount();
     expect(groups(el)).toEqual(['File', 'History', 'Tools', 'Review']);
 
-    (el as any)._viewMode = 'diagnostics';
+    (el as any)._viewMode = 'live';
     await settle(el);
 
     expect(groups(el)).toEqual([]);

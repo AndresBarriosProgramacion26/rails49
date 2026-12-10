@@ -17,8 +17,8 @@ import { jpeg } from './jpegFixture.js';
  * and its `If-Match`.
  *
  * It also pins the lazy reads the editor above depends on, because they are the
- * reason an image read can now fail — the behaviour `rr-editor-view`,
- * `rr-diagnostics-view` and `editSession` each had to take on.
+ * reason an image read can now fail — the behaviour `rr-editor-view` and
+ * `editSession` each had to take on.
  */
 
 const BASE = '/live';

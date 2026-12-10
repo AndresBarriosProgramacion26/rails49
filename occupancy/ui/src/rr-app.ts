@@ -14,8 +14,8 @@ import {
   writeArchive,
   type FileBinding,
 } from './persistence.js';
-// Shared with the diagnostics queue, which binds bare keys to `window` too —
-// see `keyboard.ts` for why the rule has one home.
+// Shared with the editor and the findings queue, which bind keys to `window`
+// too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import { GATE_REASON, TOOLS } from './tools.js';
 import { addPrepared, captureFilename } from './imageAdd.js';
@@ -32,7 +32,6 @@ import { readPredictions, readScoredPositions } from './findingsFiles.js';
 import type { FindingsFiles } from './findingsQueue.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
-import './rr-diagnostics-view.js';
 import './rr-settings-dialog.js';
 import type { RRSettingsDialog } from './rr-settings-dialog.js';
 import './rr-discard-dialog.js';
@@ -46,13 +45,12 @@ import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 setBasePath('/shoelace');
 
 /**
- * The three things the app can be doing: the rail's views, each one click away
+ * The two things the app can be doing: the rail's views, each one click away
  * (#87), with the current one marked.
  */
 const VIEW_MODES = [
   { mode: 'editor', icon: 'image-fill', label: 'Label' },
   { mode: 'live', icon: 'camera-video-fill', label: 'Live' },
-  { mode: 'diagnostics', icon: 'clipboard-data', label: 'Diagnostics' },
 ] as const;
 
 export type ViewMode = (typeof VIEW_MODES)[number]['mode'];
@@ -1146,7 +1144,7 @@ export class RRApp extends LitElement {
       // Ignore if manifest not yet ready
     }
     const layout: Layout | null = manifest?.layout ?? null;
-    // The live and diagnostics views take DPT from here, per render (#166).
+    // The live view takes DPT from here, per render (#166).
     const dpt = manifest ? getDPT(manifest) : null;
 
     return html`
@@ -1166,23 +1164,15 @@ export class RRApp extends LitElement {
                   @rr-notify=${this._onNotify}
                   @rr-frame-capture=${this._onFrameCapture}
                 ></rr-editor-view>`
-            : this._viewMode === 'live'
-              ? html`<rr-live-view
-                  .archive=${this._session?.archive ?? null}
-                  .dpt=${dpt}
-                  .sources=${this._service}
-                  @rr-frame-add=${this._onFrameAdd}
-                ></rr-live-view>`
-              // Each mode is torn down when it leaves: the live view stops the
-              // camera, the diagnostics view abandons an in-flight sweep and
-              // releases its ORT session. Keeping them alive to preserve state
-              // would leave a camera light on, or twenty seconds of WASM running
-              // for a view nobody is looking at.
-              : html`<rr-diagnostics-view
-                  .archive=${this._session?.archive ?? null}
-                  .dpt=${dpt}
-                ></rr-diagnostics-view>`
-          }
+            // The live view is torn down when it leaves, which stops the
+            // camera. Keeping it alive to preserve state would leave a camera
+            // light on for a view nobody is looking at.
+            : html`<rr-live-view
+                .archive=${this._session?.archive ?? null}
+                .dpt=${dpt}
+                .sources=${this._service}
+                @rr-frame-add=${this._onFrameAdd}
+              ></rr-live-view>`}
         </main>
       </look-shell>
 

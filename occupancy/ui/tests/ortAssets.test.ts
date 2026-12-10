@@ -131,7 +131,7 @@ describe('ORT wasm assets', () => {
     // is not an error at runtime — it is the same value written twice until one
     // of them drifts, and then the symptom is a 404 in whichever view happened
     // to mount second.
-    const assigners = ['ui/src/rr-live-view.ts', 'ui/src/rr-diagnostics-view.ts']
+    const assigners = ['ui/src/rr-live-view.ts']
       .filter(f => fs.existsSync(path.join(repoRoot, f)))
       .filter(f => /ort\.env\.wasm\.wasmPaths\s*=/.test(read(f)));
     expect(assigners).toEqual([]);

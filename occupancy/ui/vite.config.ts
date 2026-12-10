@@ -61,8 +61,8 @@ const PROTO_FIXTURES_ROUTE = '/proto-fixtures';
  *
  * `apply: 'serve'` is the whole guarantee: there is no build hook, so no
  * arrangement of this plugin can put a fixture in `dist/`. The URL is unchanged
- * from when the symlink sat in `publicDir`, so nothing about driving the
- * diagnostics view without the file picker changes.
+ * from when the symlink sat in `publicDir`, so an archive is fetched from
+ * there without the file picker as before.
  */
 const serveProtoFixtures = {
   name: 'rr-serve-proto-fixtures',

@@ -192,7 +192,7 @@ describe('renderCar() with a class the vocabulary does not name', () => {
 
   it('refuses an ink override, because the warning is not an opinion (#87)', () => {
     // A class the vocabulary does not name is a fact about the archive. The
-    // diagnostics view recolours ground truth, and if that override won here a
+    // findings queue recolours ground truth, and if that override won here a
     // non-conforming car would lose the one signal telling the labeler to fix
     // it — replaced by a verdict about a model that was never asked.
     const el = renderSvg(
@@ -366,8 +366,8 @@ describe('renderDetection()', () => {
   });
 
   it('lands on the same rectangle an authored car of the same pose does', () => {
-    // Ground truth and prediction are drawn in one picture by the archive
-    // diagnostics (#87), and a perfect detection must sit exactly on its label
+    // Ground truth and prediction are drawn in one picture by the editor's
+    // findings queue, and a perfect detection must sit exactly on its label
     // — two corner formulas that disagreed by a normal's sign or a half-width
     // would show as a permanent offset nothing could explain.
     //

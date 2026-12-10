@@ -64,11 +64,11 @@ export const carMarkerStyles: CSSResult = css`
        a bright backdrop. The coupler and the band in flight are the same ink
        because they are the same object at a different moment.
 
-       It is a **default**, not a constant: the diagnostics view overrides it
-       per object with the verdict's colour (#87). One custom property, set on
-       the group, is what lets a whole symbol recolour together — the same
-       one-override mechanism .car.unknown-class and the sensor's data-state
-       use. */
+       It is a **default**, not a constant: the editor's findings queue
+       overrides it per object with the finding's colour (#87). One custom
+       property, set on the group, is what lets a whole symbol recolour
+       together — the same one-override mechanism .car.unknown-class and the
+       sensor's data-state use. */
     --car-ink: #f472b6;
   }
 
@@ -149,9 +149,9 @@ export const carMarkerStyles: CSSResult = css`
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
     /* Unfilled by default, which is the live view: nothing is checked by eye
-       there. The diagnostics view passes an ink and gets a wash with it, so a
-       box can be read *over* a label's rectangle without either one hiding the
-       photograph — the two are drawn together only there (#87). A fallback
+       there. The editor's findings queue passes an ink and gets a wash with it,
+       so a box can be read *over* a label's rectangle without either one hiding
+       the photograph — the two are drawn together only there (#87). A fallback
        rather than an override so the live view's appearance is untouched. */
     fill: var(--detection-fill, none);
   }
@@ -255,9 +255,8 @@ export function renderCar(
   warning: CarWarning | null = null,
   highlighted = false,
   /**
-   * Recolours this one label (#87). `null` is the authored pink, which is every
-   * caller but the diagnostics view — there, ground truth is drawn neutral so
-   * that every hue on the photograph belongs to a verdict.
+   * Recolours this one label (#87). `null` is the authored pink. The editor's
+   * findings queue passes a miss's colour for the label the model missed.
    *
    * Ignored when `warning` is set: a class the vocabulary does not name is a
    * fact about the archive rather than about any model's opinion of it, and it
@@ -422,8 +421,8 @@ export function renderDetection(
   /**
    * Recolours this one box and gives it a translucent wash (#87).
    *
-   * `null` is the live view: the shared car ink, unfilled. The diagnostics view
-   * passes the finding's verdict colour, which is what lets a box say *what
+   * `null` is the live view: the shared car ink, unfilled. The editor's findings
+   * queue passes the finding's colour, which is what lets a box say *what
    * kind* of disagreement it is without reading the panel beside it. Drawing
    * every box in one ink is right where they are the only thing on screen and
    * wrong where they sit on top of the labels they are being read against.
