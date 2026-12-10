@@ -23,15 +23,19 @@ from fake_l1 import (
     HEIGHT,
     TRACK,
     WIDTH,
+    FakeChecks,
+    FakeDetector,
     FakeScorer,
     FakeSource,
     jpeg,
+    picture,
     running,
     wait_for,
     write_archive,
 )
 
 from occupancy_service.capture import Capture, CaptureSettings, Frame
+from occupancy_service.drift import DriftReading
 from occupancy_service.engine_choice import Choice
 from occupancy_service.l1 import L1Entry, L1Loop, L1Result, L1Settings, Scoring
 from occupancy_service.l1_changes import L1Change
@@ -638,6 +642,117 @@ def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path)
 
     assert delays is not None
     assert delays.max_ms < 500
+
+
+def test_the_detector_flag_is_set_only_on_a_result_a_detector_run_overlapped(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    first = source.show()
+    release = threading.Event()
+    detector = FakeDetector(gate=release)
+    settings = L1Settings(archive, detect_every=60)
+
+    try:
+        with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), detector=detector)) as loop:
+            assert detector.started.acquire(timeout=5)
+            served(loop, first)
+            loop.reset_delays()
+            serve_each(loop, source, [300])  # While the detector runs.
+            release.set()
+            wait_for(lambda: (l0 := loop.stats().l0) is not None and l0.detect_ms is not None)
+            serve_each(loop, source, [0])  # After the run.
+            delays = loop.stats().delays
+    finally:
+        release.set()
+
+    assert delays is not None
+    during, after = sorted(delays.slowest, key=lambda s: s.at)
+    assert (during.detector, after.detector) == (True, False)
+    assert (during.drift, after.drift) == (False, False)
+
+
+def with_first_image(folder: Path) -> Path:
+    """An archive whose first image is ``first.png``, so the drift check runs."""
+    write_archive(folder, {"s1": (160, 120)}, images=[{"filename": "first.png"}])
+    (folder / "first.png").write_bytes(picture())
+    return folder
+
+
+def test_the_drift_flag_is_set_only_on_a_result_a_drift_fit_overlapped(tmp_path: Path) -> None:
+    archive = with_first_image(tmp_path / "a")
+    source = FakeSource()
+    first = source.show()
+    checks = FakeChecks()
+    checks.gate = threading.Event()
+    settings = L1Settings(archive, drift_every=60)
+
+    try:
+        with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}), checks)) as loop:
+            assert checks.reading.wait(timeout=5)
+            served(loop, first)
+            loop.reset_delays()
+            serve_each(loop, source, [300])  # While the drift check reads a frame.
+            checks.gate.set()
+            wait_for(lambda: isinstance(loop.latest().drift, DriftReading))
+            serve_each(loop, source, [0])  # After the reading.
+            delays = loop.stats().delays
+    finally:
+        checks.gate.set()
+
+    assert delays is not None
+    during, after = sorted(delays.slowest, key=lambda s: s.at)
+    assert (during.drift, after.drift) == (True, False)
+    assert (during.detector, after.detector) == (False, False)
+
+
+def test_by_load_counts_a_result_in_the_row_of_each_run_that_overlapped_it(
+    tmp_path: Path,
+) -> None:
+    archive = with_first_image(tmp_path / "a")
+    source = FakeSource()
+    first = source.show()
+    checks = FakeChecks()
+    checks.gate = threading.Event()
+    release = threading.Event()
+    detector = FakeDetector(gate=release)
+    settings = L1Settings(archive, drift_every=60, detect_every=60)
+    loop = L1Loop(settings, source, FakeScorer({"s1": 0.9}), checks, detector=detector)
+
+    try:
+        with running(loop):
+            assert checks.reading.wait(timeout=5)
+            assert detector.started.acquire(timeout=5)
+            served(loop, first)
+            loop.reset_delays()
+            serve_each(loop, source, [400])  # While both run.
+            checks.gate.set()
+            wait_for(lambda: isinstance(loop.latest().drift, DriftReading))
+            serve_each(loop, source, [0])  # While the detector runs.
+            release.set()
+            wait_for(lambda: (l0 := loop.stats().l0) is not None and l0.detect_ms is not None)
+            serve_each(loop, source, [0, 0])  # While neither runs.
+            delays = loop.stats().delays
+            loop.reset_delays()
+            serve_each(loop, source, [0])
+            after_reset = loop.stats().delays
+    finally:
+        checks.gate.set()
+        release.set()
+
+    assert delays is not None and after_reset is not None
+    assert delays.count == 4
+    rows = delays.by_load
+    assert sorted(rows) == ["detector", "drift", "neither"]
+    assert (rows["neither"].count, rows["detector"].count, rows["drift"].count) == (2, 2, 1)
+    assert rows["neither"].max_ms < 200
+    assert rows["detector"].max_ms == pytest.approx(400, abs=50)
+    assert rows["detector"].median_ms == pytest.approx(200, abs=50)
+    assert rows["drift"].max_ms == pytest.approx(400, abs=50)
+    assert rows["drift"].median_ms == pytest.approx(400, abs=50)
+    assert list(after_reset.by_load) == ["neither"]
+    assert after_reset.by_load["neither"].count == 1
 
 
 def test_a_results_frame_id_and_l1_come_from_one_frame(tmp_path: Path) -> None:

@@ -14,6 +14,7 @@ import numpy.typing as npt
 from r49.data import STANDARD_GAUGE
 
 from occupancy_service.capture import Frame, FrameSource, Rate, decode, each_new_frame
+from occupancy_service.delays import Runs
 from occupancy_service.drift import inverse, point_and_angle_through
 
 _log = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ class L0Loop:
     through the homography's inverse, its angle through the inverse's local linear part, and its
     length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
     holds up only this thread. ``clear`` drops the newest L0, and a run in progress then keeps
-    none."""
+    none. ``runs`` records each run."""
 
     def __init__(
         self,
@@ -90,6 +91,7 @@ class L0Loop:
         self._clears = 0
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
+        self.runs = Runs()
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -128,16 +130,17 @@ class L0Loop:
         dpt, size, homography = self._view()
         if dpt is None:
             return
-        image = decode(frame.jpeg)
-        if image is None or (image.shape[1], image.shape[0]) != size:
-            return
-        start = time.perf_counter()
-        try:
-            detections = tuple(self._detector.detect(image, dpt))
-        except Exception:  # As with a hang, L0 goes stale and the classifier goes on.
-            _log.exception("the detector failed on a frame")
-            return
-        detect_ms = (time.perf_counter() - start) * 1000
+        with self.runs.run():
+            image = decode(frame.jpeg)
+            if image is None or (image.shape[1], image.shape[0]) != size:
+                return
+            start = time.perf_counter()
+            try:
+                detections = tuple(self._detector.detect(image, dpt))
+            except Exception:  # As with a hang, L0 goes stale and the classifier goes on.
+                _log.exception("the detector failed on a frame")
+                return
+            detect_ms = (time.perf_counter() - start) * 1000
         if homography is not None:
             back = inverse(homography)
             detections = tuple(_in_reference(d, back) for d in detections)

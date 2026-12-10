@@ -702,9 +702,15 @@ def _delays(delays: Delays) -> dict[str, Any]:
                 "cut_ms": slow.cut_ms,
                 "classify_ms": slow.classify_ms,
                 "sensors": slow.sensors,
+                "detector": slow.detector,
+                "drift": slow.drift,
             }
             for slow in delays.slowest
         ],
+        "by_load": {
+            load: {"count": row.count, "max_ms": row.max_ms, "median_ms": row.median_ms}
+            for load, row in delays.by_load.items()
+        },
     }
 
 

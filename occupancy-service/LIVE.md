@@ -126,6 +126,9 @@ These figures are the classifier's path. On a service that combines L0 with its 
 | `count` | integer from 0 | The frames scored in the period. |
 | `max_ms`, `median_ms`, `mean_ms` | numbers from 0 | The largest, the median and the mean service delay. The median may be taken over the delays rounded to whole milliseconds. |
 | `slowest` | list | The slowest frames scored in the period, slowest first, at most 10, as below. |
+| `by_load` | object | The frames scored in the period split by what else ran during their span, as below. |
+
+A frame's span runs from the start of its wait, as [Timings](#timings) defines it, to its L1 being ready to send. A detector run is the detector's decode of a frame and its run on it. A drift fit is the drift check's reading of a frame.
 
 | Field of a `slowest` entry | Type | Meaning |
 | :--- | :--- | :--- |
@@ -133,6 +136,15 @@ These figures are the classifier's path. On a service that combines L0 with its 
 | `service_delay_ms` | number from 0 | Its service delay. |
 | `capture_ms`, `decode_ms`, `cut_ms`, `classify_ms` | numbers from 0 | Its stage times, as in [Timings](#timings). |
 | `sensors` | integer from 0 | The sensors scored on it. |
+| `detector` | boolean | Whether a detector run overlapped its span. |
+| `drift` | boolean | Whether a drift fit overlapped its span. |
+
+`by_load` has up to three rows: `neither` for frames with neither flag, `detector` for frames with `detector` true, and `drift` for frames with `drift` true. A frame with both flags counts in both of their rows. A row with no frames is absent. Each row is an object:
+
+| Field of a `by_load` row | Type | Meaning |
+| :--- | :--- | :--- |
+| `count` | integer from 0 | The frames in the row. |
+| `max_ms`, `median_ms` | numbers from 0 | The largest and the median service delay of those frames. The median may be taken over the delays rounded to whole milliseconds. |
 
 ### Camera
 
@@ -215,9 +227,14 @@ Content-Type: application/json
   "delays": {
     "since": "2026-11-05T09:58:12.500Z", "count": 1716, "max_ms": 212, "median_ms": 45, "mean_ms": 47.5,
     "slowest": [
-      { "at": "2026-11-05T10:03:41.882Z", "service_delay_ms": 212, "capture_ms": 150, "decode_ms": 12, "cut_ms": 1.5, "classify_ms": 48.5, "sensors": 2 },
-      { "at": "2026-11-05T10:11:07.310Z", "service_delay_ms": 96, "capture_ms": 40, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 43.75, "sensors": 2 }
-    ]
+      { "at": "2026-11-05T10:03:41.882Z", "service_delay_ms": 212, "capture_ms": 150, "decode_ms": 12, "cut_ms": 1.5, "classify_ms": 48.5, "sensors": 2, "detector": true, "drift": false },
+      { "at": "2026-11-05T10:11:07.310Z", "service_delay_ms": 96, "capture_ms": 40, "decode_ms": 11, "cut_ms": 1.25, "classify_ms": 43.75, "sensors": 2, "detector": false, "drift": true }
+    ],
+    "by_load": {
+      "neither": { "count": 1452, "max_ms": 88, "median_ms": 44 },
+      "detector": { "count": 171, "max_ms": 212, "median_ms": 61 },
+      "drift": { "count": 95, "max_ms": 96, "median_ms": 52 }
+    }
   },
   "camera": {
     "state": "ok", "rate_fps": 15, "frame_age_ms": 20,
@@ -525,7 +542,7 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `optional/times` | `times` has the wrong shape. |
 | `optional/changes` | `changes` has the wrong shape, or names a sensor not in the manifest. |
 | `optional/timings` | `timings` has the wrong shape. |
-| `optional/delays` | `delays` has the wrong shape, or `slowest` holds more than 10 entries or is not slowest first. |
+| `optional/delays` | `delays` has the wrong shape, `slowest` holds more than 10 entries or is not slowest first, or `by_load` has a row other than `neither`, `detector` and `drift`. |
 | `optional/camera` | `camera` has the wrong shape. |
 | `optional/drift` | `drift` has the wrong shape, `past` disagrees with `error_px` and `tolerance_px`, or a failed fit has `past` false. |
 | `optional/last_messages` | `last_messages` has the wrong shape, or names a sensor not in the manifest. |

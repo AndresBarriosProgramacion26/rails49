@@ -871,6 +871,8 @@ class L1Loop:
                             timed.cut_ms,
                             timed.classify_ms,
                             timed.sensors,
+                            self._l0_loop is not None and self._l0_loop.runs.overlap(since, ready),
+                            self._drift is not None and self._drift.runs.overlap(since, ready),
                         )
                     )
 

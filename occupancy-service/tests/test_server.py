@@ -912,13 +912,47 @@ def test_latest_gives_the_service_delays_of_the_period(tmp_path: Path) -> None:
         "cut_ms",
         "classify_ms",
         "sensors",
+        "detector",
+        "drift",
     }
     assert start <= datetime.fromisoformat(slow["at"]) <= end
     assert slow["service_delay_ms"] == delays["max_ms"]
     assert 1000 <= slow["capture_ms"] < 1100
     assert slow["decode_ms"] > 0
     assert (slow["cut_ms"], slow["classify_ms"], slow["sensors"]) == (1.0, 2.0, 1)
+    assert (slow["detector"], slow["drift"]) == (False, False)
     assert fast["service_delay_ms"] < 100
+    assert delays["by_load"] == {
+        "neither": {
+            "count": 2,
+            "max_ms": delays["max_ms"],
+            "median_ms": delays["median_ms"],
+        }
+    }
+
+
+def test_latest_says_which_slow_results_a_detector_run_overlapped(tmp_path: Path) -> None:
+    release = threading.Event()
+    detector = FakeDetector(gate=release)
+    settings = {"detect_every": 60}
+    try:
+        with live(folder_archive(tmp_path), None, None, settings, detector) as service:
+            first = service.source.show()
+            assert detector.started.acquire(timeout=5)
+            wait_until_served(service, first)
+            service.loop.reset_delays()
+            wait_until_served(service, service.source.show(age_ms=300))
+            delays = read_latest(service).fields["delays"]
+            assert check(service.base) == []
+    finally:
+        release.set()
+
+    (slow,) = delays["slowest"]
+    assert (slow["detector"], slow["drift"]) == (True, False)
+    assert list(delays["by_load"]) == ["detector"]
+    row = delays["by_load"]["detector"]
+    assert (row["count"], row["max_ms"]) == (1, slow["service_delay_ms"])
+    assert 300 <= row["median_ms"] < 400
 
 
 def test_a_reset_answers_204_and_starts_a_new_period(tmp_path: Path) -> None:

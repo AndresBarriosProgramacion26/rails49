@@ -22,6 +22,7 @@ import r49
 from PIL import Image
 
 from occupancy_service.capture import Frame
+from occupancy_service.delays import Runs
 
 _log = logging.getLogger(__name__)
 
@@ -404,7 +405,7 @@ class DriftMonitor:
     ``reading()`` only takes that answer, so a slow check holds up nothing that asks for it. Each
     answer replaces the last, with no smoothing. An answer lasts through a reload until the next
     reading, under the reload's drift tolerance, unless the reload leaves nothing to measure
-    against.
+    against. ``runs`` records each reading of a frame.
     """
 
     def __init__(
@@ -421,6 +422,7 @@ class DriftMonitor:
         self._lock = threading.Lock()
         self._reference: _Reference | None = None
         self._reading: DriftReading | DriftUnmeasured = DriftUnmeasured(_NO_READING_YET)
+        self.runs = Runs()
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -483,7 +485,9 @@ class DriftMonitor:
             if reference is None or check is None or frame is None:
                 self._stopping.wait(_POLL)
                 continue
-            self._settle(reference, self._read(check, frame, reference))
+            with self.runs.run():
+                reading = self._read(check, frame, reference)
+            self._settle(reference, reading)
             self._stopping.wait(self._every)
 
     def _build(self, reference: _Reference) -> Check | None:

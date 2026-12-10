@@ -227,7 +227,10 @@ SLOW: dict[str, Any] = {
     "cut_ms": 1.5,
     "classify_ms": 40,
     "sensors": 12,
+    "detector": True,
+    "drift": False,
 }
+LOAD: dict[str, Any] = {"count": 4500, "max_ms": 212.5, "median_ms": 50}
 DELAYS: dict[str, Any] = {
     "since": "2026-11-05T10:00:00.000Z",
     "count": 9000,
@@ -235,6 +238,7 @@ DELAYS: dict[str, Any] = {
     "median_ms": 48,
     "mean_ms": 52.5,
     "slowest": [SLOW, SLOW | {"service_delay_ms": 90}],
+    "by_load": {"neither": LOAD, "detector": LOAD, "drift": LOAD | {"count": 0}},
 }
 
 
@@ -440,6 +444,15 @@ FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, 
         ("delays", DELAYS | {"slowest": [SLOW | {"classify_ms": -1}]}),
         ("delays", DELAYS | {"slowest": [SLOW | {"sensors": 1.5}]}),
         ("delays", DELAYS | {"slowest": [{key: v for key, v in SLOW.items() if key != "cut_ms"}]}),
+        ("delays", DELAYS | {"slowest": [{key: v for key, v in SLOW.items() if key != "drift"}]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"detector": 1}]}),
+        ("delays", DELAYS | {"slowest": [SLOW | {"drift": "false"}]}),
+        ("delays", {key: v for key, v in DELAYS.items() if key != "by_load"}),
+        ("delays", DELAYS | {"by_load": []}),
+        ("delays", DELAYS | {"by_load": {"both": LOAD}}),
+        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"count": 1.5}}}),
+        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"max_ms": -1}}}),
+        ("delays", DELAYS | {"by_load": {"neither": {"count": 1, "max_ms": 2}}}),
         ("camera", []),
         ("camera", {"state": "fine"}),
         ("camera", {"rate_fps": "15"}),

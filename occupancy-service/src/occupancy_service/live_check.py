@@ -555,12 +555,14 @@ def _is_classifier(value: Any) -> bool:
 
 
 def _is_delays(value: Any) -> bool:
-    """A period's figures, with at most 10 of its slowest results, slowest first."""
+    """A period's figures, with at most 10 of its slowest results, slowest first, and its rows
+    by load."""
     if not (
         isinstance(value, dict)
         and _is_time(value.get("since"))
         and _is_count(value.get("count"))
         and all(_is_number(value.get(key)) for key in ("max_ms", "median_ms", "mean_ms"))
+        and _is_by_load(value.get("by_load"))
     ):
         return False
     slowest: Any = value.get("slowest")
@@ -583,6 +585,22 @@ def _is_slow_result(value: Any) -> bool:
             for key in ("service_delay_ms", "capture_ms", "decode_ms", "cut_ms", "classify_ms")
         )
         and _is_count(value.get("sensors"))
+        and isinstance(value.get("detector"), bool)
+        and isinstance(value.get("drift"), bool)
+    )
+
+
+def _is_by_load(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and value.keys() <= {"neither", "detector", "drift"}
+        and all(
+            isinstance(row, dict)
+            and _is_count(row.get("count"))
+            and _is_number(row.get("max_ms"))
+            and _is_number(row.get("median_ms"))
+            for row in value.values()
+        )
     )
 
 
