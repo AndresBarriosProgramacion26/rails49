@@ -154,6 +154,14 @@ open. The build goes with it
 ([docs/dccex/README.md](docs/dccex/README.md#what-it-publishes-back)).
 _Avoid_: connected, online, the connection, up
 
+**CV**:
+`control`'s word for a numbered setting kept in a locomotive's electronics
+([GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md)).
+The translator reads or writes one for a request on the bus
+([docs/dccex/README.md](docs/dccex/README.md#cv-requests)).
+_Avoid_: configuration variable, register, decoder setting (a **decoder**
+here is the UI's line parser)
+
 **Monitor**:
 The page the **stream** is shown on and typed into. What makes it a monitor is
 that a person reads it: a throttle on 2560 is a **client**, not a monitor

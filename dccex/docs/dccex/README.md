@@ -31,10 +31,11 @@ throttles share the same command station. This app is one client of that port
 beside the others, and every client is a peer — nothing in the firmware ranks
 them.
 
-*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed` and
-`tc49/layout/state/clock`. *Publishes*
-`tc49/layout/state/device/track` and `tc49/layout/state/device/link/<id>`,
-where the id is the one this app is started with — `dccex`, the package's
+*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed`,
+`tc49/layout/state/clock` and `tc49/layout/cv_asked`. *Publishes*
+`tc49/layout/state/device/track`, `tc49/layout/cv_answered` and
+`tc49/layout/state/device/link/<id>`, where the id is the one this app is
+started with — `dccex`, the package's
 name, where it is given no other. The id is whatever the publisher calls
 itself, a value and not a contract: it appears in no drawing, no configuration
 and no list of ours (control ADR-0059). A script posts on
@@ -434,6 +435,101 @@ both of these only ask. A poll runs for as long as the link does, so a command
 in it that a station acts on rather than answers is acted on for as long as the
 railroad is up, and a station says nothing about a command it does not know.
 
+## CV requests
+
+**A request on `tc49/layout/cv_asked` becomes one station command, and the
+answer goes on `tc49/layout/cv_answered`**
+([rails49/control#1612](https://github.com/rails49/control/issues/1612)). Both
+are events. A request is not a desired value: it is not held, it is not sent
+again on a connect or after a station restart, and no script handler is keyed
+on it.
+
+| `cv_asked` | sent | `cv_answered` |
+| --- | --- | --- |
+| `track` `programming`, no `value` | `<R cv 32000 n>` | `value` from `<r32000\|n\|cv value>`; `failed` where it is negative |
+| `track` `programming`, `value` | `<W cv value 32000 n>` | `value` from `<r32000\|n\|cv value>`; `failed` where it is `-1` |
+| `track` `main`, `addr`, `value` | `<w addr cv value>` | `value` as sent, at once; the station sends no reply |
+
+The three builders are pure functions in `dccex/commands.py`, and the reply is
+read in `dccex/replies.py`. The station's source is where these forms are
+written down: its command reference has no entry for them
+(rails49/CommandStation-EX `DCCEXParser.cpp`).
+
+**One programming command at a time.** The station takes one programming
+command and answers any other that arrives before its reply with `<X>`. So a
+request on the programming track joins a queue, in order of arrival, and the
+next is sent when the one outstanding is answered.
+
+**A reply is matched by the two numbers the command carried**, which the
+station repeats in it. The first is `32000`, this app's own and the same
+number as its stash entry. The second counts from 1 to 32767 and starts again
+at 1. It is never reset, so a late reply to an earlier command cannot carry the
+number of a later one. A reply is this app's where its first number is `32000`
+and its second number and CV equal the outstanding command's. Any other `<r…>`
+is passed over: another client's, a reply to a command already answered
+`failed`, or another process that happens to use `32000`.
+
+**The answer** is `value` where the station replied 0 to 255, and `failed`
+otherwise, with one of these texts:
+
+| `failed` | where it comes from |
+| --- | --- |
+| `the request could not be read` | the payload does not read as a request; answered with its `id` and no `cv` where the `id` reads, and dropped where it does not |
+| `a CV cannot be read on the main` | `track` `main` and no `value` |
+| `a write on the main needs an address` | `track` `main` and no `addr` |
+| `a request on the programming track takes no address` | `track` `programming` and an `addr` |
+| `'<addr>' is no locomotive address: the station takes 1 to 10239` | an `addr` that is not a decimal number from 1 to 10239 |
+| `DCC-EX not reachable` | the link is down |
+| `the station cannot take these numbers` | a programming command that could not be built |
+| `no acknowledgement from the locomotive` | a read answered `-1`: no acknowledgement after two retries |
+| `the programming track cannot measure current` | a read answered `-2` |
+| `the station has no programming track` | a read answered `-3` |
+| `the write was not acknowledged: …` | a write answered `-1` |
+| `the station answered <value>` | any other value outside 0 to 255 |
+| `the station refused the command` | an `<X>` while the command was outstanding |
+| `no reply from the station within 10 s` | the limit, below |
+| `the station stopped answering or restarted` | the connection closed, the station went silent for ten polls, or it restarted |
+
+The three combinations of `track`, `addr` and `value` that fail are the ones
+`layout` refuses before it passes a request on
+([rails49/control#1613](https://github.com/rails49/control/issues/1613)). This
+app answers them only where one reaches it.
+
+**A write on the programming track cannot say why it failed.** The station
+answers `-1` for no acknowledgement, for no programming track and for a
+programming track that cannot measure current alike (`DCC.cpp`), so the text
+names all three.
+
+**An `<X>` while a command is outstanding fails it.** The line names no command
+and no client, so it cannot be told from one that answers another client, or
+another command of this app's. The command may still complete at the station.
+Its reply then matches nothing and is passed over.
+
+**The limit is 10 s from the moment a command is sent.** It is checked once a
+poll, so the answer comes 10 to 11 s after the command went. Time in the queue
+is not counted, and nothing leaves the queue for its age. A command the station
+answers takes about a second, so a request behind n others is answered about
+n + 1 s after it was asked. Where the station is still busy with the command
+that ran out, it refuses the next one with `<X>`, and that one is answered
+`failed` too.
+
+**A write on the main is answered as sent, at once.** The station sends no
+reply to `<w>`, so the answer's `value` is the value sent and nothing says the
+locomotive took it. It does not wait for the queue: the station takes `<w>`
+while a programming command runs.
+
+**With the link down a request is answered `failed`** and nothing is queued.
+Where the link goes, the outstanding command and every queued request are
+answered `failed` in order, and nothing is carried to the next connection.
+
+**A `<W>` always has four parameters.** The station takes its busy flag before
+it counts a `<W>`'s parameters, so one with three, or five or more, is refused
+with the flag still set, and every programming command after it is refused
+until the station restarts (`DCCEXParser.cpp`).
+
+The station powers the programming track for the command where it was off, and
+ends and restores Join itself. This app sends nothing for either.
+
 ## What it publishes back
 
 **`device/track`** is folded from what the station says and never from what
@@ -511,12 +607,15 @@ the drawing lists as `reported`
 **No `device/refused`.** The station answers a command it rejects with a bare
 `<X>`, and the mirror passes every line to every client, so an `<X>` cannot be
 told apart from one answering another client's command. A refusal this app
-cannot attribute is not published (control `tc49.lib.inventory`).
+cannot attribute is not published (control `tc49.lib.inventory`). The one
+`<X>` this app acts on is one that arrives while a programming command of its
+own is outstanding, and it is answered on `cv_answered`
+([CV requests](#cv-requests)).
 
 Everything else on the port is another client's conversation — a slot's speed,
-a turnout the station keeps of its own, a sensor it polls, a fast clock — and
-is passed over unread. Parsing what the mapping does not need is work with
-nobody to read it.
+a turnout the station keeps of its own, a sensor it polls, a fast clock, a
+`<r…>` reply whose numbers are not this app's — and is passed over unread.
+Parsing what the mapping does not need is work with nobody to read it.
 
 ## The journal
 
