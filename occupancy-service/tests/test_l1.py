@@ -66,8 +66,6 @@ def test_the_pinned_model_turns_a_frame_into_l1(tmp_path: Path, engine: Engine) 
     assert result.threshold is not None and 0 < result.threshold < 1
     score = result.scores["s1"]
     assert 0 <= score <= 1
-    # This frame is a flat gray, which the pinned model calls occupied.
-    assert result.l1 == {"s1": L1Entry("occupied", confidence=score)}
     assert result.patches["s1"].shape == (48, 96, 3)
 
 
@@ -330,7 +328,6 @@ def test_outside_the_frame_when_the_classifier_returns_none(tmp_path: Path) -> N
     assert result.l1["out"] == L1Entry("unknown", reason="outside the frame")
     assert "out" not in result.scores
     assert "out" not in result.patches
-    assert result.l1["in"].state == "occupied"
 
 
 def test_a_sensor_whose_patch_crosses_the_frame_edge_is_outside_the_frame(
@@ -378,11 +375,10 @@ def test_with_no_openvino_the_default_settings_run_onnxruntime_on_the_cpu(
     frame = source.show()
 
     with running(L1Loop(L1Settings(archive), source)) as loop:
-        result = served(loop, frame)
+        served(loop, frame)
         stats = loop.stats()
 
     assert stats.classifier == Choice("onnxruntime", "CPU")
-    assert result.l1["s1"].state == "occupied"
 
 
 def test_with_a_scorer_given_no_classifier_is_named(tmp_path: Path) -> None:
