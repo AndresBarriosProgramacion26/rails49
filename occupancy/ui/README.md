@@ -67,7 +67,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-video-bar            ← the camera path's video-file picker and transport (#286)
 │   ├── rr-viewer               ← SAME component, video source instead of img
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
-│   │   ├── carMarker.ts        ← renderDetection: the dashed L0 box
+│   │   ├── carMarker.ts        ← renderDetection: the L0 box, a solid outline
 │   │   ├── trackMarker.ts      ← centerlines, while Details is open in service mode
 │   │   └── calibrationMarker.ts ← calibration points, while Details is open in service mode
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
@@ -539,7 +539,7 @@ image pixel coordinates.
 | `sensors` | `readonly Sensor[]` | Diamonds to draw. Per **layout**, so the same list draws over every image; the live view passes the same list |
 | `sensorNames` | `boolean` | Whether sensors are drawn with their names ([#420]). A sensor `highlight` points at is named either way. Default `true`; the editor sets it while the sensor tool is chosen |
 | `sensorStates` | `ReadonlyMap<string, SensorState> \| null` | L1 per sensor, keyed by `id`. **`null` is the editor** — nothing is reading these sensors, which is not the same as reading them and finding nothing |
-| `detections` | `readonly Detection[]` | L0 for this frame: dashed oriented boxes at the model's **own** predicted width. Empty in the editor |
+| `detections` | `readonly Detection[]` | L0 for this frame: oriented boxes at the model's **own** predicted width, each a solid outline with no text. Empty in the editor |
 | `cars` | `readonly CarLabel[]` | Car spans to draw: a chord inside its width rectangle. Per **image**, so switching images swaps the whole list; empty in the live view |
 | `pendingCar` | `PendingCar \| null` | The **rubber band** — `{ anchor, to }` for the chain in flight. The one thing here that is not in the manifest; empty in the live view |
 | `tracks` | `readonly Track[]` | The layout's tracks ([#284]), drawn under everything else. Per layout, so the same on every image. The live view passes the service's tracks while Details is open ([#332]), and none otherwise |
@@ -778,9 +778,9 @@ a calibration crosshair still names its exact pixel on the edge.
 untestable — which is the reason this module exists. Every editor label is monospace and its content
 is known, so `estimateLabelWidthPx` is character count × 0.6em, erring slightly wide, which is the
 safe direction for a flip test. It is not a box the glyphs are guaranteed to sit inside. The rule
-lives here rather than in a renderer because the crosshair, car warnings, detection labels and the
-ruler total carry labels in the same frame against the same edges. A sensor's name is placed beside
-its diamond instead ([#420]).
+lives here rather than in a renderer because the crosshair, car warnings and the ruler total carry
+labels in the same frame against the same edges. A sensor's name is placed beside its diamond
+instead ([#420]).
 
 ---
 

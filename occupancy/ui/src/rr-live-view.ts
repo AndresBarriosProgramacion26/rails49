@@ -93,7 +93,7 @@ export interface FrameAddDetail {
  * answers on screen, which is the one thing worse than saying nothing.
  *
  * **On drift, it refuses L1 and keeps L0** (#94). The detector goes on running
- * and the dashed boxes go on being drawn, because they are computed *in the live
+ * and the boxes go on being drawn, because they are computed *in the live
  * frame* and are true of it; what a moved camera invalidates is the mapping from
  * those boxes onto sensors, which were authored in the archive's frame. So every
  * sensor reads `unknown` / `drift` while the boxes stay — and the sensor

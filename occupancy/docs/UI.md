@@ -1156,7 +1156,7 @@ and callers ignore it; what they want to name is the image the measurement was t
 
 **The live view refuses L1 and keeps L0** (#94). Past `maxDriftPx(dpt)` every sensor reads
 `unknown` / `drift` — `occupancy()` takes a `drifted` flag and builds those states, so no view
-assembles an unknown-map of its own — while the detector goes on running and the dashed boxes go on
+assembles an unknown-map of its own — while the detector goes on running and the boxes go on
 being drawn. The boxes are computed *in the live frame* and are true of it; what a moved camera
 invalidates is their mapping onto sensors authored in the archive's frame. Sensor diamonds visibly
 off the track beside correct boxes is the clearest available statement of why the view is refusing.

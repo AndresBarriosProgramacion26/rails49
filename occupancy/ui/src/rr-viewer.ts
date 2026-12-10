@@ -1072,7 +1072,7 @@ export class RrViewer extends LitElement {
                  goes on top of it. Sensors and crosshairs still win over both —
                  a point must never be buried under an area. -->
             ${this.detections.map((d, i) =>
-              renderDetection(d, carSize, this.resolution, this.detectionInks[i] ?? null)
+              renderDetection(d, this.detectionInks[i] ?? null)
             )}
 
             ${this.calibrationPoints.map((p, i) =>

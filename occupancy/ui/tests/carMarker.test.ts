@@ -342,16 +342,13 @@ describe('renderDetection()', () => {
     ...over,
   });
 
-  /** Big enough that a detection at (200, 200) is nowhere near an edge. */
-  const frame = { width: 1920, height: 1080 };
-
   it("draws the model's own width, never the DPT-derived one", () => {
     // The whole reason this takes a `Detection` and not a span. L0 is the pose
     // exactly as emitted (SPEC § Occupancy Output): at DPT 90 a car is ~186 px
     // wide, and drawing that around a box the model called 42 would hide the
     // error the raw box shows. L1 substitutes the constant — in `occupancy()`,
     // where a sensor is being tested, not here where a box is being drawn.
-    const el = renderSvg(renderDetection(detection(), size(90), frame));
+    const el = renderSvg(renderDetection(detection()));
     const ys = polygonPoints(el).map(([, y]) => y);
 
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(42, 9);
@@ -359,7 +356,7 @@ describe('renderDetection()', () => {
   });
 
   it('spans its length along the angle it was given', () => {
-    const el = renderSvg(renderDetection(detection({ angle: Math.PI / 2 }), size(90), frame));
+    const el = renderSvg(renderDetection(detection({ angle: Math.PI / 2 })));
     const xs = polygonPoints(el).map(([x]) => x);
     const ys = polygonPoints(el).map(([, y]) => y);
 
@@ -376,7 +373,7 @@ describe('renderDetection()', () => {
     //
     // The two are traversed in opposite orders, which is invisible on a convex
     // quad and is not asserted here; what has to match is the *set* of corners.
-    const box = renderSvg(renderDetection(detection({ width: carWidthPx(90) }), size(90), frame));
+    const box = renderSvg(renderDetection(detection({ width: carWidthPx(90) })));
     const label = renderSvg(renderCar(car({ p0: { x: 100, y: 200 }, p1: { x: 300, y: 200 } }), size(90)));
 
     const sorted = (el: SVGElement) =>
@@ -387,10 +384,17 @@ describe('renderDetection()', () => {
     expect(sorted(box)).toEqual(sorted(label));
   });
 
-  it('labels the box with its class and confidence', () => {
-    const el = renderSvg(renderDetection(detection({ confidence: 0.873 }), size(90), frame));
-    expect(el.querySelector('text')!.textContent).toContain('stock');
-    expect(el.querySelector('text')!.textContent).toContain('87%');
+  it('draws no text: neither the class nor the confidence (#446)', () => {
+    const el = renderSvg(renderDetection(detection({ confidence: 0.873 })));
+    expect(el.querySelector('text')).toBeNull();
+    expect(el.textContent).not.toContain('stock');
+    expect(el.textContent).not.toContain('87');
+  });
+
+  it('is a solid outline (#446)', () => {
+    const rule = /\.detection polygon\s*\{[^}]*\}/.exec(carMarkerStyles.cssText);
+    expect(rule).not.toBeNull();
+    expect(rule![0]).not.toContain('stroke-dasharray');
   });
 
   it('draws no fill by default, unlike the authored label it may sit on top of', () => {
@@ -403,21 +407,21 @@ describe('renderDetection()', () => {
     expect(carMarkerStyles.cssText).toMatch(
       /\.detection polygon\s*\{[^}]*fill:\s*var\(--detection-fill,\s*none\)/
     );
-    const plain = renderSvg(renderDetection(detection(), size(90), frame));
+    const plain = renderSvg(renderDetection(detection()));
     expect(plain.querySelector('.detection')!.getAttribute('style')).toBe('');
   });
 
   it('an ink recolours the box and its wash together (#87)', () => {
     // Both custom properties or neither: moving only one leaves a coloured
     // fill inside a pink outline, or an outline with no wash to read it by.
-    const el = renderSvg(renderDetection(detection(), size(90), frame, '#ffb300'));
+    const el = renderSvg(renderDetection(detection(), '#ffb300'));
     const style = el.querySelector('.detection')!.getAttribute('style')!;
     expect(style).toContain('--car-ink:#ffb300');
     expect(style).toContain('--detection-fill:color-mix');
   });
 
   it('has no id: a 300-slot buffer is re-decoded every frame', () => {
-    const el = renderSvg(renderDetection(detection(), size(90), frame));
+    const el = renderSvg(renderDetection(detection()));
     expect(el.querySelector('.detection')!.getAttribute('data-label-id')).toBeNull();
   });
 });

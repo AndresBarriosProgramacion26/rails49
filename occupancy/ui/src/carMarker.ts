@@ -20,10 +20,10 @@ import type { CoupledEnds, FrameSize } from './geometry.js';
  *
  * **A detection lives here too, and that is deliberate** (#85). It is the same
  * object seen from the other side — a car the model predicted rather than one a
- * human authored — so it shares the ink, the label styling and the winding
- * rule, and the two can be drawn in one picture and compared by eye. Giving it
- * its own module would mean a second copy of the magenta literal, which is the
- * same mistake the car width made before `carWidthPx` had one home.
+ * human authored — so it shares the ink and the winding rule, and the two can
+ * be drawn in one picture and compared by eye. Giving it its own module would
+ * mean a second copy of the magenta literal, which is the same mistake the car
+ * width made before `carWidthPx` had one home.
  *
  * **The rectangle is the reason the car tool is gated on calibration.** A car
  * is two free clicks on the visible ends (`SPEC.md` § Authoring cars), and
@@ -143,13 +143,10 @@ export const carMarkerStyles: CSSResult = css`
      because its whole job is to be read against the car underneath it; a
      detection is an unfilled outline, because nothing is being checked by eye
      and a wash over every car in the frame would bury the photograph the live
-     view exists to watch. The dashes say "predicted" at a glance where the two
-     are drawn together (the archive diagnostics of #87), and they are longer
-     than the chain-in-flight band's so the two are not one pattern. */
+     view exists to watch. The outline is solid. */
   .detection polygon {
     stroke: var(--car-ink);
     stroke-width: 2;
-    stroke-dasharray: 14 7;
     vector-effect: non-scaling-stroke;
     /* Unfilled by default, which is the live view: nothing is checked by eye
        there. The diagnostics view passes an ink and gets a wash with it, so a
@@ -159,8 +156,7 @@ export const carMarkerStyles: CSSResult = css`
     fill: var(--detection-fill, none);
   }
 
-  .car text,
-  .detection text {
+  .car text {
     fill: var(--car-ink);
     /* The photograph underneath is arbitrary, so the label carries its own
        contrast rather than relying on what it happens to sit on — the same
@@ -402,8 +398,8 @@ export function renderPendingCar(pending: PendingCar, size: CarSymbolSize): SVGT
 }
 
 /**
- * One L0 detection: the model's own oriented box, dashed, labelled with its
- * class and confidence.
+ * One L0 detection: the model's own oriented box, as a solid outline. Neither
+ * its class nor its confidence is drawn.
  *
  * **The corners come from `@rails49/detector`'s `boxCorners`, not from
  * `geometry.ts`'s `carCorners`.** They are two different claims and the
@@ -420,16 +416,9 @@ export function renderPendingCar(pending: PendingCar, size: CarSymbolSize): SVGT
  * buffer is re-decoded every frame and a box has no identity across frames.
  *
  * @param detection The detection, in the frame `detect` was asked to report in.
- * @param size The same sizes the cars around it are drawn at; only `labelPx`
- *   is read, because a detection has no handles to grab and its rectangle is
- *   the model's rather than DPT's.
- * @param frame The image bounds, `rr-viewer`'s `resolution`, so the label flips
- *   inwards at an edge.
  */
 export function renderDetection(
   detection: Detection,
-  size: CarSymbolSize,
-  frame: FrameSize,
   /**
    * Recolours this one box and gives it a translucent wash (#87).
    *
@@ -442,25 +431,10 @@ export function renderDetection(
   ink: string | null = null
 ): SVGTemplateResult {
   const corners = boxCorners(detection);
-  // The class and the score together: the class because the vocabulary is
-  // append-only and will grow past `stock`, the score because every phantom
-  // arrives with one and reading it is how a threshold gets chosen (SPEC's
-  // confidence threshold is still unset — see the map's out-of-scope list).
-  const text = `${detection.class} ${Math.round(detection.confidence * 100)}%`;
-  const placement = placeLabel(detection.centre, text, size.labelPx, size.labelPx * 0.7, frame);
 
   return svg`
     <g class="detection" style="${detectionInk(ink)}">
       <polygon points="${corners.map(c => `${c.x},${c.y}`).join(' ')}" />
-      <text
-        x="${placement.x}"
-        y="${placement.y}"
-        text-anchor="${placement.textAnchor}"
-        dominant-baseline="${placement.dominantBaseline}"
-        font-size="${size.labelPx}"
-      >
-        ${text}
-      </text>
     </g>
   `;
 }
