@@ -73,7 +73,8 @@ class L0Loop:
     through the homography's inverse, its angle through the inverse's local linear part, and its
     length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
     holds up only this thread. ``clear`` drops the newest L0, and a run in progress then keeps
-    none. ``runs`` records each run."""
+    none. ``runs`` records each run. ``set_every`` changes the wait, the one in progress
+    included."""
 
     def __init__(
         self,
@@ -93,13 +94,14 @@ class L0Loop:
         self._runs = Rate(_RATE_WINDOW)
         self.runs = Runs()
         self._stopping = threading.Event()
+        self._every_set = threading.Event()  # Ends a wait, to look at ``_every`` again.
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
         self._stopping.clear()
         self._thread = threading.Thread(
             target=each_new_frame,
-            args=(self._source, self._stopping, self._detect, self._every),
+            args=(self._source, self._stopping, self._detect_and_wait, 0.0),
             name="l0",
             daemon=True,
         )
@@ -107,9 +109,15 @@ class L0Loop:
 
     def stop(self) -> None:
         self._stopping.set()
+        self._every_set.set()
         if self._thread is not None:
             self._thread.join(_JOIN_WAIT)
             self._thread = None
+
+    def set_every(self, every: float) -> None:
+        with self._lock:
+            self._every = every
+            self._every_set.set()
 
     def clear(self) -> None:
         with self._lock:
@@ -123,6 +131,17 @@ class L0Loop:
             l0 = self._l0
             age_ms = None if l0 is None else l0.frame.age_ms()
             return l0, L0Stats(self._detect_ms, rate, age_ms)
+
+    def _detect_and_wait(self, frame: Frame) -> None:
+        self._detect(frame)
+        ran = time.monotonic()
+        while not self._stopping.is_set():
+            with self._lock:
+                left = ran + self._every - time.monotonic()
+                self._every_set.clear()
+            if left <= 0:
+                return
+            self._every_set.wait(min(left, threading.TIMEOUT_MAX))
 
     def _detect(self, frame: Frame) -> None:
         with self._lock:

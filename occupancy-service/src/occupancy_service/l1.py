@@ -8,7 +8,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
@@ -152,15 +152,16 @@ class L1Result:
 
 @dataclass(frozen=True)
 class DetectorState:
-    """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on and
-    its ``model``'s file name, or ``failed`` with a ``reason``. ``model`` is None where the
-    settings name no model."""
+    """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on, its
+    ``model``'s file name and the seconds it waits after each run, ``every_s``; or ``failed``
+    with a ``reason``. ``model`` is None where the settings name no model."""
 
     state: Literal["ok", "failed"]
     reason: str | None = None
     engine: str | None = None
     device: str | None = None
     model: str | None = None
+    every_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -606,6 +607,18 @@ class L1Loop:
         with self._lock:
             self._period, self._taken = Period(datetime.now(UTC)), None
 
+    def detect_every(self, seconds: float) -> bool:
+        """Make the detector wait ``seconds`` after each run, the wait in progress included, and
+        start a new period of service delays as ``reset_delays`` does. False, with nothing
+        changed, when no detector runs."""
+        with self._lock:
+            if self._l0_loop is None or self._detector_state is None:
+                return False
+            self._l0_loop.set_every(seconds)
+            self._detector_state = replace(self._detector_state, every_s=seconds)
+        self.reset_delays()
+        return True
+
     @property
     def archive(self) -> str | os.PathLike[str] | None:
         """The path of the archive in use. None with no archive."""
@@ -777,6 +790,7 @@ class L1Loop:
             engine=choice.engine,
             device=choice.device or "CPU",
             model=None if model is None else model.name,
+            every_s=self._settings.detect_every,
         )
         if self._l0_loop is None:
             self._l0_loop = L0Loop(

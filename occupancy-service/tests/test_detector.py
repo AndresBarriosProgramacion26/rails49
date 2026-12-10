@@ -178,6 +178,86 @@ def test_l0_has_its_own_frame_when_the_detector_is_slower(tmp_path: Path) -> Non
     assert detector.runs == 1
 
 
+def runs_while_frames_arrive(source: FakeSource, detector: FakeDetector, seconds: float) -> int:
+    """The detector's runs while a new frame arrives every 10 ms for ``seconds``."""
+    runs = detector.runs
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        source.show()
+        time.sleep(0.01)
+    return detector.runs - runs
+
+
+def test_a_shorter_interval_applies_to_the_detector_waiting_at_once(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector()
+    settings = L1Settings(archive, detect_every=60)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        assert detector.started.acquire(timeout=5)
+        assert loop.detect_every(0.1)
+        runs = runs_while_frames_arrive(source, detector, 1.0)
+
+    assert 5 <= runs <= 11
+
+
+def test_a_longer_interval_applies_to_the_detector_waiting_at_once(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector()
+    settings = L1Settings(archive, detect_every=0.5)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        assert detector.started.acquire(timeout=5)
+        assert loop.detect_every(60)
+        runs = runs_while_frames_arrive(source, detector, 1.0)
+
+    assert runs == 0
+
+
+def test_a_very_large_interval_gives_one_run(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector()
+    settings = L1Settings(archive, detect_every=0.5)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        assert loop.detect_every(1e300)
+        assert detector.started.acquire(timeout=5)
+        runs = runs_while_frames_arrive(source, detector, 1.0)
+        assert loop.detect_every(0.01)
+        assert detector.started.acquire(timeout=5)
+
+    assert runs == 0
+
+
+def test_the_interval_in_use_is_in_the_detectors_state(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    settings = L1Settings(archive, detect_every=60)
+
+    with running(
+        L1Loop(settings, FakeSource(), FakeScorer({"s1": 0.1}), detector=FakeDetector())
+    ) as loop:
+        given = loop.stats().detector
+        loop.detect_every(2.5)
+        changed = loop.stats().detector
+
+    assert given is not None and given.every_s == 60
+    assert changed is not None and changed.every_s == 2.5
+
+
+def test_with_no_detector_the_interval_cannot_be_set(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+
+    with running(L1Loop(L1Settings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
+        assert not loop.detect_every(1)
+        assert loop.stats().detector is None
+
+
 def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_past_the_limit(
     tmp_path: Path,
 ) -> None:
@@ -390,10 +470,12 @@ def test_a_model_path_with_the_package_not_installed_fails(
 
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}))) as loop:
         result = newest(loop, lambda r: r.frame == frame)
+        set_interval = loop.detect_every(1)
         stats = loop.stats()
 
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.9)
     assert result.l0 is None
+    assert not set_interval
     assert stats.detector == DetectorState("failed", "rails49-detector is not installed")
 
 
@@ -429,7 +511,7 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
 
     assert made == [(model, "openvino", "GPU")]
     assert stats.detector == DetectorState(
-        "ok", engine="openvino", device="GPU", model="model.onnx"
+        "ok", engine="openvino", device="GPU", model="model.onnx", every_s=10
     )
     assert result.l0 is not None
     assert result.l0.detections == (Detection(160, 120, 50, 31, 0.5, "loco", 0.75),)
@@ -470,7 +552,7 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
 
     assert made == [expected]
     assert stats.detector == DetectorState(
-        "ok", engine=expected[0], device="CPU", model="model.onnx"
+        "ok", engine=expected[0], device="CPU", model="model.onnx", every_s=10
     )
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.75)
 

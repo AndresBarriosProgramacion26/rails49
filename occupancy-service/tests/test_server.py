@@ -69,11 +69,14 @@ class Live:
         return connection.getresponse()
 
     def put_camera_delay(self, body: Any, **headers: str) -> tuple[int, Any]:
+        return self.put("/live/camera-delay", body, **headers)
+
+    def put(self, path: str, body: Any, **headers: str) -> tuple[int, Any]:
         """PUT ``body`` as JSON, or as it is when it is bytes. The status and the JSON answer."""
         sent = body if isinstance(body, bytes) else json.dumps(body).encode()
         connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
         try:
-            connection.request("PUT", "/live/camera-delay", sent, headers)
+            connection.request("PUT", path, sent, headers)
             response = connection.getresponse()
             answer = response.read()
             return response.status, json.loads(answer) if answer else None
@@ -588,7 +591,12 @@ def test_latest_names_the_cpu_for_a_detector_on_onnxruntime(
         fields = read_latest(service).fields
         assert check(service.base) == []
 
-    assert fields["detector"] == {"state": "ok", "engine": "onnxruntime", "device": "CPU"}
+    assert fields["detector"] == {
+        "state": "ok",
+        "engine": "onnxruntime",
+        "device": "CPU",
+        "every_s": 10,
+    }
 
 
 def test_latest_names_the_detectors_model_by_its_file_name(
@@ -611,6 +619,7 @@ def test_latest_names_the_detectors_model_by_its_file_name(
         "engine": "openvino",
         "device": "CPU",
         "model": "detector-0.3.onnx",
+        "every_s": 10,
     }
 
 
@@ -627,6 +636,102 @@ def test_latest_says_the_detector_failed_with_the_package_not_installed(
     assert fields["detector"] == {"state": "failed", "reason": "rails49-detector is not installed"}
     assert "l0" not in fields
     assert fields["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
+
+
+def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
+    tmp_path: Path,
+) -> None:
+    detector = FakeDetector()
+    named = {"Host": "layout.example:8000"}
+    with live(folder_archive(tmp_path), None, None, {"detect_every": 60}, detector) as service:
+        wait_until_served(service, service.source.show())
+        assert detector.started.acquire(timeout=5)
+        before = read_latest(service).fields
+        answer = service.put(
+            "/live/detect-every", {"seconds": 0.1}, **named, Origin="http://layout.example:8000"
+        )
+        after = read_latest(service).fields
+        end = time.monotonic() + 1.0
+        while time.monotonic() < end:
+            service.source.show()
+            time.sleep(0.01)
+        runs = detector.runs
+        assert check(service.base) == []
+
+    assert before["detector"]["every_s"] == 60
+    assert "delays" in before
+    assert answer == (204, None)
+    assert after["detector"]["every_s"] == 0.1
+    assert "delays" not in after
+    assert 6 <= runs <= 12
+
+
+def sent_unsized(service: Live, path: str, **headers: str) -> bytes:
+    """The answer to the head of a PUT whose body has no known length."""
+    head = f"PUT {path} HTTP/1.1\r\nHost: layout.example:8000\r\nTransfer-Encoding: chunked\r\n"
+    head += "".join(f"{name}: {value}\r\n" for name, value in headers.items()) + "\r\n"
+    # Only the head: the answer closes the connection, as the end of such a body cannot be told.
+    with socket.create_connection(("127.0.0.1", service.server.port), timeout=10) as connection:
+        connection.sendall(head.encode())
+        answer = b""
+        while chunk := connection.recv(65536):
+            answer += chunk
+    return answer
+
+
+def test_a_put_detect_every_refuses_a_foreign_origin_then_a_body_of_no_known_length(
+    tmp_path: Path,
+) -> None:
+    named = {"Host": "layout.example:8000"}
+    with live(folder_archive(tmp_path)) as service:
+        foreign = sent_unsized(service, "/live/detect-every", Origin="http://elsewhere.example")
+        foreign_json = service.put(
+            "/live/detect-every", b"not json", **named, Origin="http://elsewhere.example"
+        )
+        unsized = sent_unsized(service, "/live/detect-every")
+
+    assert foreign.startswith(b"HTTP/1.1 403 ")
+    assert foreign_json[0] == 403
+    assert unsized.startswith(b"HTTP/1.1 411 ")
+
+
+@pytest.mark.parametrize(
+    ("body", "answer"),
+    [
+        (b"not json", (422, {"error": "body/json"})),
+        (b"\xff", (422, {"error": "body/json"})),
+        ([5], (422, {"error": "body/json"})),
+        ({}, (422, {"error": "seconds/number"})),
+        ({"seconds": 0}, (422, {"error": "seconds/number"})),
+        ({"seconds": -1}, (422, {"error": "seconds/number"})),
+        ({"seconds": "5"}, (422, {"error": "seconds/number"})),
+        ({"seconds": True}, (422, {"error": "seconds/number"})),
+        ({"seconds": None}, (422, {"error": "seconds/number"})),
+        (b'{"seconds": NaN}', (422, {"error": "seconds/number"})),
+        (b'{"seconds": 1e999}', (422, {"error": "seconds/number"})),
+        ({"seconds": 5}, (409, {"error": "detector/none"})),
+    ],
+)
+def test_a_put_detect_every_with_no_detector_refuses_a_bad_body_before_the_missing_detector(
+    tmp_path: Path, body: Any, answer: tuple[int, Any]
+) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        assert service.put("/live/detect-every", body) == answer
+
+
+def test_a_put_detect_every_with_a_detector_that_failed_to_load_is_a_409(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "detector", None)
+    settings = {"detector_model": tmp_path / "model.onnx"}
+    with live(folder_archive(tmp_path), None, None, settings) as service:
+        wait_until_served(service, service.source.show())
+        answer = service.put("/live/detect-every", {"seconds": 5})
+        fields = read_latest(service).fields
+
+    assert answer == (409, {"error": "detector/none"})
+    assert "every_s" not in fields["detector"]
+    assert "delays" in fields
 
 
 def test_latest_says_why_drift_is_unmeasured_with_a_frame_and_with_none(tmp_path: Path) -> None:

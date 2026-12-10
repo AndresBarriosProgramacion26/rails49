@@ -6,6 +6,7 @@ import dataclasses
 import io
 import json
 import logging
+import math
 import mimetypes
 import os
 import secrets
@@ -69,6 +70,7 @@ _CAMERA_DELAY = f"{_BASE}/camera-delay"
 _SETUP = f"{_BASE}/setup"
 _ROW = f"{_BASE}/row"
 _DELAYS_RESET = f"{_BASE}/delays/reset"
+_DETECT_EVERY = f"{_BASE}/detect-every"
 _AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
@@ -78,6 +80,9 @@ _BODY_CHUNK = 1 << 16  # Bytes of a request's body read at a time.
 _NO_ARCHIVE = "archive/none"
 _NOT_JPEG = "frame/jpeg"
 _WRONG_SIZE = "frame/size"
+_NOT_JSON = "body/json"
+_NOT_SECONDS = "seconds/number"
+_NO_DETECTOR = "detector/none"
 _DRIFT = "drift"
 _PAST_TOLERANCE = "alignment error past the drift tolerance"
 _JPEG_QUALITY = 95
@@ -227,6 +232,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._create()
         elif path == _CAMERA_DELAY and self.live.camera_delays is not None:
             self._put_camera_delay(self.live.camera_delays)
+        elif path == _DETECT_EVERY:
+            self._put_detect_every()
         else:
             self._write(self._put)
 
@@ -508,6 +515,22 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
+    def _put_detect_every(self) -> None:
+        """Make the detector wait the seconds in the body after each run, from now on."""
+        self._unread = _body_length(self.headers)
+        try:
+            try:
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                self._need_length()
+                if not self.live.loop.detect_every(_seconds_in(b"".join(self._body()))):
+                    raise Refused(409, _NO_DETECTOR)
+                self._no_content()
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
     def _put_camera_delay(self, delays: CameraDelays) -> None:
         """Store the camera delay in the body with the running setup. The README's Camera
         calibration section owns what it takes."""
@@ -683,6 +706,8 @@ def _detector(detector: DetectorState) -> dict[str, Any]:
     named = {"state": "ok", "engine": detector.engine, "device": detector.device}
     if detector.model is not None:
         named["model"] = detector.model
+    if detector.every_s is not None:
+        named["every_s"] = detector.every_s
     return named
 
 
@@ -862,6 +887,21 @@ def _event(sensor: str, entry: L1Entry) -> bytes:
 
 def _json(value: Any) -> bytes:
     return json.dumps(value, allow_nan=False).encode()
+
+
+def _seconds_in(body: bytes) -> float:
+    """The seconds in ``body``, the JSON object ``{"seconds": <number above 0>}``. Refused with
+    422 and the rule it breaks."""
+    try:
+        sent = json.loads(body, parse_int=float)
+    except (ValueError, RecursionError):
+        raise Refused(422, _NOT_JSON) from None
+    if not isinstance(sent, dict):
+        raise Refused(422, _NOT_JSON)
+    seconds = sent.get("seconds")
+    if not (isinstance(seconds, float) and math.isfinite(seconds) and seconds > 0):
+        raise Refused(422, _NOT_SECONDS)
+    return seconds
 
 
 def _frame_of(body: bytes, resolution: tuple[int, int] | None) -> Image.Image:

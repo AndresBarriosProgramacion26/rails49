@@ -621,6 +621,27 @@ def test_a_reset_starts_a_new_period(tmp_path: Path) -> None:
     ]
 
 
+def test_an_interval_change_starts_a_new_period(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    settings = L1Settings(archive, detect_every=60)
+    scorer = FakeScorer({"s1": 0.9})
+
+    with running(L1Loop(settings, source, scorer, detector=FakeDetector())) as loop:
+        serve_each(loop, source, [1000])
+        first = loop.stats().delays
+        assert loop.detect_every(5)
+        right_after = loop.stats().delays
+        serve_each(loop, source, [100])
+        second = loop.stats().delays
+
+    assert first is not None and second is not None
+    assert right_after is None
+    assert second.since > first.since
+    assert second.count == 1
+    assert second.max_ms == pytest.approx(100, abs=50)
+
+
 def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()
