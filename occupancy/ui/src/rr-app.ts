@@ -149,6 +149,9 @@ export class RRApp extends LitElement {
   @state() private _findingsFiles: FindingsFiles = NO_FINDINGS_FILES;
   /** Why the last findings file was refused, or `null`. */
   @state() private _findingsRefusal: string | null = null;
+  @query('#findings-input') private _findingsInput!: HTMLInputElement;
+  /** The model whose file the picker is open for. */
+  private _findingsModel: keyof FindingsFiles = 'predictions';
 
   /**
    * Where this session writes back to, or null for a layout that has never
@@ -906,31 +909,37 @@ export class RRApp extends LitElement {
   /**
    * Opens a findings file of `model`'s from a file picker (#439, #440), in
    * place of the one open. A file the reader refuses closes the one open and
-   * gives the error.
+   * gives the error. The picker is the file input in this element's template.
    */
   private _openFindingsFile(model: keyof FindingsFiles) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
+    this._findingsModel = model;
+    // Emptied, so that picking the same file again is a change.
+    this._findingsInput.value = '';
+    this._findingsInput.click();
+  }
+
+  /**
+   * The file picked for {@link _findingsModel}. A file that cannot be read is
+   * refused like one the reader refuses.
+   */
+  private async _onFindingsPick() {
+    const file = this._findingsInput.files?.[0];
+    if (!file) return;
+    const model = this._findingsModel;
+    const files = this._findingsFiles;
+    try {
       const text = await file.text();
-      const files = this._findingsFiles;
-      try {
-        this._findingsFiles =
-          model === 'predictions'
-            ? { ...files, predictions: readPredictions(text) }
-            : { ...files, scoredPositions: readScoredPositions(text) };
-        this._findingsRefusal = null;
-      } catch (err) {
-        this._findingsFiles = { ...files, [model]: null };
-        const name = model === 'predictions' ? 'predictions' : 'scored-positions';
-        const reason = err instanceof Error ? err.message : String(err);
-        this._findingsRefusal = `The ${name} file was not opened: ${reason}`;
-      }
-    };
-    input.click();
+      this._findingsFiles =
+        model === 'predictions'
+          ? { ...files, predictions: readPredictions(text) }
+          : { ...files, scoredPositions: readScoredPositions(text) };
+      this._findingsRefusal = null;
+    } catch (err) {
+      this._findingsFiles = { ...files, [model]: null };
+      const name = model === 'predictions' ? 'predictions' : 'scored-positions';
+      const reason = err instanceof Error ? err.message : String(err);
+      this._findingsRefusal = `The ${name} file was not opened: ${reason}`;
+    }
   }
 
   /** The settings dialog's edits. A read-only service takes none and says so (#381). */
@@ -1181,6 +1190,13 @@ export class RRApp extends LitElement {
 
       <!-- The placeholder layout is for the dialog to render against, not an
            answer any archive gave. -->
+      <input
+        id="findings-input"
+        type="file"
+        accept=".json,application/json"
+        hidden
+        @change=${this._onFindingsPick}
+      />
       <rr-settings-dialog
         .layout=${layout ?? { name: '', scale: 'N', calibration: { points: [] } }}
         .requiredMissing=${missingLayoutMetadata(manifest)}

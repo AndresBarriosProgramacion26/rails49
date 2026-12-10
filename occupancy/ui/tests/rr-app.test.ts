@@ -159,10 +159,11 @@ describe('rr-app', () => {
     const example = (name: string) => fs.readFileSync(path.join(examples, name), 'utf8');
 
     /**
-     * Presses the command `id` and picks a file holding `text`: the click on
-     * the input it makes is intercepted, and the file put on it.
+     * Presses the command `id` and picks a file holding `text`, or one whose
+     * read fails with the error given: the click on the file input is
+     * intercepted, and the file put on it.
      */
-    async function pick(el: RRApp, id: string, text: string) {
+    async function pick(el: RRApp, id: string, text: string | Error) {
       const inputs: HTMLInputElement[] = [];
       const click = vi
         .spyOn(HTMLInputElement.prototype, 'click')
@@ -172,9 +173,14 @@ describe('rr-app', () => {
       pressCommand(el.renderRoot.querySelector<LookCommand>(`#${id}`)!);
       click.mockRestore();
       // jsdom's `File` may lack `text`, which is how the app reads it.
-      const file = new File([text], 'findings.json', { type: 'application/json' });
-      Object.defineProperty(file, 'text', { value: async () => text });
-      Object.defineProperty(inputs[0], 'files', { value: [file] });
+      const file = new File([], 'findings.json', { type: 'application/json' });
+      Object.defineProperty(file, 'text', {
+        value: async () => {
+          if (text instanceof Error) throw text;
+          return text;
+        },
+      });
+      Object.defineProperty(inputs[0], 'files', { value: [file], configurable: true });
       inputs[0].dispatchEvent(new Event('change'));
       await new Promise(resolve => setTimeout(resolve, 0));
       await el.updateComplete;
@@ -210,6 +216,33 @@ describe('rr-app', () => {
       expect(editor().findingsRefusal).toBe(
         'The scored-positions file was not opened: the scored-positions file states format ' +
           '"predictions-1", but the editor reads format "scored-positions-1"'
+      );
+    });
+
+    it('picks the file with an input that is in the document', async () => {
+      const { el } = await mountedEditor();
+      const clicked: HTMLInputElement[] = [];
+      const click = vi
+        .spyOn(HTMLInputElement.prototype, 'click')
+        .mockImplementation(function (this: HTMLInputElement) {
+          clicked.push(this);
+        });
+
+      pressCommand(el.renderRoot.querySelector<LookCommand>('#findings-open')!);
+      click.mockRestore();
+
+      expect(clicked).toHaveLength(1);
+      expect(clicked[0].isConnected).toBe(true);
+    });
+
+    it('gives a file that cannot be read as a refusal', async () => {
+      const { el, editor } = await mountedEditor();
+
+      await pick(el, 'findings-open', new Error('The file could not be read'));
+
+      expect(editor().findingsFiles.predictions).toBeNull();
+      expect(editor().findingsRefusal).toBe(
+        'The predictions file was not opened: The file could not be read'
       );
     });
 
