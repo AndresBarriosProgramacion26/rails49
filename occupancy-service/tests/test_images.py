@@ -316,3 +316,16 @@ def test_nginx_sets_the_headers_of_the_built_page(page: str) -> None:
     for path in ("/", "/index.html", "/no-such-file.js"):
         answer = headers(page + path)
         assert {name: answer[name] for name in built["/*"]} == built["/*"], path
+
+
+@pytest.mark.skipif(PAGE is None, reason="OCCUPANCY_PAGE_IMAGE names no image")
+@pytest.mark.parametrize(
+    ("path", "content_type"),
+    [
+        ("/ort/ort-wasm-simd-threaded.mjs", "text/javascript"),
+        ("/ort/ort-wasm-simd-threaded.wasm", "application/wasm"),
+        ("/", "text/html"),
+    ],
+)
+def test_nginx_types_the_files_of_the_built_page(page: str, path: str, content_type: str) -> None:
+    assert headers(page + path).get_content_type() == content_type
