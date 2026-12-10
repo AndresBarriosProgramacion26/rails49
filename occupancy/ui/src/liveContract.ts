@@ -98,6 +98,19 @@ export type LiveDrift =
   | { readonly failed: string; readonly tolerance_px: number; readonly past: true }
   | { readonly unmeasured: string };
 
+/**
+ * `delays`: the service delays of every frame scored in the period, which runs
+ * from the service's start or its last reset. `since` is the service's clock.
+ * The list of the slowest frames is not read here.
+ */
+export interface LiveDelays {
+  readonly since: string;
+  readonly count: number;
+  readonly max_ms: number;
+  readonly median_ms: number;
+  readonly mean_ms: number;
+}
+
 /** One message a profile last published for a sensor. `time` is the service's clock. */
 export interface LiveMessage {
   readonly message: string | Readonly<Record<string, unknown>>;
@@ -122,6 +135,7 @@ export interface LiveDetails {
   readonly drift?: LiveDrift;
   /** Sensor id to profile name to its last message. */
   readonly last_messages?: ReadonlyMap<string, ReadonlyMap<string, LiveMessage>>;
+  readonly delays?: LiveDelays;
 }
 
 /** A `latest` answer: the JSON part, and the frame where there was one. */
@@ -448,6 +462,7 @@ const OPTIONAL_FIELDS: {
   camera: parseCamera,
   drift: parseDrift,
   last_messages: value => mapOf(value, profiles => mapOf(profiles, parseMessage)),
+  delays: parseDelays,
 };
 
 /**
@@ -541,6 +556,18 @@ function parseDrift(value: unknown): LiveDrift | undefined {
 /** Nine finite numbers, the last 1. */
 function isHomography(value: unknown): value is Homography {
   return Array.isArray(value) && value.length === 9 && value.every(finite) && value[8] === 1;
+}
+
+/** Every top-level field of `delays` is required, and `since` must read as a time. */
+function parseDelays(value: unknown): LiveDelays | undefined {
+  if (!isRecord(value)) return undefined;
+  const { since, max_ms: max, median_ms: median, mean_ms: mean } = value;
+  const frames = count(value.count);
+  if (typeof since !== 'string' || Number.isNaN(Date.parse(since))) return undefined;
+  if (frames === undefined || !nonNegative(max) || !nonNegative(median) || !nonNegative(mean)) {
+    return undefined;
+  }
+  return { since, count: frames, max_ms: max, median_ms: median, mean_ms: mean };
 }
 
 function parseMessage(value: unknown): LiveMessage | undefined {

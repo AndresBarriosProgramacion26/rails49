@@ -197,8 +197,6 @@ export class RRLiveView extends LitElement {
   @state() private _fps = 0;
   /** Milliseconds in the last inference, or `null` where nothing has run one. */
   @state() private _inference: number | null = null;
-  /** How far behind the picture the boxes over it are, or `null` without L0 (#331). */
-  @state() private _l0Age: number | null = null;
   /**
    * What the source says about the answers it just gave, or `null` when it says
    * nothing (#331).
@@ -938,7 +936,6 @@ export class RRLiveView extends LitElement {
       // an empty list is a model that looked and found none, which shows 0.
       this._detections = result.detections ?? null;
       this._sensorStates = result.sensorStates;
-      this._l0Age = result.l0Age ?? null;
       // Per answer, so it clears itself when the next one lands.
       this._notice = result.notice ?? null;
       this._details = result.details ?? null;
@@ -1087,11 +1084,12 @@ export class RRLiveView extends LitElement {
 
     return html`
       <rr-stats-bar
+        .service=${!this._judging}
+        .delays=${this._details?.delays ?? null}
         .fps=${this._fps}
         .cars=${this._detections?.length ?? null}
         .occupied=${this._occupiedCount}
         .inference=${this._judging ? this._inference ?? 0 : null}
-        .l0Age=${this._l0Age}
         .alignment=${this._judging ? this._drift?.displacementPx ?? null : null}
         .alignmentTolerance=${this._judging ? this._driftTolerancePx : null}
       ></rr-stats-bar>

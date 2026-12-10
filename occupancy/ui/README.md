@@ -63,7 +63,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
 │   └── rr-findings-queue       ← the open findings files' current finding, the step and the check (#439, #441)
 ├── rr-live-view                ← live mode; owns the L0→L1 loop, over a frame and a result source
-│   ├── rr-stats-bar            ← FPS / cars / occupied / inference / L0 age / drift overlay
+│   ├── rr-stats-bar            ← FPS / cars / occupied / inference / drift overlay; service delay with a service
 │   ├── rr-video-bar            ← the camera path's video-file picker and transport (#286)
 │   ├── rr-viewer               ← SAME component, video source instead of img
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
@@ -1705,28 +1705,30 @@ typed into a field or inside an open dialog is declined.
 ### `rr-stats-bar`
 
 Overlay showing live detection stats: the two layers, what one inference cost, and how well the
-camera still lines up with the archive.
+camera still lines up with the archive. With a service it shows only the service delay.
 
 | Property | Type | Description |
 |---|---|---|
+| `service` | `boolean` | The frames come from an occupancy service. The bar then shows only the rows from `delays`, and none of the properties below |
+| `delays` | `LiveDelays \| null` | The service's `delays`: three rows, the service delay max, its median / mean, and Since, the local time of `since`. `null` where the service sent none, and the bar then shows no row and is hidden |
 | `fps` | `number` | Frames per second |
 | `cars` | `number \| null` | **L0**: detections above the confidence threshold in this frame. `null` where no L0 was published at all, and the row is then not rendered |
 | `occupied` | `number` | **L1**: how many sensors read `occupied` |
 | `inference` | `number \| null` | Milliseconds in `detect` — preprocessing, session, decode. Not the whole frame: L1 is pure geometry, and folding it in would attribute the render to the model. `null` where this page ran no model, and the row is then not rendered |
-| `l0Age` | `number \| null` | How far behind the picture on screen the L0 drawn over it is, in milliseconds ([#331]). `null` where there is no L0 to be behind, and the row is then not rendered |
 | `alignment` | `number \| null` | Estimated camera misalignment in `camera.resolution` pixels, or `null` before the first sample |
 | `alignmentTolerance` | `number \| null` | What that is judged against — `maxDriftPx(dpt)`. `null` when no DPT resolves, and the row is then not rendered at all |
 
 Both counts are shown because the pair is the readout: cars with no occupied sensor is either an
 empty siding or a sensor in the wrong place, and one number cannot say which.
 
-**`cars`, `inference` and `l0Age` are absent, not zero, when nobody measured them** ([#331]). A
-service that publishes no L0 has no car count and no detector of this page's to time, and a row
-reading `0` would claim a frame was inferred and held no cars — the same confident-looking miss
-`clear` refuses to make. An empty detection list is a different fact and still reads `0`. The L0 age
-is the readout that says whether a box sitting off a car is a bad box or an old one: a service
-infers on its own cadence and may draw the newest L0 it has over a newer frame, and both times are
-the service's clock.
+**`cars` and `inference` are absent, not zero, when nobody measured them** ([#331]). A turn with
+no L0 has no car count, and a row reading `0` would claim a frame was inferred and held no cars —
+the same confident-looking miss `clear` refuses to make. An empty detection list is a different fact
+and still reads `0`.
+
+**With a service the bar shows only the service delay** (rails49/occupancy-service#188): the max
+first, then the median / mean, then Since, from `delays`, as occupancy-service's `LIVE.md` states
+it. Each row is absent when `delays` is, and the bar then shows nothing and hides itself.
 
 **The alignment row is an instrument, and that is why it is here rather than in a banner.** The live
 view's refusal banner is an *event*; alignment is a continuous measurement, and someone aiming a camera

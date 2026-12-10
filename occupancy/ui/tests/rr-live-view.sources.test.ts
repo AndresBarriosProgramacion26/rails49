@@ -195,6 +195,7 @@ describe('rr-live-view with sources of its own', () => {
     expect(stats.cars).toBe(1);
     expect(stats.occupied).toBe(1);
     expect(stats.inference).toBe(7);
+    expect(stats.service).toBe(false);
     expect(stats.fps).toBeGreaterThan(0);
   });
 
@@ -512,7 +513,6 @@ describe('rr-live-view with sources of its own', () => {
       // Each L1 state and reason reaches the viewer as the source gave it.
       expect(viewer.sensorStates).toEqual(states);
       expect(stats.cars).toBe(1);
-      expect(stats.l0Age).toBe(120);
     });
 
     it('draws no boxes and shows no car count where the source published no L0', async () => {
@@ -526,7 +526,6 @@ describe('rr-live-view with sources of its own', () => {
       expect(viewer.detections).toEqual([]);
       // `null`, not 0: nothing counted cars for this frame.
       expect(stats.cars).to.be.null;
-      expect(stats.l0Age).to.be.null;
     });
 
     it('shows 0 cars for an L0 that found none', async () => {
@@ -536,6 +535,18 @@ describe('rr-live-view with sources of its own', () => {
       await waitFor(el, () => el.shadowRoot!.querySelector('rr-viewer')!.src !== null);
 
       expect(el.shadowRoot!.querySelector('rr-stats-bar')!.cars).toBe(0);
+    });
+
+    it('hands the stats bar the service delays the service sent', async () => {
+      const delays = { since: '2026-11-05T09:58:12.500Z', count: 3, max_ms: 212, median_ms: 45, mean_ms: 47.5 };
+      const source = fakeService([{ src: 'blob:one', details: { delays } }]);
+
+      const el = await mount(source);
+      const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
+      await waitFor(el, () => stats.delays !== null);
+
+      expect(stats.service).toBe(true);
+      expect(stats.delays).toEqual(delays);
     });
 
     it('times the first frame after a gap from nothing, not from before the gap', async () => {

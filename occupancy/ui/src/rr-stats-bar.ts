@@ -1,11 +1,17 @@
 import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
+import type { PropertyValues } from 'lit';
+import type { LiveDelays } from './liveContract.js';
 
 /**
  * Overlay for live detection statistics: frame rate, what the model found, what
  * the sensors made of it, what one inference cost, and how well the camera still
  * lines up with the archive.
+ *
+ * With a service (`service`) it shows only the service delay: its maximum, its
+ * median and mean, and when the period they cover started, from `delays`. With
+ * no `delays` it shows no row, and hides itself.
  *
  * `cars` is L0 and `occupied` is L1, and showing both is what makes a
  * disagreement visible — a frame with cars and no occupied sensor is either an
@@ -17,10 +23,9 @@ import { customElement, property } from 'lit/decorators.js';
  * to the model. It is the number that moves when the device changes, which is
  * the whole reason to watch it (see the map's hardware note).
  *
- * `cars`, `inference` and `l0Age` are absent, not zero, when nobody measured
- * them (#331). An occupancy service that publishes no L0 has no car count and
- * no detector of this page's to time, and a row reading `0` would be a claim
- * that it looked and found nothing — the same confident-looking miss `clear`
+ * `cars` and `inference` are absent, not zero, when nobody measured them
+ * (#331). A turn with no L0 has no car count, and a row reading `0` would be a
+ * claim that it looked and found nothing — the same confident-looking miss `clear`
  * refuses to make. An absent row says nothing instead.
  *
  * **`alignment` is an instrument, which is why it is here and not in a banner.**
@@ -33,6 +38,10 @@ import { customElement, property } from 'lit/decorators.js';
  */
 @customElement('rr-stats-bar')
 export class RRStatsBar extends LitElement {
+  /** Whether the frames come from an occupancy service rather than this page's own run. */
+  @property({ type: Boolean }) service = false;
+  /** The service's `delays`, or `null` where it sent none. Read only with `service`. */
+  @property({ attribute: false }) delays: LiveDelays | null = null;
   @property({ type: Number }) fps = 0;
   /**
    * L0: detections above the confidence threshold in the frame on screen, or
@@ -50,17 +59,6 @@ export class RRStatsBar extends LitElement {
    * `null` where this page ran no model (#331).
    */
   @property({ type: Number }) inference: number | null = null;
-  /**
-   * How far behind the picture on screen the L0 drawn over it is, in
-   * milliseconds, or `null` where there is no L0 to be behind.
-   *
-   * An occupancy service infers on its own cadence and may draw the newest L0
-   * it has over a newer frame, so the boxes can belong to an earlier moment
-   * than the photograph (#331). Both times are the service's clock, so this
-   * page's clock plays no part. It is the readout that says whether a box
-   * sitting off a car is a bad box or an old one.
-   */
-  @property({ type: Number }) l0Age: number | null = null;
   /**
    * Estimated camera misalignment against the archive's images, in
    * `camera.resolution` pixels, or `null` when nothing has measured it yet.
@@ -98,6 +96,10 @@ export class RRStatsBar extends LitElement {
       z-index: 1000;
       border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
       backdrop-filter: blur(4px);
+    }
+
+    :host([hidden]) {
+      display: none;
     }
 
     .stat {
@@ -152,7 +154,35 @@ export class RRStatsBar extends LitElement {
     `;
   }
 
+  protected willUpdate(changed: PropertyValues<this>) {
+    if (changed.has('service') || changed.has('delays')) {
+      this.hidden = this.service && this.delays === null;
+    }
+  }
+
+  /** The service delay rows, or nothing where the service sent no `delays`. */
+  private _renderDelays() {
+    const delays = this.delays;
+    if (delays === null) return '';
+    const ms = (value: number) => value.toFixed(0);
+    return html`
+      <div class="stat">
+        <span class="label">Service delay max:</span>
+        <span>${ms(delays.max_ms)}ms</span>
+      </div>
+      <div class="stat">
+        <span class="label">Service delay median / mean:</span>
+        <span>${ms(delays.median_ms)} / ${ms(delays.mean_ms)}ms</span>
+      </div>
+      <div class="stat">
+        <span class="label">Since:</span>
+        <span>${new Date(delays.since).toLocaleString()}</span>
+      </div>
+    `;
+  }
+
   render() {
+    if (this.service) return this._renderDelays();
     return html`
       <div class="stat">
         <span class="label">FPS:</span>
@@ -164,7 +194,6 @@ export class RRStatsBar extends LitElement {
         <span>${this.occupied}</span>
       </div>
       ${this._renderMeasured('Inference:', this.inference, ms => `${ms.toFixed(1)}ms`)}
-      ${this._renderMeasured('L0 age:', this.l0Age, ms => `${ms.toFixed(0)}ms`)}
       ${this._renderAlignment()}
     `;
   }

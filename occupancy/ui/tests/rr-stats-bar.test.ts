@@ -65,14 +65,52 @@ describe('rr-stats-bar', () => {
       const el = await fixture<RRStatsBar>(html`<rr-stats-bar .inference=${null}></rr-stats-bar>`);
       expect(rows(el).find(r => r.includes('Inference'))).to.be.undefined;
     });
+  });
 
-    it('shows the L0 age only where there is an L0 to be behind', async () => {
-      const without = await fixture<RRStatsBar>(html`<rr-stats-bar></rr-stats-bar>`);
-      expect(rows(without).find(r => r.includes('L0 age'))).to.be.undefined;
+  describe('with a service', () => {
+    const rows = (el: RRStatsBar) =>
+      [...el.shadowRoot!.querySelectorAll('.stat')].map(r => r.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    const delays = { since: '2026-11-05T09:58:12.500Z', count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5 };
 
-      const withAge = await fixture<RRStatsBar>(html`<rr-stats-bar .l0Age=${420}></rr-stats-bar>`);
-      expect(rows(withAge).find(r => r.includes('L0 age'))).to.contain('420ms');
+    it('shows the service delay max, then the median and mean, then since', async () => {
+      const el = await fixture<RRStatsBar>(html`<rr-stats-bar service .delays=${delays}></rr-stats-bar>`);
+
+      expect(rows(el)).toEqual([
+        'Service delay max: 212ms',
+        'Service delay median / mean: 45 / 48ms',
+        `Since: ${new Date('2026-11-05T09:58:12.500Z').toLocaleString()}`,
+      ]);
+      expect(el.hidden).toBe(false);
     });
+
+    it('shows no row without delays, and none of the page\'s own', async () => {
+      // A service that sends no `delays` measured nothing this overlay could
+      // claim. The page's rate and the counts are not shown either.
+      const el = await fixture<RRStatsBar>(html`
+        <rr-stats-bar service .fps=${15} .cars=${2} .occupied=${1}></rr-stats-bar>
+      `);
+
+      expect(rows(el)).toEqual([]);
+      // An empty box would still show on the picture.
+      expect(el.hidden).toBe(true);
+    });
+  });
+
+  it('shows the page-run rows and no delays without a service', async () => {
+    const el = await fixture<RRStatsBar>(html`
+      <rr-stats-bar
+        .delays=${{ since: '2026-11-05T09:58:12.500Z', count: 1, max_ms: 212, median_ms: 45, mean_ms: 47.5 }}
+        .fps=${15}
+        .cars=${2}
+        .occupied=${1}
+        .inference=${7}
+        .alignment=${3.4}
+        .alignmentTolerance=${22.4}
+      ></rr-stats-bar>
+    `);
+
+    const labels = [...el.shadowRoot!.querySelectorAll('.label')].map(l => l.textContent);
+    expect(labels).toEqual(['FPS:', 'Cars:', 'Occupied:', 'Inference:', 'Drift:']);
   });
 
   describe('the alignment readout', () => {

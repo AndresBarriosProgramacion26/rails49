@@ -890,15 +890,17 @@ video-file source still holds the loop on a `null` from `viewerVideo.decodedFram
 seeking file has a picture that is simply not new, and the rate there is the loop's speed.
 
 **Service mode is sources that declare themselves a service's** (#331, #333, `_judging`). In it the view runs no
-drift check and shows no drift banner, recorder, alignment readout, or model and DPT notices, and the
-stats bar never shows Inference: the service publishes states this page cannot withhold (drift in
-service mode is #336). The camera path, with or without an archive, is as it was, and is the
+drift check and shows no drift banner, recorder, alignment readout, or model and DPT notices: the
+service publishes states this page cannot withhold (drift in service mode is #336). The stats bar
+shows only the service delay from the service's `delays`: the max, the median / mean, and Since, the
+local time of `since` (rails49/occupancy-service#188). With no `delays` it shows no row and hides
+itself. The page's frame rate, Cars and Occupied are not shown there; the page still computes its
+rate for the camera path. The camera path, with or without an archive, is as it was, and is the
 cloud page's: a service page always hands in the service (#381). The source's `open()` error is still shown
 either way, in the words that fit who failed.
 
-**Cars is not one of those distinctions** (#362). The stats bar shows it only with an L0, on either
-path: the row is the length of the L0 the source published and absent where it published none, so
-the camera path withholds it before its first inferred frame and on any later turn that carried no
+**Cars is shown only with an L0** (#362). The row is the length of the L0 the source published
+and absent where it published none, so the camera path withholds it before its first inferred frame and on any later turn that carried no
 frame. It read `0` there between #331 and #362, which asserted a count nothing had taken.
 
 **Only a path where the model looked publishes an L0** (#368). `localModelResultSource` leaves

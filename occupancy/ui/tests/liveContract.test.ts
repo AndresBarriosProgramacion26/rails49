@@ -384,6 +384,7 @@ describe('the optional fields (#332)', () => {
         text: { message: 'ON', time: '2026-11-05T10:15:30.141Z' },
       },
     },
+    delays: { since: '2026-11-05T09:58:12.500Z', count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5 },
   };
 
   const PATCHES = [
@@ -400,6 +401,7 @@ describe('the optional fields (#332)', () => {
     expect(details.timings).toEqual(DETAILED.timings);
     expect(details.camera).toEqual(DETAILED.camera);
     expect(details.drift).toEqual(DETAILED.drift);
+    expect(details.delays).toEqual(DETAILED.delays);
     expect(details.last_messages!.get('Soccupied01')).toEqual(
       new Map([
         ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
@@ -477,6 +479,11 @@ describe('the optional fields (#332)', () => {
       ['drift', { failed: '', tolerance_px: 4.875, past: true }],
       ['last_messages', { Soccupied01: { occupancy: { message: 7, time: 'now' } } }],
       ['last_messages', { Soccupied01: [] }],
+      ['delays', { ...DETAILED.delays, since: 'this morning' }],
+      ['delays', { ...DETAILED.delays, count: 1.5 }],
+      ['delays', { ...DETAILED.delays, max_ms: -1 }],
+      ['delays', { ...DETAILED.delays, median_ms: '45' }],
+      ['delays', { ...DETAILED.delays, mean_ms: undefined }],
     ];
     for (const [field, value] of wrong) {
       warned.mockClear();
@@ -490,6 +497,14 @@ describe('the optional fields (#332)', () => {
       expect(payload.l1.Soccupied01).toEqual({ state: 'occupied', confidence: 0.77 });
       expect(frame).to.not.be.null;
     }
+  });
+
+  it('reads the top-level fields of `delays` and drops `slowest`', async () => {
+    const slowest = [
+      { at: '2026-11-05T10:03:41.882Z', service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2 },
+    ];
+    const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, slowest } }));
+    expect(details.delays).toEqual(DETAILED.delays);
   });
 
   it('asks for patches only when told to', () => {
