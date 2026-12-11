@@ -1,5 +1,6 @@
 # The gate: bin/test.sh, the script the pre-push hook runs. Python's version
-# comes from .python-version.
+# comes from .python-version. On a pull request that could change an image,
+# the `images` job also builds both images on amd64 and runs the image tests.
 name: ci
 
 on:
@@ -58,3 +59,84 @@ jobs:
           key: ${{ steps.image.outputs.key }}
 
       - run: bin/test.sh
+
+  # Whether this pull request changes a file an image is built from, this workflow, or the image
+  # tests and the modules they use.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      images: ${{ steps.diff.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # The checkout is the pull request merged into its base, the first parent.
+      - id: diff
+        run: |
+          if git diff --name-only HEAD^ HEAD \
+            | grep -qE '^(deploy/|src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|\.dockerignore$|compose\.yaml$|\.github/workflows/ci\.yml$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$)'
+          then
+            echo "images=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Both images, built on amd64 as the `images` workflow builds them, and tested. It reads GHCR's
+  # build cache and writes nothing there.
+  images:
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.12.6"
+          enable-cache: true
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: args
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          docker compose -f compose.yaml config --format json --no-interpolate \
+            | jq -r '"occupancy=" + .services.page.build.args.OCCUPANCY_COMMIT' >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: deploy/service.Dockerfile
+          build-args: OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
+          load: true
+          tags: occupancy-service:ci
+          cache-from: type=registry,ref=ghcr.io/rails49/occupancy-service:buildcache-${{ runner.arch }}
+
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: deploy/page.Dockerfile
+          build-args: |
+            OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
+            OCCUPANCY_COMMIT=${{ steps.args.outputs.occupancy }}
+          load: true
+          tags: occupancy-page:ci
+          cache-from: type=registry,ref=ghcr.io/rails49/occupancy-page:buildcache-${{ runner.arch }}
+
+      - shell: bash
+        env:
+          OCCUPANCY_SERVICE_IMAGE: occupancy-service:ci
+          OCCUPANCY_PAGE_IMAGE: occupancy-page:ci
+          OCCUPANCY_SERVICE_COMMIT: ${{ steps.args.outputs.commit }}
+        run: |
+          uv run pytest -q -rs tests/test_images.py | tee pytest.log
+          ! grep -q '^SKIPPED' pytest.log

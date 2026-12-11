@@ -1,6 +1,8 @@
 """The two images, as built. Each test runs only when its environment variable names a built image:
-the `images` workflow sets them for a release, with the commit it built them from. They need a
-docker daemon. The tests of a build that fails early run wherever a docker daemon answers."""
+the `images` workflow sets them for a release, and the `ci` workflow's `images` job for a pull
+request that could change an image, each with the commit it built them from. They check only what a
+built image can show, not text that a unit test checks. They need a docker daemon. The
+tests of a build that fails early run wherever a docker daemon answers."""
 
 import json
 import os
@@ -242,9 +244,7 @@ def test_the_service_image_with_no_gpu_runs_openvino_on_the_cpu(tmp_path: Path) 
             if "the classifier runs on" in logs:
                 break
             time.sleep(0.1)
-        assert (
-            "the classifier runs on openvino CPU; OpenVINO lists no GPU, only CPU\n" in logs
-        ), logs
+        assert "the classifier runs on openvino CPU" in logs, logs
     finally:
         run("stop", container)
 
