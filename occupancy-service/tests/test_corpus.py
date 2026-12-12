@@ -4,6 +4,7 @@ local bare repository in place of r49 on GitHub."""
 import hashlib
 import json
 import shutil
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -449,3 +450,26 @@ def test_a_save_still_being_written_is_no_change_and_does_not_stop_main(
         )
         assert post_main(service) == (200, {"commit": remote[1]})
 
+
+def test_a_save_that_arrives_while_the_copy_is_brought_to_main_is_kept(
+    service: Service, copy: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = f"/live/corpus/{YARD}/images/photo.jpg.json"
+    etag = corpus_etag(service, YARD)
+    answers: list[int] = []
+    unsent = copy._unsent
+
+    def unsent_then_save(main: str) -> list[str]:
+        found = unsent(main)
+        saving = threading.Thread(
+            target=lambda: answers.append(service.send("PUT", path, LABELS, If_Match=etag)[0])
+        )
+        saving.start()
+        saving.join(1)
+        return found
+
+    monkeypatch.setattr(copy, "_unsent", unsent_then_save)
+    assert post_main(service)[0] == 200
+    wait_for(lambda: answers, 10)
+    assert answers == [204]
+    assert (copy.folder / "archives" / YARD / "images/photo.jpg.json").read_bytes() == LABELS

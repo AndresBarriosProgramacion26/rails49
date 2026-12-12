@@ -57,6 +57,7 @@ class ArchiveWriter:
 
     With ``fixed``, as on the box's archive, a save that changes what the id names under the same
     id is refused. Without it, as on an archive of the box's copy of the corpus, it is accepted.
+    ``lock`` is the one lock, which writers can share; each writer has its own by default.
     """
 
     def __init__(
@@ -64,11 +65,12 @@ class ArchiveWriter:
         archive: Callable[[], str | os.PathLike[str] | None],
         reload: Callable[[], None],
         fixed: bool = True,
+        lock: threading.Lock | None = None,
     ) -> None:
         self._archive = archive
         self._reload = reload
         self._fixed = fixed
-        self._lock = threading.Lock()
+        self._lock = lock or threading.Lock()
 
     def offered(self) -> bool:
         """Whether there is an archive, and it is a folder this process can write to, as of now."""

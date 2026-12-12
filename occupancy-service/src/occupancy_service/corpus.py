@@ -97,6 +97,7 @@ class Corpus:
         self._writers: dict[str, ArchiveWriter] = {}
         self._lock = threading.Lock()
         self._following = threading.Lock()
+        self._saving = threading.Lock()
 
     def start(self) -> None:
         threading.Thread(target=self._prepare, name="corpus", daemon=True).start()
@@ -168,19 +169,22 @@ class Corpus:
         """Fetch the remote and bring the copy to its ``main``, and return that commit. Unless
         ``discard``, raise ``Unsent`` and leave the copy while it holds a change ``main`` does not:
         a changed file with other bytes than ``main``'s, or a deleted file ``main`` still holds. A
-        fetch that fails raises ``FetchFailed`` and leaves the copy."""
+        fetch that fails raises ``FetchFailed`` and leaves the copy. A save to an archive of the
+        copy waits while the copy is checked and brought to ``main``, and the file it is writing,
+        a dot path, stays."""
         with self._following:
             try:
                 self._git("fetch", "--quiet", "origin", "main")
             except subprocess.CalledProcessError as error:
                 raise FetchFailed(error.stderr.strip()) from None
             main = self._git("rev-parse", "FETCH_HEAD")
-            if not discard:
-                unsent = self._unsent(main)
-                if unsent:
-                    raise Unsent(unsent)
-            self._git("reset", "--quiet", "--hard", main)
-            self._git("clean", "--quiet", "-fd")
+            with self._saving:
+                if not discard:
+                    unsent = self._unsent(main)
+                    if unsent:
+                        raise Unsent(unsent)
+                self._git("reset", "--quiet", "--hard", main)
+                self._git("clean", "--quiet", "-fd", "--exclude=.*")
             return main
 
     def _unsent(self, main: str) -> list[str]:
@@ -215,7 +219,9 @@ class Corpus:
             return None
         with self._lock:
             if path not in self._writers:
-                self._writers[path] = ArchiveWriter(lambda: folder, lambda: None, fixed=False)
+                self._writers[path] = ArchiveWriter(
+                    lambda: folder, lambda: None, fixed=False, lock=self._saving
+                )
             return folder, self._writers[path]
 
     def _prepare(self) -> None:
