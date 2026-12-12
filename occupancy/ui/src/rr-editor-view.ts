@@ -1,6 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import { calibrationFit, getDPT } from '@rails49/r49';
+import { CHECKED_REASONS, calibrationFit, getDPT } from '@rails49/r49';
 import type { Image, ManifestData, Point } from '@rails49/r49';
 import { MIN_DPT } from './detection.js';
 import { addPickedFiles } from './imageAdd.js';
@@ -46,7 +46,7 @@ import {
   strike,
 } from './findingsQueue.js';
 import type { FindingsFiles, FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
-import type { FindingsFileSummary, FindingsStepDetail } from './rr-findings-queue.js';
+import type { FindingsFileSummary, FindingsReasonDetail, FindingsStepDetail } from './rr-findings-queue.js';
 import { classChoices, rootClass } from './vocabulary.js';
 import type { ClassChoice } from './vocabulary.js';
 import { lookTheme, TURN_HEIGHT_PX } from '@rails49/look';
@@ -220,9 +220,22 @@ function itemsFor(subject: MenuSubject): readonly ContextMenuItem[] {
         { id: 'delete-line', label: 'Delete line' },
       ];
     case 'checked':
-      return [{ id: 'delete', label: 'Remove checked point' }];
+      return [
+        { id: 'delete', label: 'Remove checked point' },
+        {
+          id: 'reason-group',
+          label: 'Reason',
+          items: [
+            ...CHECKED_REASONS.map(reason => ({ id: `${REASON_ROW_PREFIX}${reason}`, label: reason })),
+            { id: 'no-reason', label: 'No reason' },
+          ],
+        },
+      ];
   }
 }
+
+/** Prefix of a checked point's row that sets its reason (#462); the rest is the reason. */
+const REASON_ROW_PREFIX = 'reason:';
 
 /**
  * Whether a press or release is the primary button — the only one that authors.
@@ -481,6 +494,8 @@ export class RREditorView extends LitElement {
   private _queue: FindingsQueue | null = null;
   /** Where the editor is in {@link _queue}. */
   private _place: QueuePlace | null = null;
+  /** The checked point the last label-is-right set and its image, for its reason (#462). */
+  private _justChecked: Promise<{ filename: string; point: Point } | null> = Promise.resolve(null);
   /** The finding the zoom was last set to, so it moves only when the finding does. */
   private _framed: QueuedFinding | null = null;
 
@@ -753,10 +768,20 @@ export class RREditorView extends LitElement {
     const place = this._place;
     const finding = queue && place && findingAt(queue, place);
     if (!finding || !this.session || this.readOnly) return;
-    await this.session.addCheckedPoint(findingCentre(finding));
+    const filename = this.session.image!.filename;
+    const added = this.session.addCheckedPoint(findingCentre(finding));
+    this._justChecked = added.then(point => point && { filename, point });
+    await added;
     this._settleQueue();
     const next = nextStillQueued(queue!, place!, this._queue!);
     if (next) this._goTo(next);
+  }
+
+  /** A reason for the point the last label-is-right set (#462). */
+  private async _onFindingsReason(e: CustomEvent<FindingsReasonDetail>) {
+    const checked = await this._justChecked;
+    if (!checked || !this.session || this.readOnly) return;
+    await this.session.setCheckedReason(checked.filename, checked.point, e.detail.reason);
   }
 
   /** The refusal of the last file, and the bar for the open files. */
@@ -790,6 +815,7 @@ export class RREditorView extends LitElement {
       .canCheck=${finding !== null && !this.readOnly}
       @rr-findings-step=${this._onFindingsStep}
       @rr-findings-check=${this._onFindingsCheck}
+      @rr-findings-reason=${this._onFindingsReason}
     ></rr-findings-queue>`;
   }
 
@@ -1524,7 +1550,19 @@ export class RREditorView extends LitElement {
       case 'edit':
         if (subject.kind === 'sensor') await this._openSensorDialog(subject.id);
         return;
+      case 'no-reason':
+        if (subject.kind === 'checked') await this._setReason(subject.px, null);
+        return;
     }
+    if (e.detail.id.startsWith(REASON_ROW_PREFIX) && subject.kind === 'checked') {
+      await this._setReason(subject.px, e.detail.id.slice(REASON_ROW_PREFIX.length));
+    }
+  }
+
+  /** Sets or removes the reason of the checked point at `px` on the image on screen. */
+  private async _setReason(px: Point, reason: string | null) {
+    const filename = this.session?.image?.filename;
+    if (filename) await this.session!.setCheckedReason(filename, px, reason);
   }
 
   /** Closes a gesture, ending its drag: one entry for what moved, or none. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { R49Archive, MANIFEST_VERSION, getDPT, memoryFiles } from '@rails49/r49';
 import type { ReferencePoint, CarLabel, Click, Image, Track, ManifestData, Point, Sensor } from '@rails49/r49';
-import { archiveOf, reopen } from './archiveFixture.js';
+import { archiveOf, reopen, savedJson } from './archiveFixture.js';
 import { EditSession, REFERENCE_DELETE_MESSAGE } from '../src/editSession.js';
 import { ALREADY_LABELED } from '../src/carChain.js';
 import { NO_TRACK } from '../src/chain.js';
@@ -4666,6 +4666,83 @@ describe('EditSession checked points (#438)', () => {
 
     expect(s.tracks).toHaveLength(8);
     expect(checked(s)).toEqual([onTrack, onNewTrack]);
+  });
+
+  describe('a reason (#462)', () => {
+    it('adds a point with a reason and one with none; the label file holds the reason or no reason key', async () => {
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], view: 'label' });
+      s.selectImage('images/img2.jpg');
+
+      await s.addCheckedPoint({ x: 250, y: 300 }, 'car end');
+      await s.addCheckedPoint({ x: 700, y: 500 });
+
+      const saved = (await savedJson(s.archive, 'images/img2.jpg.json')) as { checked: unknown[] };
+      expect(saved.checked).toEqual([{ x: 250, y: 300, reason: 'car end' }, { x: 700, y: 500 }]);
+      expect('reason' in (saved.checked[1] as object)).toBe(false);
+      expect(s.history.size).toBe(2);
+
+      await s.undo();
+      await s.undo();
+      expect(checked(s, 'images/img2.jpg')).toBeUndefined();
+    });
+
+    it('returns the point it wrote, moved into the image', async () => {
+      const s = await session();
+
+      expect(await s.addCheckedPoint({ x: -5, y: 300 })).toEqual({ x: 0, y: 300 });
+    });
+
+    it('changes and removes the reason of a point on any image, each one entry that undo takes back', async () => {
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], view: 'label' });
+      s.selectImage('images/img2.jpg');
+      await s.addCheckedPoint({ x: 250, y: 300 }, 'scenery');
+      s.selectImage('frame1.jpg');
+
+      await s.setCheckedReason('images/img2.jpg', { x: 250, y: 300 }, 'hand or object');
+      expect(checked(s, 'images/img2.jpg')).toEqual([{ x: 250, y: 300, reason: 'hand or object' }]);
+      await s.setCheckedReason('images/img2.jpg', { x: 250, y: 300 }, null);
+      expect(checked(s, 'images/img2.jpg')).toEqual([{ x: 250, y: 300 }]);
+      expect('reason' in checked(s, 'images/img2.jpg')![0]).toBe(false);
+      expect(s.history.size).toBe(3);
+
+      await s.undo();
+      expect(checked(s, 'images/img2.jpg')).toEqual([{ x: 250, y: 300, reason: 'hand or object' }]);
+      await s.undo();
+      expect(checked(s, 'images/img2.jpg')).toEqual([{ x: 250, y: 300, reason: 'scenery' }]);
+    });
+
+    it('writes nothing for a pixel with no checked point or a reason it already has', async () => {
+      const s = await session();
+      await s.addCheckedPoint({ x: 250, y: 300 }, 'other');
+
+      await s.setCheckedReason('frame1.jpg', { x: 251, y: 300 }, 'scenery');
+      await s.setCheckedReason('frame1.jpg', { x: 250, y: 300 }, 'other');
+
+      expect(checked(s)).toEqual([{ x: 250, y: 300, reason: 'other' }]);
+      expect(s.history.size).toBe(1);
+    });
+
+    it('keeps the reason of a point a car label edit leaves', async () => {
+      const s = await session({ tool: 'car' });
+      await s.addCheckedPoint({ x: 250, y: 100 });
+      await s.addCheckedPoint({ x: 250, y: 300 }, 'shadow or light');
+      await train(s, [100, 400]);
+
+      expect(checked(s)).toEqual([{ x: 250, y: 300, reason: 'shadow or light' }]);
+    });
+
+    it('opens and saves an archive whose checked points have no reason unchanged', async () => {
+      const label = { labeled_complete: false, labels: [], checked: [{ x: 10, y: 20 }] };
+      const archive = await archiveOf({
+        manifest: manifest('frame1.jpg', true, true),
+        images: ['frame1.jpg'],
+        labels: { 'frame1.jpg': label },
+      });
+      const s = new EditSession(archive);
+
+      expect(checked(s)).toEqual([{ x: 10, y: 20 }]);
+      expect(await savedJson(s.archive, 'frame1.jpg.json')).toEqual(label);
+    });
   });
 
   it('round-trips through a save and reopen, and writes an image with none without the key', async () => {

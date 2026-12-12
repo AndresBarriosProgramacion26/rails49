@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { CHECKED_REASONS } from '@rails49/r49';
 import { fixture, html, oneEvent } from '@open-wc/testing';
 import type { Detection } from '../src/detection.js';
 import '../src/rr-findings-queue.js';
-import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
+import type { FindingsReasonDetail, FindingsStepDetail, RRFindingsQueue } from '../src/rr-findings-queue.js';
 import type { ClassifierFinding, DetectorFinding, QueuedFinding } from '../src/findingsQueue.js';
 
 const BOX: Detection = {
@@ -161,6 +162,74 @@ describe('rr-findings-queue', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true }));
 
     expect(checks).to.equal(2);
+  });
+
+  describe('a reason for the point just set (#462)', () => {
+    async function checking() {
+      const el = await render();
+      el.canCheck = true;
+      await el.updateComplete;
+      const events: string[] = [];
+      el.addEventListener('rr-findings-check', () => events.push('check'));
+      el.addEventListener('rr-findings-reason', e =>
+        events.push(`reason ${(e as CustomEvent<FindingsReasonDetail>).detail.reason}`)
+      );
+      el.addEventListener('rr-findings-step', e =>
+        events.push(`step ${(e as CustomEvent<FindingsStepDetail>).detail.delta}`)
+      );
+      return { el, events };
+    }
+
+    it("offers no reason before a check, and r49's reasons in its order after one", async () => {
+      const { el } = await checking();
+      expect(texts(el, '.reason')).to.deep.equal([]);
+
+      press('c');
+      await el.updateComplete;
+
+      expect(texts(el, '.reason')).to.deep.equal(CHECKED_REASONS.map((r, i) => `${i + 1} ${r}`));
+    });
+
+    it('the key sets the point, and one more key sets its reason', async () => {
+      const { el, events } = await checking();
+
+      press('c');
+      press('2');
+      await el.updateComplete;
+
+      expect(events).to.deep.equal(['check', `reason ${CHECKED_REASONS[1]}`]);
+      expect(texts(el, '.reason')).to.deep.equal([]);
+    });
+
+    it('a click on a reason sets it', async () => {
+      const { el, events } = await checking();
+      press('c');
+      await el.updateComplete;
+
+      el.shadowRoot!.querySelectorAll<HTMLElement>('sl-button.reason')[4].click();
+
+      expect(events).to.deep.equal(['check', `reason ${CHECKED_REASONS[4]}`]);
+    });
+
+    it('a step without that key leaves the point with no reason, and a digit after it does nothing', async () => {
+      const { el, events } = await checking();
+
+      press('c');
+      press('j');
+      press('1');
+      await el.updateComplete;
+
+      expect(events).to.deep.equal(['check', 'step 1']);
+      expect(texts(el, '.reason')).to.deep.equal([]);
+    });
+
+    it('takes no digit before a check', async () => {
+      const { events } = await checking();
+
+      press('1');
+
+      expect(events).to.deep.equal([]);
+    });
   });
 
   it('asks for no check while it cannot, and disables its button', async () => {

@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
-import { customElement, property } from 'lit/decorators.js';
+import { CHECKED_REASONS } from '@rails49/r49';
+import { customElement, property, state } from 'lit/decorators.js';
 import { FINDING_COLOR, FINDING_LABEL, describeQueuedFinding } from './findingsQueue.js';
 import type { QueuedFinding } from './findingsQueue.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
@@ -10,6 +11,11 @@ import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
 /** Detail of `rr-findings-step`: one finding on, or one back. */
 export interface FindingsStepDetail {
   readonly delta: 1 | -1;
+}
+
+/** Detail of `rr-findings-reason`: the reason for the checked point just set. */
+export interface FindingsReasonDetail {
+  readonly reason: string;
 }
 
 /** What the bar says of one open findings file. */
@@ -26,8 +32,10 @@ export interface FindingsFileSummary {
  * The editor's bar for the open findings files (#439, #440): each file's r49
  * commit and its entries for other archives, the current finding's kind,
  * score and description, the count of findings hidden by checked points, the
- * step back and on, and the label-is-right button (#441). The editor decides
- * what a step and a check do.
+ * step back and on, and the label-is-right button (#441). After a check it
+ * offers r49's reasons for the point just set, in r49's order, each with its
+ * digit key (#462), until a reason is picked or the next step. The editor
+ * decides what a step, a check and a reason do.
  *
  * **Properties:** `finding` (the current one, or `null` on an image with
  * none), `position` (its place in the queue, from 1), `total`, `files` (one
@@ -38,6 +46,8 @@ export interface FindingsFileSummary {
  *   keys, `j` and `k`.
  * @fires rr-findings-check - No detail, from the button and `c` with no
  *   modifier, while `canCheck`.
+ * @fires rr-findings-reason - `FindingsReasonDetail`, from a reason's button
+ *   or its digit key, once after a check.
  */
 @customElement('rr-findings-queue')
 export class RRFindingsQueue extends LitElement {
@@ -49,6 +59,8 @@ export class RRFindingsQueue extends LitElement {
   @property({ attribute: false }) canPrevious = false;
   @property({ attribute: false }) canNext = false;
   @property({ attribute: false }) canCheck = false;
+  /** Whether the reasons are offered for the point just set. */
+  @state() private _choosing = false;
 
   static styles = [
     lookTheme,
@@ -89,6 +101,11 @@ export class RRFindingsQueue extends LitElement {
         flex-direction: column;
       }
 
+      .reasons {
+        display: flex;
+        gap: 0.25rem;
+      }
+
       .file,
       .counter,
       .hidden {
@@ -110,9 +127,11 @@ export class RRFindingsQueue extends LitElement {
 
   private _onKeyDown = (event: KeyboardEvent) => {
     if (isTypingTarget(event) || isInsideOpenDialog(event)) return;
+    const reason = this._choosing && !modified(event) ? reasonOfKey(event.key) : undefined;
     if (event.key === 'ArrowDown' || event.key === 'j') this._step(1);
     else if (event.key === 'ArrowUp' || event.key === 'k') this._step(-1);
-    else if (event.key === 'c' && !event.metaKey && !event.ctrlKey && !event.altKey) this._check();
+    else if (event.key === 'c' && !modified(event)) this._check();
+    else if (reason) this._reason(reason);
     else return;
     event.preventDefault();
   };
@@ -120,9 +139,22 @@ export class RRFindingsQueue extends LitElement {
   private _check() {
     if (!this.canCheck) return;
     this.dispatchEvent(new CustomEvent('rr-findings-check', { bubbles: true, composed: true }));
+    this._choosing = true;
+  }
+
+  private _reason(reason: string) {
+    this._choosing = false;
+    this.dispatchEvent(
+      new CustomEvent<FindingsReasonDetail>('rr-findings-reason', {
+        detail: { reason },
+        bubbles: true,
+        composed: true,
+      })
+    );
   }
 
   private _step(delta: 1 | -1) {
+    this._choosing = false;
     this.dispatchEvent(
       new CustomEvent<FindingsStepDetail>('rr-findings-step', {
         detail: { delta },
@@ -173,8 +205,30 @@ export class RRFindingsQueue extends LitElement {
           ✓ Label is right
         </sl-button>
       </sl-tooltip>
+      ${this._choosing ? this._renderReasons() : ''}
     </div>`;
   }
+
+  private _renderReasons() {
+    return html`<span class="reasons" title="Why the model was wrong; the next step skips it">
+      ${CHECKED_REASONS.map(
+        (reason, i) =>
+          html`<sl-button class="reason" size="small" @click=${() => this._reason(reason)}>
+            ${i + 1} ${reason}
+          </sl-button>`
+      )}
+    </span>`;
+  }
+}
+
+/** Whether a key came with a modifier held. */
+function modified(event: KeyboardEvent): boolean {
+  return event.metaKey || event.ctrlKey || event.altKey;
+}
+
+/** The reason a digit key picks, from 1, or undefined. */
+function reasonOfKey(key: string): string | undefined {
+  return /^[1-9]$/.test(key) ? CHECKED_REASONS[Number(key) - 1] : undefined;
 }
 
 declare global {

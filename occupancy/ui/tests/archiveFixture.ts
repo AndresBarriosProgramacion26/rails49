@@ -44,6 +44,14 @@ export async function archiveOf({
   return archive;
 }
 
+/** `archive` saved, and the file at `path` it saved, parsed. */
+export async function savedJson(archive: R49Archive, path: string): Promise<unknown> {
+  const files = filesOf.get(archive);
+  if (!files) throw new Error('savedJson takes an archive made by archiveOf');
+  await archive.save();
+  return JSON.parse(new TextDecoder().decode(files.get(path)));
+}
+
 /** `archive` saved, and read again from what it saved. */
 export async function reopen(archive: R49Archive): Promise<R49Archive> {
   const files = filesOf.get(archive);

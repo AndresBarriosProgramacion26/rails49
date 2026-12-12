@@ -564,6 +564,89 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     });
   });
 
+  describe('a reason for a checked point (#462)', () => {
+    const checked = (el: RREditorView, filename: string) =>
+      el.session!.archive.getImages().find(image => image.filename === filename)!.checked;
+
+    async function press(el: RREditorView, key: string) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      await flush();
+      await el.updateComplete;
+    }
+
+    /** Opens the menu at `at` and picks the row `value`, which may sit in a submenu. */
+    async function pick(el: RREditorView, at: Point, value: string) {
+      el.shadowRoot!.querySelector('rr-viewer')!.dispatchEvent(
+        new CustomEvent('rr-pointer-contextmenu', {
+          detail: {
+            point: at,
+            imagePxPerScreenPx: 1,
+            originalEvent: new MouseEvent('contextmenu', { cancelable: true }),
+          },
+          bubbles: true,
+          composed: true,
+        })
+      );
+      await flush();
+      const menu = el.shadowRoot!.querySelector('rr-context-menu')!;
+      await menu.updateComplete;
+      const item = menu.shadowRoot!.querySelector(`sl-menu-item[value="${value}"]`)!;
+      item.closest('sl-menu')!.dispatchEvent(
+        new CustomEvent('sl-select', { detail: { item }, bubbles: true, composed: true })
+      );
+      await flush();
+      await el.updateComplete;
+    }
+
+    it('one more key after the check sets the reason of the point just set, as its own entry', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+
+      await press(el, 'c');
+      await press(el, '4');
+
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500, reason: 'car end' }]);
+      expect(el.session!.history.size).to.equal(2);
+    });
+
+    it("sets the reason on the point's image after the check stepped on to another image", async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+      await stepOn(el);
+
+      await press(el, 'c');
+      expect(el.session!.image?.filename).to.equal('a.jpg');
+      await press(el, '1');
+
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 1150, y: 500, reason: 'shadow or light' }]);
+    });
+
+    it('a step without that key leaves the point with no reason', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+
+      await press(el, 'c');
+      await press(el, 'j');
+      await press(el, '1');
+
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
+      expect(el.session!.history.size).to.equal(1);
+    });
+
+    it('changes and removes the reason from the context menu', async () => {
+      const el = await mount();
+      await open(el, predictionsFile());
+      await press(el, 'c');
+      await press(el, '4');
+
+      await pick(el, { x: 155, y: 500 }, 'reason:scenery');
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500, reason: 'scenery' }]);
+
+      await pick(el, { x: 155, y: 500 }, 'no-reason');
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
+    });
+  });
+
   /** A pointer event at `point`, shaped the way `rr-viewer` emits it. */
   function pointer(el: RREditorView, name: string, point: Point) {
     el.shadowRoot!.querySelector('rr-viewer')!.dispatchEvent(

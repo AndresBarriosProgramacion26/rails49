@@ -44,7 +44,7 @@ you are touching:
 | car authoring clicks | Chaining; Right-click is a state branch, and the menu knows nothing |
 | class names, `vocabulary.ts` | The vocabulary |
 | `labeled_complete` | Completeness |
-| checked points, `addCheckedPoint`, `removeCheckedPoint` | Checked points |
+| checked points, `addCheckedPoint`, `removeCheckedPoint`, `setCheckedReason` | Checked points |
 | the rail's views, `EditView`, `toolsFor`, `EditSession.view` | The four views |
 | the rail's tools, DPT | The calibration gate |
 | `rr-viewer`, zoom, what each view draws | `rr-viewer` is shared; Zoom; What the two views draw |

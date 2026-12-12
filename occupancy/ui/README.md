@@ -60,7 +60,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
-│   └── rr-findings-queue       ← the open findings files' current finding, the step and the check (#439, #441)
+│   └── rr-findings-queue       ← the open findings files' current finding, the step, the check and its reason (#439, #441, #462)
 ├── rr-live-view                ← live mode; shows the service's frames, L0 and L1, over a frame and a result source
 │   ├── rr-stats-bar            ← the service delay overlay
 │   ├── rr-viewer               ← SAME component, the service's frame as its img
@@ -196,6 +196,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#456]: https://github.com/rails49/occupancy/issues/456
 > [#458]: https://github.com/rails49/occupancy/issues/458
 > [#460]: https://github.com/rails49/occupancy/issues/460
+> [#462]: https://github.com/rails49/occupancy/issues/462
 
 ## State and data flow
 
@@ -1284,8 +1285,10 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
   colour and a missed label in the miss colour, or a classifier finding's `stretch`, and the
   image's `checkedPoints`. A check (`rr-findings-check`, [#441]) calls `addCheckedPoint` at
   `findingCentre` of the current finding and goes to the first finding after it still in the
-  queue. While a file is open a right-click names a checked point first, and its menu row
-  **Remove checked point** calls `delete`.
+  queue. A reason (`rr-findings-reason`, [#462]) calls `setCheckedReason` on the point that check
+  set, on its image. While a file is open a right-click names a checked point first, and its menu
+  row **Remove checked point** calls `delete`; its **Reason** submenu, r49's reasons and **No
+  reason**, calls `setCheckedReason`.
 
 ---
 
@@ -1568,7 +1571,9 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 The editor's bar for the open findings files ([#439], [#440]): each file's r49 commit and its count
 of entries for other archives, the current finding's kind, score and description, its place in the
 queue, the count of findings hidden by checked points, the step back and on, and the **Label is
-right** button ([#441]). What a step and a check do is the editor's.
+right** button ([#441]). After a check it offers r49's `CHECKED_REASONS`, in that order, each a
+button with its digit key, until a reason is picked or the next step ([#462]). What a step, a
+check and a reason do is the editor's.
 
 | Property | Type | Description |
 |---|---|---|
@@ -1581,7 +1586,8 @@ right** button ([#441]). What a step and a check do is the editor's.
 | `canCheck` | `boolean` | Whether there is a current finding to check; the button is disabled otherwise |
 
 **Emits:** `rr-findings-step` (`{ delta: 1 | -1 }`) from the buttons, `↓`/`j` and `↑`/`k`;
-`rr-findings-check` (no detail) from the button and `c` with no modifier, while `canCheck`. A key
+`rr-findings-check` (no detail) from the button and `c` with no modifier, while `canCheck`;
+`rr-findings-reason` (`{ reason }`) from a reason's button or its digit key, once after a check. A key
 typed into a field or inside an open dialog is declined.
 
 ---

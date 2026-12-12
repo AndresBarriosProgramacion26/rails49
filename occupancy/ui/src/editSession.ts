@@ -2,6 +2,7 @@ import { getDPT, make_id } from '@rails49/r49';
 import type {
   ReferencePoint,
   CarLabel,
+  CheckedPoint,
   Image,
   Layout,
   ManifestData,
@@ -987,19 +988,39 @@ export class EditSession {
   }
 
   /**
-   * Adds a checked point at `at` to the image on screen, as one entry. A point
-   * outside the image goes to the nearest point of the image.
+   * Adds a checked point at `at` to the image on screen, with `reason` or with
+   * none, as one entry. A point outside the image goes to the nearest point of
+   * the image. Returns the point written, or null with no image on screen.
    */
-  async addCheckedPoint(at: Point) {
+  async addCheckedPoint(at: Point, reason?: string): Promise<CheckedPoint | null> {
     const image = this.image;
-    if (!image) return;
+    if (!image) return null;
     const { width, height } = this.archive.getManifest().camera.resolution;
-    const point = {
+    const point: CheckedPoint = {
       x: Math.min(Math.max(at.x, 0), width),
       y: Math.min(Math.max(at.y, 0), height),
+      ...(reason === undefined ? {} : { reason }),
     };
     await this._record('add checked point', { kind: 'image', filename: image.filename }, () =>
       this._writeImage(image.filename, { checked: [...(image.checked ?? []), point] })
+    );
+    return point;
+  }
+
+  /**
+   * Sets the reason of the checked point at pixel `at` of image `filename`, or
+   * removes it for `null`, as one entry. Does nothing if no point is there or
+   * the point already has that reason.
+   */
+  async setCheckedReason(filename: string, at: Point, reason: string | null) {
+    const image = this.archive.getImages().find(img => img.filename === filename);
+    const point = image?.checked?.find(p => samePoint(p, at));
+    if (!image || !point || (point.reason ?? null) === reason) return;
+    const changed: CheckedPoint = { x: point.x, y: point.y, ...(reason === null ? {} : { reason }) };
+    await this._record(
+      reason === null ? 'remove checked point reason' : 'set checked point reason',
+      { kind: 'image', filename },
+      () => this._writeImage(filename, { checked: image.checked!.map(p => (p === point ? changed : p)) })
     );
   }
 
@@ -1332,7 +1353,7 @@ export class EditSession {
    */
   private _writeImage(
     filename: string,
-    changes: { labels?: readonly CarLabel[]; labeledComplete?: boolean; checked?: readonly Point[] },
+    changes: { labels?: readonly CarLabel[]; labeledComplete?: boolean; checked?: readonly CheckedPoint[] },
     uncheck = true
   ) {
     // `R49Archive` hands out each image live, so the change is made in place.
