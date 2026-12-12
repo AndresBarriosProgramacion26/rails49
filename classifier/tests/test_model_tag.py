@@ -73,7 +73,6 @@ def write_cache(cache: Path, index: Index, images: dict[tuple[str, str], np.ndar
         directory = cache / f"dpt{index.dpt:g}" / archive
         directory.mkdir(parents=True, exist_ok=True)
         Image.fromarray(frame).save(directory / f"{image}.png")
-    (cache / "references.json").write_text(json.dumps(REFERENCES))
 
 
 def unreadable_format(directory: Path) -> None:
@@ -114,7 +113,7 @@ def test_a_model_tag_the_run_cannot_read_is_recorded_with_the_reason(
     monkeypatch.setattr(model_tag, "newest", lambda: "model-2026-01-01")
     monkeypatch.setattr(model_tag, "download", download)
 
-    figures = model_tag.figures(tmp_path / "cache", index, np.random.default_rng(0))
+    figures = model_tag.figures(tmp_path / "cache", index, np.random.default_rng(0), REFERENCES)
 
     assert set(figures) == {"tag", "reason"}
     assert figures["tag"] == "model-2026-01-01"

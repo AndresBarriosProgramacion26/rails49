@@ -1,15 +1,13 @@
 """The newest model tag of rails49/classifier, scored on the held-out positions
 as the run scores the model it trains.
 
-A model tag is ``classifier.onnx``, ``classifier.json`` and the run's
-``scored-positions.json`` in a GitHub Release
-of rails49/classifier named ``model-YYYY-MM-DD``, a second one that day
-``model-YYYY-MM-DDb`` (rails49/.github's ``docs/MODELS.md``). The newest is
-the last of the repository's ``model-*`` tags in order of name."""
+A model tag is a GitHub Release of rails49/classifier; its name and files are
+in rails49/.github's ``docs/MODELS.md`` § Model tag
+(https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag). The
+newest is the last of the repository's ``model-*`` tags in order of name."""
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import tempfile
@@ -59,10 +57,12 @@ def download(tag: str, directory: Path) -> Path:
     return directory / "classifier.onnx"
 
 
-def figures(cache: Path, index: Index, rng: np.random.Generator) -> dict[str, Any]:
+def figures(
+    cache: Path, index: Index, rng: np.random.Generator, references: Mapping[str, str]
+) -> dict[str, Any]:
     """The newest model tag's ``tag`` and its ``measure`` on ``index``'s
-    positions, cut from the image cache in ``cache``, with the poses of the
-    cache's ``references.json``. With no model tag, or
+    positions, cut from the image cache in ``cache``, with ``references``. With
+    no model tag, or
     when rails49/classifier cannot be reached, ``tag`` is ``None`` and
     ``reason`` says why. A model tag the run cannot load or score, one of
     ``UNREADABLE``, is ``tag`` with the ``reason``."""
@@ -74,7 +74,6 @@ def figures(cache: Path, index: Index, rng: np.random.Generator) -> dict[str, An
             model = download(tag, Path(directory))
             print(f" newest model tag {tag}", flush=True)
             images = load_images(cache, index)
-            references = json.loads((cache / "references.json").read_text())
             try:
                 return {"tag": tag, **measure(model, images, index, rng, references)}
             except UNREADABLE as e:

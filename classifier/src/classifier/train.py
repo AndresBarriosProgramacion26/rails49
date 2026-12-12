@@ -41,9 +41,9 @@ Writes, under the output directory:
   - ``all``: the rates on the positions of all folds together;
   - ``held_out``: the published model's rates on the held-out positions, as
     ``scoring.per_archive_and_pose`` gives them: per archive, per pose and in
-    total. A pose is the archives whose reference images have the same bytes,
-    from the cache's ``references.json``; its entry is keyed by the hash of
-    those bytes and names its archives. Absent when nothing is held out;
+    total. Archives with the same reference image hash in the cache's
+    ``references.json`` are one pose; its entry is keyed by that hash and names
+    its archives. Absent when nothing is held out;
   - ``newest_model_tag``: beside ``held_out``, the newest model tag of
     rails49/classifier scored on the same positions at its own threshold, as
     ``model_tag.figures`` gives it: its ``tag``, ``threshold``, ``archives``
@@ -245,7 +245,7 @@ def run(
                 result["held_out"] = per_archive_and_pose(
                     held_out_score, held_out, t, rng, references
                 )
-                result["newest_model_tag"] = model_tag.figures(cache, held_out, rng)
+                result["newest_model_tag"] = model_tag.figures(cache, held_out, rng, references)
             if size == first_size:
                 scored_positions.write(
                     out, [(index, score), (held_out, held_out_score)], t, setup.shape, commit
