@@ -102,6 +102,9 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path):
     assert float(by_x[0]["ahead_g"]) == pytest.approx(100 / DPT, abs=0.01)
     assert by_x[0]["behind_g"] == ""
     assert (by_x[11]["ahead_g"], by_x[11]["behind_g"]) == ("0.00", "0.00")
+    assert float(by_x[0]["end_g"]) == pytest.approx(100 / DPT, abs=0.01)
+    assert float(by_x[11]["end_g"]) == pytest.approx(11 - 100 / DPT, abs=0.01)
+    assert {r["car_class"] for r in rows} == {"stock"}
 
     counts = json.loads((out / "counts.json").read_text())
     assert counts == {

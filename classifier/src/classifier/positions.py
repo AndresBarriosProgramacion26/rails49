@@ -65,6 +65,12 @@ class Position:
     ``heading`` points; 0 inside a span, ``None`` when no span lies that way."""
     behind_g: float | None
     """As ``ahead_g``, against ``heading``."""
+    end_g: float | None
+    """Distance along the track, in gauges, to the nearer end of the car the position
+    is under, or else to the nearest car end on the track; ``None`` when the track holds
+    no car."""
+    car_class: str | None
+    """The class of that car; ``None`` when ``end_g`` is."""
 
 
 @dataclass
@@ -98,7 +104,8 @@ def label_positions(
     positions: list[Position] = []
     left_out = LeftOut()
     for index, line in enumerate(lines):
-        on_track = [(s0, s1) for _, track, s0, s1 in spans if track == index]
+        cars_on_track = [(car, s0, s1) for car, track, s0, s1 in spans if track == index]
+        on_track = [(s0, s1) for _, s0, s1 in cars_on_track]
         train_ends = [
             s
             for car, track, s0, s1 in spans
@@ -132,6 +139,7 @@ def label_positions(
                 region = "inside"
             spans_ahead = [max(min(s0, s1) - s, 0.0) for s0, s1 in on_track if max(s0, s1) >= s]
             spans_behind = [max(s - max(s0, s1), 0.0) for s0, s1 in on_track if min(s0, s1) <= s]
+            end_g, car_class = _nearest_end(s, cars_on_track)
             positions.append(
                 Position(
                     track=index,
@@ -144,6 +152,8 @@ def label_positions(
                     center_g=math.hypot(x - cx, y - cy) / dpt,
                     ahead_g=min(spans_ahead) / dpt if spans_ahead else None,
                     behind_g=min(spans_behind) / dpt if spans_behind else None,
+                    end_g=None if end_g is None else end_g / dpt,
+                    car_class=car_class,
                 )
             )
     return positions, left_out
@@ -201,6 +211,19 @@ def _spans(lines: Sequence[_Line], car: CarLabel, dpt: float) -> list[tuple[int,
             s[1 - mine] = line.leaves(s[mine], s[1 - mine], car, UNDER_CAR_G * dpt)
         spans.append((track, s[0], s[1]))
     return spans
+
+
+def _nearest_end(
+    s: float, cars: Sequence[tuple[CarLabel, float, float]]
+) -> tuple[float | None, str | None]:
+    """The arc length from ``s`` to the nearer end of a car span that holds ``s``, or
+    else to the nearest car span end, and that car's class; ``None`` for both when
+    ``cars`` is empty."""
+    under = [c for c in cars if min(c[1], c[2]) <= s <= max(c[1], c[2])]
+    ends = [(abs(s - end), car.class_) for car, s0, s1 in under or cars for end in (s0, s1)]
+    if not ends:
+        return None, None
+    return min(ends)
 
 
 def _outside(s: float, s0: float, s1: float) -> float:

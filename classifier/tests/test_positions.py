@@ -16,11 +16,11 @@ def straight(x0: float, y0: float, x1: float, y1: float) -> Track:
     )
 
 
-def car(id: str, x0: float, y0: float, x1: float, y1: float) -> CarLabel:
+def car(id: str, x0: float, y0: float, x1: float, y1: float, class_: str = "stock") -> CarLabel:
     return CarLabel.model_validate(
         {
             "id": id,
-            "class": "stock",
+            "class": class_,
             "p0": Point(x=x0, y=y0),
             "p1": Point(x=x1, y=y1),
             "provenance": "human",
@@ -186,6 +186,25 @@ def test_no_car_on_the_track_leaves_both_distances_blank():
     positions, _ = label_positions([a, b], [car("b", 133, 250, 167, 250)], G, SIZE)
 
     assert all(p.ahead_g is None and p.behind_g is None for p in positions if p.y == 150)
+
+
+def test_each_position_names_the_distance_to_the_nearest_car_end_on_its_track_and_its_class():
+    # A steam loco from x 107 to 150 pulls a car from x 150 to 243. B holds no car.
+    a = straight(0, 150, 390, 150)
+    b = straight(0, 250, 390, 250)
+    cars = [car("1", 107, 150, 150, 150, "stock.loco.steam"), car("2", 150, 150, 243, 150)]
+
+    positions, _ = label_positions([a, b], cars, G, SIZE)
+
+    on_a = {round(p.x): (p.end_g, p.car_class) for p in positions if p.y == pytest.approx(150)}
+    # Under a car: the distance to that car's nearer end.
+    assert on_a[120] == (pytest.approx(1.3, abs=0.01), "stock.loco.steam")
+    assert on_a[160] == (pytest.approx(1.0, abs=0.01), "stock")
+    assert on_a[230] == (pytest.approx(1.3, abs=0.01), "stock")
+    # Clear: the distance to the nearest car end on the track.
+    assert on_a[80] == (pytest.approx(2.7, abs=0.01), "stock.loco.steam")
+    assert on_a[300] == (pytest.approx(5.7, abs=0.01), "stock")
+    assert all(p.end_g is None and p.car_class is None for p in positions if p.y == 250)
 
 
 def test_a_car_end_nearer_another_pass_of_its_own_track_stays_on_the_car_s_pass():

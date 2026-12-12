@@ -31,6 +31,10 @@ Writes, under the output directory:
   span on it, with and against ``heading``; blank when no span lies that way.
   ``region`` is ``inside``, ``end`` or ``elsewhere`` (``positions.Region``).
   ``fold`` is the image's fold, 0 to 2, or ``held-out`` (``data.folds``).
+  ``end_g`` and ``car_class`` are ``Position``'s: the distance along the track,
+  in gauges, to the nearer end of the car the position is under, or else to the
+  nearest car end on the track, and that car's class; blank when the track
+  holds no car.
 - ``counts.json``: per archive, the images with a label file, those of them not
   labeled complete, the positions written and those left out, by reason:
   ``band``, ``outside``, ``near_track`` and ``beside``.
@@ -78,6 +82,8 @@ COLUMNS = [
     "ahead_g",
     "behind_g",
     "fold",
+    "end_g",
+    "car_class",
 ]
 
 
@@ -145,6 +151,8 @@ def export(
                             _blank_or_g(p.ahead_g),
                             _blank_or_g(p.behind_g),
                             _fold(fold[(name, image.filename)]),
+                            _blank_or_g(p.end_g),
+                            p.car_class or "",
                         ]
                     )
                     occupied += p.label == "occupied"
