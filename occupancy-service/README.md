@@ -59,7 +59,7 @@ One log line at start names the classifier's engine and device, with the reason 
 
 Each of these refuses the process: it exits 1 with one line on stderr, with no `ffmpeg` started and no port left bound. A flag that argparse refuses, such as a malformed `--broker`, exits 2.
 
-- An archive that cannot be read, which is anything `r49.load` raises but for a path with nothing at it, including a manifest with no `id` and an archive of format version 4. A version 4 archive is converted with r49's `scripts/convert-v4.py`. `control`'s timer per sensor reports the silence, and a restart policy picks up a repaired archive with no person restarting anything. A running service that loses its archive keeps its geometry. A railroad's archive that cannot be read is logged, and leaves the service with no archive.
+- An archive that cannot be read, which is anything `r49.load` raises but for a path with nothing at it, including a manifest with no `id` and an archive of format version 4. `control`'s timer per sensor reports the silence, and a restart policy picks up a repaired archive with no person restarting anything. A running service that loses its archive keeps its geometry. A railroad's archive that cannot be read is logged, and leaves the service with no archive.
 - A profile that raises `ProfileError`, and two active profiles that name different railroad topics.
 - An address that cannot be bound.
 
@@ -444,7 +444,7 @@ The service is passed `--archive=/archives/{railroad}.r49`, so it opens the arch
 
 The service runs the `occupancy` and `control` profiles, pauses while control's track power is off, with OpenVINO on the GPU when the GPU is there, and on the CPU otherwise. It restarts unless stopped, so an archive that could not be read is picked up again once it is repaired. The host's `/dev` is mounted, with video devices and the GPU allowed, so a camera that is unplugged and plugged back in appears with no restart.
 
-An archive is a folder named `*.r49`, of r49's format version 5. A box's archive of version 4 is converted with r49's `scripts/convert-v4.py`, which keeps its sensors.
+An archive is a folder named `*.r49`, of r49's format version 5.
 
 The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
 
