@@ -911,8 +911,12 @@ describe('rr-live-view', () => {
 
     const ID = 'C3"A';
     const TRACK = { nodes: [{ x: 0, y: 20, heading: 0 }, { x: 100, y: 20, heading: 0 }] };
+    const SENSORS = [
+      { id: ID, x: 10, y: 20 },
+      { id: 'C3.B', x: 60, y: 20 },
+    ];
     const MANIFEST = {
-      version: 4,
+      version: 5,
       id: 'archive',
       layout: {
         name: 'Served',
@@ -923,14 +927,10 @@ describe('rr-live-view', () => {
             { px: { x: 100, y: 0 }, world: { x: 10, y: 0, z: 0 } },
           ],
         },
-        sensors: [
-          { id: ID, x: 10, y: 20 },
-          { id: 'C3.B', x: 60, y: 20 },
-        ],
         tracks: [TRACK],
       },
       camera: { resolution: { width: 640, height: 480 } },
-      images: [],
+      reference: 'ref.jpg',
     };
 
     class QuietEventSource {
@@ -961,6 +961,7 @@ describe('rr-live-view', () => {
         vi.fn(async (url: string) => {
           asked.push(url);
           if (url.endsWith('manifest.json')) return jsonAnswer(MANIFEST);
+          if (url.endsWith('sensors.json')) return jsonAnswer({ sensors: SENSORS });
           // Paced like `after` at a service, so the loop does not spin.
           await new Promise(resolve => setTimeout(resolve, 5));
           const patches = url.includes('patches=1');
@@ -1100,7 +1101,7 @@ describe('rr-live-view', () => {
           extra = { l0, drift };
           const viewer = await opened();
 
-          expect(viewer.sensors).toEqual(MANIFEST.layout.sensors);
+          expect(viewer.sensors).toEqual(SENSORS);
           expect(viewer.tracks).toEqual([TRACK]);
           expect(viewer.calibrationPoints).toEqual(POINTS);
           expect(viewer.detections).toEqual([BOX]);

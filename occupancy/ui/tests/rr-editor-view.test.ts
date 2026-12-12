@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
-import { R49Archive, getDPT } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
+import { archiveOf } from './archiveFixture.js';
 import { MIN_DPT } from '../src/detection.js';
 import type { ReferencePoint, CarLabel, Point, Sensor, WorldPoint } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
@@ -86,20 +87,32 @@ if (!Element.prototype.animate) {
 }
 
 
+/** A version 5 manifest named `name`, `size` pixels square, whose reference image is `reference`. */
+function manifestOf(name: string, size: number, reference: string): ManifestData {
+  return {
+    version: MANIFEST_VERSION,
+    id: 'archive',
+    layout: { name, scale: 'N', calibration: { points: [] } },
+    camera: { resolution: { width: size, height: size } },
+    reference,
+  };
+}
+
 describe('rr-editor-view', () => {
   let archive: R49Archive;
 
+  /** Adds an image under `images/`, with no labels. */
+  async function addImage(filename: string) {
+    await archive.addImage(filename, new Uint8Array());
+  }
+
+  /** Takes every image out of the archive, the reference image too, as an archive whose reference is missing. */
+  function emptyArchive() {
+    for (const image of archive.getImages()) archive.removeImage(image.filename);
+  }
+
   beforeEach(async () => {
-    archive = new R49Archive();
-    archive.setManifest({
-      version: 4,
-      id: 'archive',
-      layout: { name: 'Test Layout', scale: 'N', calibration: { points: [] }, sensors: [] },
-      camera: { resolution: { width: 100, height: 100 } },
-      images: [
-        { filename: 'img1.jpg', labeled_complete: false, labels: [] }
-      ]
-    });
+    archive = await archiveOf({ manifest: manifestOf('Test Layout', 100, 'frame1.jpg'), images: ['frame1.jpg'] });
 
     // Mock getImage to return empty data
     vi.spyOn(archive, 'getImage').mockResolvedValue(new Uint8Array());
@@ -145,18 +158,18 @@ describe('rr-editor-view', () => {
   });
 
   describe('the views (#458)', () => {
-    beforeEach(() => {
-      archive.getManifest().images.push({ filename: 'img2.jpg', labeled_complete: false, labels: [] });
+    beforeEach(async () => {
+      await addImage('images/img2.jpg');
     });
 
     const bar = (el: RREditorView) => el.shadowRoot!.querySelector('rr-thumbnail-bar');
 
     it('shows the reference image in Setup, with no thumbnail of another image and no completeness control', async () => {
       const el = await render(archive, 'setup');
-      el.session!.selectImage('img2.jpg');
+      el.session!.selectImage('images/img2.jpg');
       await el.updateComplete;
 
-      expect(el.session!.image!.filename).toBe('img1.jpg');
+      expect(el.session!.image!.filename).toBe('frame1.jpg');
       expect(bar(el)).to.be.null;
       expect(el.shadowRoot!.querySelector('.complete-bar')).to.be.null;
     });
@@ -335,8 +348,7 @@ describe('rr-editor-view', () => {
   it('stops listening to a session it no longer shows', async () => {
     const el = await mount();
     const old = el.session!;
-    const next = new R49Archive();
-    next.setManifest(structuredClone(archive.getManifest()));
+    const next = await archiveOf({ manifest: structuredClone(archive.getManifest()), images: ['frame1.jpg'] });
     vi.spyOn(next, 'getImage').mockResolvedValue(new Uint8Array());
     el.session = new EditSession(next);
     await el.updateComplete;
@@ -456,11 +468,11 @@ describe('rr-editor-view', () => {
   }
 
   function sensors(): Sensor[] {
-    return archive.getManifest().layout.sensors;
+    return archive.getSensors();
   }
 
   function cars(): CarLabel[] {
-    return archive.getManifest().images[0].labels;
+    return archive.getImages()[0].labels;
   }
 
   /** Every notice the editor sends up, in order. */
@@ -590,8 +602,8 @@ describe('rr-editor-view', () => {
     await el.updateComplete;
   }
 
-  function addSecondImage() {
-    archive.getManifest().images.push({ filename: 'img2.jpg', labeled_complete: false, labels: [] });
+  async function addSecondImage() {
+    await addImage('images/img2.jpg');
   }
 
   // The rules behind each gesture are `editSession.test.ts`'s. These check that
@@ -1643,14 +1655,14 @@ describe('rr-editor-view', () => {
     });
 
     it('shows the selected image\'s cars, and ends the chain for the switch', async () => {
-      addSecondImage();
+      await addSecondImage();
       const el = await mountWithCarTool();
       await clickAt(el, { x: 100, y: 100 });
       await clickAt(el, { x: 400, y: 100 });
 
       await selectImage(el, 1);
 
-      expect(el.session!.image!.filename).to.equal('img2.jpg');
+      expect(el.session!.image!.filename).to.equal('images/img2.jpg');
       expect(el.shadowRoot!.querySelector('rr-viewer')!.cars).to.deep.equal([]);
       expect(band(el)).to.equal(null);
       expect(el.shadowRoot!.querySelector('rr-thumbnail-bar')!.selectedIndex).to.equal(1);
@@ -1673,7 +1685,7 @@ describe('rr-editor-view', () => {
     }
 
     function images() {
-      return archive.getManifest().images;
+      return archive.getImages();
     }
 
     it('offers a control for the image on screen, unchecked by default', async () => {
@@ -1708,7 +1720,7 @@ describe('rr-editor-view', () => {
     });
 
     it('shows the flag of the image on screen, and follows a switch', async () => {
-      addSecondImage();
+      await addSecondImage();
       images()[1].labeled_complete = true;
       const el = await mount();
 
@@ -1719,7 +1731,7 @@ describe('rr-editor-view', () => {
 
     it('hands every image\'s flag to the thumbnail bar', async () => {
       // Visible per image without selecting it: the scan is the workflow.
-      addSecondImage();
+      await addSecondImage();
       images()[1].labeled_complete = true;
       const el = await mount();
 
@@ -1752,7 +1764,7 @@ describe('rr-editor-view', () => {
       await flush();
 
       expect(asked).to.have.length(1);
-      expect(archive.getManifest().images).to.have.length(1);
+      expect(archive.getImages()).to.have.length(1);
     });
 
     it('disables the camera with no frame', async () => {
@@ -1835,13 +1847,14 @@ describe('rr-editor-view', () => {
       pickFiles(el, [{ name, bytes }]);
 
     it('deletes an image from the thumbnail bar', async () => {
+      await addSecondImage();
       const el = await mount();
 
-      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 0 } }));
+      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 1 } }));
       await flush();
       await el.updateComplete;
 
-      expect(archive.getManifest().images).to.have.length(0);
+      expect(archive.getImages().map(image => image.filename)).to.deep.equal(['frame1.jpg']);
     });
 
     it('adds a picked image and shows it', async () => {
@@ -1849,12 +1862,12 @@ describe('rr-editor-view', () => {
 
       await pickFile(el, 'IMG_0042.jpg', jpeg());
 
-      expect(archive.getManifest().images).to.have.length(2);
+      expect(archive.getImages()).to.have.length(2);
       expect(bar(el).selectedIndex).to.equal(1);
     });
 
     it('gives a new archive the size of its first image (#254)', async () => {
-      archive.setManifest({ ...archive.getManifest(), images: [] });
+      emptyArchive();
       const el = await mount();
 
       imageSize.mockResolvedValueOnce({ width: 8064, height: 6048 });
@@ -1882,7 +1895,7 @@ describe('rr-editor-view', () => {
       });
 
       it('measures the stored array, so camera.resolution is its landscape size', async () => {
-        archive.setManifest({ ...archive.getManifest(), images: [] });
+        emptyArchive();
         const added = vi.spyOn(archive, 'addImage');
         const el = await mount();
 
@@ -1913,7 +1926,7 @@ describe('rr-editor-view', () => {
         await pickFile(el, 'IMG_0042.jpg', jpeg());
 
         expect(added).not.toHaveBeenCalled();
-        expect(archive.getManifest().images).to.have.length(1);
+        expect(archive.getImages()).to.have.length(1);
         expect(el.session!.history.undoEntry).to.be.null;
         expect(notices).to.deep.equal([
           portraitRefusal('IMG_0042.jpg', { width: 6048, height: 8064 }),
@@ -1930,7 +1943,7 @@ describe('rr-editor-view', () => {
 
         await pickFile(el, 'IMG_0042.jpg', jpeg());
 
-        expect(archive.getManifest().images).to.have.length(2);
+        expect(archive.getImages()).to.have.length(2);
         expect(notices).to.deep.equal([]);
       });
 
@@ -1949,7 +1962,7 @@ describe('rr-editor-view', () => {
         await pickFile(el, 'IMG_2871.jpg', jpeg());
 
         expect(added).not.toHaveBeenCalled();
-        expect(archive.getManifest().images).to.have.length(1);
+        expect(archive.getImages()).to.have.length(1);
         expect(el.session!.history.undoEntry).to.be.null;
         expect(notices).to.deep.equal([sizeRefusal('IMG_2871.jpg', HALF, DECLARED)]);
       });
@@ -1960,25 +1973,25 @@ describe('rr-editor-view', () => {
 
         await pickFile(el, 'IMG_2871.jpg', jpeg());
 
-        expect(archive.getManifest().images).to.have.length(2);
+        expect(archive.getImages()).to.have.length(2);
         expect(notices).to.deep.equal([]);
       });
 
       it('takes any size while nothing is positioned, and that image sets the resolution', async () => {
-        archive.setManifest({ ...archive.getManifest(), images: [] });
+        emptyArchive();
         imageSize.mockResolvedValueOnce(HALF);
         const el = await mount();
         const notices = noticesOf(el);
 
         await pickFile(el, 'IMG_2871.jpg', jpeg());
 
-        expect(archive.getManifest().images).to.have.length(1);
+        expect(archive.getImages()).to.have.length(1);
         expect(archive.getManifest().camera.resolution).toEqual(HALF);
         expect(notices).to.deep.equal([]);
       });
 
       it('refuses the next image of another size once the first one set the size', async () => {
-        archive.setManifest({ ...archive.getManifest(), images: [] });
+        emptyArchive();
         imageSize.mockResolvedValueOnce(HALF);
         const el = await mount();
         const notices = noticesOf(el);
@@ -1987,7 +2000,7 @@ describe('rr-editor-view', () => {
         imageSize.mockResolvedValueOnce({ width: 8064, height: 6048 });
         await pickFile(el, 'IMG_2872.jpg', jpeg());
 
-        expect(archive.getManifest().images).to.have.length(1);
+        expect(archive.getImages()).to.have.length(1);
         expect(notices).to.deep.equal([
           sizeRefusal('IMG_2872.jpg', { width: 8064, height: 6048 }, HALF),
         ]);
@@ -1995,7 +2008,7 @@ describe('rr-editor-view', () => {
     });
 
     describe('a pick adds several files (#262)', () => {
-      const filenames = () => archive.getManifest().images.map(image => image.filename);
+      const filenames = () => archive.getImages().map(image => image.filename);
       /** Three files, handed to the picker out of filename order. */
       const three = [
         { name: 'IMG_2868.jpg', bytes: jpeg() },
@@ -2025,10 +2038,10 @@ describe('rr-editor-view', () => {
         await pickFiles(el, three);
 
         expect(filenames()).to.deep.equal([
-          'img1.jpg',
-          'IMG_2866.jpg',
-          'IMG_2867.jpg',
-          'IMG_2868.jpg',
+          'frame1.jpg',
+          'images/IMG_2866.jpg',
+          'images/IMG_2867.jpg',
+          'images/IMG_2868.jpg',
         ]);
       });
 
@@ -2040,23 +2053,26 @@ describe('rr-editor-view', () => {
           { name: 'shot9.jpg', bytes: jpeg() },
         ]);
 
-        expect(filenames()).to.deep.equal(['img1.jpg', 'shot9.jpg', 'shot10.jpg']);
+        expect(filenames()).to.deep.equal(['frame1.jpg', 'images/shot10.jpg', 'images/shot9.jpg']);
+        // Added in numeric order, so shot9 is the first add and the one on screen.
+        expect(el.session!.image!.filename).to.equal('images/shot9.jpg');
       });
 
       it('falls back to a generated name for one the archive holds, keeping the extension', async () => {
+        await addImage('images/taken.jpg');
         const el = await mount();
 
         await pickFiles(el, [
-          { name: 'img1.jpg', bytes: jpeg() },
+          { name: 'taken.jpg', bytes: jpeg() },
           { name: 'IMG_2866.png', bytes: jpeg() },
         ]);
 
         const stored = filenames();
-        expect(stored).to.have.length(3);
-        expect(stored).to.contain('IMG_2866.png');
-        // `img1.jpg` is taken, so it lands under a generated name — and the
+        expect(stored).to.have.length(4);
+        expect(stored).to.contain('images/IMG_2866.png');
+        // `taken.jpg` is taken, so it lands under a generated name — and the
         // picked `.jpg` is what that name keeps, not the other file's `.png`.
-        expect(stored.find(name => name.startsWith('img_'))).to.match(/^img_\w{11}\.jpg$/);
+        expect(stored.find(name => name.startsWith('images/img_'))).to.match(/^images\/img_\w{11}\.jpg$/);
       });
 
       it('costs one undo entry and shows the first new image', async () => {
@@ -2066,9 +2082,9 @@ describe('rr-editor-view', () => {
 
         expect(el.session!.history.undoEntry!.label).to.equal('add images');
         expect(bar(el).selectedIndex).to.equal(1);
-        expect(el.session!.image!.filename).to.equal('IMG_2866.jpg');
+        expect(el.session!.image!.filename).to.equal('images/IMG_2866.jpg');
         await el.session!.undo();
-        expect(filenames()).to.deep.equal(['img1.jpg']);
+        expect(filenames()).to.deep.equal(['frame1.jpg']);
         expect(el.session!.history.canUndo).to.be.false;
       });
 
@@ -2077,12 +2093,12 @@ describe('rr-editor-view', () => {
 
         await pickFiles(el, []);
 
-        expect(filenames()).to.deep.equal(['img1.jpg']);
+        expect(filenames()).to.deep.equal(['frame1.jpg']);
         expect(el.session!.history.canUndo).to.be.false;
       });
 
       it('takes camera.resolution from the first file and holds the rest to it', async () => {
-        archive.setManifest({ ...archive.getManifest(), images: [] });
+        emptyArchive();
         const el = await mount();
         const notices = noticesOf(el);
         imageSize
@@ -2093,7 +2109,7 @@ describe('rr-editor-view', () => {
         await pickFiles(el, three);
 
         expect(archive.getManifest().camera.resolution).toEqual({ width: 8064, height: 6048 });
-        expect(filenames()).to.deep.equal(['IMG_2866.jpg', 'IMG_2867.jpg']);
+        expect(filenames()).to.deep.equal(['images/IMG_2866.jpg', 'images/IMG_2867.jpg']);
         expect(notices).to.deep.equal([
           sizeRefusal(
             'IMG_2868.jpg',
@@ -2114,7 +2130,7 @@ describe('rr-editor-view', () => {
 
         await pickFiles(el, three);
 
-        expect(filenames()).to.deep.equal(['img1.jpg', 'IMG_2866.jpg']);
+        expect(filenames()).to.deep.equal(['frame1.jpg', 'images/IMG_2866.jpg']);
         expect(notices).to.deep.equal([
           `${portraitRefusal('IMG_2867.jpg', { width: 60, height: 80 })} ` +
             sizeRefusal(
@@ -2135,7 +2151,7 @@ describe('rr-editor-view', () => {
 
         await pickFiles(el, three);
 
-        expect(filenames()).to.deep.equal(['img1.jpg']);
+        expect(filenames()).to.deep.equal(['frame1.jpg']);
         expect(notices).to.deep.equal([
           [
             portraitRefusal('IMG_2866.jpg', { width: 60, height: 80 }),
@@ -2165,29 +2181,16 @@ describe('rr-editor-view', () => {
         ]);
 
         expect(added.mock.calls.map(call => call[0])).to.deep.equal([
-          'IMG_2866.jpg',
-          'IMG_2867.jpg',
+          'images/IMG_2866.jpg',
+          'images/IMG_2867.jpg',
         ]);
         expect(readExifOrientation(added.mock.calls[0][1] as Uint8Array)).toBe(1);
         expect(added.mock.calls[1][1]).toEqual(jpeg());
       });
     });
 
-    it('keeps the image on screen through a reorder', async () => {
-      addSecondImage();
-      const el = await mount();
-      await selectImage(el, 1);
-
-      bar(el).dispatchEvent(new CustomEvent('rr-image-reorder', { detail: { from: 1, to: 0 } }));
-      await flush();
-      await el.updateComplete;
-
-      expect(archive.getManifest().images[0].filename).to.equal('img2.jpg');
-      expect(bar(el).selectedIndex).to.equal(0);
-    });
-
     it('makes a full-size and a thumbnail URL per image once, and revokes both when the image goes', async () => {
-      addSecondImage();
+      await addSecondImage();
       const el = await mount();
       await flush();
       await el.updateComplete;
@@ -2201,7 +2204,7 @@ describe('rr-editor-view', () => {
       await el.updateComplete;
       expect(create).toHaveBeenCalledTimes(4);
 
-      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 0 } }));
+      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 1 } }));
       await flush();
       await el.updateComplete;
       expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
@@ -2226,23 +2229,26 @@ describe('rr-editor-view', () => {
 
     it('drops a thumbnail finished after its image was deleted and restored', async () => {
       let finish: (thumb: Blob) => void = () => {};
-      makeThumbnail.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+      await addSecondImage();
+      makeThumbnail
+        .mockResolvedValueOnce(THUMBNAIL)
+        .mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
       const el = await mount();
       await flush();
       const create = vi.mocked(URL.createObjectURL);
-      expect(create).toHaveBeenCalledOnce();
+      expect(create).toHaveBeenCalledTimes(3);
 
-      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 0 } }));
+      bar(el).dispatchEvent(new CustomEvent('rr-image-delete', { detail: { index: 1 } }));
       await flush();
       await el.session!.undo();
       await flush();
       await el.updateComplete;
       // The restored image has its own full-size and thumbnail URLs.
-      expect(create).toHaveBeenCalledTimes(3);
+      expect(create).toHaveBeenCalledTimes(5);
 
       finish(THUMBNAIL);
       await flush();
-      expect(create).toHaveBeenCalledTimes(3);
+      expect(create).toHaveBeenCalledTimes(5);
     });
 
     it('shows the full-size image in the strip when it does not decode', async () => {
@@ -2266,14 +2272,12 @@ describe('rr-editor-view', () => {
       let waiting: Map<string, (bytes: Uint8Array | null) => void>;
       let failing: Map<string, (err: Error) => void>;
 
-      beforeEach(() => {
+      beforeEach(async () => {
         asked = [];
         waiting = new Map();
         failing = new Map();
-        archive.getManifest().images.push(
-          { filename: 'img2.jpg', labeled_complete: false, labels: [] },
-          { filename: 'img3.jpg', labeled_complete: false, labels: [] }
-        );
+        await addImage('images/img2.jpg');
+        await addImage('images/img3.jpg');
         vi.spyOn(archive, 'getImage').mockImplementation(
           (filename: string) =>
             new Promise<Uint8Array | null>((resolve, reject) => {
@@ -2306,32 +2310,32 @@ describe('rr-editor-view', () => {
       it('reads the image on screen first, and paints it before the rest are read', async () => {
         const session = new EditSession(archive);
         session.setView('label');
-        session.selectImage('img3.jpg');
+        session.selectImage('images/img3.jpg');
         const el = await fixture<RREditorView>(
           html`<rr-editor-view .session=${session}></rr-editor-view>`
         );
         await flush();
 
         // The photograph the person is looking at, not the first in the list.
-        expect(asked).to.deep.equal(['img3.jpg']);
+        expect(asked).to.deep.equal(['images/img3.jpg']);
 
-        await answer(el, 'img3.jpg');
+        await answer(el, 'images/img3.jpg');
 
         // On screen, while the other two are still unread.
         expect(viewer(el).src).to.equal('blob:0');
-        expect(asked).to.deep.equal(['img3.jpg', 'img1.jpg']);
+        expect(asked).to.deep.equal(['images/img3.jpg', 'frame1.jpg']);
       });
 
       it('reads an image selected mid-pass next, rather than at the end of the queue', async () => {
         const el = await mount();
         await flush();
-        expect(asked).to.deep.equal(['img1.jpg']);
+        expect(asked).to.deep.equal(['frame1.jpg']);
 
         await selectImage(el, 2);
-        await answer(el, 'img1.jpg');
+        await answer(el, 'frame1.jpg');
 
-        expect(asked).to.deep.equal(['img1.jpg', 'img3.jpg']);
-        await answer(el, 'img3.jpg');
+        expect(asked).to.deep.equal(['frame1.jpg', 'images/img3.jpg']);
+        await answer(el, 'images/img3.jpg');
         expect(viewer(el).src).to.equal('blob:1');
       });
 
@@ -2341,31 +2345,24 @@ describe('rr-editor-view', () => {
         const notices = noticesOf(el);
         await flush();
 
-        await fail(el, 'img1.jpg');
-        await fail(el, 'img2.jpg');
-        await answer(el, 'img3.jpg');
+        await fail(el, 'frame1.jpg');
+        await fail(el, 'images/img2.jpg');
+        await answer(el, 'images/img3.jpg');
 
         // Every other image was read, and the two that were not are one notice.
         expect(bar(el).images.filter(url => url !== '')).to.have.length(1);
         expect(notices).to.have.length(1);
-        expect(notices[0]).to.contain('img1.jpg');
-        expect(notices[0]).to.contain('img2.jpg');
+        expect(notices[0]).to.contain('frame1.jpg');
+        expect(notices[0]).to.contain('images/img2.jpg');
       });
 
       it('starts a pass for the next archive while the last read is still waiting', async () => {
         const el = await mount();
         await flush();
-        expect(asked).to.deep.equal(['img1.jpg']);
+        expect(asked).to.deep.equal(['frame1.jpg']);
 
         // Open, with the read of the old archive's first image still in flight.
-        const next = new R49Archive();
-        next.setManifest({
-          version: 4,
-          id: 'archive',
-          layout: { name: 'Next', scale: 'N', calibration: { points: [] }, sensors: [] },
-          camera: { resolution: { width: 100, height: 100 } },
-          images: [{ filename: 'other.jpg', labeled_complete: false, labels: [] }],
-        });
+        const next = await archiveOf({ manifest: manifestOf('Next', 100, 'other.jpg'), images: ['other.jpg'] });
         vi.spyOn(next, 'getImage').mockResolvedValue(new Uint8Array([9]));
         el.session = new EditSession(next);
         await el.updateComplete;
@@ -2375,7 +2372,7 @@ describe('rr-editor-view', () => {
         expect(el.shadowRoot!.querySelector('rr-viewer')!.src).to.not.be.null;
 
         // And the abandoned read answering later changes nothing.
-        await answer(el, 'img1.jpg');
+        await answer(el, 'frame1.jpg');
         expect(el.shadowRoot!.querySelector('rr-viewer')!.src).to.not.be.null;
       });
 
@@ -2384,19 +2381,12 @@ describe('rr-editor-view', () => {
         const el = await mount();
         const notices = noticesOf(el);
         await flush();
-        expect(asked).to.deep.equal(['img1.jpg']);
+        expect(asked).to.deep.equal(['frame1.jpg']);
 
         // The next archive names the same image, so a failure recorded against
         // the name by the abandoned pass would be recorded against *this*
         // archive's image.
-        const next = new R49Archive();
-        next.setManifest({
-          version: 4,
-          id: 'archive',
-          layout: { name: 'Next', scale: 'N', calibration: { points: [] }, sensors: [] },
-          camera: { resolution: { width: 100, height: 100 } },
-          images: [{ filename: 'img1.jpg', labeled_complete: false, labels: [] }],
-        });
+        const next = await archiveOf({ manifest: manifestOf('Next', 100, 'frame1.jpg'), images: ['frame1.jpg'] });
         vi.spyOn(next, 'getImage').mockResolvedValue(new Uint8Array([9]));
         el.session = new EditSession(next);
         await el.updateComplete;
@@ -2404,7 +2394,7 @@ describe('rr-editor-view', () => {
         expect(viewer(el).src).to.not.be.null;
 
         // The old archive's read rejects now, with nobody looking at it.
-        await fail(el, 'img1.jpg');
+        await fail(el, 'frame1.jpg');
 
         // No toast naming an archive that is no longer open, and the image the
         // new archive does have is still on screen.
@@ -2417,26 +2407,22 @@ describe('rr-editor-view', () => {
         // its name goes, and something else is stored under it.
         const el = await mount();
         await flush();
-        waiting.get('img1.jpg')!(null);
+        waiting.get('frame1.jpg')!(null);
         await flush();
-        await answer(el, 'img2.jpg');
-        await answer(el, 'img3.jpg');
-        expect(asked).to.deep.equal(['img1.jpg', 'img2.jpg', 'img3.jpg']);
+        await answer(el, 'images/img2.jpg');
+        await answer(el, 'images/img3.jpg');
+        expect(asked).to.deep.equal(['frame1.jpg', 'images/img2.jpg', 'images/img3.jpg']);
 
-        archive.getManifest().images.shift();
+        archive.removeImage('frame1.jpg');
         el.requestUpdate();
         await el.updateComplete;
         await flush();
-        archive.getManifest().images.push({
-          filename: 'img1.jpg',
-          labeled_complete: false,
-          labels: [],
-        });
+        await addImage('frame1.jpg');
         el.requestUpdate();
         await el.updateComplete;
         await flush();
 
-        expect(asked.filter(name => name === 'img1.jpg')).to.have.length(2);
+        expect(asked.filter(name => name === 'frame1.jpg')).to.have.length(2);
       });
 
       it('does not ask again for an image whose read failed', async () => {
@@ -2446,15 +2432,15 @@ describe('rr-editor-view', () => {
         const el = await mount();
         const notices = noticesOf(el);
         await flush();
-        await fail(el, 'img1.jpg');
-        await answer(el, 'img2.jpg');
-        await answer(el, 'img3.jpg');
+        await fail(el, 'frame1.jpg');
+        await answer(el, 'images/img2.jpg');
+        await answer(el, 'images/img3.jpg');
 
         el.requestUpdate();
         await el.updateComplete;
         await flush();
 
-        expect(asked.filter(name => name === 'img1.jpg')).to.have.length(1);
+        expect(asked.filter(name => name === 'frame1.jpg')).to.have.length(1);
         expect(notices).to.have.length(1);
       });
     });
@@ -2497,21 +2483,21 @@ describe('rr-editor-view', () => {
     /** Places `labels` on an image as one entry, the way an edit would. */
     async function place(el: RREditorView, filename: string, labels: CarLabel[]) {
       await el.session!.history.record('place car', { kind: 'image', filename }, () => {
-        archive.getManifest().images.find(image => image.filename === filename)!.labels = labels;
+        archive.getImages().find(image => image.filename === filename)!.labels = labels;
       });
     }
 
     it('lights the car an entry changed, on the image it revealed', async () => {
-      addSecondImage();
+      await addSecondImage();
       const el = await mount();
-      await place(el, 'img2.jpg', [car('car-a', 100), car('car-b', 600)]);
+      await place(el, 'images/img2.jpg', [car('car-a', 100), car('car-b', 600)]);
       await el.session!.undo();
       await selectImage(el, 0);
 
       await el.session!.redo();
       await el.updateComplete;
 
-      expect(el.session!.image!.filename).to.equal('img2.jpg');
+      expect(el.session!.image!.filename).to.equal('images/img2.jpg');
       expect(highlightOf(el)).to.deep.equal({
         cars: ['car-a', 'car-b'],
         sensors: [],
@@ -2524,7 +2510,7 @@ describe('rr-editor-view', () => {
       // The undone *add*: the entry names a car that is no longer there once
       // the snapshot has landed. Revealing it is a no-op, not an error.
       const el = await mount();
-      await place(el, 'img1.jpg', [car('car-a', 100)]);
+      await place(el, 'frame1.jpg', [car('car-a', 100)]);
 
       await el.session!.undo();
       await el.updateComplete;
@@ -2533,7 +2519,7 @@ describe('rr-editor-view', () => {
     });
 
     it('lights a layout object without changing the image on screen', async () => {
-      addSecondImage();
+      await addSecondImage();
       const el = await mountWithTool('sensor');
       await clickAt(el, { x: 50, y: 100 });
       const { id } = sensors()[0];
@@ -2616,7 +2602,7 @@ describe('rr-editor-view', () => {
 
     it('takes the glow away again', async () => {
       const el = await mount();
-      await place(el, 'img1.jpg', [car('car-a', 100)]);
+      await place(el, 'frame1.jpg', [car('car-a', 100)]);
       await el.session!.undo();
       vi.useFakeTimers();
       try {
@@ -2660,9 +2646,9 @@ describe('rr-editor-view', () => {
     });
 
     it('drops a stale glow when the user switches image', async () => {
-      addSecondImage();
+      await addSecondImage();
       const el = await mount();
-      await place(el, 'img1.jpg', [car('car-a', 100)]);
+      await place(el, 'frame1.jpg', [car('car-a', 100)]);
       await el.session!.undo();
       await el.session!.redo();
       await el.updateComplete;
@@ -2692,7 +2678,7 @@ describe('rr-editor-view', () => {
       async function redoUnder(labels: CarLabel[], rect: Rect) {
         widen();
         const el = await mount();
-        await place(el, 'img1.jpg', labels);
+        await place(el, 'frame1.jpg', labels);
         await el.session!.undo();
         await zoomTo(el, rect);
         await el.session!.redo();
@@ -2719,7 +2705,7 @@ describe('rr-editor-view', () => {
       it('moves the view no more than it lights anything, for an undone add', async () => {
         widen();
         const el = await mount();
-        await place(el, 'img1.jpg', [car('car-a', 100, 40)]);
+        await place(el, 'frame1.jpg', [car('car-a', 100, 40)]);
         await zoomTo(el, { x: 700, y: 700, width: 200, height: 200 });
 
         await el.session!.undo();
@@ -3032,7 +3018,7 @@ describe('rr-editor-view', () => {
       // The menu swallows its own dismissing keystroke, exactly as it swallows
       // the dismissing press: one Escape closes one thing.
       widen();
-      archive.getManifest().layout.sensors = [{ id: 'sensor-a', x: 500, y: 500 }];
+      archive.setSensors([{ id: 'sensor-a', x: 500, y: 500 }]);
       const el = await mount('setup');
       await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
       await rightClickAt(el, { x: 500, y: 500 });
@@ -3046,11 +3032,7 @@ describe('rr-editor-view', () => {
 
     it('keeps the zoom across an image change and drops it for a new archive', async () => {
       widen();
-      archive.getManifest().images.push({
-        filename: 'img2.jpg',
-        labeled_complete: false,
-        labels: [],
-      });
+      await addImage('images/img2.jpg');
       const el = await mount();
       await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
 
@@ -3062,14 +3044,7 @@ describe('rr-editor-view', () => {
       // region on every image of the archive.
       expect(zoomOf(el)).to.deep.equal({ x: 400, y: 400, width: 200, height: 200 });
 
-      const fresh = new R49Archive();
-      fresh.setManifest({
-        version: 4,
-        id: 'archive',
-        layout: { name: 'Other', scale: 'N', calibration: { points: [] }, sensors: [] },
-        camera: { resolution: { width: 1000, height: 1000 } },
-        images: [],
-      });
+      const fresh = await archiveOf({ manifest: manifestOf('Other', 1000, 'ref.jpg') });
       vi.spyOn(fresh, 'getImage').mockResolvedValue(new Uint8Array());
       el.session = new EditSession(fresh);
       await el.updateComplete;
@@ -3091,7 +3066,7 @@ describe('rr-editor-view', () => {
       await zoomTo(el, { x: 50, y: 50, width: 300, height: 300 });
       await clickAt(el, { x: 300, y: 100 });
 
-      const labels = archive.getManifest().images[0].labels;
+      const labels = archive.getImages()[0].labels;
       expect(labels).to.have.length(1);
       expect(labels[0].p0).to.deep.equal({ x: 100, y: 100 });
       expect(labels[0].p1).to.deep.equal({ x: 300, y: 100 });

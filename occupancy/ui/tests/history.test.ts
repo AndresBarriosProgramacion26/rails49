@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { R49Archive, MANIFEST_VERSION, type CarLabel, type ManifestData, type Point } from '@rails49/r49';
+import { R49Archive, MANIFEST_VERSION, memoryFiles, type CarLabel, type ManifestData, type Point } from '@rails49/r49';
 import { EditHistory } from '../src/history.js';
 
 // No DOM here at all: history.ts is a plain module, which is the point of
@@ -18,18 +18,18 @@ function emptyManifest(): ManifestData {
       name: 'Test Layout',
       scale: 'HO',
       calibration: { points: [] },
-      sensors: [],
     },
     camera: { resolution: { width: 1920, height: 1080 } },
-    images: [],
-  } as ManifestData;
+    reference: 'img_0.jpg',
+  };
 }
 
+/** An archive of `imageCount` images: the reference image `img_0.jpg`, and the rest under `images/`. */
 async function makeArchive(imageCount = 3): Promise<R49Archive> {
-  const archive = new R49Archive();
+  const archive = new R49Archive(memoryFiles());
   archive.setManifest(emptyManifest());
   for (let i = 0; i < imageCount; i++) {
-    await archive.addImage(`img_${i}.jpg`, bytes(i + 1));
+    await archive.addImage(i === 0 ? 'img_0.jpg' : `images/img_${i}.jpg`, bytes(i + 1));
   }
   return archive;
 }
@@ -40,7 +40,8 @@ function attached(archive: R49Archive, budget?: number): EditHistory {
   return history;
 }
 
-const snapshot = (archive: R49Archive) => JSON.stringify(archive.getManifest());
+const snapshot = (archive: R49Archive) =>
+  JSON.stringify([archive.getManifest(), archive.getImages(), archive.getSensors()]);
 
 describe('EditHistory', () => {
   it('starts empty and clean', async () => {
@@ -84,45 +85,60 @@ describe('EditHistory', () => {
     expect(archive.getManifest().layout.name).toBe('Renamed');
   });
 
+  it('undoes and redoes a sensor move, which is in the sensors file and not the manifest', async () => {
+    const archive = await makeArchive();
+    const history = attached(archive);
+    archive.setSensors([{ id: 's1', x: 10, y: 10 }]);
+    const manifest = JSON.stringify(archive.getManifest());
+
+    await history.record('move sensor', { kind: 'layout' }, () => archive.setSensors([{ id: 's1', x: 90, y: 10 }]));
+    await history.undo();
+    expect(archive.getSensors()).toEqual([{ id: 's1', x: 10, y: 10 }]);
+    expect(JSON.stringify(archive.getManifest())).toBe(manifest);
+
+    await history.redo();
+    expect(archive.getSensors()).toEqual([{ id: 's1', x: 90, y: 10 }]);
+  });
+
   it('restores a deleted image, bytes included', async () => {
     const archive = await makeArchive();
     const history = attached(archive);
-    const original = await archive.getImage('img_1.jpg');
+    const original = await archive.getImage('images/img_1.jpg');
 
-    await history.record('delete image', { kind: 'images' }, () => archive.removeImage('img_1.jpg'), {
-      retain: ['img_1.jpg'],
+    await history.record('delete image', { kind: 'images' }, () => archive.removeImage('images/img_1.jpg'), {
+      retain: ['images/img_1.jpg'],
     });
-    expect(await archive.getImage('img_1.jpg')).toBeNull();
-    expect(archive.getManifest().images.map(i => i.filename)).toEqual(['img_0.jpg', 'img_2.jpg']);
+    expect(await archive.getImage('images/img_1.jpg')).toBeNull();
+    expect(archive.getImages().map(i => i.filename)).toEqual(['images/img_2.jpg', 'img_0.jpg']);
 
     await history.undo();
-    expect(archive.getManifest().images.map(i => i.filename)).toEqual([
+    expect(archive.getImages().map(i => i.filename)).toEqual([
+      'images/img_1.jpg',
+      'images/img_2.jpg',
       'img_0.jpg',
-      'img_1.jpg',
-      'img_2.jpg',
     ]);
     // The manifest row is worthless without the payload it names.
-    expect(await archive.getImage('img_1.jpg')).toEqual(original);
+    expect(await archive.getImage('images/img_1.jpg')).toEqual(original);
 
     await history.redo();
-    expect(await archive.getImage('img_1.jpg')).toBeNull();
+    expect(await archive.getImage('images/img_1.jpg')).toBeNull();
   });
 
   it('restores the bytes of an added image on redo, without being asked', async () => {
     // The mirror of a deletion, and the one the fuzz caught: undoing an add
-    // deletes the bytes from the zip, so redo has to put them back. They are
+    // deletes the bytes from the archive, so redo has to put them back. They are
     // still present once the mutation has run, so the entry captures them
     // itself rather than relying on the caller to predict the need.
     const archive = await makeArchive(1);
     const history = attached(archive);
     const payload = bytes(99);
 
-    await history.record('add image', { kind: 'images' }, () => archive.addImage('new.jpg', payload));
+    await history.record('add image', { kind: 'images' }, () => archive.addImage('images/new.jpg', payload));
     await history.undo();
-    expect(await archive.getImage('new.jpg')).toBeNull();
+    expect(await archive.getImage('images/new.jpg')).toBeNull();
 
     await history.redo();
-    expect(await archive.getImage('new.jpg')).toEqual(payload);
+    expect(await archive.getImage('images/new.jpg')).toEqual(payload);
   });
 
   it('restores camera.resolution with an images entry (#254)', async () => {
@@ -132,7 +148,7 @@ describe('EditHistory', () => {
 
     await history.record('add image', { kind: 'images' }, () => {
       archive.getManifest().camera.resolution = { width: 8064, height: 6048 };
-      return archive.addImage('new.jpg', bytes(1));
+      return archive.addImage('images/new.jpg', bytes(1));
     });
     await history.undo();
     expect(archive.getManifest().camera.resolution).toEqual(before);
@@ -146,42 +162,23 @@ describe('EditHistory', () => {
     const history = attached(archive);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await history.record('delete image', { kind: 'images' }, () => archive.removeImage('img_1.jpg'));
+    await history.record('delete image', { kind: 'images' }, () => archive.removeImage('images/img_1.jpg'));
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('img_1.jpg'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('images/img_1.jpg'));
     warn.mockRestore();
-  });
-
-  it('restores an image ordering', async () => {
-    const archive = await makeArchive();
-    const history = attached(archive);
-
-    await history.record('reorder images', { kind: 'images' }, () => archive.reorderImages(0, 2));
-    expect(archive.getManifest().images.map(i => i.filename)).toEqual([
-      'img_1.jpg',
-      'img_2.jpg',
-      'img_0.jpg',
-    ]);
-
-    await history.undo();
-    expect(archive.getManifest().images.map(i => i.filename)).toEqual([
-      'img_0.jpg',
-      'img_1.jpg',
-      'img_2.jpg',
-    ]);
   });
 
   it('reports which image an entry changed, for the reveal', async () => {
     const archive = await makeArchive();
     const history = attached(archive);
 
-    await history.record('mark complete', { kind: 'image', filename: 'img_1.jpg' }, () => {
-      archive.getManifest().images[1].labeled_complete = true;
+    await history.record('mark complete', { kind: 'image', filename: 'images/img_1.jpg' }, () => {
+      archive.getImages()[0].labeled_complete = true;
     });
 
     const entry = await history.undo();
-    expect(entry?.target).toEqual({ kind: 'image', filename: 'img_1.jpg' });
-    expect(archive.getManifest().images[1].labeled_complete).toBe(false);
+    expect(entry?.target).toEqual({ kind: 'image', filename: 'images/img_1.jpg' });
+    expect(archive.getImages()[0].labeled_complete).toBe(false);
   });
 
   it('tracks dirtiness against the save marker, and survives a save', async () => {
@@ -367,7 +364,7 @@ describe('EditHistory highlights', () => {
   it('names the car an image entry changed', async () => {
     const archive = await makeArchive();
     const history = attached(archive);
-    const image = archive.getManifest().images[1];
+    const image = archive.getImages()[1];
     image.labels = [car('car-a', 0)];
 
     await history.record('place car', { kind: 'image', filename: image.filename }, () => {
@@ -380,20 +377,13 @@ describe('EditHistory highlights', () => {
   it('names the sensor a layout entry moved', async () => {
     const archive = await makeArchive();
     const history = attached(archive);
-    const manifest = archive.getManifest();
-    manifest.layout = {
-      ...manifest.layout,
-      sensors: [
-        { id: 'sensor-a', x: 10, y: 10 },
-        { id: 'sensor-b', x: 20, y: 20 },
-      ],
-    };
+    archive.setSensors([
+      { id: 'sensor-a', x: 10, y: 10 },
+      { id: 'sensor-b', x: 20, y: 20 },
+    ]);
 
     await history.record('move sensor', { kind: 'layout' }, () => {
-      manifest.layout = {
-        ...manifest.layout,
-        sensors: [manifest.layout.sensors[0], { id: 'sensor-b', x: 90, y: 20 }],
-      };
+      archive.setSensors([archive.getSensors()[0], { id: 'sensor-b', x: 90, y: 20 }]);
     });
 
     expect(history.undoEntry?.highlights).toEqual([{ kind: 'sensor', id: 'sensor-b' }]);
@@ -471,7 +461,7 @@ describe('EditHistory highlights', () => {
   });
 
   it('offers nothing to point at for an edit with no geometry', async () => {
-    // A completeness toggle, a rename, a scale change, an image reorder: each is
+    // A completeness toggle, a rename, a scale change: each is
     // a real entry that reveals its image, and none of them has a sub-image
     // object to light up.
     const archive = await makeArchive();
@@ -479,7 +469,7 @@ describe('EditHistory highlights', () => {
     const manifest = archive.getManifest();
 
     await history.record('mark labeled complete', { kind: 'image', filename: 'img_0.jpg' }, () => {
-      manifest.images[0].labeled_complete = true;
+      archive.getImages()[2].labeled_complete = true;
     });
     expect(history.undoEntry?.highlights).toEqual([]);
 
@@ -488,8 +478,6 @@ describe('EditHistory highlights', () => {
     });
     expect(history.undoEntry?.highlights).toEqual([]);
 
-    await history.record('reorder images', { kind: 'images' }, () => archive.reorderImages(0, 2));
-    expect(history.undoEntry?.highlights).toEqual([]);
   });
 });
 
@@ -614,13 +602,12 @@ describe('EditHistory round-trip', () => {
   }
 
   async function fingerprint(archive: R49Archive): Promise<string> {
-    const manifest = archive.getManifest();
     const payload: string[] = [];
-    for (const image of manifest.images) {
+    for (const image of archive.getImages()) {
       const data = await archive.getImage(image.filename);
       payload.push(`${image.filename}:${data ? data.length : 'missing'}`);
     }
-    return `${JSON.stringify(manifest)}|${payload.join(',')}`;
+    return `${snapshot(archive)}|${payload.join(',')}`;
   }
 
   for (const seed of [1, 7, 42, 1337, 90210]) {
@@ -633,11 +620,11 @@ describe('EditHistory round-trip', () => {
       let added = 0;
       for (let step = 0; step < 40; step++) {
         const manifest = archive.getManifest();
-        const images = manifest.images;
-        const pick = Math.floor(random() * 5);
+        const images = archive.getImages();
+        const pick = Math.floor(random() * 4);
 
         if (pick === 0) {
-          const filename = `added_${added++}.jpg`;
+          const filename = `images/added_${added++}.jpg`;
           await history.record('add image', { kind: 'images' }, () =>
             archive.addImage(filename, bytes(added + 100))
           );
@@ -646,13 +633,7 @@ describe('EditHistory round-trip', () => {
           await history.record('delete image', { kind: 'images' }, () => archive.removeImage(filename), {
             retain: [filename],
           });
-        } else if (pick === 2 && images.length > 1) {
-          const from = Math.floor(random() * images.length);
-          const to = Math.floor(random() * images.length);
-          await history.record('reorder images', { kind: 'images' }, () =>
-            archive.reorderImages(from, to)
-          );
-        } else if (pick === 3) {
+        } else if (pick === 2) {
           await history.record('edit layout', { kind: 'layout' }, () => {
             manifest.layout = { ...manifest.layout, name: `layout-${step}` };
           });
@@ -696,11 +677,11 @@ describe('EditHistory round-trip', () => {
     const before = snapshot(archive);
 
     await history.record('mislabelled', { kind: 'layout' }, () => {
-      archive.getManifest().images[0].labeled_complete = true;
+      archive.getImages()[0].labeled_complete = true;
     });
 
     await history.undo();
     expect(snapshot(archive)).not.toBe(before);
-    expect(archive.getManifest().images[0].labeled_complete).toBe(true);
+    expect(archive.getImages()[0].labeled_complete).toBe(true);
   });
 });

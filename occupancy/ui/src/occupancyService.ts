@@ -9,17 +9,18 @@
  * answer in which every sensor reads `unknown` under the notice "Cannot reach
  * the occupancy service", and the object asks again (#341).
  *
- * The sensors, resolution and DPT come from the service's manifest, read from
- * `<base>/archive/manifest.json` at `open()`, validated by
- * `R49Archive.setManifest`, and re-read on every reconnect of `events`
+ * The resolution and DPT come from the service's manifest, read from
+ * `<base>/archive/manifest.json` at `open()`, and the sensors from
+ * `<base>/archive/sensors.json`, none where it answers 404. Both are validated
+ * by `R49Archive`, and re-read on every reconnect of `events`
  * (occupancy-service#7 drops every event client after a save). An unsaved edit
  * in the editor does not change what the live view draws.
  *
  * Paths, parts and fields are `liveContract.ts`'s.
  */
 
-import { R49Archive, getDPT } from '@rails49/r49';
-import type { ManifestData } from '@rails49/r49';
+import { R49Archive, getDPT, memoryFiles } from '@rails49/r49';
+import type { ManifestData, Sensor } from '@rails49/r49';
 import type {
   FrameResult,
   FrameSource,
@@ -36,6 +37,8 @@ import {
   errorText,
   eventsUrl,
   latestUrl,
+  SENSORS_NAME,
+  archiveFileUrl,
   manifestUrl,
   readLatest,
 } from './liveContract.js';
@@ -129,15 +132,18 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     return { ...fields, patches: urls };
   }
 
-  /** Read the service's manifest and hold what the view draws from it. */
+  /** Read the service's manifest and sensors, and hold what the view draws from them. */
   async function readManifest(): Promise<void> {
     const response = await fetch(manifestUrl(base));
     if (!response.ok) throw new Error(`the manifest answered ${response.status}`);
-    const archive = new R49Archive();
+    const archive = new R49Archive(memoryFiles());
     archive.setManifest((await response.json()) as ManifestData);
+    const sensors = await fetch(archiveFileUrl(base, SENSORS_NAME));
+    if (sensors.ok) archive.setSensors(((await sensors.json()) as { sensors: Sensor[] }).sensors);
+    else if (sensors.status !== 404) throw new Error(`the sensors file answered ${sensors.status}`);
     const manifest = archive.getManifest();
     layout = {
-      sensors: manifest.layout.sensors ?? [],
+      sensors: archive.getSensors(),
       resolution: manifest.camera.resolution,
       dpt: getDPT(manifest),
       tracks: manifest.layout.tracks ?? [],

@@ -1,6 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 import { matteTokens } from './matte.js';
 
 /**
@@ -20,7 +20,7 @@ import { matteTokens } from './matte.js';
  *
  * The camera button takes the occupancy service's camera (#381), and is
  * disabled while the service sends no frame (`cameraDisabled`). The file button
- * adds images from files. `readOnly` drops the add, delete and reorder
+ * adds images from files. `readOnly` drops the add and delete
  * controls, for a service that does not accept changes. `addable` false drops
  * the two add buttons alone, for the Review view (#458).
  *
@@ -47,13 +47,10 @@ export class RRThumbnailBar extends LitElement {
   @property({ type: Number }) selectedIndex = -1;
   /** Whether the camera button is disabled. */
   @property({ attribute: false }) cameraDisabled = false;
-  /** Whether to offer no add, delete or reorder. */
+  /** Whether to offer no add or delete. */
   @property({ attribute: false }) readOnly = false;
   /** Whether to offer the camera and file buttons. */
   @property({ attribute: false }) addable = true;
-
-  @state() private _draggedIndex: number | null = null;
-  @state() private _dropIndex: number | null = null;
 
   static styles = [
     lookTheme,
@@ -174,16 +171,6 @@ export class RRThumbnailBar extends LitElement {
       color: var(--sl-color-primary-500);
       background: var(--sl-color-neutral-200);
     }
-
-    .thumbnail-wrapper.dragging {
-      opacity: 0.4;
-    }
-
-    .thumbnail-wrapper.drop-target {
-      outline: 2px solid var(--sl-color-primary-500);
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
   `,
   ];
 
@@ -213,58 +200,10 @@ export class RRThumbnailBar extends LitElement {
     }));
   }
 
-  private _onDragStart(e: DragEvent, index: number) {
-    this._draggedIndex = index;
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', index.toString());
-    }
-  }
-
-  private _onDragOver(e: DragEvent, index: number) {
-    e.preventDefault();
-    if (this._draggedIndex === null || this._draggedIndex === index) return;
-    this._dropIndex = index;
-  }
-
-  private _onDragLeave() {
-    this._dropIndex = null;
-  }
-
-  private _onDrop(e: DragEvent, index: number) {
-    e.preventDefault();
-    this._dropIndex = null;
-    if (this._draggedIndex === null || this._draggedIndex === index) {
-      this._draggedIndex = null;
-      return;
-    }
-
-    this.dispatchEvent(new CustomEvent('rr-image-reorder', {
-      detail: { from: this._draggedIndex, to: index },
-      bubbles: true,
-      composed: true
-    }));
-
-    this._draggedIndex = null;
-  }
-
-  private _onDragEnd() {
-    this._draggedIndex = null;
-    this._dropIndex = null;
-  }
-
   render() {
     return html`
       ${this.images.map((url, index) => html`
-        <div 
-          class="thumbnail-wrapper ${this._draggedIndex === index ? 'dragging' : ''} ${this._dropIndex === index ? 'drop-target' : ''}"
-          draggable=${this.readOnly ? 'false' : 'true'}
-          @dragstart=${(e: DragEvent) => this._onDragStart(e, index)}
-          @dragover=${(e: DragEvent) => this._onDragOver(e, index)}
-          @dragleave=${this._onDragLeave}
-          @drop=${(e: DragEvent) => this._onDrop(e, index)}
-          @dragend=${this._onDragEnd}
-        >
+        <div class="thumbnail-wrapper">
           <sl-tooltip content="Switch to image">
             <img 
               src="${url}" 

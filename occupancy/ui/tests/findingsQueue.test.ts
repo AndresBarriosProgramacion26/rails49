@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getDPT } from '@rails49/r49';
+import { MANIFEST_VERSION, getDPT } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection } from '../src/detection.js';
 import { carWidthPx } from '../src/geometry.js';
@@ -25,10 +25,30 @@ import type { FindingsFiles, FindingsQueue, QueuePlace } from '../src/findingsQu
 
 const ARCHIVE = 'archive-a';
 
+/** An archive's manifest with its images and their labels. */
+interface TestArchive {
+  readonly manifest: ManifestData;
+  readonly images: readonly Image[];
+}
+
 /** A calibrated archive of `images`, in a frame large enough for every car below. */
-function manifest(images: Image[]): ManifestData {
+function manifest(images: Image[]): TestArchive {
+  return { manifest: layoutOf(), images };
+}
+
+/** {@link findingsQueue} for a test archive. */
+function queueOf(archive: TestArchive, files: FindingsFiles, struck?: ReadonlySet<string>): FindingsQueue {
+  return findingsQueue(archive.manifest, archive.images, files, struck);
+}
+
+/** {@link strike} for a test archive. */
+function strikeOf(queue: FindingsQueue, archive: TestArchive, struck?: ReadonlySet<string>): Set<string> {
+  return strike(queue, archive.manifest, archive.images, struck);
+}
+
+function layoutOf(): ManifestData {
   return {
-    version: 4,
+    version: MANIFEST_VERSION,
     id: ARCHIVE,
     layout: {
       name: 'Test',
@@ -39,10 +59,9 @@ function manifest(images: Image[]): ManifestData {
           { px: { x: 100, y: 0 }, world: { x: 10, y: 0, z: 0 } },
         ],
       },
-      sensors: [],
     },
     camera: { resolution: { width: 4000, height: 1000 } },
-    images,
+    reference: 'ref.jpg',
   };
 }
 
@@ -92,11 +111,11 @@ function detectorFinding(queue: FindingsQueue) {
 
 describe('findingsQueue', () => {
   it('the test archive is calibrated', () => {
-    expect(getDPT(manifest([]))).not.toBeNull();
+    expect(getDPT(manifest([]).manifest)).not.toBeNull();
   });
 
   it("leaves out and counts the entries for other archives", () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [])]), {
       scoredPositions: null,
       predictions: predictions([
         predicted('images/a.jpg', [box(0, 300, 0.9)]),
@@ -110,7 +129,7 @@ describe('findingsQueue', () => {
   });
 
   it('scores a phantom by its confidence, and ignores a box under the threshold', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [])]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.6), box(1000, 1300, 0.2)])]),
     });
@@ -120,7 +139,7 @@ describe('findingsQueue', () => {
   });
 
   it('scores a miss by the most confident box on its label, under the threshold too', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.2), box(10, 300, 0.1)])]),
     });
@@ -130,7 +149,7 @@ describe('findingsQueue', () => {
   });
 
   it('scores a miss with no box on its label as though one were at the floor', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/a.jpg', [box(2000, 2300, 0.9)])]),
     });
@@ -141,7 +160,7 @@ describe('findingsQueue', () => {
   });
 
   it('scores a pose-off by its confidence', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/a.jpg', [box(0, 180, 0.7)])]),
     });
@@ -150,7 +169,7 @@ describe('findingsQueue', () => {
   });
 
   it('lists neither an agreed box nor a duplicate', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.9), box(5, 300, 0.8)])]),
     });
@@ -159,7 +178,7 @@ describe('findingsQueue', () => {
   });
 
   it('orders images by their highest-scoring finding, and findings within one by score', () => {
-    const queue = findingsQueue(
+    const queue = queueOf(
       manifest([image('images/a.jpg', []), image('images/b.jpg', []), image('images/c.jpg', [])]),
       {
         scoredPositions: null,
@@ -182,15 +201,15 @@ describe('findingsQueue', () => {
       predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.9)])]),
       scoredPositions: null,
     };
-    expect(summary(findingsQueue(manifest([image('images/a.jpg', [])]), file))).toHaveLength(1);
+    expect(summary(queueOf(manifest([image('images/a.jpg', [])]), file))).toHaveLength(1);
 
-    const fixed = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), file);
+    const fixed = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), file);
 
     expect(fixed.images).toEqual([]);
   });
 
   it('gives no findings for an image the archive does not hold', () => {
-    const queue = findingsQueue(manifest([]), {
+    const queue = queueOf(manifest([]), {
       scoredPositions: null,
       predictions: predictions([predicted('images/gone.jpg', [box(0, 300, 0.9)])]),
     });
@@ -206,7 +225,7 @@ describe('findingsQueue', () => {
 
   it('is empty with no file open', () => {
     const files = { predictions: null, scoredPositions: null };
-    expect(findingsQueue(manifest([image('images/a.jpg', [])]), files)).toEqual({
+    expect(queueOf(manifest([image('images/a.jpg', [])]), files)).toEqual({
       images: [],
       predictionsElsewhere: 0,
       scoredPositionsElsewhere: 0,
@@ -255,7 +274,7 @@ function stretches(queue: FindingsQueue) {
 
 describe('classifier findings', () => {
   it('lists a position on the wrong side of the threshold as a false clear or a false occupied', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 20, 40)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 20, 40)])]), {
       predictions: null,
       scoredPositions: scored([
         scoredImage('images/a.jpg', [
@@ -282,7 +301,7 @@ describe('classifier findings', () => {
   });
 
   it('merges consecutive positions on one track into a stretch with its worst score', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [])]), {
       predictions: null,
       scoredPositions: scored([
         scoredImage('images/a.jpg', [
@@ -317,7 +336,7 @@ describe('classifier findings', () => {
   });
 
   it('leaves out and counts the entries for other archives', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [])]), {
       predictions: null,
       scoredPositions: scored([
         scoredImage('images/a.jpg', [{ track: 0, positions: [at(0, 'clear', 0.9)] }]),
@@ -332,7 +351,7 @@ describe('classifier findings', () => {
   });
 
   it('orders images by their highest-scoring finding of either model', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', []), image('images/b.jpg', [])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', []), image('images/b.jpg', [])]), {
       predictions: predictions([
         predicted('images/a.jpg', [box(1000, 1300, 0.7)]),
         predicted('images/b.jpg', [box(1000, 1300, 0.6)]),
@@ -369,11 +388,11 @@ describe('classifier findings', () => {
       ]),
     };
     const before = manifest([image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)])]);
-    const queue = findingsQueue(before, files);
+    const queue = queueOf(before, files);
 
     function after(labels: CarLabel[]) {
       const now = manifest([image('images/a.jpg', labels)]);
-      return findingsQueue(now, files, strike(queue, now));
+      return queueOf(now, files, strikeOf(queue, now));
     }
 
     it('strikes a false occupied once a label is added under it', () => {
@@ -399,21 +418,21 @@ describe('classifier findings', () => {
       const hiding = manifest([
         { ...image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)]), checked: [{ x: 50, y: 330 }] },
       ]);
-      const hidden = findingsQueue(hiding, files);
+      const hidden = queueOf(hiding, files);
       expect(stretches(hidden)).toEqual([['images/a.jpg', 'false-clear', 0.9, [30, 31]]]);
       // A car is labelled under the false occupied, and the point is gone.
       const now = manifest([image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300), car('c3', 90, 130)])]);
 
-      expect(stretches(findingsQueue(now, files, strike(hidden, now)))).toEqual([
+      expect(stretches(queueOf(now, files, strikeOf(hidden, now)))).toEqual([
         ['images/a.jpg', 'false-clear', 0.9, [30, 31]],
       ]);
     });
 
     it('keeps a finding struck once the label is back', () => {
       const moved = manifest([image('images/a.jpg', [car('c1', 295, 320), car('c2', 2000, 2300)])]);
-      const struck = strike(queue, moved);
+      const struck = strikeOf(queue, moved);
 
-      const back = findingsQueue(before, files, struck);
+      const back = queueOf(before, files, struck);
 
       expect(stretches(back)).toEqual([['images/a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
     });
@@ -421,7 +440,7 @@ describe('classifier findings', () => {
 });
 
 describe('checked points', () => {
-  const dpt = getDPT(manifest([]))!;
+  const dpt = getDPT(manifest([]).manifest)!;
   /** Half a label's box across the track, in pixels. */
   const halfCar = carWidthPx(dpt) / 2;
   /** One patch width across the track, in pixels: `scored`'s `acrossG` of 3. */
@@ -442,7 +461,7 @@ describe('checked points', () => {
   const missFile = predictions([predicted('images/a.jpg', [box(2000, 2300, 0.9)])]);
 
   it('counts nothing hidden with no checked point', () => {
-    const queue = findingsQueue(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
+    const queue = queueOf(manifest([image('images/a.jpg', [car('c1', 0, 300)])]), {
       scoredPositions: null,
       predictions: missFile,
     });
@@ -452,7 +471,7 @@ describe('checked points', () => {
 
   it("hides a miss with a point in the label's box, and counts it", () => {
     const at = { x: 150, y: 500 + halfCar - 1 };
-    const queue = findingsQueue(
+    const queue = queueOf(
       manifest([checkedImage('images/a.jpg', [car('c1', 0, 300)], [at])]),
       { scoredPositions: null, predictions: missFile }
     );
@@ -462,7 +481,7 @@ describe('checked points', () => {
 
   it("leaves a miss with a point just outside the label's box", () => {
     const at = { x: 150, y: 500 + halfCar + 1 };
-    const queue = findingsQueue(
+    const queue = queueOf(
       manifest([checkedImage('images/a.jpg', [car('c1', 0, 300)], [at])]),
       { scoredPositions: null, predictions: missFile }
     );
@@ -473,11 +492,11 @@ describe('checked points', () => {
   it("hides a pose-off with a point in the label's box, outside the model's", () => {
     // The box covers x 0 to 180; the label goes on to 300.
     const files = { scoredPositions: null, predictions: predictions([predicted('images/a.jpg', [box(0, 180, 0.7)])]) };
-    const inside = findingsQueue(
+    const inside = queueOf(
       manifest([checkedImage('images/a.jpg', [car('c1', 0, 300)], [{ x: 250, y: 500 }])]),
       files
     );
-    const outside = findingsQueue(
+    const outside = queueOf(
       manifest([checkedImage('images/a.jpg', [car('c1', 0, 300)], [{ x: 301, y: 500 }])]),
       files
     );
@@ -489,11 +508,11 @@ describe('checked points', () => {
   it('hides a phantom with a point in the box the model gave, at its own width', () => {
     // `box` is 20 pixels wide, much narrower than a label.
     const files = { scoredPositions: null, predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.9)])]) };
-    const inside = findingsQueue(
+    const inside = queueOf(
       manifest([checkedImage('images/a.jpg', [], [{ x: 299, y: 509 }])]),
       files
     );
-    const outside = findingsQueue(
+    const outside = queueOf(
       manifest([checkedImage('images/a.jpg', [], [{ x: 150, y: 511 }])]),
       files
     );
@@ -511,11 +530,11 @@ describe('checked points', () => {
         ]),
       ]),
     };
-    const inside = findingsQueue(
+    const inside = queueOf(
       manifest([checkedImage('images/a.jpg', [], [{ x: 110, y: 500 + patchPx - 1 }])]),
       files
     );
-    const outside = findingsQueue(
+    const outside = queueOf(
       manifest([checkedImage('images/a.jpg', [], [{ x: 110, y: 500 + patchPx + 1 }])]),
       files
     );
@@ -525,7 +544,7 @@ describe('checked points', () => {
   });
 
   it('hides a detector finding and a classifier finding at the same place with one point', () => {
-    const queue = findingsQueue(
+    const queue = queueOf(
       manifest([checkedImage('images/a.jpg', [], [{ x: 150, y: 500 }])]),
       {
         predictions: predictions([predicted('images/a.jpg', [box(0, 300, 0.9)])]),
@@ -548,7 +567,7 @@ describe('checked points', () => {
       ]),
     };
     const labels = [car('c1', 3000, 3300), car('c2', 500, 800)];
-    const queue = findingsQueue(manifest([image('images/a.jpg', labels)]), files);
+    const queue = queueOf(manifest([image('images/a.jpg', labels)]), files);
     const findings = queue.images[0].findings;
     const centres = findings.map(finding => [finding.kind, findingCentre(finding)]);
 
@@ -560,7 +579,7 @@ describe('checked points', () => {
     ]);
     for (const finding of findings) {
       const checked = [findingCentre(finding)];
-      const hidden = findingsQueue(manifest([checkedImage('images/a.jpg', labels, checked)]), files);
+      const hidden = queueOf(manifest([checkedImage('images/a.jpg', labels, checked)]), files);
       expect(kinds(hidden).kinds).not.toContain(finding.kind);
     }
   });
@@ -575,7 +594,7 @@ describe('stepping through the queue', () => {
     ]),
   };
   // b.jpg first with two findings, then a.jpg with two.
-  const queue = findingsQueue(manifest([image('images/a.jpg', []), image('images/b.jpg', []), image('images/c.jpg', [])]), files);
+  const queue = queueOf(manifest([image('images/a.jpg', []), image('images/b.jpg', []), image('images/c.jpg', [])]), files);
 
   const at = (filename: string, finding: number, rank: number): QueuePlace => ({
     filename,
@@ -631,7 +650,7 @@ describe('stepping through the queue', () => {
   describe('after a checked point', () => {
     /** The queue with a checked point at each of `points` on b.jpg. */
     function checkedOnB(...points: Point[]) {
-      return findingsQueue(
+      return queueOf(
         manifest([image('images/a.jpg', []), { ...image('images/b.jpg', []), checked: points }, image('images/c.jpg', [])]),
         files
       );

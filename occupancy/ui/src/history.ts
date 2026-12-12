@@ -1,4 +1,4 @@
-import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point } from '@rails49/r49';
+import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, Sensor } from '@rails49/r49';
 
 /**
  * Undo/redo for the editor, as scoped snapshots of the manifest.
@@ -16,8 +16,8 @@ import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point } 
  *    operation with the fields swapped. There is no per-command inverse to
  *    author, and therefore no way to write one that silently produces a subtly
  *    wrong manifest — the failure that would surface a training run later.
- * 2. **Scoped, not whole-manifest.** Every edit targets exactly one image
- *    record, the layout, or the images array with `camera.resolution`, so an entry costs kilobytes
+ * 2. **Scoped, not whole-archive.** Every edit targets exactly one image's
+ *    labels, the layout with the sensors, or the image list with `camera.resolution`, so an entry costs kilobytes
  *    rather than the hundreds of KB a fully labeled manifest runs to. The
  *    corollary the editor must honour: **key on label `id`, never on object
  *    identity** — applying a snapshot replaces the objects wholesale.
@@ -30,15 +30,21 @@ import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point } 
 
 /** What an entry's snapshot covers. Every editor mutation targets exactly one. */
 export type HistoryTarget =
-  /** `layout` — sensors, calibration, scale, metadata. */
+  /** The manifest's `layout` — calibration, tracks, scale, metadata — and the sensors. */
   | { kind: 'layout' }
-  /** One image record — its car labels, `labeled_complete` and checked points. */
+  /** One image's labels — its car labels, `labeled_complete` and checked points. */
   | { kind: 'image'; filename: string }
   /**
-   * The images array — add, remove, reorder — and `camera.resolution`, the
-   * frame they share, which adding the first image sets (#254).
+   * The image list — add, remove — and `camera.resolution`, the frame the
+   * images share, which adding the first image sets (#254).
    */
   | { kind: 'images' };
+
+/** What a `layout` entry snapshots. */
+interface LayoutSnapshot {
+  layout: Layout;
+  sensors: Sensor[];
+}
 
 /** What an `images` entry snapshots. */
 interface ImagesSnapshot {
@@ -145,17 +151,14 @@ export function changedObjects(
       return changedIds(labels(before), labels(after)).map(id => ({ kind: 'car', id }) as const);
     }
     case 'layout': {
-      const layout = (json: string) => JSON.parse(json) as Layout | null;
-      const b = layout(before);
-      const a = layout(after);
+      const b = JSON.parse(before) as LayoutSnapshot;
+      const a = JSON.parse(after) as LayoutSnapshot;
       return [
-        ...changedIds(b?.sensors ?? [], a?.sensors ?? []).map(
-          id => ({ kind: 'sensor', id }) as const
-        ),
-        ...changedPoints(b?.calibration.points ?? [], a?.calibration.points ?? []).map(
+        ...changedIds(b.sensors, a.sensors).map(id => ({ kind: 'sensor', id }) as const),
+        ...changedPoints(b.layout.calibration.points, a.layout.calibration.points).map(
           px => ({ kind: 'calibration', px }) as const
         ),
-        ...changedClicks(b?.tracks ?? [], a?.tracks ?? []).map(
+        ...changedClicks(b.layout.tracks ?? [], a.layout.tracks ?? []).map(
           px => ({ kind: 'track-click', px }) as const
         ),
       ];
@@ -277,7 +280,16 @@ const INERT_GESTURE: HistoryGesture = { commit: async () => false };
  */
 export const DEFAULT_HISTORY_BUDGET_BYTES = 256 * 1024 * 1024;
 
-const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/**
+ * Puts `image`'s labels on the archive's image of the same filename, in place:
+ * `R49Archive` holds each image's labels in an object it hands out live.
+ */
+function restoreLabels(archive: R49Archive, image: Image): void {
+  const live = archive.getImages().find((img) => img.filename === image.filename);
+  if (!live) return;
+  delete live.checked;
+  Object.assign(live, JSON.parse(JSON.stringify(image)) as Image);
+}
 
 export class EditHistory {
   private _archive: R49Archive | null = null;
@@ -425,7 +437,7 @@ export class EditHistory {
    * @param mutate Performs the edit. May be async.
    * @param options.retain Filenames whose bytes must survive the mutation, for
    *   an edit that removes images. Read *before* `mutate` runs, since removal
-   *   drops them from the zip.
+   *   drops them from the archive.
    * @returns Whatever `mutate` returned.
    */
   async record<T>(
@@ -580,7 +592,7 @@ export class EditHistory {
    *
    * * A **removal** loses its bytes when it runs, so they must be read before —
    *   which only the caller can arrange, via `retain`.
-   * * An **addition** is the mirror: undoing it deletes the bytes from the zip,
+   * * An **addition** is the mirror: undoing it deletes the bytes from the archive,
    *   so *redo* needs them. They are still there once the mutation has run, so
    *   this captures them automatically and the caller need not think about it.
    *
@@ -614,16 +626,17 @@ export class EditHistory {
     }
   }
 
-  /** Reads the target subtree out of the live manifest. */
-  private _read(target: HistoryTarget): Layout | Image | ImagesSnapshot | null {
-    const manifest = this._archive!.getManifest();
+  /** Reads the target subtree out of the live archive. */
+  private _read(target: HistoryTarget): LayoutSnapshot | Image | ImagesSnapshot | null {
+    const archive = this._archive!;
+    const manifest = archive.getManifest();
     switch (target.kind) {
       case 'layout':
-        return manifest.layout;
+        return { layout: manifest.layout, sensors: archive.getSensors() };
       case 'image':
-        return manifest.images.find((img) => img.filename === target.filename) ?? null;
+        return archive.getImages().find((img) => img.filename === target.filename) ?? null;
       case 'images':
-        return { images: manifest.images, resolution: manifest.camera.resolution };
+        return { images: archive.getImages(), resolution: manifest.camera.resolution };
     }
   }
 
@@ -634,24 +647,22 @@ export class EditHistory {
     const data = JSON.parse(snapshot);
 
     switch (entry.target.kind) {
-      case 'layout':
-        manifest.layout = data as Layout;
-        return;
-
-      case 'image': {
-        if (data === null) return;
-        const image = data as Image;
-        const index = manifest.images.findIndex((img) => img.filename === image.filename);
-        if (index >= 0) manifest.images[index] = image;
+      case 'layout': {
+        const { layout, sensors } = data as LayoutSnapshot;
+        manifest.layout = layout;
+        archive.setSensors(sensors);
         return;
       }
 
+      case 'image':
+        if (data !== null) restoreLabels(archive, data as Image);
+        return;
+
       case 'images': {
-        // Reconcile the zip's payload before the manifest, so a restored entry
-        // never names bytes that are not there.
+        // The bytes first, so a restored image's labels have an image to go on.
         const { images: wanted, resolution } = data as ImagesSnapshot;
         const wantedNames = new Set(wanted.map((img) => img.filename));
-        const present = new Set(manifest.images.map((img) => img.filename));
+        const present = new Set(archive.getImages().map((img) => img.filename));
 
         for (const filename of present) {
           if (!wantedNames.has(filename)) archive.removeImage(filename);
@@ -661,7 +672,7 @@ export class EditHistory {
           const bytes = entry.blobs.get(filename);
           if (bytes) await archive.addImage(filename, bytes);
         }
-        manifest.images = clone(wanted);
+        for (const image of wanted) restoreLabels(archive, image);
         manifest.camera.resolution = resolution;
         return;
       }

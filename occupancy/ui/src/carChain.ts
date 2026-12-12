@@ -79,7 +79,7 @@ class CarChain implements Chain {
     const px = this._ctx.snap(at);
     if (!px) return NO_TRACK_NOTICE;
     const from = this._lastDot();
-    const image = this._ctx.manifest().images.find(img => img.filename === this._filename);
+    const image = this._ctx.images().find(img => img.filename === this._filename);
     if (!image || near(px, from, grabRadius(scale))) return NONE;
 
     const car: CarLabel = {
@@ -111,7 +111,7 @@ class CarChain implements Chain {
   }
 
   private _car(id: string): CarLabel | undefined {
-    const image = this._ctx.manifest().images.find(img => img.filename === this._filename);
+    const image = this._ctx.images().find(img => img.filename === this._filename);
     return image?.labels.find(car => car.id === id);
   }
 }
@@ -130,7 +130,7 @@ async function splitCar(
   at: Point,
   scale: number
 ): Promise<ClickResult> {
-  const image = ctx.manifest().images.find(img => img.filename === filename);
+  const image = ctx.images().find(img => img.filename === filename);
   const car = image?.labels.find(label => label.id === id);
   if (!image || !car) return NONE;
   const dx = car.p1.x - car.p0.x;

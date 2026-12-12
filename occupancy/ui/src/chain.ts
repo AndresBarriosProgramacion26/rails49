@@ -81,6 +81,8 @@ export type ChainHit =
 /** What a chain tool reads and writes through the session. */
 export interface ChainContext {
   manifest(): ManifestData;
+  /** Every image of the archive, each with its labels. */
+  images(): Image[];
   /** The image on screen. */
   image(): Image | undefined;
   scene(): HitScene;

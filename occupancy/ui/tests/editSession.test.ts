@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { R49Archive, MANIFEST_VERSION, getDPT } from '@rails49/r49';
-import type { ReferencePoint, CarLabel, Click, Track, ManifestData, Point, Sensor } from '@rails49/r49';
-import { EditSession } from '../src/editSession.js';
+import { R49Archive, MANIFEST_VERSION, getDPT, memoryFiles } from '@rails49/r49';
+import type { ReferencePoint, CarLabel, Click, Image, Track, ManifestData, Point, Sensor } from '@rails49/r49';
+import { archiveOf, reopen } from './archiveFixture.js';
+import { EditSession, REFERENCE_DELETE_MESSAGE } from '../src/editSession.js';
 import { ALREADY_LABELED } from '../src/carChain.js';
 import { NO_TRACK } from '../src/chain.js';
 import { MIDDLE_CLICK, NO_CLICKS } from '../src/trackChain.js';
@@ -40,7 +41,8 @@ const ROWS: readonly Track[] = Array.from({ length: 8 }, (_, i) => ({
   ],
 }));
 
-function manifest(filenames: readonly string[], calibrated: boolean, rows = true): ManifestData {
+/** A manifest whose reference image is `reference`. */
+function manifest(reference: string, calibrated: boolean, rows = true): ManifestData {
   return {
     version: MANIFEST_VERSION,
     id: 'archive',
@@ -48,20 +50,20 @@ function manifest(filenames: readonly string[], calibrated: boolean, rows = true
       name: 'Test Layout',
       scale: 'N',
       calibration: { points: calibrated ? structuredClone([...CALIBRATION]) : [] },
-      sensors: [],
       ...(rows ? { tracks: structuredClone([...ROWS]) } : {}),
     },
     camera: { resolution: { width: 2000, height: 2000 } },
-    images: filenames.map(filename => ({ filename, labeled_complete: false, labels: [] })),
+    reference,
   };
 }
 
 /**
- * A session on an archive whose images have no bytes: enough for everything
- * except adding and deleting images, which use {@link withBytes}.
+ * A session on an archive of `images`, each a path as stored: the first is the
+ * reference image, at the root, and the rest are under `images/`. With no
+ * images, the manifest names `ref.jpg` and the archive holds no file of it.
  */
-function session({
-  images = ['img1.jpg'],
+async function session({
+  images = ['frame1.jpg'],
   calibrated = true,
   tool,
   rows = true,
@@ -74,9 +76,8 @@ function session({
   rows?: boolean;
   /** The view the session edits in: by default the one that offers `tool`, and Setup with no tool. */
   view?: EditView;
-} = {}): EditSession {
-  const archive = new R49Archive();
-  archive.setManifest(manifest(images, calibrated, rows));
+} = {}): Promise<EditSession> {
+  const archive = await archiveOf({ manifest: manifest(images[0] ?? 'ref.jpg', calibrated, rows), images });
   const s = new EditSession(archive);
   s.setView(view);
   if (tool) s.selectTool(tool);
@@ -88,16 +89,9 @@ function viewOf(tool: EditorTool | undefined): EditView {
   return tool && !toolsFor('setup').some(spec => spec.tool === tool) ? 'label' : 'setup';
 }
 
-/** A calibrated session whose images carry bytes. */
+/** A calibrated session in Label on an archive of `filenames`, as {@link session} takes them. */
 async function withBytes(filenames: readonly string[]): Promise<EditSession> {
-  const archive = new R49Archive();
-  archive.setManifest(manifest([], true));
-  for (const [i, filename] of filenames.entries()) {
-    await archive.addImage(filename, Uint8Array.from([i + 1, 2, 3]));
-  }
-  const s = new EditSession(archive);
-  s.setView('label');
-  return s;
+  return await session({ images: filenames, view: 'label' });
 }
 
 /** Where the next car of a live car chain starts, or null when none is live. */
@@ -135,13 +129,17 @@ function points(s: EditSession): ReferencePoint[] {
 }
 
 function sensors(s: EditSession): Sensor[] {
-  return s.archive.getManifest().layout.sensors;
+  return s.archive.getSensors();
 }
 
-/** The cars on an image, by filename; the first image by default. */
+/** The cars on an image, by filename; the first given to {@link session} by default. */
 function cars(s: EditSession, filename?: string): CarLabel[] {
-  const images = s.archive.getManifest().images;
-  return (filename ? images.find(image => image.filename === filename) : images[0])!.labels;
+  return imageOf(s, filename).labels;
+}
+
+/** An image of the archive, by filename; the first given to {@link session} by default. */
+function imageOf(s: EditSession, filename = s.archive.getManifest().reference): Image {
+  return s.archive.getImages().find(image => image.filename === filename)!;
 }
 
 function seedPoints(s: EditSession, ...pixels: readonly Point[]) {
@@ -160,7 +158,7 @@ function seedCar(s: EditSession, over: Partial<HumanCar> = {}): HumanCar {
     p1: { x: 400, y: 100 },
     ...over,
   };
-  s.archive.getManifest().images[0].labels.push(car);
+  imageOf(s).labels.push(car);
   return car;
 }
 
@@ -187,23 +185,22 @@ describe('EditSession', () => {
   describe('the views (#458)', () => {
     const offered = (s: EditSession) => s.tools.map(spec => spec.tool);
 
-    it('opens in Setup', () => {
-      const archive = new R49Archive();
-      archive.setManifest(manifest(['img1.jpg'], true));
+    it('opens in Setup', async () => {
+      const archive = await archiveOf({ manifest: manifest('frame1.jpg', true), images: ['frame1.jpg'] });
       expect(new EditSession(archive).view).toBe('setup');
     });
 
-    it('offers the calibration point, track, sensor and ruler tools in Setup, and no car tool', () => {
-      const s = session({ view: 'setup' });
+    it('offers the calibration point, track, sensor and ruler tools in Setup, and no car tool', async () => {
+      const s = await session({ view: 'setup' });
       expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'ruler']);
 
       s.selectTool('car');
       expect(s.tool).toBe('calibration');
     });
 
-    it('offers the car tool alone in Label and in Review', () => {
+    it('offers the car tool alone in Label and in Review', async () => {
       for (const view of ['label', 'review'] as const) {
-        const s = session({ view });
+        const s = await session({ view });
         expect(offered(s), view).toEqual(['car']);
         expect(s.tool, view).toBe('car');
 
@@ -215,7 +212,7 @@ describe('EditSession', () => {
     });
 
     it("starts each view on its first tool, and ends a chain on a view change", async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 100, y: 100 });
 
       s.setView('setup');
@@ -225,21 +222,21 @@ describe('EditSession', () => {
       expect(s.tool).toBe('car');
     });
 
-    it('shows the reference image in Setup, the first, and no other', () => {
-      const s = session({ images: ['ref.jpg', 'b.jpg', 'c.jpg'], view: 'label' });
-      s.selectImage('c.jpg');
+    it('shows the reference image in Setup, the one the manifest names, and no other', async () => {
+      const s = await session({ images: ['ref.jpg', 'images/b.jpg', 'images/c.jpg'], view: 'label' });
+      s.selectImage('images/c.jpg');
 
       s.setView('setup');
       expect(s.image!.filename).toBe('ref.jpg');
-      s.selectImage('b.jpg');
+      s.selectImage('images/b.jpg');
       expect(s.image!.filename).toBe('ref.jpg');
 
       s.setView('label');
-      expect(s.image!.filename).toBe('c.jpg');
+      expect(s.image!.filename).toBe('images/c.jpg');
     });
 
     it('edits no sensor or reference point in Label', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       sensors(s).push({ id: 'S1abcdefghi', x: 500, y: 300 });
 
       expect(s.rightClick({ x: 500, y: 300 }, SCALE)).toBeNull();
@@ -248,7 +245,7 @@ describe('EditSession', () => {
     });
 
     it('edits no car in Setup', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await train(s, [100, 400], 500);
 
       s.setView('setup');
@@ -258,18 +255,18 @@ describe('EditSession', () => {
   });
 
   describe('the tool and the calibration gate', () => {
-    it('opens on calibration, with an uncalibrated archive gated', () => {
-      const s = session({ calibrated: false });
+    it('opens on calibration, with an uncalibrated archive gated', async () => {
+      const s = await session({ calibrated: false });
       expect(s.tool).toBe('calibration');
       expect(s.calibrated).toBe(false);
     });
 
-    it('opens on calibration for a calibrated archive too', () => {
-      expect(session().tool).toBe('calibration');
+    it('opens on calibration for a calibrated archive too', async () => {
+      expect((await session()).tool).toBe('calibration');
     });
 
     it('opens the gate the moment a second point resolves DPT', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
 
       await s.placeReferencePoint({ x: 0, y: 0 }, { x: 0, y: 0, z: 0 });
       expect(s.calibrated).toBe(false);
@@ -278,15 +275,15 @@ describe('EditSession', () => {
       expect(s.calibrated).toBe(true);
     });
 
-    it('stays gated for two points at the same position', () => {
-      const s = session({ calibrated: false });
+    it('stays gated for two points at the same position', async () => {
+      const s = await session({ calibrated: false });
       const point = { px: { x: 50, y: 50 }, world: { x: 0, y: 0, z: 0 } };
       s.archive.getManifest().layout.calibration.points = [point, structuredClone(point)];
       expect(s.calibrated).toBe(false);
     });
 
     it('drops a gated tool back to calibration when DPT stops resolving', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
 
       const subject = s.rightClick({ x: 100, y: 0 }, SCALE)!;
       await s.delete(subject);
@@ -302,7 +299,7 @@ describe('EditSession', () => {
     });
 
     it('keeps calibration when a gated tool is chosen without DPT', async () => {
-      const s = session({ calibrated: false, tool: 'sensor' });
+      const s = await session({ calibrated: false, tool: 'sensor' });
 
       expect(s.tool).toBe('calibration');
       expect(await s.click({ x: 100, y: 100 }, SCALE)).toMatchObject({
@@ -312,7 +309,7 @@ describe('EditSession', () => {
     });
 
     it('keeps the car tool in Label without DPT, and authors no car', async () => {
-      const s = session({ calibrated: false, tool: 'car' });
+      const s = await session({ calibrated: false, tool: 'car' });
 
       expect(s.tool).toBe('car');
       expect(await s.click({ x: 100, y: 100 }, SCALE)).toEqual({ kind: 'none' });
@@ -324,7 +321,7 @@ describe('EditSession', () => {
       const sensor = TOOLS.find(spec => spec.tool === 'sensor') as { needsDpt: boolean };
       sensor.needsDpt = false;
       try {
-        const s = session({ calibrated: false, tool: 'sensor' });
+        const s = await session({ calibrated: false, tool: 'sensor' });
 
         expect(s.tool).toBe('sensor');
         await s.click({ x: 300, y: 300 }, SCALE);
@@ -337,7 +334,7 @@ describe('EditSession', () => {
 
   describe('reference points', () => {
     it('asks for the world position of a click on empty image, writing nothing yet', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
 
       expect(await s.click({ x: 120.4, y: 200.6 }, SCALE)).toEqual({
         kind: 'place-reference-point',
@@ -348,7 +345,7 @@ describe('EditSession', () => {
     });
 
     it('writes a point as one layout entry, and undo reverses it', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
 
       await s.placeReferencePoint({ x: 10, y: 10 }, { x: 0, y: 0, z: 0 });
       await s.placeReferencePoint({ x: 110, y: 10 }, { x: 10, y: 0, z: 0 });
@@ -368,7 +365,7 @@ describe('EditSession', () => {
     });
 
     it('asks to edit the point under a click rather than stacking another on it', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       seedPoints(s, { x: 100, y: 100 });
 
       // Inside the grab radius.
@@ -388,7 +385,7 @@ describe('EditSession', () => {
     });
 
     it('asks to place a new point for a click beyond the grab radius', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       seedPoints(s, { x: 100, y: 100 });
 
       expect(await s.click({ x: 300, y: 300 }, SCALE)).toMatchObject({
@@ -397,7 +394,7 @@ describe('EditSession', () => {
     });
 
     it('scales the grab radius with the screen scale', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       seedPoints(s, { x: 100, y: 100 });
 
       // 40 image px away: outside the radius at 1:1, inside it at four image px per screen px.
@@ -406,7 +403,7 @@ describe('EditSession', () => {
     });
 
     it('drops an edit whose point moved after the dialog opened', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       seedPoints(s, { x: 100, y: 100 }, { x: 400, y: 100 });
       const layout = s.archive.getManifest().layout;
 
@@ -418,11 +415,11 @@ describe('EditSession', () => {
     });
 
     it('round-trips through a save and reopen', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       await s.placeReferencePoint({ x: 0, y: 0 }, { x: 0, y: 0, z: 0 });
       await s.placeReferencePoint({ x: 100, y: 0 }, { x: 10, y: 0, z: 0 });
 
-      const reopened = await R49Archive.load(await s.archive.export());
+      const reopened = await reopen(s.archive);
 
       expect(reopened.getManifest().layout.calibration.points).toEqual(points(s));
       expect(getDPT(reopened.getManifest())).toBe(getDPT(s.archive.getManifest()));
@@ -430,7 +427,7 @@ describe('EditSession', () => {
 
     describe('dragging', () => {
       it('moves the point that was grabbed, keeping the grab offset', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         await drag(s, [
@@ -443,7 +440,7 @@ describe('EditSession', () => {
       });
 
       it('writes one entry however many moves there were', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         const path: Point[] = [{ x: 100, y: 100 }];
@@ -461,8 +458,8 @@ describe('EditSession', () => {
         expect(points(s)[0].px).toEqual({ x: 300, y: 100 });
       });
 
-      it('writes the manifest on every move, before the drag ends', () => {
-        const s = session();
+      it('writes the manifest on every move, before the drag ends', async () => {
+        const s = await session();
         const d = s.beginDrag({ x: 100, y: 0 }, SCALE)!;
 
         d.move({ x: 200, y: 0 });
@@ -473,7 +470,7 @@ describe('EditSession', () => {
       });
 
       it('writes nothing for a drag returned to its origin', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         await drag(s, [
@@ -488,7 +485,7 @@ describe('EditSession', () => {
       });
 
       it('writes a drag that ends outside the image', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         await drag(s, [
@@ -501,7 +498,7 @@ describe('EditSession', () => {
       });
 
       it('puts the point back and writes nothing when cancelled', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         const d = s.beginDrag({ x: 100, y: 100 }, SCALE)!;
@@ -514,15 +511,15 @@ describe('EditSession', () => {
       });
 
       it('grabs nothing on empty image', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         expect(s.beginDrag({ x: 600, y: 600 }, SCALE)).toBeNull();
         expect(points(s)[0].px).toEqual({ x: 100, y: 100 });
       });
 
-      it('starts no second drag while one is open', () => {
-        const s = session({ calibrated: false });
+      it('starts no second drag while one is open', async () => {
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 }, { x: 500, y: 500 });
 
         expect(s.beginDrag({ x: 100, y: 100 }, SCALE)).not.toBeNull();
@@ -530,7 +527,7 @@ describe('EditSession', () => {
       });
 
       it('grabs at the same screen distance at every scale', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
         const path = [
           { x: 120, y: 100 },
@@ -546,8 +543,8 @@ describe('EditSession', () => {
     });
 
     describe('the menu', () => {
-      it('acts on the point under a right-click', () => {
-        const s = session({ calibrated: false });
+      it('acts on the point under a right-click', async () => {
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
 
         expect(s.rightClick({ x: 103, y: 101 }, SCALE)).toEqual({
@@ -559,7 +556,7 @@ describe('EditSession', () => {
       });
 
       it('deletes the point as one layout entry, and undo restores it', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 }, { x: 400, y: 100 });
         const before = structuredClone(points(s));
 
@@ -576,7 +573,7 @@ describe('EditSession', () => {
       });
 
       it('drops a delete whose point moved after the menu opened', async () => {
-        const s = session({ calibrated: false });
+        const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 }, { x: 400, y: 100 });
         const layout = s.archive.getManifest().layout;
 
@@ -591,7 +588,7 @@ describe('EditSession', () => {
 
   describe('sensors', () => {
     it('places an unnamed sensor on the nearest track, with a snowflake id', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
 
       // A sensor needs nothing from the editor.
       expect(await s.click({ x: 320.4, y: 240.6 }, SCALE)).toEqual({ kind: 'none' });
@@ -604,13 +601,13 @@ describe('EditSession', () => {
     });
 
     it('gives every sensor its own id', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 100, y: 400 }, { x: 200, y: 400 }, { x: 300, y: 400 });
       expect(new Set(sensors(s).map(sensor => sensor.id)).size).toBe(3);
     });
 
     it('writes one layout entry per sensor, and undo reverses it', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
 
       expect(s.history.size).toBe(1);
@@ -624,7 +621,7 @@ describe('EditSession', () => {
     });
 
     it('asks for the fields of a sensor under a click, whatever the tool', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       s.selectTool('calibration');
 
@@ -638,7 +635,7 @@ describe('EditSession', () => {
 
     it('grabs a sensor anywhere on the symbol it is drawn as', async () => {
       // At DPT 89.7 the symbol is about 90 image px across, wider than the grab radius.
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 600, y: 400 });
 
       expect((await s.click({ x: 640, y: 400 }, SCALE)).kind).toBe('edit-sensor');
@@ -646,7 +643,7 @@ describe('EditSession', () => {
     });
 
     it('writes both fields as one layout entry, and undo and redo restore both', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       const { id } = sensors(s)[0];
       const size = s.history.size;
@@ -665,7 +662,7 @@ describe('EditSession', () => {
     });
 
     it('trims the id it writes', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
 
       await s.editSensor(sensors(s)[0].id, { id: '  c3.a  ', name: null });
@@ -674,7 +671,7 @@ describe('EditSession', () => {
     });
 
     it('removes the name key for a blank name', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       const { id } = sensors(s)[0];
 
@@ -685,7 +682,7 @@ describe('EditSession', () => {
     });
 
     it('writes nothing when neither field changed', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       const { id } = sensors(s)[0];
       await s.editSensor(id, { id, name: 'Yard throat' });
@@ -699,7 +696,7 @@ describe('EditSession', () => {
     it('writes nothing for an id the rule refuses: blank, taken or a bad character', async () => {
       // The same rule the dialog shows under its field, applied again here, so
       // it is true of the archive however the session is driven.
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 }, { x: 320, y: 440 });
       const [first, second] = sensors(s).map(sensor => sensor.id);
       await s.editSensor(second, { id: 'c3.a', name: null });
@@ -715,8 +712,8 @@ describe('EditSession', () => {
     it('keeps the id a sensor already holds, so its name stays editable', async () => {
       // An archive may hold an id this rule refuses: the format allows any
       // non-empty string. Naming such a sensor must still work.
-      const s = session();
-      s.archive.getManifest().layout.sensors = [{ id: 'c3/a', x: 320, y: 240 }];
+      const s = await session();
+      s.archive.setSensors([{ id: 'c3/a', x: 320, y: 240 }]);
 
       await s.editSensor('c3/a', { id: 'c3/a', name: 'Yard throat' });
 
@@ -727,7 +724,7 @@ describe('EditSession', () => {
       // The entry's highlights are a diff of its snapshots, so an id change
       // names both ids; the editor resolves them against the manifest as it
       // stands, where exactly one of them is there.
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       const { id } = sensors(s)[0];
       await s.editSensor(id, { id: 'c3.a', name: null });
@@ -742,13 +739,13 @@ describe('EditSession', () => {
     });
 
     it('drops an edit of a sensor that is gone', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await s.editSensor('S1abcdefghi', { id: 'c3.a', name: 'Yard throat' });
       expect(s.history.size).toBe(0);
     });
 
     it('drags a sensor as one layout entry, keeping its id and name', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 200 });
       const { id } = sensors(s)[0];
       await s.editSensor(id, { id, name: 'Yard throat' });
@@ -772,7 +769,7 @@ describe('EditSession', () => {
     });
 
     it('refuses a sensor with no track near, and says why', async () => {
-      const s = session({ tool: 'sensor', rows: false });
+      const s = await session({ tool: 'sensor', rows: false });
 
       expect(await s.click({ x: 320, y: 200 }, SCALE)).toEqual({ kind: 'notice', message: NO_TRACK });
       expect(sensors(s)).toHaveLength(0);
@@ -780,7 +777,7 @@ describe('EditSession', () => {
     });
 
     it('drags a sensor onto the nearest track, and leaves it there past the reach', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 800 });
 
       const d = s.beginDrag({ x: 320, y: 800 }, SCALE)!;
@@ -793,7 +790,7 @@ describe('EditSession', () => {
     });
 
     it('puts a sensor off the track back exactly when its drag is cancelled', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       sensors(s).push({ id: 'S1abcdefghi', x: 333, y: 255 });
 
       const d = s.beginDrag({ x: 333, y: 255 }, SCALE)!;
@@ -805,7 +802,7 @@ describe('EditSession', () => {
     });
 
     it('drags whichever object is nearest, whatever the tool', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 200 });
 
       await drag(s, [
@@ -818,7 +815,7 @@ describe('EditSession', () => {
     });
 
     it('deletes a sensor from the menu, and undo restores it whole', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 }, { x: 500, y: 240 });
       const before = structuredClone(sensors(s));
 
@@ -834,20 +831,20 @@ describe('EditSession', () => {
     });
 
     it('survives a save and reopen, with the id that was typed', async () => {
-      const s = session({ tool: 'sensor' });
+      const s = await session({ tool: 'sensor' });
       await clicks(s, { x: 320, y: 240 });
       await s.editSensor(sensors(s)[0].id, { id: 'West yard throat', name: 'Yard throat' });
 
-      const reopened = await R49Archive.load(await s.archive.export());
+      const reopened = await reopen(s.archive);
 
-      expect(reopened.getManifest().layout.sensors).toEqual(sensors(s));
-      expect(reopened.getManifest().layout.sensors[0].id).toBe('West yard throat');
+      expect(reopened.getSensors()).toEqual(sensors(s));
+      expect(reopened.getSensors()[0].id).toBe('West yard throat');
     });
   });
 
   describe('cars', () => {
     it('writes a car from two clicks on its ends, the first writing nothing', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
 
       await clicks(s, { x: 200.4, y: 290.6 });
       expect(cars(s)).toHaveLength(0);
@@ -861,14 +858,14 @@ describe('EditSession', () => {
     });
 
     it('refuses to start a chain with no track near, and says why', async () => {
-      const s = session({ tool: 'car', rows: false });
+      const s = await session({ tool: 'car', rows: false });
 
       expect(await s.click({ x: 200, y: 300 }, SCALE)).toEqual({ kind: 'notice', message: NO_TRACK });
       expect(anchor(s)).toBeNull();
     });
 
     it('refuses a car end with no track near, and keeps the chain', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 200, y: 800 });
 
       expect(await s.click({ x: 500, y: 1000 }, SCALE)).toEqual({ kind: 'notice', message: NO_TRACK });
@@ -877,13 +874,13 @@ describe('EditSession', () => {
     });
 
     it('previews where the next car would end: on the track, or nowhere', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       expect(s.previewCar({ x: 450, y: 230 })).toEqual({ x: 450, y: 200 });
       expect(s.previewCar({ x: 450, y: 1000 })).toBeNull();
     });
 
     it('writes a human-authored car at the taxonomy root', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 200, y: 300 }, { x: 500, y: 300 });
 
       const [car] = cars(s);
@@ -894,23 +891,23 @@ describe('EditSession', () => {
     });
 
     it('gives every car its own id', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       for (const y of [100, 400, 700]) await train(s, [100, 400], y);
 
       expect(new Set(cars(s).map(car => car.id)).size).toBe(3);
     });
 
     it('writes one entry per car, on the image it is on', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 200, y: 300 }, { x: 500, y: 300 });
 
       expect(s.history.size).toBe(1);
       expect(s.history.undoLabel).toContain('car');
-      expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
+      expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'frame1.jpg' });
     });
 
     it('writes nothing for a car abandoned by a view change', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
 
       await clicks(s, { x: 200, y: 300 });
       s.setView('setup');
@@ -923,7 +920,7 @@ describe('EditSession', () => {
     });
 
     it('ends a chain on right-click, writing nothing and naming no menu subject', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 200, y: 300 });
 
       expect(s.rightClick({ x: 500, y: 300 }, SCALE)).toBeNull();
@@ -935,7 +932,7 @@ describe('EditSession', () => {
     });
 
     it('completes a car on a second click that lands on another object', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
 
       await clicks(s, { x: 200, y: 300 });
       sensors(s).push({ id: 'S1abcdefghi', x: 500, y: 300 });
@@ -947,7 +944,7 @@ describe('EditSession', () => {
 
     describe('a click on a car already labeled (#43)', () => {
       it('splits a car where a click lands on its body, as one entry', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s, { class: 'stock.freight' });
 
         expect(await s.click({ x: 250, y: 110 }, SCALE)).toEqual({ kind: 'none' });
@@ -967,7 +964,7 @@ describe('EditSession', () => {
       });
 
       it('splits nothing within the grab radius of an end', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s);
 
         await clicks(s, { x: 110, y: 40 });
@@ -977,7 +974,7 @@ describe('EditSession', () => {
       });
 
       it('continues a chain from a free end', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         await clicks(s, { x: 400, y: 100 });
@@ -990,7 +987,7 @@ describe('EditSession', () => {
       });
 
       it('continues a chain from the first car\'s free end too', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [400, 700]);
 
         await clicks(s, { x: 400, y: 100 }, { x: 100, y: 100 });
@@ -1000,7 +997,7 @@ describe('EditSession', () => {
       });
 
       it('ends a continued chain on undo once it is back at the end it continued', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await clicks(s, { x: 400, y: 100 }, { x: 700, y: 100 });
 
@@ -1013,7 +1010,7 @@ describe('EditSession', () => {
       });
 
       it('refuses a click on a coupling, with a notice', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700]);
 
         expect(await s.click({ x: 400, y: 100 }, SCALE)).toEqual({
@@ -1025,7 +1022,7 @@ describe('EditSession', () => {
       });
 
       it('says nothing about a car end under another tool', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         s.selectTool('sensor');
 
@@ -1033,7 +1030,7 @@ describe('EditSession', () => {
       });
 
       it('starts a chain outside every car', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         await clicks(s, { x: 250, y: 400 });
@@ -1043,7 +1040,7 @@ describe('EditSession', () => {
       });
 
       it('lets a live chain end its next car inside an existing car', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         await clicks(s, { x: 250, y: 400 }, { x: 250, y: 100 });
@@ -1053,7 +1050,7 @@ describe('EditSession', () => {
       });
 
       it('lets an end be dragged into another car', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await train(s, [250, 600], 400);
 
@@ -1067,7 +1064,7 @@ describe('EditSession', () => {
       });
 
       it('edits an archive whose cars already overlap', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s, { id: 'aaaaaaaaaaa' });
         seedCar(s, { id: 'bbbbbbbbbbb', p0: { x: 150, y: 100 }, p1: { x: 450, y: 100 } });
 
@@ -1082,7 +1079,7 @@ describe('EditSession', () => {
 
     describe('chaining a train', () => {
       it('makes every click after the first one car\'s end and the next car\'s start', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
 
         await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 }, { x: 700, y: 100 }, { x: 1000, y: 100 });
 
@@ -1093,7 +1090,7 @@ describe('EditSession', () => {
       });
 
       it('couples a chain drawn along a diagonal track, pixel for pixel', async () => {
-        const s = session({ tool: 'car', rows: false });
+        const s = await session({ tool: 'car', rows: false });
         const heading = Math.atan2(80, 140);
         s.archive.getManifest().layout.tracks = [
           {
@@ -1112,13 +1109,13 @@ describe('EditSession', () => {
       });
 
       it('writes one entry per car, never one for the train', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 }, { x: 700, y: 100 });
         expect(s.history.size).toBe(2);
       });
 
       it('moves the anchor to the coupling each click makes', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         expect(anchor(s)).toBeNull();
 
         await clicks(s, { x: 100, y: 100 });
@@ -1129,7 +1126,7 @@ describe('EditSession', () => {
       });
 
       it('keeps the cars when the chain ends, and starts a new train on the next click', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         expect(anchor(s)).toBeNull();
@@ -1141,7 +1138,7 @@ describe('EditSession', () => {
       });
 
       it('writes no car for a second click on the anchor, and keeps the chain', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
 
         await clicks(s, { x: 200, y: 200 }, { x: 200, y: 200 });
         expect(cars(s)).toHaveLength(0);
@@ -1152,7 +1149,7 @@ describe('EditSession', () => {
       });
 
       it('writes no car for a click within the grab radius of the anchor, scaled to the screen', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
 
         await clicks(s, { x: 200, y: 200 }, { x: 210, y: 200 });
         expect(cars(s)).toHaveLength(0);
@@ -1162,7 +1159,7 @@ describe('EditSession', () => {
       });
 
       it('starts the next car from where a drag left the last one\'s end', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await clicks(s, { x: 100, y: 500 }, { x: 400, y: 500 });
 
         await drag(s, [
@@ -1177,7 +1174,7 @@ describe('EditSession', () => {
       });
 
       it('ends a chain still at its first click when something is dragged', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await clicks(s, { x: 800, y: 800 });
 
@@ -1191,7 +1188,7 @@ describe('EditSession', () => {
       });
 
       it('leaves the manifest untouched for a chain that never got a second click', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         const before = structuredClone(s.archive.getManifest());
 
         await clicks(s, { x: 200, y: 200 });
@@ -1203,7 +1200,7 @@ describe('EditSession', () => {
 
       describe('undo while the chain is live', () => {
         it('takes one car and moves the anchor back to where it started', async () => {
-          const s = session({ tool: 'car' });
+          const s = await session({ tool: 'car' });
           await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 }, { x: 700, y: 100 });
 
           await s.undo();
@@ -1218,7 +1215,7 @@ describe('EditSession', () => {
         });
 
         it('walks a whole chain back, one car at a time', async () => {
-          const s = session({ tool: 'car' });
+          const s = await session({ tool: 'car' });
           await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 }, { x: 700, y: 100 });
 
           await s.undo();
@@ -1229,7 +1226,7 @@ describe('EditSession', () => {
         });
 
         it('stops at the chain\'s start: it ends the chain and undoes nothing', async () => {
-          const s = session({ tool: 'car' });
+          const s = await session({ tool: 'car' });
           await train(s, [100, 400]);
           await clicks(s, { x: 100, y: 500 });
 
@@ -1242,7 +1239,7 @@ describe('EditSession', () => {
         });
 
         it('undoes from the history once the chain has ended', async () => {
-          const s = session({ tool: 'car' });
+          const s = await session({ tool: 'car' });
           await train(s, [100, 400]);
 
           await s.undo();
@@ -1251,7 +1248,7 @@ describe('EditSession', () => {
         });
 
         it('leaves the anchor where it is when the undo reversed something else', async () => {
-          const s = session({ tool: 'car' });
+          const s = await session({ tool: 'car' });
           await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
           await s.setCameraHeight(1000);
 
@@ -1266,7 +1263,7 @@ describe('EditSession', () => {
 
     describe('the shared coupler handle', () => {
       it('drags both cars of a coupling as one entry, keeping them coupled', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700, 1000]);
         const size = s.history.size;
 
@@ -1283,7 +1280,7 @@ describe('EditSession', () => {
       });
 
       it('names one car at a coupling, the first in scene order', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700, 1000]);
         const [first] = structuredClone(cars(s));
 
@@ -1295,21 +1292,21 @@ describe('EditSession', () => {
       });
 
       it('deletes the middle car of a train through its body, leaving two', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700, 1000]);
         const [first, middle, last] = structuredClone(cars(s));
 
         await s.delete(s.rightClick({ x: 550, y: 100 }, SCALE)!);
 
         expect(cars(s)).toEqual([first, last]);
-        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
+        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'frame1.jpg' });
 
         await s.undo();
         expect(cars(s)).toEqual([first, middle, last]);
       });
 
       it('names one car where three ends meet, and reaches the others by body', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700, 1000]);
         // A fourth car chained into the joint from below.
         await clicks(s, { x: 400, y: 400 }, { x: 400, y: 100 });
@@ -1325,7 +1322,7 @@ describe('EditSession', () => {
 
     describe('dragging an end', () => {
       it('moves the end that was grabbed, keeping the grab offset', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s);
 
         await drag(s, [
@@ -1339,7 +1336,7 @@ describe('EditSession', () => {
       });
 
       it('writes one entry, on the image, keeping the label whole', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s);
 
         const path: Point[] = [{ x: 400, y: 100 }];
@@ -1355,14 +1352,14 @@ describe('EditSession', () => {
         });
         expect(s.history.size).toBe(1);
         expect(s.history.undoLabel).toBe('move car endpoint');
-        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
+        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'frame1.jpg' });
 
         await s.undo();
         expect(cars(s)[0].p1).toEqual({ x: 400, y: 100 });
       });
 
       it('writes nothing for a drag returned to its origin', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s);
 
         await drag(s, [
@@ -1375,7 +1372,7 @@ describe('EditSession', () => {
       });
 
       it('leaves the layout alone', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedCar(s);
         const before = structuredClone(s.archive.getManifest().layout);
 
@@ -1388,7 +1385,7 @@ describe('EditSession', () => {
       });
 
       it('finds the car by id after an undo and redo replaced it', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         const { id } = cars(s)[0];
 
@@ -1404,36 +1401,36 @@ describe('EditSession', () => {
       });
 
       it('writes to the image the drag began on', async () => {
-        const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
         seedCar(s);
 
         const d = s.beginDrag({ x: 100, y: 100 }, SCALE)!;
-        s.selectImage('img2.jpg');
+        s.selectImage('images/img2.jpg');
         d.move({ x: 150, y: 200 });
         await d.end();
 
-        expect(cars(s, 'img1.jpg')[0].p0).toEqual({ x: 150, y: 200 });
-        expect(cars(s, 'img2.jpg')).toEqual([]);
+        expect(cars(s, 'frame1.jpg')[0].p0).toEqual({ x: 150, y: 200 });
+        expect(cars(s, 'images/img2.jpg')).toEqual([]);
       });
     });
 
     describe('what a right-click acts on (#45)', () => {
       it('names a car by its body', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         expect(s.rightClick({ x: 250, y: 140 }, SCALE)).toEqual({ kind: 'car', id: cars(s)[0].id });
       });
 
       it('names nothing past the end of a car', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
 
         expect(s.rightClick({ x: 402, y: 101 }, SCALE)).toBeNull();
       });
 
       it('names the car under a sensor or a reference point, which Label does not edit (#458)', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         sensors(s).push({ id: 'S1abcdefghi', x: 250, y: 100 });
 
@@ -1442,7 +1439,7 @@ describe('EditSession', () => {
       });
 
       it('reaches a car drawn with no rectangle after DPT went away', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         s.archive.getManifest().layout.calibration.points = [];
 
@@ -1454,7 +1451,7 @@ describe('EditSession', () => {
 
     describe('deleting', () => {
       it('deletes that car only, and undo restores it with everything it had', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await train(s, [100, 400], 500);
         const before = structuredClone(cars(s));
@@ -1463,7 +1460,7 @@ describe('EditSession', () => {
 
         expect(cars(s)).toEqual([before[1]]);
         expect(s.history.undoLabel).toContain('car');
-        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
+        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'frame1.jpg' });
 
         await s.undo();
         expect(cars(s)).toEqual(before);
@@ -1472,7 +1469,7 @@ describe('EditSession', () => {
       });
 
       it('clears labeled_complete in the same entry (ADR 0011)', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await s.setComplete(true);
         const size = s.history.size;
@@ -1488,7 +1485,7 @@ describe('EditSession', () => {
       });
 
       it('leaves an already-incomplete image incomplete, and records one entry', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         const size = s.history.size;
 
@@ -1499,13 +1496,13 @@ describe('EditSession', () => {
       });
 
       it('drops a delete whose car went away after the menu opened', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         await train(s, [100, 400], 500);
         const before = structuredClone(cars(s));
 
         const subject = s.rightClick({ x: 250, y: 100 }, SCALE)!;
-        s.archive.getManifest().images[0].labels = [before[1]];
+        s.archive.getImages()[0].labels = [before[1]];
         await s.delete(subject);
 
         expect(cars(s)).toEqual([before[1]]);
@@ -1517,14 +1514,14 @@ describe('EditSession', () => {
       const target = firstChoice.children[0] ?? firstChoice;
 
       it('writes the full dotted class as one image entry, and nothing else', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         const before = structuredClone(cars(s));
 
         await s.reclassifyCar(before[0].id, target.class);
 
         expect(cars(s)[0]).toEqual({ ...before[0], class: target.class });
-        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
+        expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'frame1.jpg' });
 
         await s.undo();
         expect(cars(s)).toEqual(before);
@@ -1533,7 +1530,7 @@ describe('EditSession', () => {
       });
 
       it('reclassifies a coupled car through its body', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400, 700]);
 
         const subject = s.rightClick({ x: 550, y: 100 }, SCALE)!;
@@ -1544,10 +1541,10 @@ describe('EditSession', () => {
       });
 
       it('drops a reclassify for a car that is gone', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         await train(s, [100, 400]);
         const { id } = cars(s)[0];
-        s.archive.getManifest().images[0].labels = [];
+        s.archive.getImages()[0].labels = [];
 
         await s.reclassifyCar(id, target.class);
 
@@ -1567,12 +1564,12 @@ describe('EditSession', () => {
           p0: { x: 100, y: 100 },
           p1: { x: 400, y: 100 },
         };
-        s.archive.getManifest().images[0].labels.push(car);
+        s.archive.getImages()[0].labels.push(car);
         return car;
       }
 
       it('makes a proposal corrected when an end moves, keeping proposed_by', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedProposal(s);
 
         await drag(s, [
@@ -1586,7 +1583,7 @@ describe('EditSession', () => {
       });
 
       it('makes a proposal corrected when its class changes, keeping proposed_by', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedProposal(s);
         const [firstChoice] = classChoices();
         const target = firstChoice.children[0] ?? firstChoice;
@@ -1597,7 +1594,7 @@ describe('EditSession', () => {
       });
 
       it('makes both halves of a split proposal corrected', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedProposal(s);
 
         await s.click({ x: 250, y: 110 }, SCALE);
@@ -1609,7 +1606,7 @@ describe('EditSession', () => {
       });
 
       it('leaves a proposal proposed when another car is edited', async () => {
-        const s = session({ tool: 'car' });
+        const s = await session({ tool: 'car' });
         seedProposal(s);
         seedCar(s, { id: 'C2abcdefghi', p0: { x: 100, y: 300 }, p1: { x: 400, y: 300 } });
 
@@ -1626,65 +1623,65 @@ describe('EditSession', () => {
 
     describe('per image', () => {
       it('writes each image\'s cars to that image, and records nothing for a switch', async () => {
-        const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
         await train(s, [100, 400]);
         const size = s.history.size;
 
-        s.selectImage('img2.jpg');
+        s.selectImage('images/img2.jpg');
         expect(s.history.size).toBe(size);
-        expect(s.image!.filename).toBe('img2.jpg');
+        expect(s.image!.filename).toBe('images/img2.jpg');
 
         await train(s, [200, 500], 200);
 
-        expect(cars(s, 'img1.jpg')).toHaveLength(1);
-        expect(cars(s, 'img2.jpg')).toHaveLength(1);
-        expect(cars(s, 'img2.jpg')[0].p0).toEqual({ x: 200, y: 200 });
+        expect(cars(s, 'frame1.jpg')).toHaveLength(1);
+        expect(cars(s, 'images/img2.jpg')).toHaveLength(1);
+        expect(cars(s, 'images/img2.jpg')[0].p0).toEqual({ x: 200, y: 200 });
       });
 
       it('ends a chain when the image changes', async () => {
-        const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
 
         await clicks(s, { x: 100, y: 100 });
-        s.selectImage('img2.jpg');
+        s.selectImage('images/img2.jpg');
         await clicks(s, { x: 400, y: 100 });
 
-        expect(cars(s, 'img1.jpg')).toHaveLength(0);
-        expect(cars(s, 'img2.jpg')).toHaveLength(0);
+        expect(cars(s, 'frame1.jpg')).toHaveLength(0);
+        expect(cars(s, 'images/img2.jpg')).toHaveLength(0);
       });
 
       it('grabs only the cars of the image on screen', async () => {
-        const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
         await train(s, [100, 400]);
-        const before = structuredClone(cars(s, 'img1.jpg'));
+        const before = structuredClone(cars(s, 'frame1.jpg'));
 
-        s.selectImage('img2.jpg');
+        s.selectImage('images/img2.jpg');
 
         expect(s.beginDrag({ x: 100, y: 100 }, SCALE)).toBeNull();
-        expect(cars(s, 'img1.jpg')).toEqual(before);
+        expect(cars(s, 'frame1.jpg')).toEqual(before);
       });
     });
 
     it('round-trips through a save and reopen', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await train(s, [100, 400]);
       await train(s, [100, 400], 500);
 
-      const reopened = await R49Archive.load(await s.archive.export());
+      const reopened = await reopen(s.archive);
 
-      expect(reopened.getManifest().images[0].labels).toEqual(cars(s));
+      expect(reopened.getImages()[0].labels).toEqual(cars(s));
       expect(cars(s)).toHaveLength(2);
     });
   });
 
   describe('labeled complete', () => {
     it('writes the flag for the image on screen as one entry', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'], view: 'label' });
-      s.selectImage('img2.jpg');
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], view: 'label' });
+      s.selectImage('images/img2.jpg');
 
       await s.setComplete(true);
 
-      expect(s.archive.getManifest().images.map(image => image.labeled_complete)).toEqual([false, true]);
-      expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img2.jpg' });
+      expect(s.archive.getImages().map(image => image.labeled_complete)).toEqual([false, true]);
+      expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'images/img2.jpg' });
 
       await s.undo();
       expect(s.image!.labeled_complete).toBe(false);
@@ -1693,7 +1690,7 @@ describe('EditSession', () => {
     });
 
     it('writes clearing the flag as its own entry', async () => {
-      const s = session();
+      const s = await session();
       await s.setComplete(true);
       await s.setComplete(false);
 
@@ -1704,28 +1701,28 @@ describe('EditSession', () => {
     });
 
     it('marks an image with no cars complete', async () => {
-      const s = session();
+      const s = await session();
       await s.setComplete(true);
       expect(s.image).toMatchObject({ labels: [], labeled_complete: true });
     });
 
     it('round-trips through a save and reopen', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'] });
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'] });
       await s.setComplete(true);
 
-      const reopened = await R49Archive.load(await s.archive.export());
+      const reopened = await reopen(s.archive);
 
-      expect(reopened.getManifest().images.map(image => image.labeled_complete)).toEqual([true, false]);
+      expect(reopened.getImages().map(image => image.labeled_complete)).toEqual([true, false]);
     });
   });
 
   describe('images', () => {
-    it('shows the first image of an archive', () => {
-      expect(session({ images: ['a.jpg', 'b.jpg'] }).image!.filename).toBe('a.jpg');
+    it('shows the first image of an archive', async () => {
+      expect((await session({ images: ['a.jpg', 'images/b.jpg'] })).image!.filename).toBe('a.jpg');
     });
 
-    it('has no image for an archive without one', () => {
-      const s = session({ images: [] });
+    it('has no image for an archive without one', async () => {
+      const s = await session({ images: [] });
       expect(s.image).toBeUndefined();
       expect(s.imageIndex).toBe(0);
     });
@@ -1735,7 +1732,7 @@ describe('EditSession', () => {
 
       await s.addImage('b.jpg', Uint8Array.from([9, 9]));
 
-      expect(s.image).toEqual({ filename: 'b.jpg', labeled_complete: false, labels: [] });
+      expect(s.image).toEqual({ filename: 'images/b.jpg', labeled_complete: false, labels: [] });
       expect(s.imageIndex).toBe(1);
       expect(s.history.undoEntry!.target).toEqual({ kind: 'images' });
     });
@@ -1745,7 +1742,7 @@ describe('EditSession', () => {
       const resolution = (s: EditSession) => s.archive.getManifest().camera.resolution;
 
       it('takes the size of the first image into an uncalibrated archive', async () => {
-        const s = session({ images: [], calibrated: false });
+        const s = await session({ images: [], calibrated: false });
 
         await s.addImage('a.jpg', Uint8Array.from([1]), SIZE);
 
@@ -1753,7 +1750,7 @@ describe('EditSession', () => {
       });
 
       it('restores the old size when the add is undone, and the new one on redo', async () => {
-        const s = session({ images: [], calibrated: false });
+        const s = await session({ images: [], calibrated: false });
         await s.addImage('a.jpg', Uint8Array.from([1]), SIZE);
 
         await s.undo();
@@ -1772,7 +1769,7 @@ describe('EditSession', () => {
       });
 
       it('keeps the size while calibration points are positioned in it', async () => {
-        const s = session({ images: [], calibrated: true });
+        const s = await session({ images: [], calibrated: true });
 
         await s.addImage('a.jpg', Uint8Array.from([1]), SIZE);
 
@@ -1780,8 +1777,8 @@ describe('EditSession', () => {
       });
 
       it('keeps the size while sensors are positioned in it', async () => {
-        const s = session({ images: [], calibrated: false });
-        s.archive.getManifest().layout.sensors = [{ id: 's1', x: 5, y: 5 }];
+        const s = await session({ images: [], calibrated: false });
+        s.archive.setSensors([{ id: 's1', x: 5, y: 5 }]);
 
         await s.addImage('a.jpg', Uint8Array.from([1]), SIZE);
 
@@ -1789,7 +1786,7 @@ describe('EditSession', () => {
       });
 
       it('keeps the size when the image did not decode', async () => {
-        const s = session({ images: [], calibrated: false });
+        const s = await session({ images: [], calibrated: false });
 
         await s.addImage('a.jpg', Uint8Array.from([1]));
 
@@ -1798,26 +1795,26 @@ describe('EditSession', () => {
     });
 
     describe('requiredImageSize (#260)', () => {
-      it('is null while nothing is positioned, so the next image sets the size', () => {
-        expect(session({ images: [], calibrated: false }).requiredImageSize).toBeNull();
+      it('is null while nothing is positioned, so the next image sets the size', async () => {
+        expect((await session({ images: [], calibrated: false })).requiredImageSize).toBeNull();
       });
 
-      it('is the declared resolution once an image is in the archive', () => {
-        const s = session({ images: ['a.jpg'], calibrated: false });
+      it('is the declared resolution once an image is in the archive', async () => {
+        const s = await session({ images: ['a.jpg'], calibrated: false });
 
         expect(s.requiredImageSize).toEqual({ width: 2000, height: 2000 });
       });
 
-      it('is the declared resolution while calibration points are positioned', () => {
-        expect(session({ images: [], calibrated: true }).requiredImageSize).toEqual({
+      it('is the declared resolution while calibration points are positioned', async () => {
+        expect((await session({ images: [], calibrated: true })).requiredImageSize).toEqual({
           width: 2000,
           height: 2000,
         });
       });
 
-      it('is the declared resolution while sensors are positioned', () => {
-        const s = session({ images: [], calibrated: false });
-        s.archive.getManifest().layout.sensors = [{ id: 's1', x: 5, y: 5 }];
+      it('is the declared resolution while sensors are positioned', async () => {
+        const s = await session({ images: [], calibrated: false });
+        s.archive.setSensors([{ id: 's1', x: 5, y: 5 }]);
 
         expect(s.requiredImageSize).toEqual({ width: 2000, height: 2000 });
       });
@@ -1826,7 +1823,7 @@ describe('EditSession', () => {
     describe('a pick lands as one entry (#262)', () => {
       const SIZE = { width: 2000, height: 2000 };
       const names = (s: EditSession) =>
-        s.archive.getManifest().images.map(image => image.filename);
+        s.archive.getImages().map(image => image.filename);
       const pick = (...filenames: readonly string[]) =>
         filenames.map((filename, i) => ({
           filename,
@@ -1839,8 +1836,8 @@ describe('EditSession', () => {
 
         await s.addImages(pick('IMG_2866.jpg', 'IMG_2867.jpg'));
 
-        expect(names(s)).toEqual(['a.jpg', 'IMG_2866.jpg', 'IMG_2867.jpg']);
-        expect(s.image!.filename).toBe('IMG_2866.jpg');
+        expect(names(s)).toEqual(['a.jpg', 'images/IMG_2866.jpg', 'images/IMG_2867.jpg']);
+        expect(s.image!.filename).toBe('images/IMG_2866.jpg');
       });
 
       it('costs one undo entry, labelled for the pick', async () => {
@@ -1862,9 +1859,9 @@ describe('EditSession', () => {
 
         await s.redo();
 
-        expect(names(s)).toEqual(['a.jpg', 'IMG_2866.jpg', 'IMG_2867.jpg']);
-        expect(await s.archive.getImage('IMG_2866.jpg')).toEqual(Uint8Array.from([10]));
-        expect(await s.archive.getImage('IMG_2867.jpg')).toEqual(Uint8Array.from([11]));
+        expect(names(s)).toEqual(['a.jpg', 'images/IMG_2866.jpg', 'images/IMG_2867.jpg']);
+        expect(await s.archive.getImage('images/IMG_2866.jpg')).toEqual(Uint8Array.from([10]));
+        expect(await s.archive.getImage('images/IMG_2867.jpg')).toEqual(Uint8Array.from([11]));
       });
 
       it('records nothing for an empty pick', async () => {
@@ -1877,7 +1874,7 @@ describe('EditSession', () => {
       });
 
       it('takes the size of the first image into an archive where nothing is positioned', async () => {
-        const s = session({ images: [], calibrated: false });
+        const s = await session({ images: [], calibrated: false });
 
         await s.addImages([
           { filename: 'a.jpg', bytes: Uint8Array.from([1]), size: { width: 8064, height: 6048 } },
@@ -1888,7 +1885,7 @@ describe('EditSession', () => {
       });
 
       it('takes the size of the first image that decoded', async () => {
-        const s = session({ images: [], calibrated: false });
+        const s = await session({ images: [], calibrated: false });
 
         await s.addImages([
           { filename: 'broken.jpg', bytes: Uint8Array.from([1]) },
@@ -1904,26 +1901,26 @@ describe('EditSession', () => {
 
           await s.addImages(pick('IMG_2866.jpg'));
 
-          expect(names(s)).toEqual(['a.jpg', 'IMG_2866.jpg']);
+          expect(names(s)).toEqual(['a.jpg', 'images/IMG_2866.jpg']);
         });
 
         it('generates a name for one the archive already holds, keeping the extension', async () => {
-          const s = await withBytes(['IMG_2866.jpg']);
+          const s = await withBytes(['a.jpg', 'images/IMG_2866.jpg']);
 
           await s.addImages(pick('IMG_2866.jpg'));
 
-          const [kept, generated] = names(s);
-          expect(kept).toBe('IMG_2866.jpg');
-          expect(generated).toMatch(/^img_\w{11}\.jpg$/);
+          const [, kept, generated] = names(s);
+          expect(kept).toBe('images/IMG_2866.jpg');
+          expect(generated).toMatch(/^images\/img_\w{11}\.jpg$/);
           expect(s.image!.filename).toBe(generated);
         });
 
         it('keeps a PNG a PNG', async () => {
-          const s = await withBytes(['shot.png']);
+          const s = await withBytes(['a.jpg', 'images/shot.png']);
 
           await s.addImages(pick('shot.png'));
 
-          expect(names(s)[1]).toMatch(/^img_\w{11}\.png$/);
+          expect(names(s)[1]).toMatch(/^images\/img_\w{11}\.png$/);
         });
 
         it('counts a name an earlier image of the same pick took', async () => {
@@ -1933,16 +1930,16 @@ describe('EditSession', () => {
 
           const stored = names(s);
           expect(stored).toHaveLength(3);
-          expect(stored[1]).toBe('IMG_2866.jpg');
-          expect(stored[2]).toMatch(/^img_\w{11}\.jpg$/);
+          expect(stored[1]).toBe('images/IMG_2866.jpg');
+          expect(stored[2]).toMatch(/^images\/img_\w{11}\.jpg$/);
         });
 
         it('falls back to .jpg for a name with no extension', async () => {
-          const s = await withBytes(['photo']);
+          const s = await withBytes(['a.jpg', 'images/photo']);
 
           await s.addImages(pick('photo'));
 
-          expect(names(s)[1]).toMatch(/^img_\w{11}\.jpg$/);
+          expect(names(s)[1]).toMatch(/^images\/img_\w{11}\.jpg$/);
         });
       });
     });
@@ -1956,85 +1953,85 @@ describe('EditSession', () => {
       await clicks(s, { x: 400, y: 100 });
 
       expect(cars(s, 'a.jpg')).toEqual([]);
-      expect(cars(s, 'b.jpg')).toEqual([]);
+      expect(cars(s, 'images/b.jpg')).toEqual([]);
     });
 
     it('shows the next image when the one on screen is deleted, and ends its chain', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg', 'c.jpg']);
-      s.selectImage('b.jpg');
+      const s = await withBytes(['a.jpg', 'images/b.jpg', 'images/c.jpg']);
+      s.selectImage('images/b.jpg');
       s.selectTool('car');
       await clicks(s, { x: 100, y: 100 });
 
-      await s.deleteImage('b.jpg');
+      await s.deleteImage('images/b.jpg');
 
-      expect(s.image!.filename).toBe('c.jpg');
+      expect(s.image!.filename).toBe('images/c.jpg');
       expect(anchor(s)).toBeNull();
     });
 
     it('shows the previous image when the last one is deleted', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg']);
-      s.selectImage('b.jpg');
+      const s = await withBytes(['a.jpg', 'images/b.jpg']);
+      s.selectImage('images/b.jpg');
 
-      await s.deleteImage('b.jpg');
+      await s.deleteImage('images/b.jpg');
 
       expect(s.image!.filename).toBe('a.jpg');
     });
 
     it('keeps the image on screen when an image before it is deleted', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg', 'c.jpg']);
-      s.selectImage('b.jpg');
+      const s = await withBytes(['a.jpg', 'images/b.jpg', 'images/c.jpg']);
+      s.selectImage('images/c.jpg');
       s.selectTool('car');
       await clicks(s, { x: 100, y: 100 });
 
-      await s.deleteImage('a.jpg');
+      await s.deleteImage('images/b.jpg');
       await clicks(s, { x: 400, y: 100 });
 
-      expect(s.image!.filename).toBe('b.jpg');
-      expect(cars(s, 'b.jpg')).toHaveLength(1);
-      expect(cars(s, 'c.jpg')).toEqual([]);
+      expect(s.image!.filename).toBe('images/c.jpg');
+      expect(cars(s, 'images/c.jpg')).toHaveLength(1);
+      expect(cars(s, 'a.jpg')).toEqual([]);
+    });
+
+    it('refuses to delete the reference image, and says so', async () => {
+      const s = await withBytes(['a.jpg', 'images/b.jpg']);
+      const heard: string[] = [];
+      s.subscribeNotices(message => heard.push(message));
+
+      await s.deleteImage('a.jpg');
+
+      expect(s.archive.getImages().map(image => image.filename)).toEqual(['a.jpg', 'images/b.jpg']);
+      expect(s.history.canUndo).toBe(false);
+      expect(heard).toEqual([REFERENCE_DELETE_MESSAGE]);
     });
 
     // An archive on an occupancy service reads its images over the network, and
     // a read can fail (#333). `retain` reads them before the mutation, so the
     // refusal lands before anything is removed.
     it('leaves an image whose bytes cannot be read in place, and says so', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg']);
+      const s = await withBytes(['a.jpg', 'images/b.jpg']);
       const heard: string[] = [];
       s.subscribeNotices(message => heard.push(message));
       vi.spyOn(console, 'error').mockImplementation(() => {});
       vi.spyOn(s.archive, 'getImage').mockRejectedValue(new Error('the service answered 500'));
 
-      await s.deleteImage('a.jpg');
+      await s.deleteImage('images/b.jpg');
 
-      expect(s.archive.getManifest().images.map(image => image.filename)).toEqual([
+      expect(s.archive.getImages().map(image => image.filename)).toEqual([
         'a.jpg',
-        'b.jpg',
+        'images/b.jpg',
       ]);
       expect(s.history.canUndo).toBe(false);
-      expect(heard).toEqual(['Could not read a.jpg, so it was not deleted.']);
+      expect(heard).toEqual(['Could not read images/b.jpg, so it was not deleted.']);
     });
 
     it('undoes a delete with the image\'s bytes', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg']);
+      const s = await withBytes(['a.jpg', 'images/b.jpg']);
 
-      await s.deleteImage('a.jpg');
-      expect(await s.archive.getImage('a.jpg')).toBeNull();
+      await s.deleteImage('images/b.jpg');
+      expect(await s.archive.getImage('images/b.jpg')).toBeNull();
 
       await s.undo();
-      expect(s.archive.getManifest().images.map(image => image.filename)).toEqual(['a.jpg', 'b.jpg']);
-      expect(await s.archive.getImage('a.jpg')).toEqual(Uint8Array.from([1, 2, 3]));
-    });
-
-    it('keeps the image on screen through a reorder', async () => {
-      const s = await withBytes(['a.jpg', 'b.jpg', 'c.jpg']);
-      s.selectImage('a.jpg');
-
-      await s.reorderImages(0, 2);
-
-      expect(s.archive.getManifest().images.map(image => image.filename)).toEqual(['b.jpg', 'c.jpg', 'a.jpg']);
-      expect(s.image!.filename).toBe('a.jpg');
-      expect(s.imageIndex).toBe(2);
-      expect(s.history.undoEntry!.target).toEqual({ kind: 'images' });
+      expect(s.archive.getImages().map(image => image.filename)).toEqual(['a.jpg', 'images/b.jpg']);
+      expect(await s.archive.getImage('images/b.jpg')).toEqual(Uint8Array.from([2, 2, 3]));
     });
 
     it('shows a neighbour when an undo removes the image on screen', async () => {
@@ -2049,41 +2046,41 @@ describe('EditSession', () => {
 
   describe('undo and redo', () => {
     it('selects the image an entry is on before applying it, and reports what changed', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
       await train(s, [100, 400]);
       const { id } = cars(s)[0];
-      s.selectImage('img2.jpg');
+      s.selectImage('images/img2.jpg');
       const reveals: (Reveal | null)[] = [];
       s.subscribe(reveal => reveals.push(reveal));
 
       await s.undo();
 
-      expect(s.image!.filename).toBe('img1.jpg');
-      expect(cars(s, 'img1.jpg')).toEqual([]);
+      expect(s.image!.filename).toBe('frame1.jpg');
+      expect(cars(s, 'frame1.jpg')).toEqual([]);
       expect(reveals.at(-1)).toEqual({ highlights: [{ kind: 'car', id }] });
 
-      s.selectImage('img2.jpg');
+      s.selectImage('images/img2.jpg');
       await s.redo();
 
-      expect(s.image!.filename).toBe('img1.jpg');
-      expect(cars(s, 'img1.jpg')).toHaveLength(1);
+      expect(s.image!.filename).toBe('frame1.jpg');
+      expect(cars(s, 'frame1.jpg')).toHaveLength(1);
       expect(reveals.at(-1)).toEqual({ highlights: [{ kind: 'car', id }] });
     });
 
     it('leaves the image alone for an entry on the layout', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'sensor' });
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'sensor' });
       await clicks(s, { x: 300, y: 300 });
       s.setView('label');
-      s.selectImage('img2.jpg');
+      s.selectImage('images/img2.jpg');
 
       await s.undo();
 
-      expect(s.image!.filename).toBe('img2.jpg');
+      expect(s.image!.filename).toBe('images/img2.jpg');
       expect(sensors(s)).toEqual([]);
     });
 
     it('does nothing with nothing to undo or redo', async () => {
-      const s = session();
+      const s = await session();
       const reveals: (Reveal | null)[] = [];
       s.subscribe(reveal => reveals.push(reveal));
 
@@ -2094,7 +2091,7 @@ describe('EditSession', () => {
     });
 
     it('refuses an undo while a drag is open', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await train(s, [100, 400]);
       const d = s.beginDrag({ x: 100, y: 100 }, SCALE)!;
       d.move({ x: 150, y: 150 });
@@ -2108,23 +2105,23 @@ describe('EditSession', () => {
     });
 
     it('does not move to another image for an undo refused during a drag', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
       await train(s, [100, 400]);
-      s.selectImage('img2.jpg');
+      s.selectImage('images/img2.jpg');
       await train(s, [100, 400], 500);
       const d = s.beginDrag({ x: 400, y: 500 }, SCALE)!;
       d.move({ x: 450, y: 500 });
 
       await s.undo();
 
-      expect(s.image!.filename).toBe('img2.jpg');
-      expect(cars(s, 'img1.jpg')).toHaveLength(1);
+      expect(s.image!.filename).toBe('images/img2.jpg');
+      expect(cars(s, 'frame1.jpg')).toHaveLength(1);
       d.move({ x: 460, y: 500 });
-      expect(cars(s, 'img2.jpg')[0].p1).toEqual({ x: 460, y: 500 });
+      expect(cars(s, 'images/img2.jpg')[0].p1).toEqual({ x: 460, y: 500 });
     });
 
     it('ends a live chain on redo', async () => {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 }, { x: 700, y: 100 });
       await s.undo();
 
@@ -2135,7 +2132,7 @@ describe('EditSession', () => {
     });
 
     it('drops a gated tool back to calibration when an undo takes DPT away', async () => {
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       await s.placeReferencePoint({ x: 0, y: 0 }, { x: 0, y: 0, z: 0 });
       await s.placeReferencePoint({ x: 100, y: 0 }, { x: 10, y: 0, z: 0 });
       s.selectTool('car');
@@ -2149,7 +2146,7 @@ describe('EditSession', () => {
 
   describe('layout settings', () => {
     it('writes a layout field as one layout entry named for the field', async () => {
-      const s = session();
+      const s = await session();
 
       await s.editLayout({ scale: 'HO' });
 
@@ -2161,7 +2158,7 @@ describe('EditSession', () => {
     });
 
     it('writes the camera height, and removes the key for none', async () => {
-      const s = session();
+      const s = await session();
 
       await s.setCameraHeight(1200);
       expect(s.archive.getManifest().layout.calibration).toMatchObject({ camera_height_mm: 1200 });
@@ -2174,7 +2171,7 @@ describe('EditSession', () => {
 
     it('drops a gated tool and ends a live chain when a settings edit takes DPT away', async () => {
       // Points above the reference plane resolve DPT only with a camera height.
-      const s = session({ calibrated: false });
+      const s = await session({ calibrated: false });
       s.archive.getManifest().layout.calibration = {
         points: CALIBRATION.map(point => ({ ...point, world: { ...point.world, z: 50 } })),
         camera_height_mm: 1000,
@@ -2193,12 +2190,12 @@ describe('EditSession', () => {
 
   describe('listeners', () => {
     it('hear every change, and stop when unsubscribed', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'] });
+      const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'] });
       const listener = vi.fn();
       const stop = s.subscribe(listener);
 
       s.setView('label');
-      s.selectImage('img2.jpg');
+      s.selectImage('images/img2.jpg');
       await clicks(s, { x: 100, y: 100 });
       await clicks(s, { x: 400, y: 100 });
       s.endChain();
@@ -2228,7 +2225,7 @@ describe('EditSession track tool (#284, #298)', () => {
   }
 
   it('writes the clicks and the nodes of their line along a straight, one layout entry per click', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const pieces = [{ straight: 20 }];
     const at = laidAlong(pieces, dptOf(s));
 
@@ -2255,7 +2252,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('writes the nodes of the line of its clicks along an arc, and adds no entry on finishing', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ radius: 30, turn: 120 }], dptOf(s));
     await clicks(s, ...at);
 
@@ -2270,7 +2267,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('takes undo click by click while tracing, and draws the line as it was', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }, { radius: 30, turn: 90 }, { straight: 20 }], dptOf(s));
     const after: { line: Track; trace: unknown }[] = [];
     for (const p of at) {
@@ -2293,7 +2290,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ends the chain on redo, then redoes', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }], dptOf(s));
     await clicks(s, ...at);
     await s.undo();
@@ -2304,7 +2301,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ignores a click within the grab radius of the last click, scaled to the screen', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     expect(await s.click({ x: 310, y: 100 }, SCALE)).toEqual({ kind: 'none' });
     expect(s.history.size).toBe(1);
@@ -2314,7 +2311,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('refuses a click behind its last click: writes nothing, keeps the chain and says why', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }], dptOf(s));
     const [first, last] = [at[0], at[at.length - 1]];
     const between = { x: Math.round((first.x + last.x) / 2), y: Math.round((first.y + last.y) / 2) };
@@ -2328,7 +2325,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('refuses a click that needs an arc tighter than the minimum: writes nothing, keeps the chain and says why', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const dpt = getDPT(s.archive.getManifest())!;
     await clicks(s, { x: 100, y: 100 }, { x: 100 + Math.round(10 * dpt), y: 100 });
     // Ahead of the straight, at a right angle to it within 11 G: a radius of 7.5 G.
@@ -2341,7 +2338,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('saves a valid line mid-trace, and loads it as written with no refit', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, ...laidAlong([{ straight: 10 }, { radius: 30, turn: 45 }], dptOf(s)));
     const written = structuredClone(line(s));
     // Nodes no fit of these clicks would give: what is stored is what loads.
@@ -2350,14 +2347,14 @@ describe('EditSession track tool (#284, #298)', () => {
       nodes: [written.nodes[0], { x: 1, y: 2, heading: 3 }],
     };
 
-    const reopened = new EditSession(await R49Archive.load(await s.archive.export()));
+    const reopened = new EditSession(await reopen(s.archive));
 
     expect(reopened.tracks).toEqual([{ ...written, nodes: [written.nodes[0], { x: 1, y: 2, heading: 3 }] }]);
     expect(trackChain(s)).not.toBeNull();
   });
 
   it('opens a file with straight marks and saves them kept beside a line traced after', async () => {
-    const s = session({ rows: false });
+    const s = await session({ rows: false });
     const marked = {
       nodes: [
         { x: 100, y: 100, heading: 0 },
@@ -2366,27 +2363,27 @@ describe('EditSession track tool (#284, #298)', () => {
       clicks: [{ x: 100, y: 100, straight: true }, { x: 500, y: 100 }, { x: 900, y: 100 }],
     };
     s.archive.getManifest().layout.tracks = [structuredClone(marked)];
-    const opened = new EditSession(await R49Archive.load(await s.archive.export()));
+    const opened = new EditSession(await reopen(s.archive));
     opened.selectTool('track');
 
     await clicks(opened, { x: 100, y: 600 }, { x: 300, y: 600 });
     opened.endChain();
-    const saved = await R49Archive.load(await opened.archive.export());
+    const saved = await reopen(opened.archive);
 
     expect(saved.getManifest().layout.tracks).toHaveLength(2);
     expect(saved.getManifest().layout.tracks![0]).toEqual(marked);
   });
 
-  it('refuses a layout holding centerlines', () => {
-    const m = manifest(['img1.jpg'], true, false);
+  it('refuses a layout holding centerlines', async () => {
+    const m = manifest('frame1.jpg', true, false);
     const old = { ...m, layout: { ...m.layout, centerlines: structuredClone([...ROWS]) } };
-    expect(() => new R49Archive().setManifest(old as ManifestData)).toThrow(
+    expect(() => new R49Archive(memoryFiles()).setManifest(old as ManifestData)).toThrow(
       expect.objectContaining({ rule: 'manifest/unknown-key' }),
     );
   });
 
   it('is gated on DPT', async () => {
-    const s = session({ calibrated: false, rows: false });
+    const s = await session({ calibrated: false, rows: false });
     s.selectTool('track');
     expect(s.tool).toBe('calibration');
     await clicks(s, { x: 10, y: 10 });
@@ -2394,14 +2391,14 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('starts a trace on a sensor rather than opening its name', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     sensors(s).push({ id: 'S1abcdefghi', x: 100, y: 100 });
     expect(await s.click({ x: 100, y: 100 }, SCALE)).toEqual({ kind: 'none' });
     expect(trackChain(s)).toEqual({ line: null, clicks: [{ x: 100, y: 100 }] });
   });
 
   it('writes a second line beside the first', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     s.endChain();
     await clicks(s, { x: 100, y: 500 }, { x: 300, y: 500 });
@@ -2410,7 +2407,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('writes nothing for a trace that never got past its start', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 });
     s.endChain();
     expect(s.tracks).toHaveLength(0);
@@ -2418,7 +2415,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('starts the line again after undoing back to the start', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     await s.undo();
     await clicks(s, { x: 100, y: 300 });
@@ -2430,7 +2427,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ends a trace on right-click, opening no menu', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     expect(s.rightClick({ x: 300, y: 100 }, SCALE)).toBeNull();
     expect(trackChain(s)).toBeNull();
@@ -2438,7 +2435,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ends a trace on a tool change, keeping the line', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     s.selectTool('ruler');
     expect(trackChain(s)).toBeNull();
@@ -2446,14 +2443,14 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('keeps a trace across an image change', async () => {
-    const s = session({ images: ['a.jpg', 'b.jpg'], tool: 'track', rows: false });
+    const s = await session({ images: ['a.jpg', 'images/b.jpg'], tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
-    s.selectImage('b.jpg');
+    s.selectImage('images/b.jpg');
     expect(trackChain(s)?.clicks).toHaveLength(2);
   });
 
   it('grabs nothing while a trace is live, so a sensor on the track stays put', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     sensors(s).push({ id: 'S1abcdefghi', x: 300, y: 100 });
     await clicks(s, { x: 100, y: 100 });
     expect(s.beginDrag({ x: 300, y: 100 }, SCALE)).toBeNull();
@@ -2462,7 +2459,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ends a chain on redo, then redoes an entry of another tool', async () => {
-    const s = session({ tool: 'sensor' });
+    const s = await session({ tool: 'sensor' });
     await clicks(s, { x: 50, y: 100 });
     await s.undo();
     s.selectTool('track');
@@ -2474,7 +2471,7 @@ describe('EditSession track tool (#284, #298)', () => {
   });
 
   it('ends a chain when DPT stops resolving', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
     await s.delete({ kind: 'calibration', index: 0, px: { x: 0, y: 0 } });
     expect(s.tool).toBe('calibration');
@@ -2485,8 +2482,8 @@ describe('EditSession track tool (#284, #298)', () => {
 
 describe('EditSession track lines without clicks (#284, #298, #302)', () => {
   /** A calibrated session with the track tool and one straight line of three nodes, no clicks. */
-  function withLine(): EditSession {
-    const s = session({ tool: 'track', rows: false });
+  async function withLine(): Promise<EditSession> {
+    const s = await session({ tool: 'track', rows: false });
     s.archive.getManifest().layout.tracks = [
       {
         nodes: [
@@ -2500,40 +2497,40 @@ describe('EditSession track lines without clicks (#284, #298, #302)', () => {
   }
 
   it('does nothing for a click on the line or on its nodes', async () => {
-    const s = withLine();
+    const s = await withLine();
     await clicks(s, { x: 200, y: 104 }, { x: 300, y: 100 }, { x: 500, y: 100 });
     expect(trackChain(s)).toBeNull();
     expect(s.history.canUndo).toBe(false);
   });
 
-  it('grabs no node', () => {
-    const s = withLine();
+  it('grabs no node', async () => {
+    const s = await withLine();
     expect(s.beginDrag({ x: 300, y: 100 }, SCALE)).toBeNull();
   });
 
-  it('names the line as the subject of a right-click, on a node too', () => {
-    const s = withLine();
+  it('names the line as the subject of a right-click, on a node too', async () => {
+    const s = await withLine();
     for (const at of [{ x: 200, y: 104 }, { x: 300, y: 100 }]) {
       expect(s.rightClick(at, SCALE)).toEqual({ kind: 'track', line: 0, px: { x: 100, y: 100 } });
     }
   });
 
   it('deletes a whole line', async () => {
-    const s = withLine();
+    const s = await withLine();
     await s.delete({ kind: 'track', line: 0, px: { x: 100, y: 100 } });
     expect(s.tracks).toHaveLength(0);
     expect(s.history.undoLabel).toBe('delete track');
   });
 
   it('lands a sensor', async () => {
-    const s = withLine();
+    const s = await withLine();
     s.selectTool('sensor');
     await clicks(s, { x: 250, y: 130 });
     expect(sensors(s)).toMatchObject([{ x: 250, y: 100 }]);
   });
 
   it('leaves track alone under another tool', async () => {
-    const s = withLine();
+    const s = await withLine();
     s.selectTool('sensor');
     await clicks(s, { x: 200, y: 100 });
     expect(s.tracks[0].nodes.map(n => n.x)).toEqual([100, 300, 500]);
@@ -2556,7 +2553,7 @@ describe('EditSession finished track lines (#302)', () => {
 
   /** A traced and finished line along a straight and an arc, and its clicks. */
   async function finished(): Promise<{ s: EditSession; at: Point[] }> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }, { radius: 30, turn: 60 }], dptOf(s));
     await clicks(s, ...at);
     s.endChain();
@@ -2624,7 +2621,7 @@ describe('EditSession finished track lines (#302)', () => {
   });
 
   it('deletes the line with one of its last two clicks', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
     s.endChain();
     await s.delete({ kind: 'track-click', line: 0, index: 1, px: { x: 400, y: 100 } });
@@ -2699,7 +2696,7 @@ describe('EditSession finished track lines (#302)', () => {
     // Stored nodes no fit of these clicks gives: an older fit, or a hand edit.
     const stale = line(s).nodes.map(n => ({ ...n, y: n.y + 30 }));
     s.archive.getManifest().layout.tracks![0] = { nodes: stale, clicks: at };
-    const reopened = new EditSession(await R49Archive.load(await s.archive.export()));
+    const reopened = new EditSession(await reopen(s.archive));
     reopened.selectTool('track');
     expect(reopened.tracks[0].nodes).toEqual(stale);
 
@@ -2763,8 +2760,8 @@ describe('EditSession straight marks through edits (#319)', () => {
   }
 
   /** A finished line of six clicks along y = 100 whose gaps from the second and third clicks are marked straight. */
-  function marked(): EditSession {
-    const s = session({ tool: 'track', rows: false });
+  async function marked(): Promise<EditSession> {
+    const s = await session({ tool: 'track', rows: false });
     const at: Click[] = [100, 300, 500, 700, 900, 1100].map(x => ({ x, y: 100 }));
     at[1] = { ...at[1], straight: true };
     at[2] = { ...at[2], straight: true };
@@ -2773,7 +2770,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   }
 
   it('keeps every mark when a click is dragged, the dragged click\'s own too', async () => {
-    const s = marked();
+    const s = await marked();
     expect(await drag(s, [{ x: 500, y: 100 }, { x: 500, y: 104 }])).toBe(true);
     expect(line(s).clicks![2]).toEqual({ x: 500, y: 104, straight: true });
     expect(marks(s)).toEqual([false, true, true, false, false, false]);
@@ -2790,7 +2787,7 @@ describe('EditSession straight marks through edits (#319)', () => {
       [5, [false, true, true, false, false]],
     ];
     for (const [index, expected] of cases) {
-      const s = marked();
+      const s = await marked();
       const px = line(s).clicks![index];
       const entries = s.history.size;
       await s.delete(s.rightClick({ x: px.x, y: px.y }, SCALE)!);
@@ -2802,7 +2799,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   });
 
   it('marks both gaps straight when a click is inserted into a straight gap, and neither into a free one (#321)', async () => {
-    const s = marked();
+    const s = await marked();
     const entries = s.history.size;
     await clicks(s, { x: 400, y: 103 });
     expect(line(s).clicks![2]).toEqual({ x: 400, y: 103, straight: true });
@@ -2815,8 +2812,8 @@ describe('EditSession straight marks through edits (#319)', () => {
     expect(marks(s)).toEqual([false, true, true, true, false, false, false, false]);
   });
 
-  it('names the gap under a right-click and its mark, on a line with clicks (#322)', () => {
-    const s = marked();
+  it('names the gap under a right-click and its mark, on a line with clicks (#322)', async () => {
+    const s = await marked();
     const px = { x: line(s).nodes[0].x, y: line(s).nodes[0].y };
     expect(s.rightClick({ x: 200, y: 101 }, SCALE)).toEqual({
       kind: 'track',
@@ -2833,7 +2830,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   });
 
   it('makes a free gap straight and a straight gap free, one entry each (#322)', async () => {
-    const s = marked();
+    const s = await marked();
     const entries = s.history.size;
     await s.markGap(s.rightClick({ x: 800, y: 100 }, SCALE) as MenuSubject & { kind: 'track' }, true);
     expect(marks(s)).toEqual([false, true, true, true, false, false]);
@@ -2854,7 +2851,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   });
 
   it('refuses a mark change whose line the rule refuses, and writes nothing (#322)', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     // Along a curve of radius 20 G: the first three clicks are within the tolerance of a straight, the first four are not.
     const at: Click[] = [
       { x: 100, y: 170, straight: true },
@@ -2875,7 +2872,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   });
 
   it('marks both gaps straight when a click is pressed into a straight gap and dragged, as one entry (#322)', async () => {
-    const s = marked();
+    const s = await marked();
     const entries = s.history.size;
     expect(await drag(s, [{ x: 600, y: 100 }, { x: 610, y: 102 }, { x: 620, y: 103 }])).toBe(true);
     expect(line(s).clicks![3]).toEqual({ x: 620, y: 103, straight: true });
@@ -2885,7 +2882,7 @@ describe('EditSession straight marks through edits (#319)', () => {
   });
 
   it('keeps the marks when the line goes on from its last click or its first, and through an edit while tracing', async () => {
-    const s = marked();
+    const s = await marked();
     await clicks(s, { x: 1100, y: 100 }, { x: 1300, y: 100 });
     expect(marks(s)).toEqual([false, true, true, false, false, false, false]);
     s.endChain();
@@ -2928,7 +2925,7 @@ describe('EditSession track edits while tracing (#303)', () => {
    * first gap are out of an edit's reach.
    */
   async function tracing(): Promise<{ s: EditSession; at: Point[]; onPart2: number }> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong(
       [
         { straight: 20 },
@@ -3056,7 +3053,7 @@ describe('EditSession track edits while tracing (#303)', () => {
   });
 
   it('deletes the line and ends the chain with one of its last two clicks', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
     await s.delete(s.rightClick({ x: 100, y: 100 }, SCALE)!);
     expect(s.tracks).toHaveLength(0);
@@ -3077,7 +3074,7 @@ describe('EditSession track edits while tracing (#303)', () => {
   });
 
   it('moves the stored click on a line continued from its first click', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }, { radius: 30, turn: 60 }], dptOf(s));
     await clicks(s, ...at);
     s.endChain();
@@ -3106,7 +3103,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
 
   /** A traced and finished line along a straight and an arc, and its clicks. */
   async function finished(): Promise<{ s: EditSession; at: Point[] }> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong([{ straight: 20 }, { radius: 30, turn: 60 }], dptOf(s));
     await clicks(s, ...at);
     s.endChain();
@@ -3145,7 +3142,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
 
   describe('a refused click', () => {
     it('writes no entry, and the hint says why until the next click', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const dpt = getDPT(s.archive.getManifest())!;
       await clicks(s, { x: 100, y: 100 }, { x: 100 + Math.round(10 * dpt), y: 100 });
       expect(s.refusal).toBeNull();
@@ -3170,7 +3167,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
     });
 
     it('is over once the line is ended', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const dpt = getDPT(s.archive.getManifest())!;
       await clicks(s, { x: 100, y: 100 }, { x: 100 + Math.round(10 * dpt), y: 100 });
       await clicks(s, { x: 100 + Math.round(11 * dpt), y: 100 + Math.round(10 * dpt) });
@@ -3185,7 +3182,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
   describe('a refused edit', () => {
     const PIECES: readonly Piece[] = [{ straight: 20 }, { radius: 30, turn: 90 }, { straight: 20 }];
     it('leaves a dragged click of a finished line where it was, writes nothing, and the hint says why', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(PIECES, dptOf(s));
       await clicks(s, ...at);
       s.endChain();
@@ -3200,7 +3197,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
     });
 
     it('leaves a dragged click of the line being traced where it was, and keeps the chain', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(PIECES, dptOf(s));
       await clicks(s, ...at);
       const before = { line: structuredClone(line(s)), trace: structuredClone(s.chain) };
@@ -3214,7 +3211,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
     });
 
     it('keeps a click of a finished line whose delete is refused, writes nothing, and the hint says why', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = tightClicks(dptOf(s));
       await clicks(s, ...at);
       s.endChain();
@@ -3230,7 +3227,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
     });
 
     it('keeps a click of the line being traced whose delete is refused, and the chain', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = tightClicks(dptOf(s));
       await clicks(s, ...at);
       const before = { line: structuredClone(line(s)), trace: structuredClone(s.chain) };
@@ -3262,7 +3259,7 @@ describe('EditSession track tool starts and refusals (#313, #319)', () => {
     });
 
     it('deletes the line being traced and ends the chain', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong([{ straight: 20 }, { radius: 30, turn: 60 }], dptOf(s));
       await clicks(s, ...at);
 
@@ -3299,7 +3296,7 @@ describe('EditSession inserting and dragging clicks (#321)', () => {
 
   /** A finished line of 18 clicks along `PIECES`. */
   async function finished(): Promise<{ s: EditSession; at: Point[] }> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const at = laidAlong(PIECES, dptOf(s));
     await clicks(s, ...at);
     s.endChain();
@@ -3440,7 +3437,7 @@ describe('EditSession inserting and dragging clicks (#321)', () => {
     });
 
     it('draws the line of the moved clicks on every move, for the line being traced', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(PIECES, dptOf(s));
       await clicks(s, ...at);
       const entries = s.history.size;
@@ -3475,7 +3472,7 @@ describe('EditSession inserting and dragging clicks (#321)', () => {
     const BEND: readonly Piece[] = [{ straight: 20 }, { radius: 30, turn: 90 }, { straight: 20 }];
 
     it('keeps the last line the rule took and says why, and a release there writes nothing and puts the click back', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(BEND, dptOf(s));
       await clicks(s, ...at);
       s.endChain();
@@ -3503,7 +3500,7 @@ describe('EditSession inserting and dragging clicks (#321)', () => {
     });
 
     it('does the same for the line being traced, and keeps the chain', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(BEND, dptOf(s));
       await clicks(s, ...at);
       const before = { line: structuredClone(line(s)), trace: structuredClone(pendingTrack(s)) };
@@ -3529,7 +3526,7 @@ describe('EditSession inserting and dragging clicks (#321)', () => {
     });
 
     it('inserts nothing for a press and drag released there', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       const at = laidAlong(BEND, dptOf(s));
       await clicks(s, ...at);
       s.endChain();
@@ -3584,14 +3581,14 @@ describe('EditSession straight gaps while tracing (#320)', () => {
 
   /** A finished line of four clicks along y = 100, 300 px apart. */
   async function finished(): Promise<EditSession> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, ...[100, 400, 700, 1000].map(x => ({ x, y: 100 })));
     s.endChain();
     return s;
   }
 
   it('places a click on a double-click, and writes the mark with the next click as one entry', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
     const entries = s.history.size;
 
@@ -3617,7 +3614,7 @@ describe('EditSession straight gaps while tracing (#320)', () => {
   });
 
   it('marks the first gap straight on a double-click that starts a line', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await doubleClick(s, { x: 100, y: 100 });
     expect(s.history.size).toBe(0);
     expect(squares(s)).toEqual([0]);
@@ -3666,7 +3663,7 @@ describe('EditSession straight gaps while tracing (#320)', () => {
   });
 
   it('keeps the pending straight drawn while a traced click is dragged, and after', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
     await doubleClick(s, { x: 700, y: 100 });
 
@@ -3683,7 +3680,7 @@ describe('EditSession straight gaps while tracing (#320)', () => {
   });
 
   it('refuses a click that puts a straight run more than 0.1 G off one of its clicks, and keeps the line', async () => {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     const dpt = dptOf(s);
     await doubleClick(s, { x: 100, y: 100 });
     await clicks(s, { x: 400, y: 100 });
@@ -3718,14 +3715,14 @@ describe('EditSession track cues (#324)', () => {
 
   /** A session tracing a line along y = 100 from x = 100 to 400. */
   async function tracing(): Promise<EditSession> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
     return s;
   }
 
   /** A finished line of four clicks along y = 100, 300 px apart. */
   async function finished(): Promise<EditSession> {
-    const s = session({ tool: 'track', rows: false });
+    const s = await session({ tool: 'track', rows: false });
     await clicks(s, ...[100, 400, 700, 1000].map(x => ({ x, y: 100 })));
     s.endChain();
     return s;
@@ -3817,7 +3814,7 @@ describe('EditSession track cues (#324)', () => {
       s.selectTool('sensor');
       expect(s.hoverTrack({ x: 100, y: 100 }, SCALE)).toBeNull();
 
-      const bare = session({ tool: 'track', rows: false });
+      const bare = await session({ tool: 'track', rows: false });
       bare.archive.getManifest().layout.tracks = [{ nodes: [{ x: 100, y: 100, heading: 0 }, { x: 500, y: 100, heading: 0 }] }];
       expect(bare.hoverTrack({ x: 300, y: 100 }, SCALE)).toBeNull();
     });
@@ -3870,7 +3867,7 @@ describe('EditSession track cues (#324)', () => {
     });
 
     it('says why a dragged click of the traced line was released at a refused position', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       await clicks(s, ...[100, 400, 700, 1000].map(x => ({ x, y: 100 })));
       const heard = noticesOf(s);
       expect(await drag(s, [{ x: 700, y: 100 }, { x: 1300, y: 100 }])).toBe(true);
@@ -3878,7 +3875,7 @@ describe('EditSession track cues (#324)', () => {
     });
 
     it('says why a gap cannot be made straight', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       // Along a curve of radius 20 G: the first three clicks are within the tolerance of a straight, the first four are not.
       await clicks(s, { x: 100, y: 170 }, { x: 300, y: 125 }, { x: 500, y: 103 }, { x: 700, y: 103 }, { x: 900, y: 125 });
       s.endChain();
@@ -3901,7 +3898,7 @@ describe('EditSession track cues (#324)', () => {
     });
 
     it('says what to do for a click near a line with no clicks', async () => {
-      const s = session({ tool: 'track', rows: false });
+      const s = await session({ tool: 'track', rows: false });
       s.archive.getManifest().layout.tracks = [{ nodes: [{ x: 100, y: 100, heading: 0 }, { x: 500, y: 100, heading: 0 }] }];
       const heard = noticesOf(s);
       await clicks(s, { x: 300, y: 104 });
@@ -3976,8 +3973,8 @@ describe('EditSession ruler (#415)', () => {
    * at z = 0, so 10 px per mm at the reference height) under a camera at {@link H}.
    * Without `rows` there is no track for a mark to land on.
    */
-  function ruler({ calibrated = true, rows = false }: { calibrated?: boolean; rows?: boolean } = {}): EditSession {
-    const s = session({ calibrated, rows });
+  async function ruler({ calibrated = true, rows = false }: { calibrated?: boolean; rows?: boolean } = {}): Promise<EditSession> {
+    const s = await session({ calibrated, rows });
     s.archive.getManifest().layout.calibration.camera_height_mm = H;
     s.selectTool('ruler');
     return s;
@@ -3988,25 +3985,25 @@ describe('EditSession ruler (#415)', () => {
   }
 
   describe('the gate', () => {
-    it('is a tool that needs DPT', () => {
+    it('is a tool that needs DPT', async () => {
       expect(TOOLS.find(spec => spec.tool === 'ruler')).toMatchObject({ needsDpt: true });
     });
 
     it('stays on calibration without DPT, and places no mark', async () => {
-      const s = ruler({ calibrated: false });
+      const s = await ruler({ calibrated: false });
       expect(s.tool).toBe('calibration');
       expect(await s.click({ x: 10, y: 10 }, SCALE)).toMatchObject({ kind: 'place-reference-point' });
       expect(s.ruler.marks).toEqual([]);
     });
 
-    it('is selected with DPT', () => {
-      expect(ruler().tool).toBe('ruler');
+    it('is selected with DPT', async () => {
+      expect((await ruler()).tool).toBe('ruler');
     });
   });
 
   describe('straight legs', () => {
     it('places each mark where it is clicked, and joins neighbours with a leg', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
       expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 }]);
       expect(s.ruler.legs).toEqual([
@@ -4016,22 +4013,22 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('places a mark on a sensor or a reference point rather than editing it', async () => {
-      const s = ruler();
-      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 500, y: 100 }];
+      const s = await ruler();
+      s.archive.setSensors([{ id: 's1', x: 500, y: 100 }]);
       expect(await s.click({ x: 500, y: 100 }, SCALE)).toEqual({ kind: 'none' });
       expect(await s.click({ x: 100, y: 0 }, SCALE)).toEqual({ kind: 'none' });
       expect(s.ruler.marks).toEqual([{ x: 500, y: 100 }, { x: 100, y: 0 }]);
     });
 
     it('shows no total below two marks', async () => {
-      const s = ruler();
+      const s = await ruler();
       expect(s.ruler.totalMm).toBeNull();
       await marks(s, { x: 0, y: 0 });
       expect(s.ruler.totalMm).toBeNull();
     });
 
     it('totals the legs in mm at the reference height', async () => {
-      const s = ruler();
+      const s = await ruler();
       // 500 px + 600 px at 10 px per mm.
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
       expect(s.ruler.heightMm).toBe(0);
@@ -4039,7 +4036,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('rounds once, at the end', async () => {
-      const s = ruler();
+      const s = await ruler();
       // Three legs of 0.4 mm: 1 mm in all, where rounding each leg gives 0.
       await marks(s, { x: 0, y: 0 }, { x: 4, y: 0 }, { x: 8, y: 0 }, { x: 12, y: 0 });
       expect(s.ruler.totalMm).toBe(1);
@@ -4048,30 +4045,30 @@ describe('EditSession ruler (#415)', () => {
 
   describe('snapping (#416)', () => {
     it('lands a mark near a track on its nearest point', async () => {
-      const s = ruler({ rows: true });
+      const s = await ruler({ rows: true });
       // 120 px off the row at y = 100, inside the 134 px reach.
       await s.click({ x: 500, y: -20 }, SCALE);
       expect(s.ruler.marks).toEqual([{ x: expect.closeTo(500, 6), y: expect.closeTo(100, 6) }]);
     });
 
     it("lands a mark near a sensor on the sensor's position on its track", async () => {
-      const s = ruler({ rows: true });
+      const s = await ruler({ rows: true });
       // 5 px off the row at y = 200; a click near it lands under the sensor, not under the pointer.
-      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 205 }];
+      s.archive.setSensors([{ id: 's1', x: 900, y: 205 }]);
       await s.click({ x: 910, y: 215 }, SCALE);
       expect(s.ruler.marks).toEqual([{ x: expect.closeTo(900, 6), y: expect.closeTo(200, 6) }]);
     });
 
     it('lands a mark near a sensor with no track under it on the sensor', async () => {
-      const s = ruler();
-      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 500 }];
+      const s = await ruler();
+      s.archive.setSensors([{ id: 's1', x: 900, y: 500 }]);
       await s.click({ x: 908, y: 495 }, SCALE);
       expect(s.ruler.marks).toEqual([{ x: 900, y: 500 }]);
     });
 
     it('keeps a mark clicked with Alt where it is clicked, on a track or a sensor too', async () => {
-      const s = ruler({ rows: true });
-      s.archive.getManifest().layout.sensors = [{ id: 's1', x: 900, y: 200 }];
+      const s = await ruler({ rows: true });
+      s.archive.setSensors([{ id: 's1', x: 900, y: 200 }]);
       await s.click({ x: 500, y: -20 }, SCALE, true);
       await s.click({ x: 500, y: 103 }, SCALE, true);
       await s.click({ x: 905, y: 202 }, SCALE, true);
@@ -4079,7 +4076,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('keeps a mark farther than the reach from every track where it is clicked', async () => {
-      const s = ruler({ rows: true });
+      const s = await ruler({ rows: true });
       await s.click({ x: 500, y: -40 }, SCALE);
       expect(s.ruler.marks).toEqual([{ x: 500, y: -40 }]);
     });
@@ -4096,19 +4093,19 @@ describe('EditSession ruler (#415)', () => {
       ],
     };
 
-    function onQuarter(): EditSession {
-      const s = ruler();
+    async function onQuarter(): Promise<EditSession> {
+      const s = await ruler();
       s.archive.getManifest().layout.tracks = [structuredClone(QUARTER)];
       return s;
     }
 
     it('measures a leg between two marks on one track along its curve, not its chord', async () => {
-      const along = onQuarter();
+      const along = await onQuarter();
       await marks(along, { x: 100, y: 100 }, { x: 900, y: 900 });
       // A quarter of 2π · 80 mm is 125.7 mm.
       expect(along.ruler.totalMm).toBe(126);
 
-      const straight = onQuarter();
+      const straight = await onQuarter();
       await straight.click({ x: 100, y: 100 }, SCALE, true);
       await straight.click({ x: 900, y: 900 }, SCALE, true);
       // The chord, 80 mm · √2.
@@ -4116,7 +4113,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('draws the leg along the curve', async () => {
-      const s = onQuarter();
+      const s = await onQuarter();
       await marks(s, { x: 100, y: 100 }, { x: 900, y: 900 });
       const [leg] = s.ruler.legs;
       expect(leg.length).toBeGreaterThan(10);
@@ -4126,7 +4123,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('runs either way along the track', async () => {
-      const s = onQuarter();
+      const s = await onQuarter();
       await marks(s, { x: 900, y: 900 }, { x: 100, y: 100 });
       expect(s.ruler.totalMm).toBe(126);
       expect(s.ruler.legs[0][0]).toEqual({ x: expect.closeTo(900, 6), y: expect.closeTo(900, 6) });
@@ -4140,8 +4137,8 @@ describe('EditSession ruler (#415)', () => {
       };
 
       /** A session on that circle, traced clockwise from the top in four quarters. */
-      function onCircle(): EditSession {
-        const s = ruler();
+      async function onCircle(): Promise<EditSession> {
+        const s = await ruler();
         s.archive.getManifest().layout.tracks = [
           { nodes: [0, 90, 180, 270, 360].map(deg => ({ ...at(deg), heading: (deg * Math.PI) / 180 })) },
         ];
@@ -4149,7 +4146,7 @@ describe('EditSession ruler (#415)', () => {
       }
 
       it('runs the shorter way round, across where the trace starts and ends', async () => {
-        const s = onCircle();
+        const s = await onCircle();
         await marks(s, at(330), at(30));
         // 60° of 80 mm radius is 83.8 mm; the chord is 80 mm and the long way 418.9 mm.
         expect(s.ruler.totalMm).toBe(84);
@@ -4162,7 +4159,7 @@ describe('EditSession ruler (#415)', () => {
       });
 
       it('measures the long way round with a mark partway', async () => {
-        const s = onCircle();
+        const s = await onCircle();
         await marks(s, at(330), at(180), at(30));
         // 150° and 150°: 300° of 80 mm radius is 418.9 mm.
         expect(s.ruler.totalMm).toBe(419);
@@ -4170,7 +4167,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('keeps a leg between two tracks, or with a free mark at an end, straight', async () => {
-      const s = ruler({ rows: true });
+      const s = await ruler({ rows: true });
       // On the rows at y = 100 and y = 200: 316.2 px.
       await marks(s, { x: 0, y: 100 }, { x: 300, y: 200 });
       expect(s.ruler.legs[0]).toEqual([
@@ -4187,7 +4184,7 @@ describe('EditSession ruler (#415)', () => {
 
   describe('the height', () => {
     it('corrects the total by the camera height', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
       // 1100 px at 10 px per mm is 110 mm at z = 0; at 100 mm under a 1000 mm
       // camera a length images 1000/900 as large, so it is 110 · 0.9 = 99 mm.
@@ -4197,11 +4194,10 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('starts at the reference height', async () => {
-      const m = manifest(['img1.jpg'], true, false);
+      const m = manifest('frame1.jpg', true, false);
       m.layout.calibration.camera_height_mm = H;
       m.layout.calibration.reference_height_mm = 50;
-      const archive = new R49Archive();
-      archive.setManifest(m);
+      const archive = await archiveOf({ manifest: m, images: ['frame1.jpg'] });
       const s = new EditSession(archive);
       s.selectTool('ruler');
       await marks(s, { x: 0, y: 0 }, { x: 600, y: 800 });
@@ -4213,7 +4209,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('refuses a height at or above the camera, and shows no total while it stands', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
       s.setRulerHeight(H);
       expect(s.ruler.heightRefusal).toBe('Must be below the camera height of 1000 mm.');
@@ -4226,17 +4222,17 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('keeps the typed height across tools and images', async () => {
-      const s = session({ images: ['a.jpg', 'b.jpg'] });
+      const s = await session({ images: ['a.jpg', 'images/b.jpg'] });
       s.selectTool('ruler');
       s.setRulerHeight(30);
       s.selectTool('track');
-      s.selectImage('b.jpg');
+      s.selectImage('images/b.jpg');
       s.selectTool('ruler');
       expect(s.ruler.heightMm).toBe(30);
     });
 
-    it('tells the listeners when it changes', () => {
-      const s = ruler();
+    it('tells the listeners when it changes', async () => {
+      const s = await ruler();
       const heard = vi.fn();
       s.subscribe(heard);
       s.setRulerHeight(10);
@@ -4246,7 +4242,7 @@ describe('EditSession ruler (#415)', () => {
 
   describe('removing and keeping marks', () => {
     it('removes the last mark on Backspace', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 }, { x: 300, y: 1000 });
       s.removeLastMark();
       expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }]);
@@ -4258,7 +4254,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('clears every mark on Escape', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
       s.clearMarks();
       expect(s.ruler.marks).toEqual([]);
@@ -4266,7 +4262,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('acts on neither key under another tool', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
       const heard = vi.fn();
       s.subscribe(heard);
@@ -4278,7 +4274,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('clears the marks when another tool is selected', async () => {
-      const s = ruler();
+      const s = await ruler();
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
       s.selectTool('sensor');
       s.selectTool('ruler');
@@ -4286,10 +4282,10 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('keeps the marks on another image of the archive', async () => {
-      const s = session({ images: ['a.jpg', 'b.jpg'], rows: false });
+      const s = await session({ images: ['a.jpg', 'images/b.jpg'], rows: false });
       s.selectTool('ruler');
       await marks(s, { x: 0, y: 0 }, { x: 300, y: 400 });
-      s.selectImage('b.jpg');
+      s.selectImage('images/b.jpg');
       expect(s.ruler.marks).toEqual([{ x: 0, y: 0 }, { x: 300, y: 400 }]);
       expect(s.ruler.totalMm).toBe(50);
     });
@@ -4297,7 +4293,7 @@ describe('EditSession ruler (#415)', () => {
 
   describe('the archive and the history', () => {
     it('leaves the archive unedited and the undo history as it was', async () => {
-      const s = ruler();
+      const s = await ruler();
       await s.placeReferencePoint({ x: 500, y: 500 }, { x: 50, y: 50, z: 0 });
       s.selectTool('ruler');
       s.history.markSaved();
@@ -4322,7 +4318,7 @@ describe('EditSession ruler (#415)', () => {
     });
 
     it('clears the marks on undo and redo, which can change the tracks they landed on', async () => {
-      const s = ruler();
+      const s = await ruler();
       s.selectTool('track');
       await s.click({ x: 100, y: 1000 }, SCALE);
       await s.click({ x: 900, y: 1000 }, SCALE);
@@ -4347,32 +4343,32 @@ describe('EditSession ruler (#415)', () => {
 describe('EditSession checked points (#438)', () => {
   /** The checked points of an image, by filename; the first image by default. */
   function checked(s: EditSession, filename?: string): Point[] | undefined {
-    const images = s.archive.getManifest().images;
+    const images = s.archive.getImages();
     return (filename ? images.find(image => image.filename === filename) : images[0])!.checked;
   }
 
   it('adds a checked point to the image on screen as one entry, which undo and redo take back and restore', async () => {
-    const s = session({ images: ['img1.jpg', 'img2.jpg'], view: 'label' });
-    s.selectImage('img2.jpg');
+    const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], view: 'label' });
+    s.selectImage('images/img2.jpg');
 
     await s.addCheckedPoint({ x: 250, y: 300 });
     await s.addCheckedPoint({ x: 700, y: 500 });
 
-    expect(checked(s, 'img2.jpg')).toEqual([
+    expect(checked(s, 'images/img2.jpg')).toEqual([
       { x: 250, y: 300 },
       { x: 700, y: 500 },
     ]);
-    expect(checked(s, 'img1.jpg')).toBeUndefined();
+    expect(checked(s, 'frame1.jpg')).toBeUndefined();
     expect(s.history.size).toBe(2);
-    expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img2.jpg' });
+    expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'images/img2.jpg' });
 
     await s.undo();
-    expect(checked(s, 'img2.jpg')).toEqual([{ x: 250, y: 300 }]);
+    expect(checked(s, 'images/img2.jpg')).toEqual([{ x: 250, y: 300 }]);
     await s.undo();
-    expect(checked(s, 'img2.jpg')).toBeUndefined();
+    expect(checked(s, 'images/img2.jpg')).toBeUndefined();
     await s.redo();
     await s.redo();
-    expect(checked(s, 'img2.jpg')).toEqual([
+    expect(checked(s, 'images/img2.jpg')).toEqual([
       { x: 250, y: 300 },
       { x: 700, y: 500 },
     ]);
@@ -4380,7 +4376,7 @@ describe('EditSession checked points (#438)', () => {
 
   it('moves a point outside the image to the nearest point of the image', async () => {
     // The image is 2000 by 2000.
-    const s = session();
+    const s = await session();
 
     await s.addCheckedPoint({ x: -5, y: 2100 });
     await s.addCheckedPoint({ x: 2000.5, y: 700 });
@@ -4392,7 +4388,7 @@ describe('EditSession checked points (#438)', () => {
   });
 
   it('removes the checked point at a pixel as one entry, which undo restores', async () => {
-    const s = session();
+    const s = await session();
     await s.addCheckedPoint({ x: 250, y: 300 });
     await s.addCheckedPoint({ x: 700, y: 500 });
 
@@ -4414,7 +4410,7 @@ describe('EditSession checked points (#438)', () => {
   });
 
   it('writes nothing for a pixel with no checked point', async () => {
-    const s = session();
+    const s = await session();
     await s.addCheckedPoint({ x: 250, y: 300 });
 
     await s.removeCheckedPoint({ x: 251, y: 300 });
@@ -4424,7 +4420,7 @@ describe('EditSession checked points (#438)', () => {
   });
 
   it('names a checked point under the pointer for the menu while they are shown, and delete removes it', async () => {
-    const s = session();
+    const s = await session();
     await s.addCheckedPoint({ x: 250, y: 300 });
 
     expect(s.rightClick({ x: 260, y: 300 }, SCALE, true)).toEqual({
@@ -4445,7 +4441,7 @@ describe('EditSession checked points (#438)', () => {
     const OFF = { x: 250, y: 300 };
 
     async function withPoints(...at: Point[]): Promise<EditSession> {
-      const s = session({ tool: 'car' });
+      const s = await session({ tool: 'car' });
       for (const p of at) await s.addCheckedPoint(p);
       return s;
     }
@@ -4545,7 +4541,7 @@ describe('EditSession checked points (#438)', () => {
   });
 
   it('keeps every point through a track edit', async () => {
-    const s = session({ tool: 'track' });
+    const s = await session({ tool: 'track' });
     const onTrack = { x: 250, y: 100 };
     const onNewTrack = { x: 500, y: 1000 };
     await s.addCheckedPoint(onTrack);
@@ -4561,14 +4557,14 @@ describe('EditSession checked points (#438)', () => {
   });
 
   it('round-trips through a save and reopen, and writes an image with none without the key', async () => {
-    const s = session({ images: ['img1.jpg', 'img2.jpg', 'img3.jpg'] });
+    const s = await session({ images: ['frame1.jpg', 'images/img2.jpg', 'images/img3.jpg'] });
     await s.addCheckedPoint({ x: 250, y: 300 });
     await s.addCheckedPoint({ x: 700.5, y: 500.25 });
-    s.selectImage('img3.jpg');
+    s.selectImage('images/img3.jpg');
     await s.addCheckedPoint({ x: 10, y: 10 });
     await s.removeCheckedPoint({ x: 10, y: 10 });
 
-    const images = (await R49Archive.load(await s.archive.export())).getManifest().images;
+    const images = (await reopen(s.archive)).getImages();
 
     expect(images[0].checked).toEqual([
       { x: 250, y: 300 },

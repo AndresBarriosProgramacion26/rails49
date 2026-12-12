@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fixture, html } from '@open-wc/testing';
-import { R49Archive } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive, type ManifestData } from '@rails49/r49';
+import { archiveOf } from './archiveFixture.js';
 import type { Point } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
 import { readPredictions, readScoredPositions } from '../src/findingsFiles.js';
@@ -50,7 +51,7 @@ function predictionsFile(commit: string | null = COMMIT) {
     confidence_floor: 0.05,
     images: [
       entry('archive', 'a.jpg', [box(0, 300, 0.6)]),
-      entry('archive', 'b.jpg', [box(0, 300, 0.9), box(1000, 1300, 0.3)]),
+      entry('archive', 'images/b.jpg', [box(0, 300, 0.9), box(1000, 1300, 0.3)]),
       entry('other', 'a.jpg', [box(0, 300, 0.9)]),
       entry('other', 'z.jpg', []),
     ],
@@ -84,8 +85,8 @@ function scoredPositionsFile(commit: string | null = null, falseOccupied = 0.95)
     threshold: 0.5,
     patch: { across_g: 3, along_g: 6 },
     images: [
-      entry('archive', 'c.jpg', [9, 10, 11, 12, 13], [0.1, falseOccupied, 0.8, 0.7, 0.2]),
-      entry('other', 'c.jpg', [10], [0.9]),
+      entry('archive', 'images/c.jpg', [9, 10, 11, 12, 13], [0.1, falseOccupied, 0.8, 0.7, 0.2]),
+      entry('other', 'images/c.jpg', [10], [0.9]),
     ],
   });
 }
@@ -95,10 +96,10 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('rr-editor-view with a predictions file (#439)', () => {
   let archive: R49Archive;
 
-  beforeEach(() => {
-    archive = new R49Archive();
-    archive.setManifest({
-      version: 4,
+  /** The calibrated test layout, whose reference image is `reference`. */
+  function manifestOf(reference: string): ManifestData {
+    return {
+      version: MANIFEST_VERSION,
       id: 'archive',
       layout: {
         name: 'Test',
@@ -109,16 +110,21 @@ describe('rr-editor-view with a predictions file (#439)', () => {
             { px: { x: 100, y: 0 }, world: { x: 10, y: 0, z: 0 } },
           ],
         },
-        sensors: [],
         tracks: [{ nodes: [{ x: -1000, y: 500, heading: 0 }, { x: 5000, y: 500, heading: 0 }] }],
       },
       camera: { resolution: { width: 4000, height: 1000 } },
-      images: ['a.jpg', 'b.jpg', 'c.jpg'].map(filename => ({
-        filename,
-        labeled_complete: true,
-        labels: [],
-      })),
-    });
+      reference,
+    };
+  }
+
+  /** An archive of `images`, each labeled complete, the first its reference image. */
+  async function archiveOfImages(images: readonly string[]): Promise<R49Archive> {
+    const labels = Object.fromEntries(images.map(filename => [filename, { labeled_complete: true }]));
+    return await archiveOf({ manifest: manifestOf(images[0]), images, labels });
+  }
+
+  beforeEach(async () => {
+    archive = await archiveOfImages(['a.jpg', 'images/b.jpg', 'images/c.jpg']);
     vi.spyOn(archive, 'getImage').mockResolvedValue(new Uint8Array());
     global.URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-url');
     global.URL.revokeObjectURL = vi.fn();
@@ -189,7 +195,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
     await open(el, predictionsFile());
 
-    expect(el.session!.image?.filename).to.equal('b.jpg');
+    expect(el.session!.image?.filename).to.equal('images/b.jpg');
     const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
     expect(viewer.zoom).to.not.equal(null);
     expect(viewer.zoom!.x).to.equal(0);
@@ -202,7 +208,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     await open(el, predictionsFile());
 
     await stepOn(el);
-    expect(el.session!.image?.filename).to.equal('b.jpg');
+    expect(el.session!.image?.filename).to.equal('images/b.jpg');
     expect(queueOf(el)!.finding?.score).to.equal(0.3);
     expect(queueOf(el)!.position).to.equal(2);
 
@@ -212,7 +218,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queueOf(el)!.canNext).to.be.false;
 
     await stepOn(el, -1);
-    expect(el.session!.image?.filename).to.equal('b.jpg');
+    expect(el.session!.image?.filename).to.equal('images/b.jpg');
     expect(queueOf(el)!.finding?.score).to.equal(0.3);
   });
 
@@ -285,7 +291,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
     await open(el, scoredPositionsFile(), 'scoredPositions');
 
-    expect(el.session!.image?.filename).to.equal('c.jpg');
+    expect(el.session!.image?.filename).to.equal('images/c.jpg');
     const queue = queueOf(el)!;
     expect(queue.finding?.kind).to.equal('false-occupied');
     expect(queue.finding?.score).to.equal(0.95);
@@ -347,7 +353,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
      * and a car between them from x 300 to 400.
      */
     async function mountTwoStretches() {
-      archive.getManifest().images[2].labels = [
+      archive.getImages()[2].labels = [
         {
           id: 'C1abcdefghi',
           class: 'stock',
@@ -430,23 +436,21 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     await stepOn(el);
     expect(el.session!.image?.filename).to.equal('a.jpg');
 
-    // The same images, c.jpg first, which has no finding.
-    const replaced = new R49Archive();
-    const manifest = archive.getManifest();
-    replaced.setManifest({ ...manifest, images: [manifest.images[2], ...manifest.images.slice(0, 2)] });
+    // Another archive, whose first image, 0.jpg, has no finding.
+    const replaced = await archiveOfImages(['0.jpg', 'images/b.jpg', 'images/c.jpg']);
     vi.spyOn(replaced, 'getImage').mockResolvedValue(new Uint8Array());
     el.session = review(replaced);
     await el.updateComplete;
-    expect(el.session.image?.filename).to.equal('c.jpg');
+    expect(el.session.image?.filename).to.equal('0.jpg');
 
     await stepOn(el);
 
-    expect(el.session.image?.filename).to.equal('b.jpg');
+    expect(el.session.image?.filename).to.equal('images/b.jpg');
   });
 
   describe('the label is right (#441)', () => {
     const checked = (el: RREditorView, filename: string) =>
-      el.session!.archive.getManifest().images.find(image => image.filename === filename)!.checked;
+      el.session!.archive.getImages().find(image => image.filename === filename)!.checked;
 
     async function press(el: RREditorView, key: string) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key }));
@@ -460,18 +464,18 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
       await press(el, 'c');
 
-      expect(checked(el, 'b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
       expect(el.session!.history.size).to.equal(1);
       const queue = queueOf(el)!;
       expect(queue.total).to.equal(2);
       expect(queue.hiddenByChecked).to.equal(1);
-      expect(el.session!.image?.filename).to.equal('b.jpg');
+      expect(el.session!.image?.filename).to.equal('images/b.jpg');
       expect(queue.finding?.score).to.equal(0.3);
 
       await el.session!.undo();
       await el.updateComplete;
 
-      expect(checked(el, 'b.jpg')).to.equal(undefined);
+      expect(checked(el, 'images/b.jpg')).to.equal(undefined);
       expect(queueOf(el)!.total).to.equal(3);
       expect(queueOf(el)!.hiddenByChecked).to.equal(0);
     });
@@ -483,7 +487,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
       await press(el, 'c');
 
-      expect(checked(el, 'b.jpg')).to.deep.equal([{ x: 1150, y: 500 }]);
+      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 1150, y: 500 }]);
       expect(el.session!.image?.filename).to.equal('a.jpg');
       expect(queueOf(el)!.finding?.score).to.equal(0.6);
     });
@@ -498,7 +502,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
       await press(el, 'c');
 
-      expect(el.session!.image?.filename).to.equal('c.jpg');
+      expect(el.session!.image?.filename).to.equal('images/c.jpg');
       expect(queueOf(el)!.finding?.kind).to.equal('false-occupied');
     });
 
@@ -509,12 +513,12 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true }));
       await flush();
 
-      expect(checked(el, 'b.jpg')).to.equal(undefined);
+      expect(checked(el, 'images/b.jpg')).to.equal(undefined);
     });
 
     it('draws the checked points while a findings file is open, and not otherwise', async () => {
       const el = await mount();
-      el.session!.selectImage('b.jpg');
+      el.session!.selectImage('images/b.jpg');
       await el.session!.addCheckedPoint({ x: 2000, y: 100 });
       await el.updateComplete;
       const viewer = () => el.shadowRoot!.querySelector('rr-viewer')!;
@@ -522,7 +526,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
       await open(el, predictionsFile());
 
-      expect(el.session!.image?.filename).to.equal('b.jpg');
+      expect(el.session!.image?.filename).to.equal('images/b.jpg');
       expect(viewer().checkedPoints).to.deep.equal([{ x: 2000, y: 100 }]);
     });
 
@@ -554,7 +558,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       await flush();
       await el.updateComplete;
 
-      expect(checked(el, 'b.jpg')).to.equal(undefined);
+      expect(checked(el, 'images/b.jpg')).to.equal(undefined);
       expect(queueOf(el)!.total).to.equal(3);
       expect(queueOf(el)!.hiddenByChecked).to.equal(0);
     });

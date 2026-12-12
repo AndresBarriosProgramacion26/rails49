@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import type { ManifestData } from '@rails49/r49';
 import { occupancyService } from '../src/occupancyService.js';
 import { LATEST_TIMEOUT_MS } from '../src/liveContract.js';
 import type { SourceFrame } from '../src/liveSources.js';
@@ -36,10 +37,18 @@ const DETECTION = {
   confidence: 0.84,
 };
 
-/** A v4 manifest the service would answer with, with `x` for the first sensor. */
-function manifest(x = 10) {
+/** An archive the service would serve: its manifest, and its sensors with `x` for the first. */
+function served(x = 10) {
+  return { manifest: manifest(), sensors: [
+    { id: SENSOR_A, x, y: 20 },
+    { id: SENSOR_B, x: 60, y: 70 },
+  ] };
+}
+
+/** A version 5 manifest the service would answer with. */
+function manifest(): ManifestData {
   return {
-    version: 4,
+    version: 5,
     id: 'archive',
     layout: {
       name: 'Served Layout',
@@ -51,13 +60,9 @@ function manifest(x = 10) {
           { px: { x: 100, y: 0 }, world: { x: 10, y: 0, z: 0 } },
         ],
       },
-      sensors: [
-        { id: SENSOR_A, x, y: 20 },
-        { id: SENSOR_B, x: 60, y: 70 },
-      ],
     },
     camera: { resolution: { width: 640, height: 480 } },
-    images: [],
+    reference: 'ref.jpg',
   };
 }
 
@@ -139,7 +144,10 @@ class FakeEventSource {
 describe('occupancyService', () => {
   let answers: Response[];
   let asked: string[];
-  let manifests: unknown[];
+  /** What each read of the manifest answers: an archive {@link served}, or a `Response`. */
+  let manifests: (ReturnType<typeof served> | Response)[];
+  /** The archive the last read of the manifest served, whose sensors the sensors file answers. */
+  let last: ReturnType<typeof served>;
   let created: string[];
   let revoked: string[];
   let decodes: { resolve: () => void }[];
@@ -158,12 +166,15 @@ describe('occupancyService', () => {
       'fetch',
       vi.fn(async (url: string, init?: { signal?: AbortSignal }) => {
         asked.push(url);
+        if (url === `${BASE}/archive/sensors.json`) return jsonAnswer({ sensors: last.sensors });
         if (url.startsWith(`${BASE}/archive/`)) {
-          if (manifests.length === 0) manifests.push(manifest());
+          if (manifests.length === 0) manifests.push(served());
           // The last one queued repeats, as a service answering the same
           // manifest over and over would.
-          const next = manifests.length > 1 ? manifests.shift() : manifests[0];
-          return next instanceof Response ? next.clone() : jsonAnswer(next);
+          const next = manifests.length > 1 ? manifests.shift()! : manifests[0];
+          if (next instanceof Response) return next.clone();
+          last = next;
+          return jsonAnswer(next.manifest);
         }
         const answer = answers.length > 1 ? answers.shift()! : answers[0];
         if (answer === undefined) {
@@ -227,7 +238,7 @@ describe('occupancyService', () => {
       expect(error).to.be.null;
       expect(asked[0]).toBe('/live/archive/manifest.json');
       expect(source.layout).toEqual({
-        sensors: manifest().layout.sensors,
+        sensors: served().sensors,
         resolution: { width: 640, height: 480 },
         dpt: DPT,
         tracks: [],
@@ -616,7 +627,7 @@ describe('occupancyService', () => {
     it('re-reads the manifest on every connect after the first', async () => {
       // occupancy-service#7 drops every event client after a save, so a
       // connect is the full list of sensors.
-      manifests = [manifest(10), manifest(77)];
+      manifests = [served(10), served(77)];
       const { source } = await opened([multipartAnswer(payload())]);
 
       expect(source.layout!.sensors[0].x).toBe(10);
@@ -637,7 +648,7 @@ describe('occupancyService', () => {
       // 503. Skipping the first connect's read would leave the session holding
       // no manifest at all — answering no sensor, drawing none, and keeping the
       // notice — for the whole of its life, even once frames resumed.
-      manifests = [errorAnswer(503), manifest(42)];
+      manifests = [errorAnswer(503), served(42)];
       answers = [multipartAnswer(payload())];
       const source = occupancyService(BASE);
 
@@ -655,7 +666,7 @@ describe('occupancyService', () => {
     });
 
     it('keeps the manifest it holds when a re-read fails', async () => {
-      manifests = [manifest(10), errorAnswer(503)];
+      manifests = [served(10), errorAnswer(503)];
       const { source } = await opened([multipartAnswer(payload())]);
 
       FakeEventSource.opened[0].connect();
@@ -857,9 +868,24 @@ describe('occupancyService', () => {
       source.close();
     });
 
+    it('holds no sensors where the sensors file answers 404', async () => {
+      vi.mocked(fetch).mockImplementation(async (url: string | URL | Request) => {
+        asked.push(String(url));
+        if (String(url) === `${BASE}/archive/sensors.json`) return new Response(null, { status: 404 });
+        if (String(url).startsWith(`${BASE}/archive/`)) return jsonAnswer(manifest());
+        return multipartAnswer(payload());
+      });
+      const source = occupancyService(BASE);
+
+      expect(await source.open()).to.be.null;
+      expect(asked).toContain(`${BASE}/archive/sensors.json`);
+      expect(source.layout!.sensors).toEqual([]);
+      source.close();
+    });
+
     it('holds the manifest\'s tracks in its layout', async () => {
       const track = { nodes: [{ x: 0, y: 0, heading: 0 }, { x: 50, y: 0, heading: 0 }] };
-      manifests = [{ ...manifest(), layout: { ...manifest().layout, tracks: [track] } }];
+      manifests = [{ ...served(), manifest: { ...manifest(), layout: { ...manifest().layout, tracks: [track] } } }];
       const { source } = await opened();
 
       expect(source.layout!.tracks).toEqual([track]);

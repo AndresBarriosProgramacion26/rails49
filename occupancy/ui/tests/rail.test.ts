@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
-import { R49Archive } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive } from '@rails49/r49';
+import { archiveOf } from './archiveFixture.js';
 import type { LookCommand, LookView } from '@rails49/look';
 import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
@@ -16,20 +17,19 @@ import { GATE_REASON } from '../src/tools.js';
 
 let archive: R49Archive;
 
-beforeEach(() => {
+beforeEach(async () => {
   // The service check at page start never answers, so the archive each test
   // opens is the page's.
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
-  archive = new R49Archive();
-  archive.setManifest({
-    version: 4,
-    id: 'archive',
-    layout: { name: 'Test', scale: 'N', calibration: { points: [] }, sensors: [] },
-    camera: { resolution: { width: 1920, height: 1080 } },
-    images: [
-      { filename: 'img1.jpg', labeled_complete: false, labels: [] },
-      { filename: 'img2.jpg', labeled_complete: false, labels: [] },
-    ],
+  archive = await archiveOf({
+    manifest: {
+      version: MANIFEST_VERSION,
+      id: 'archive',
+      layout: { name: 'Test', scale: 'N', calibration: { points: [] } },
+      camera: { resolution: { width: 1920, height: 1080 } },
+      reference: 'frame1.jpg',
+    },
+    images: ['frame1.jpg', 'images/img2.jpg'],
   });
   vi.spyOn(archive, 'getImage').mockResolvedValue(new Uint8Array());
 });
@@ -135,8 +135,8 @@ describe('History', () => {
   async function mountWithEdit() {
     const el = await mount(archive, 'label');
     const history = (el as any)._session.history as EditHistory;
-    await history.record('place car', { kind: 'image', filename: 'img2.jpg' }, () => {
-      archive.getManifest().images[1].labels = [
+    await history.record('place car', { kind: 'image', filename: 'images/img2.jpg' }, () => {
+      archive.getImages()[1].labels = [
         { id: 'car-a', class: 'stock', provenance: 'human', p0: { x: 10, y: 10 }, p1: { x: 200, y: 10 } },
       ];
     });
@@ -163,12 +163,12 @@ describe('History', () => {
   it('names the image when the undo would land on another one', async () => {
     const { el } = await mountWithEdit();
     expect(command(el, 'edit-undo').disabled).toBe(false);
-    expect(command(el, 'edit-undo').label).toBe('Undo place car — img2.jpg');
+    expect(command(el, 'edit-undo').label).toBe('Undo place car — images/img2.jpg');
   });
 
   it('says only the edit when it lands on the image on screen', async () => {
     const { el } = await mountWithEdit();
-    (el as any)._session.selectImage('img2.jpg');
+    (el as any)._session.selectImage('images/img2.jpg');
     await settle(el);
 
     expect(command(el, 'edit-undo').label).toBe('Undo place car');

@@ -4,10 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
-import { R49Archive, getDPT, type ManifestData } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
+import { archiveOf as fixtureArchive } from './archiveFixture.js';
+import { jsonBytes, serveArchive, textOf, type StandIn } from './serviceStandIn.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
 import type { EditHistory } from '../src/history.js';
-import type { ServiceBinding } from '../src/persistence.js';
+import type { ServiceFiles } from '../src/serviceArchive.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 import { jpeg } from './jpegFixture.js';
@@ -15,7 +17,6 @@ import type { LookCommand, LookView } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
 import {
   AUTOSAVE_MS,
-  LOST_EDIT_MESSAGE,
   NO_FRAME_MESSAGE,
   NO_RAILROAD_MESSAGE,
   NO_SERVICE_MESSAGE,
@@ -31,15 +32,17 @@ global.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof
 describe('rr-app', () => {
   let archive: R49Archive;
 
-  beforeEach(() => {
-    archive = new R49Archive();
-    archive.setManifest({
-      version: 4,
-      id: 'archive',
-      layout: { name: 'Test', scale: 'N', calibration: { points: [] }, sensors: [] },
-      camera: { resolution: { width: 1920, height: 1080 } },
-      images: []
-    });
+  /** A version 5 manifest whose reference image is `frame1.jpg`. */
+  const testManifest = (): ManifestData => ({
+    version: MANIFEST_VERSION,
+    id: 'archive',
+    layout: { name: 'Test', scale: 'N', calibration: { points: [] } },
+    camera: { resolution: { width: 1920, height: 1080 } },
+    reference: 'frame1.jpg',
+  });
+
+  beforeEach(async () => {
+    archive = await fixtureArchive({ manifest: testManifest(), images: ['frame1.jpg'] });
     vi.spyOn(window, 'alert').mockImplementation(() => {});
   });
 
@@ -234,22 +237,13 @@ describe('rr-app', () => {
   describe('undo and redo', () => {
     /** An app on an archive of two images, showing the first, with a car placed on the second. */
     async function mountWithEdit() {
-      archive.setManifest({
-        version: 4,
-        id: 'archive',
-        layout: { name: 'Test', scale: 'N', calibration: { points: [] }, sensors: [] },
-        camera: { resolution: { width: 1920, height: 1080 } },
-        images: [
-          { filename: 'img1.jpg', labeled_complete: false, labels: [] },
-          { filename: 'img2.jpg', labeled_complete: false, labels: [] },
-        ],
-      });
+      archive = await fixtureArchive({ manifest: testManifest(), images: ['frame1.jpg', 'images/img2.jpg'] });
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
       (el as any)._viewMode = 'label';
       (el as any)._open(archive);
       const history = (el as any)._session.history as EditHistory;
-      await history.record('place car', { kind: 'image', filename: 'img2.jpg' }, () => {
-        archive.getManifest().images[1].labels = [
+      await history.record('place car', { kind: 'image', filename: 'images/img2.jpg' }, () => {
+        archive.getImages()[1].labels = [
           {
             id: 'car-a',
             class: 'stock',
@@ -275,7 +269,7 @@ describe('rr-app', () => {
       await (el as any)._undo();
       await view.updateComplete;
 
-      expect(archive.getManifest().images[1].labels).toEqual([]);
+      expect(archive.getImages()[1].labels).toEqual([]);
       expect(history.canRedo).toBe(true);
       expect(selectedIndex(view)).toBe(1);
     });
@@ -499,32 +493,27 @@ describe('rr-app', () => {
       vi.unstubAllGlobals();
     });
 
-    /** The manifest the service serves. One test gives it an image to delete. */
-    let served: {
-      version: number;
-      id: string;
-      layout: unknown;
-      camera: unknown;
-      images: { filename: string; labeled_complete: boolean; labels: [] }[];
-    };
+    /** The manifest the service serves, whose reference image is `ref.jpg`. */
+    let served: ManifestData;
+    /** The images under `images/` the service serves besides the reference image. */
+    let servedImages: string[];
     beforeEach(() => {
       served = {
-        version: 4,
+        version: MANIFEST_VERSION,
         id: 'archive',
-        layout: { name: 'Served', scale: 'N', calibration: { points: [] }, sensors: [] },
+        layout: { name: 'Served', scale: 'N', calibration: { points: [] } },
         camera: { resolution: { width: 640, height: 480 } },
-        images: [],
+        reference: 'ref.jpg',
       };
+      servedImages = [];
     });
 
-    /**
-     * Every request the page made, as `<METHOD> <path>`, in order.
-     *
-     * The path rather than the URL: the check and the writes are
-     * origin-relative, and `R49Archive.load` is given the absolute base
-     * `archiveBase()` resolves. Both reach the same path.
-     */
+    /** Every request the page made, as `<METHOD> <path>`, in order. */
     let seen: string[];
+    /** The service's archive routes, as `LIVE.md` gives them. */
+    let standIn: StandIn;
+    /** The stand-in's own `fetch`, under the stub a test puts in front of it. */
+    let standInFetch: typeof fetch;
 
     /**
      * How the stand-in answers `POST /live/align`, given the body it was sent.
@@ -536,38 +525,64 @@ describe('rr-app', () => {
       align = body => new Response(body, { headers: { 'content-type': 'image/jpeg' } });
     });
 
+    /** What a test answers a request with in place of the stand-in, or undefined to leave it to the stand-in. */
+    type Answer = (key: string, init?: RequestInit) => Response | Error | undefined | Promise<Response | undefined>;
+
     /**
-     * Answer the manifest path with `manifest` and hold every `latest` open.
+     * Serve `files`, or no archive where it is undefined, through the stand-in,
+     * with `answer` first in line, and every `latest` from `latest`.
      *
-     * Holding rather than answering keeps the loop parked on its first request:
-     * what these tests are about is whether the page found a service and what it
-     * opened, not what it does with its frames.
-     *
-     * `manifest` is called per request, so a test can answer the `ETag` read and
-     * the load that follows it differently — which is how the two reads are told
-     * apart at all. Writes answer 204 unless `write` says otherwise.
+     * By default `latest` is held open: what most of these tests are about is
+     * whether the page found a service and what it opened, not what it does
+     * with its frames.
      */
-    function serve(
-      manifest: () => Response | Error,
-      write: (key: string) => Response | Promise<Response> = () => new Response(null, { status: 204, headers: { etag: '"v2"' } })
+    function standInFor(
+      files: Map<string, Uint8Array> | undefined,
+      answer: Answer = () => undefined,
+      latest: () => Promise<Response> = () => new Promise<Response>(() => {}),
+      railroad?: string
     ) {
       seen = [];
-      global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
-        const key = `${init?.method ?? 'GET'} ${new URL(String(url), window.location.href).pathname}`;
-        seen.push(key);
-        if (key === 'POST /live/align') return align(init!.body as Blob);
-        if (init?.method !== undefined) return await write(key);
-        if (String(url).includes('manifest.json')) {
-          const answer = manifest();
-          if (answer instanceof Error) throw answer;
-          return answer;
-        }
-        // Any other file of the archive: bytes, as the service serves an image.
-        if (String(url).includes('/archive/')) {
-          return new Response(new Uint8Array([1, 2, 3]) as unknown as BodyInit);
-        }
-        return new Promise<Response>(() => {});
-      }) as unknown as typeof fetch;
+      standIn = serveArchive(files, railroad === undefined ? {} : { railroad });
+      standInFetch = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          const key = `${init?.method ?? 'GET'} ${new URL(String(url), window.location.href).pathname}`;
+          seen.push(key);
+          if (key === 'POST /live/align') return align(init!.body as Blob);
+          const canned = await answer(key, init);
+          if (canned instanceof Error) throw canned;
+          if (canned) return canned;
+          if (String(url).includes('/latest')) return await latest();
+          if (String(url).includes('/archive')) return await standInFetch(url, init);
+          return new Promise<Response>(() => {});
+        })
+      );
+    }
+
+    /** The served archive's files: the manifest, the reference image and each of {@link servedImages}. */
+    function servedFiles(): Map<string, Uint8Array> {
+      return new Map([
+        ['manifest.json', jsonBytes(served)],
+        ['ref.jpg', new Uint8Array([1, 2, 3])],
+        ...servedImages.map(name => [name, new Uint8Array([4, 5, 6])] as [string, Uint8Array]),
+      ]);
+    }
+
+    /**
+     * The served archive, with `manifest` answering each read of the manifest
+     * where given, and `write` each write where it answers one.
+     */
+    function serve(
+      manifest?: () => Response | Error,
+      write: (key: string) => Response | undefined | Promise<Response | undefined> = () => undefined
+    ) {
+      standInFor(servedFiles(), key => {
+        if (manifest && key === 'GET /live/archive/manifest.json') return manifest();
+        if (!key.startsWith('GET ')) return write(key);
+        return undefined;
+      });
     }
 
     const jsonManifest = (etag?: string) =>
@@ -575,8 +590,8 @@ describe('rr-app', () => {
         headers: { 'content-type': 'application/json', ...(etag === undefined ? {} : { etag }) },
       });
 
-    /** A service serving a writable archive: both reads carry the same version. */
-    const writable = () => serve(() => jsonManifest('"v1"'));
+    /** A service serving a writable archive. */
+    const writable = () => serve();
 
     /** Mount, let the check settle, and hand back the app and its toasts. */
     async function mounted(view = 'setup') {
@@ -593,8 +608,7 @@ describe('rr-app', () => {
       return el.updateComplete.then(() => el.shadowRoot!.querySelector('rr-live-view'));
     };
 
-    const binding = (el: RRApp) =>
-      (el as unknown as { _binding: ServiceBinding | null })._binding;
+    const files = (el: RRApp) => (el as unknown as { _files: ServiceFiles | null })._files;
     const session = (el: RRApp) =>
       (el as unknown as { _session: { history: EditHistory; archive: R49Archive; editLayout(l: unknown): Promise<void> } | null })._session;
     const save = (el: RRApp) => (el as unknown as { _save(): Promise<void> })._save();
@@ -624,7 +638,9 @@ describe('rr-app', () => {
       const { el, notify } = await mounted();
 
       expect(session(el)).to.not.be.null;
-      expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
+      expect(files(el)!.etag).toBe(standIn.etag());
+      expect(files(el)!.creating).toBe(false);
+      expect(session(el)!.archive.getImages().map(image => image.filename)).toEqual(['ref.jpg']);
       expect(notify).toHaveBeenCalledWith(
         expect.stringContaining('occupancy service'),
         'success',
@@ -636,14 +652,14 @@ describe('rr-app', () => {
       );
     });
 
-    // A `.r49` zip on the service, or a folder it cannot write: it serves the
-    // manifest and no version to write against.
+    // A service that cannot write its archive serves the manifest and no
+    // version to write against.
     it('opens an archive with no ETag read-only', async () => {
       serve(() => jsonManifest());
       const { el } = await mounted();
 
       expect(session(el)).to.not.be.null;
-      expect(binding(el)).toEqual({ base: '/live', etag: null });
+      expect(files(el)!.etag).toBeNull();
       // Nothing writable is named in the band.
       expect(el.shadowRoot!.querySelector('look-reading')).to.be.null;
     });
@@ -657,11 +673,12 @@ describe('rr-app', () => {
       serve(() => jsonManifest(etags.shift() ?? '"v3"'));
       const { el } = await mounted();
 
-      expect(seen.filter(call => call.includes('/archive/'))).toEqual([
+      expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
         'GET /live/archive/manifest.json',
         'GET /live/archive/manifest.json',
       ]);
-      expect(binding(el)!.etag).toBe('"v1"');
+      expect(seen.indexOf('GET /live/archive/')).toBeGreaterThan(0);
+      expect(files(el)!.etag).toBe('"v1"');
     });
 
     const noService: [string, () => Response | Error][] = [
@@ -891,59 +908,40 @@ describe('rr-app', () => {
         Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
       });
 
-      /** The manifest the create sent, once one landed. The service serves it after. */
-      let created: ManifestData | null;
-      /** The headers of each create. */
-      let creates: Record<string, string>[];
-
       /**
-       * A service with no archive, answering the manifest with `body` until a
-       * create lands, and each `latest` with a frame unless `frame` is false.
-       * The create answers `create`; every other write 204 with `"v2"`.
+       * A service with no archive, whose 404 carries `body` until a create
+       * lands, and each `latest` with a frame unless `frame` is false. The
+       * manifest's create (`If-None-Match: *`) is answered by `create`, which
+       * may pass it on to the stand-in.
        */
       function serveNone(
         body: Record<string, unknown>,
-        { create = () => new Response(null, { status: 204, headers: { etag: '"v1"' } }), frame = true }:
-          { create?: () => Response | Promise<Response>; frame?: boolean } = {}
+        { create = forward => forward(), frame = true }:
+          { create?: (forward: () => Promise<Response>) => Promise<Response>; frame?: boolean } = {}
       ) {
-        created = null;
-        creates = [];
-        seen = [];
         let frameIds = 0;
-        global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
-          const key = `${init?.method ?? 'GET'} ${new URL(String(url), window.location.href).pathname}`;
-          seen.push(key);
-          if (key === 'PUT /live/archive.r49') {
-            creates.push(init!.headers as Record<string, string>);
-            const answer = await create();
-            if (answer.ok) {
-              const bytes = new Uint8Array(await (init!.body as Blob).arrayBuffer());
-              created = (await R49Archive.load(bytes)).getManifest();
+        standInFor(
+          undefined,
+          async (key, init) => {
+            if (key === 'GET /live/archive/manifest.json' && standIn.files.size === 0) {
+              return new Response(JSON.stringify(body), {
+                status: 404,
+                headers: { 'content-type': 'application/json' },
+              });
             }
-            return answer;
-          }
-          if (key === 'POST /live/align') return align(init!.body as Blob);
-          if (init?.method !== undefined) {
-            return new Response(null, { status: 204, headers: { etag: '"v2"' } });
-          }
-          if (String(url).includes('manifest.json')) {
-            return created
-              ? new Response(JSON.stringify(created), {
-                  headers: { 'content-type': 'application/json', etag: '"v1"' },
-                })
-              : new Response(JSON.stringify(body), {
-                  status: 404,
-                  headers: { 'content-type': 'application/json' },
-                });
-          }
-          if (String(url).includes('/latest')) {
+            const headers = (init?.headers ?? {}) as Record<string, string>;
+            if (key === 'PUT /live/archive/manifest.json' && headers['If-None-Match'] === '*') {
+              return await create(() => standInFetch('/live/archive/manifest.json', init));
+            }
+            return undefined;
+          },
+          async () => {
             await new Promise(resolve => setTimeout(resolve, 5));
             return frame
               ? multipartAnswer({ version: 1, frame_id: `f-${++frameIds}`, captured_at: '2026-11-12T10:00:00Z', l1: {} })
               : multipartAnswer({ version: 1, frame_id: null, captured_at: null, l1: {} }, null);
           }
-          return new Promise<Response>(() => {});
-        }) as unknown as typeof fetch;
+        );
       }
 
       const named = (railroad?: string | null) =>
@@ -951,7 +949,9 @@ describe('rr-app', () => {
 
       const settings = (el: RRApp) => el.shadowRoot!.querySelector('rr-settings-dialog') as RRSettingsDialog;
       const manifestOf = (el: RRApp) => session(el)!.archive.getManifest();
-      const writes = () => seen.filter(call => !call.startsWith('GET '));
+      const writes = () => seen.filter(call => !call.startsWith('GET ') && !call.startsWith('POST '));
+      /** The manifest on the service, once the create landed. */
+      const created = () => JSON.parse(textOf(standIn.files.get('manifest.json')!)) as ManifestData;
 
       /** Mounted, with the fresh archive open. */
       async function opened() {
@@ -979,13 +979,13 @@ describe('rr-app', () => {
         await vi.waitFor(() => expect(settings(el).open).toBe(false));
       }
 
-      /** A create that answers 204 with `"v1"` once `release` is called. */
+      /** A create the stand-in answers once `release` is called. */
       function heldCreate() {
         let release!: () => void;
         const held = new Promise<void>(resolve => (release = resolve));
         serveNone(
           { error: 'archive/none', railroad: 'Riverton' },
-          { create: async () => (await held, new Response(null, { status: 204, headers: { etag: '"v1"' } })) }
+          { create: async forward => (await held, await forward()) }
         );
         return () => release();
       }
@@ -999,8 +999,10 @@ describe('rr-app', () => {
         expect(manifest.id).to.be.a('string').and.not.be.empty;
         expect(manifest.layout.scale).toBe('N');
         expect(manifest.camera.resolution).toEqual({ width: 1280, height: 720 });
-        expect(manifest.images).toEqual([]);
-        expect(binding(el)).toEqual({ base: '/live', etag: null, create: true });
+        // The service's frame is the reference image.
+        expect(session(el)!.archive.getImages().map(image => image.filename)).toEqual([manifest.reference]);
+        expect(files(el)!.creating).toBe(true);
+        expect(files(el)!.etag).toBeNull();
         expect(settings(el).requiredMissing.map(r => r.field)).toEqual(['camera_height_mm']);
         expect(writes()).toEqual([]);
       });
@@ -1021,28 +1023,36 @@ describe('rr-app', () => {
         expect(settings(el).requiredMissing.map(r => r.field)).toEqual(['name', 'camera_height_mm']);
       });
 
-      it('creates it with one PUT archive.r49 when the settings dialog closes, then saves file by file', async () => {
+      it('creates it with the reference image and then the manifest when the settings dialog closes, then saves file by file', async () => {
         named('Riverton');
         const { el } = await opened();
         const fresh = session(el);
+        const reference = manifestOf(el).reference;
 
         await enterHeight(el);
         await closeDialog(el);
-        await vi.waitFor(() => expect(binding(el)!.etag).toBe('"v1"'));
+        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
 
-        expect(writes()).toEqual(['PUT /live/archive.r49']);
-        expect(creates[0]['If-None-Match']).toBe('*');
-        expect(created!.layout.name).toBe('Riverton');
-        expect(created!.layout.calibration.camera_height_mm).toBe(1150);
-        expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
-        // Reopened from the service, so the next save is #333's.
-        expect(session(el)).not.toBe(fresh);
+        expect(writes().slice(0, 2)).toEqual([`PUT /live/archive/${reference}`, 'PUT /live/archive/manifest.json']);
+        const creates = standIn.seen.filter(request => request.method === 'PUT').slice(0, 2);
+        for (const request of creates) {
+          expect(request.headers['If-None-Match']).toBe('*');
+          expect(request.headers['If-Match']).toBeUndefined();
+        }
+        expect(created().layout.name).toBe('Riverton');
+        expect(created().layout.calibration.camera_height_mm).toBe(1150);
+        expect(files(el)!.creating).toBe(false);
+        // The session goes on: nothing is reopened.
+        expect(session(el)).toBe(fresh);
         expect(session(el)!.history.isDirty).toBe(false);
 
+        const before = writes().length;
         await session(el)!.editLayout({ name: 'Riverton North', scale: 'N' });
         await save(el);
 
-        expect(writes()).toEqual(['PUT /live/archive.r49', 'PUT /live/archive/manifest.json']);
+        expect(writes().slice(before)).toEqual(['PUT /live/archive/manifest.json']);
+        expect(standIn.seen.at(-1)!.headers['If-Match']).toBeDefined();
+        expect(created().layout.name).toBe('Riverton North');
       });
 
       it('saves nothing while the settings dialog still asks for the camera height', async () => {
@@ -1056,7 +1066,7 @@ describe('rr-app', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
 
         expect(writes()).toEqual([]);
-        expect(binding(el)!.create).toBe(true);
+        expect(files(el)!.creating).toBe(true);
       });
 
       it('creates nothing while the dialog stays open, even after the autosave time', async () => {
@@ -1071,40 +1081,45 @@ describe('rr-app', () => {
         expect(writes()).toEqual([]);
       });
 
-      it('adds a frame captured while the create runs to the archive it reopens', async () => {
+      it('saves a frame captured while the create runs with the next save', async () => {
         const release = heldCreate();
-        const { el, notify } = await opened();
+        const { el } = await opened();
         await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
         await enterHeight(el);
         await closeDialog(el);
-        await vi.waitFor(() => expect(writes()).toEqual(['PUT /live/archive.r49']));
+        await vi.waitFor(() => expect(writes()).toContain('PUT /live/archive/manifest.json'));
 
         editor(el).dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await vi.waitFor(() => expect(session(el)!.archive.getImages()).toHaveLength(2));
         release();
+        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
+        await save(el);
 
-        await vi.waitFor(() => expect(manifestOf(el).images).toHaveLength(1));
-        expect(binding(el)!.etag).toBe('"v1"');
-        expect(notify).not.toHaveBeenCalledWith(LOST_EDIT_MESSAGE, expect.anything(), expect.anything(), expect.anything());
+        const captured = session(el)!.archive.getImages().find(image => image.filename.startsWith('images/'))!.filename;
+        expect(captured).to.match(/^images\/capture_/);
+        expect(standIn.files.has(captured)).toBe(true);
+        expect(session(el)!.history.isDirty).toBe(false);
       });
 
-      it('says so when an edit made while the create ran is not in the reopened archive', async () => {
+      it('saves an edit made while the create runs with the next save', async () => {
         const release = heldCreate();
-        const { el, notify } = await opened();
+        const { el } = await opened();
         await enterHeight(el);
         await closeDialog(el);
-        await vi.waitFor(() => expect(writes()).toEqual(['PUT /live/archive.r49']));
+        await vi.waitFor(() => expect(writes()).toContain('PUT /live/archive/manifest.json'));
 
         await session(el)!.editLayout({ name: 'Riverton North', scale: 'N' });
         release();
+        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
+        expect(session(el)!.history.isDirty).toBe(true);
+        await save(el);
 
-        await vi.waitFor(() =>
-          expect(notify).toHaveBeenCalledWith(LOST_EDIT_MESSAGE, 'warning', 'exclamation-triangle', Infinity)
-        );
+        expect(created().layout.name).toBe('Riverton North');
+        expect(session(el)!.history.isDirty).toBe(false);
       });
 
       it('says another page created it first, and reloads, on a 412', async () => {
-        serveNone({ error: 'archive/none', railroad: 'Riverton' }, { create: () => new Response(null, { status: 412 }) });
+        serveNone({ error: 'archive/none', railroad: 'Riverton' }, { create: async () => new Response(null, { status: 412 }) });
         const { el, notify } = await opened();
         const reload = vi
           .spyOn(el as unknown as { _reload(): void }, '_reload')
@@ -1127,7 +1142,7 @@ describe('rr-app', () => {
       it('quotes the rule of a 422, and stays fresh and dirty', async () => {
         serveNone(
           { error: 'archive/none', railroad: 'Riverton' },
-          { create: () => new Response(JSON.stringify({ error: 'images/missing' }), { status: 422, headers: { 'content-type': 'application/json' } }) }
+          { create: async () => new Response(JSON.stringify({ error: 'images/missing' }), { status: 422, headers: { 'content-type': 'application/json' } }) }
         );
         const { el, notify } = await opened();
         await enterHeight(el);
@@ -1140,7 +1155,7 @@ describe('rr-app', () => {
           'exclamation-diamond',
           Infinity
         );
-        expect(binding(el)!.create).toBe(true);
+        expect(files(el)!.creating).toBe(true);
         expect(session(el)!.history.isDirty).toBe(true);
       });
 
@@ -1151,7 +1166,7 @@ describe('rr-app', () => {
         await el.updateComplete;
 
         expect(session(el)).to.be.null;
-        expect(binding(el)).to.be.null;
+        expect(files(el)).to.be.null;
         expect(editor(el).shadowRoot!.querySelector('.placeholder')!.textContent!.trim()).toBe(
           NO_RAILROAD_MESSAGE
         );
@@ -1182,7 +1197,7 @@ describe('rr-app', () => {
         expect(seen).toContain('PUT /live/archive/manifest.json');
         expect(session(el)!.history.isDirty).toBe(false);
         // The new version, so the next save is not refused as stale.
-        expect(binding(el)!.etag).toBe('"v2"');
+        expect(files(el)!.etag).toBe(standIn.etag());
         // Quiet: it runs every few seconds while the person edits (#381).
         expect(notify).not.toHaveBeenCalledWith(
           'Saved to the occupancy service',
@@ -1191,7 +1206,7 @@ describe('rr-app', () => {
         );
       });
 
-      const refusals: [number, (key: string) => Response, RegExp][] = [
+      const refusals: [number, () => Response, RegExp][] = [
         [
           422,
           () =>
@@ -1207,14 +1222,15 @@ describe('rr-app', () => {
 
       for (const [status, answer, says] of refusals) {
         it(`leaves the archive dirty and bound to the service on a ${status}`, async () => {
-          serve(() => jsonManifest('"v1"'), answer);
+          serve(undefined, answer);
           const { el, notify } = await mounted();
+          const etag = files(el)!.etag;
           await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
 
           await save(el);
 
           expect(session(el)!.history.isDirty).toBe(true);
-          expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
+          expect(files(el)!.etag).toBe(etag);
           expect(notify).toHaveBeenCalledWith(
             expect.stringMatching(says),
             'danger',
@@ -1225,10 +1241,7 @@ describe('rr-app', () => {
       }
 
       it('reports a network failure as a failed save, dirty and still bound', async () => {
-        serve(
-          () => jsonManifest('"v1"'),
-          () => Promise.reject(new TypeError('Failed to fetch'))
-        );
+        serve(undefined, () => Promise.reject(new TypeError('Failed to fetch')));
         const { el, notify } = await mounted();
         vi.spyOn(console, 'error').mockImplementation(() => {});
         await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
@@ -1236,7 +1249,7 @@ describe('rr-app', () => {
         await save(el);
 
         expect(session(el)!.history.isDirty).toBe(true);
-        expect(binding(el)).to.not.be.null;
+        expect(files(el)).to.not.be.null;
         expect(notify).toHaveBeenCalledWith(
           expect.stringContaining('Save failed'),
           'danger',
@@ -1255,6 +1268,7 @@ describe('rr-app', () => {
           }
         );
         const { el } = await mounted();
+        await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
 
         const first = save(el);
         await save(el);
@@ -1286,28 +1300,22 @@ describe('rr-app', () => {
         expect(session(el)!.history.isDirty).toBe(true);
       });
 
-      // occupancy-service#7 accepts an orphan file, so a delete that did not
-      // land is a stray file on the service rather than a save that did not
-      // happen. The archive is what the manifest names.
+      // A delete that did not land is a stray file on the service rather than
+      // a save that did not happen.
       it('marks the archive saved when a DELETE fails', async () => {
-        served.images = [{ filename: 'img_1.jpg', labeled_complete: false, labels: [] }];
-        serve(() => jsonManifest('"v1"'), key =>
-          key.startsWith('DELETE')
-            ? new Response(null, { status: 405 })
-            : new Response(null, { status: 204, headers: { etag: '"v2"' } })
-        );
+        servedImages = ['images/img_1.jpg'];
+        serve(undefined, key => (key.startsWith('DELETE') ? new Response(null, { status: 405 }) : undefined));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const { el } = await mounted();
         await (
           el as unknown as { _session: { deleteImage(name: string): Promise<void> } }
-        )._session.deleteImage('img_1.jpg');
+        )._session.deleteImage('images/img_1.jpg');
         expect(session(el)!.history.isDirty).toBe(true);
 
         await save(el);
 
-        expect(seen).toContain('DELETE /live/archive/img_1.jpg');
+        expect(seen).toContain('DELETE /live/archive/images/img_1.jpg');
         expect(session(el)!.history.isDirty).toBe(false);
-        expect(binding(el)!.etag).toBe('"v2"');
       });
     });
 
@@ -1338,7 +1346,7 @@ describe('rr-app', () => {
        */
       function serveFrames({ readOnly = false, frame = true } = {}) {
         frames = 0;
-        serve(() => (readOnly ? jsonManifest() : jsonManifest('"v1"')));
+        serve(readOnly ? () => jsonManifest() : undefined);
         const manifests = global.fetch;
         global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
           if (!String(url).includes('/latest')) {
@@ -1360,7 +1368,8 @@ describe('rr-app', () => {
 
       const archiveOf = (el: RRApp) =>
         (el as unknown as { _session: { archive: R49Archive } })._session.archive;
-      const images = (el: RRApp) => archiveOf(el).getManifest().images;
+      /** The images added to the served archive, which holds only its reference image. */
+      const images = (el: RRApp) => archiveOf(el).getImages().filter(image => image.filename !== 'ref.jpg');
 
       /** The live view, mounted, with the frame it last rendered ready to add. */
       async function live(el: RRApp) {
@@ -1429,9 +1438,8 @@ describe('rr-app', () => {
         'The occupancy service could not line the frame up with the first image ' +
         '(too few usable blocks), so it was not added.';
 
-      // The stand-in's archive has no first image, and its align answers the
-      // frame unchanged, so the frame becomes the reference image (#410).
-      it('stores the frame the service sent, under a capture_ name, and says so', async () => {
+      // The stand-in's align answers the frame unchanged (#410).
+      it('stores the frame the service sent, under images/ with a capture_ name, and says so', async () => {
         serveFrames();
         const { el, notify } = await mounted();
         const view = await live(el);
@@ -1442,13 +1450,13 @@ describe('rr-app', () => {
         expect(seen).toContain('POST /live/align');
         expect(images(el)).toHaveLength(1);
         const { filename } = images(el)[0];
-        expect(filename).to.match(/^capture_[^.]+\.jpg$/);
+        expect(filename).to.match(/^images\/capture_[^.]+\.jpg$/);
         // The `frame` part byte for byte: this JPEG carries no orientation tag,
         // so preparing it changes nothing.
         expect(await archiveOf(el).getImage(filename)).toEqual(FRAME_BYTES);
         // One entry, and the archive is dirty until autosave writes it (#381).
         expect(session(el)!.history.isDirty).toBe(true);
-        expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+        expect(notify).toHaveBeenCalledWith(`Added ${filename.slice('images/'.length)}`, 'success', 'file-earmark-plus');
       });
 
       it('stores the frame on screen as POST /live/align answers it, as one history entry', async () => {
@@ -1467,7 +1475,7 @@ describe('rr-app', () => {
         const { filename } = images(el)[0];
         expect(await archiveOf(el).getImage(filename)).toEqual(ALIGNED_BYTES);
         expect(session(el)!.history.size).toBe(before + 1);
-        expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+        expect(notify).toHaveBeenCalledWith(`Added ${filename.slice('images/'.length)}`, 'success', 'file-earmark-plus');
       });
 
       it('adds nothing when POST /live/align refuses the frame, and says why', async () => {
@@ -1550,7 +1558,7 @@ describe('rr-app', () => {
       it('adds nothing on a read-only service, and says why', async () => {
         serveFrames({ readOnly: true });
         const { el, notify } = await mounted();
-        expect(binding(el)).toEqual({ base: '/live', etag: null });
+        expect(files(el)!.etag).toBeNull();
         const view = await live(el);
 
         freeze(view)!.click();
@@ -1594,10 +1602,10 @@ describe('rr-app', () => {
 
           expect(images(el)).toHaveLength(2);
           const [first, second] = images(el).map(image => image.filename);
-          expect(first).to.match(/^capture_[^.]+\.jpg$/);
+          expect(first).to.match(/^images\/capture_[^.]+\.jpg$/);
           expect(second).not.toBe(first);
           expect(await archiveOf(el).getImage(first)).toEqual(FRAME_BYTES);
-          expect(notify).toHaveBeenCalledWith(`Added ${first}`, 'success', 'file-earmark-plus');
+          expect(notify).toHaveBeenCalledWith(`Added ${first.slice('images/'.length)}`, 'success', 'file-earmark-plus');
         });
 
         it('stores the next frame as POST /live/align answers it, as one history entry', async () => {
@@ -1616,7 +1624,7 @@ describe('rr-app', () => {
           const { filename } = images(el)[0];
           expect(await archiveOf(el).getImage(filename)).toEqual(ALIGNED_BYTES);
           expect(session(el)!.history.size).toBe(before + 1);
-          expect(notify).toHaveBeenCalledWith(`Added ${filename}`, 'success', 'file-earmark-plus');
+          expect(notify).toHaveBeenCalledWith(`Added ${filename.slice('images/'.length)}`, 'success', 'file-earmark-plus');
         });
 
         it('adds nothing when POST /live/align refuses the frame, and says why', async () => {

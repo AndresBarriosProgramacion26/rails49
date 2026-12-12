@@ -263,6 +263,9 @@ export async function findService(base: string = LIVE_BASE): Promise<FoundServic
 /** The name the manifest is stored under inside an archive. */
 export const MANIFEST_NAME = 'manifest.json';
 
+/** The name the sensors file is stored under inside an archive. */
+export const SENSORS_NAME = 'sensors.json';
+
 /** Where the service's manifest lives. */
 export function manifestUrl(base: string = LIVE_BASE): string {
   return archiveFileUrl(base, MANIFEST_NAME);
@@ -276,25 +279,11 @@ export function manifestUrl(base: string = LIVE_BASE): string {
  * holding a `/` keeps its separators: the archive's own paths are relative, and
  * encoding those would ask for a file whose name contains a slash.
  *
- * `@rails49/r49` addresses the same files the same way when it reads them from
- * {@link archiveBase}; this is what writes to them.
+ * `serviceArchive.ts` reads and writes the archive's files here.
  */
 export function archiveFileUrl(base: string, name: string): string {
   const path = name.split('/').map(encodeURIComponent).join('/');
   return `${base}/archive/${path}`;
-}
-
-/**
- * The archive's base, **absolute**, for `R49Archive.load` (#333).
- *
- * `load` takes an `http` or `https` base and reads `<base>/manifest.json` and
- * `<base>/<filename>` under it, so the contract's origin-relative path has to
- * be resolved against this page — and this file is where a path of the
- * contract is named. Still this origin (ADR 0006): {@link LIVE_BASE} starts at
- * the root, so all the resolution supplies is the scheme and the host.
- */
-export function archiveBase(base: string = LIVE_BASE): string {
-  return new URL(`${base}/archive`, window.location.href).href;
 }
 
 /** The `ETag` an answer carries, or `null` where it carries none. */
@@ -310,47 +299,6 @@ export const SAVE_STALE = 412;
 
 /** The service refused the save on a rule of its own, which it states in `error`. */
 export const SAVE_REFUSED = 422;
-
-/**
- * `PUT <base>/archive/<name>`, with `etag` in `If-Match`.
- *
- * The body is a `Blob` rather than a stream so the request carries a
- * `Content-Length`: a service following `LIVE.md` answers 411 without one.
- */
-export function putArchiveFile(
-  base: string,
-  name: string,
-  etag: string,
-  body: Blob
-): Promise<Response> {
-  return fetch(archiveFileUrl(base, name), {
-    method: 'PUT',
-    headers: { 'If-Match': etag, 'Content-Type': body.type },
-    body,
-  });
-}
-
-/**
- * `PUT <base>/archive.r49`, with `If-None-Match: *`: the archive as a `.r49`
- * zip, created where the service has none (#382). The body is a `Blob`, so the
- * request carries a `Content-Length`. The answer's `ETag` is the version to
- * save against next.
- */
-export function createArchive(base: string, body: Blob): Promise<Response> {
-  return fetch(`${base}/archive.r49`, {
-    method: 'PUT',
-    headers: { 'If-None-Match': '*', 'Content-Type': body.type },
-    body,
-  });
-}
-
-/** `DELETE <base>/archive/<name>`, with `etag` in `If-Match`. */
-export function deleteArchiveFile(base: string, name: string, etag: string): Promise<Response> {
-  return fetch(archiveFileUrl(base, name), {
-    method: 'DELETE',
-    headers: { 'If-Match': etag },
-  });
-}
 
 /**
  * The rule a refusal names, from the answer's `error` field, or `null` where

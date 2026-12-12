@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
-import { R49Archive } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive, memoryFiles } from '@rails49/r49';
 import type { LookAbout, LookBand, LookGear } from '@rails49/look';
 import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
+import { ServiceFiles } from '../src/serviceArchive.js';
 
 /**
  * The band, as `rr-app` declares it on look's elements: the UI name, the
@@ -17,18 +18,17 @@ beforeEach(() => {
   // The service check at page start never answers, so the archive each test
   // opens is the page's.
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
-  archive = new R49Archive();
+  archive = new R49Archive(memoryFiles());
   archive.setManifest({
-    version: 4,
+    version: MANIFEST_VERSION,
     id: 'archive',
     layout: {
       name: 'Test',
       scale: 'N',
       calibration: { points: [], camera_height_mm: 1150 },
-      sensors: [],
     },
     camera: { resolution: { width: 1920, height: 1080 } },
-    images: [],
+    reference: 'ref.jpg',
   });
 });
 
@@ -90,11 +90,11 @@ describe('the band', () => {
 
   it('names the occupancy service only where it takes writes', async () => {
     const el = await mount();
-    (el as any)._binding = { base: '/live', etag: null };
+    (el as any)._files = new ServiceFiles('/live', null);
     await el.updateComplete;
     expect(reading(el)).toBeNull();
 
-    (el as any)._binding = { base: '/live', etag: '"v1"' };
+    (el as any)._files = new ServiceFiles('/live', '"v1"');
     await el.updateComplete;
     expect(reading(el)?.textContent).toBe('occupancy service');
   });

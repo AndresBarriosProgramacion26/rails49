@@ -2,15 +2,12 @@ import { describe, it, expect, vi, afterAll, afterEach, beforeAll } from 'vitest
 import {
   LIVE_BASE,
   LiveError,
-  archiveBase,
   archiveFileUrl,
-  deleteArchiveFile,
   eventsUrl,
   findService,
   latestUrl,
   manifestUrl,
   parsePayload,
-  putArchiveFile,
   readEtag,
   readLatest,
   saveRefusalRule,
@@ -89,18 +86,6 @@ describe('the live contract, as URLs', () => {
 describe('the archive on a service (#333)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  // `R49Archive.load` takes an absolute `http` or `https` base, and what it
-  // reads under it has to be the files the writer writes to.
-  it('resolves the archive base against this page, on this origin', () => {
-    expect(archiveBase('/live')).toBe(new URL('/live/archive', window.location.href).href);
-    expect(archiveBase('/live')).toMatch(/^https?:\/\//);
-    expect(archiveBase()).toBe(archiveBase(LIVE_BASE));
-    expect(new URL(archiveBase()).pathname).toBe('/live/archive');
-    expect(new URL(archiveFileUrl(LIVE_BASE, 'a.jpg'), archiveBase()).href).toBe(
-      `${archiveBase()}/a.jpg`
-    );
-  });
-
   it('percent-encodes each path segment of a file name', () => {
     expect(archiveFileUrl('/live', 'manifest.json')).toBe('/live/archive/manifest.json');
     expect(archiveFileUrl('/live', 'IMG 0001.jpg')).toBe('/live/archive/IMG%200001.jpg');
@@ -113,32 +98,6 @@ describe('the archive on a service (#333)', () => {
   it('reads the ETag an answer carries, and none where it carries none', () => {
     expect(readEtag(jsonAnswer({ version: 4 }, 200, '"v1"'))).toBe('"v1"');
     expect(readEtag(jsonAnswer({ version: 4 }))).to.be.null;
-  });
-
-  it('PUTs a file with If-Match and a body that carries a Content-Length', async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    const body = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
-    await putArchiveFile('/live', 'IMG 1.jpg', '"v1"', body);
-
-    expect(fetchMock).toHaveBeenCalledWith('/live/archive/IMG%201.jpg', {
-      method: 'PUT',
-      headers: { 'If-Match': '"v1"', 'Content-Type': 'image/jpeg' },
-      body,
-    });
-  });
-
-  it('DELETEs a file with If-Match', async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await deleteArchiveFile('/live', 'img_1.jpg', '"v2"');
-
-    expect(fetchMock).toHaveBeenCalledWith('/live/archive/img_1.jpg', {
-      method: 'DELETE',
-      headers: { 'If-Match': '"v2"' },
-    });
   });
 
   it('quotes the rule a refusal names, and nothing from a body that has none', async () => {

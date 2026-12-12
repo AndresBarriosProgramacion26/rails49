@@ -66,6 +66,12 @@ export type { SensorFields } from './sensorId.js';
 const IMAGE_NODE_ID = 2;
 const SENSOR_NODE_ID = 4;
 
+/** The folder every image but the reference image is stored in. */
+const IMAGES_FOLDER = 'images/';
+
+/** What the editor says when asked to delete the reference image. */
+export const REFERENCE_DELETE_MESSAGE = 'The reference image cannot be deleted. The layout is drawn on it.';
+
 /**
  * A generated image filename that keeps `name`'s extension (#256).
  *
@@ -203,6 +209,7 @@ export class EditSession {
   private readonly _noticeListeners = new Set<(message: string) => void>();
   private readonly _context: ChainContext = {
     manifest: () => this.archive.getManifest(),
+    images: () => this.archive.getImages(),
     image: () => this.image,
     scene: () => this._scene(),
     snap: at => this._snap(at),
@@ -216,7 +223,7 @@ export class EditSession {
   constructor(archive: R49Archive) {
     this.archive = archive;
     this.history.attach(archive);
-    this._filename = archive.getManifest().images[0]?.filename ?? null;
+    this._filename = archive.getImages()[0]?.filename ?? null;
     this._rulerHeight = archive.getManifest().layout.calibration.reference_height_mm ?? 0;
   }
 
@@ -238,11 +245,13 @@ export class EditSession {
 
   /**
    * The image on screen, or undefined when the archive has none. In Setup it is
-   * the reference image, the archive's first.
+   * the reference image, the one the manifest names.
    */
   get image(): Image | undefined {
-    const images = this.archive.getManifest().images;
-    if (this._view === 'setup') return images[0];
+    const images = this.archive.getImages();
+    if (this._view === 'setup') {
+      return images.find(image => image.filename === this.archive.getManifest().reference);
+    }
     return (
       images.find(image => image.filename === this._filename) ??
       images[Math.min(this._index, images.length - 1)]
@@ -252,7 +261,7 @@ export class EditSession {
   /** The current image's position in the image list, or 0 when there is none. */
   get imageIndex(): number {
     const image = this.image;
-    return image ? this.archive.getManifest().images.indexOf(image) : 0;
+    return image ? this.archive.getImages().indexOf(image) : 0;
   }
 
   get tool(): EditorTool {
@@ -424,7 +433,7 @@ export class EditSession {
   /** Makes `filename` current, if it is another image that exists. Setup shows only the reference image. */
   private _select(filename: string): boolean {
     if (this._view === 'setup' || filename === this.image?.filename) return false;
-    if (!this.archive.getManifest().images.some(image => image.filename === filename)) return false;
+    if (!this.archive.getImages().some(image => image.filename === filename)) return false;
     this._filename = filename;
     return true;
   }
@@ -1009,8 +1018,8 @@ export class EditSession {
   }
 
   /**
-   * The filename each image is stored under: the one it came with, or a
-   * generated one when that name is already taken (#256).
+   * The path each image is stored under: under `images/`, with the name it
+   * came with, or a generated one when that name is already taken (#256).
    *
    * The picked names are kept because they are what the corpus is indexed by
    * outside this program — `dataset/holdout.json` in rails49/detector names
@@ -1022,9 +1031,10 @@ export class EditSession {
    * them is in the manifest yet.
    */
   private _storedFilenames(images: readonly AddedImage[]): string[] {
-    const taken = new Set(this.archive.getManifest().images.map(img => img.filename));
+    const taken = new Set(this.archive.getImages().map(img => img.filename));
     return images.map(({ filename }) => {
-      const stored = taken.has(filename) ? generatedFilename(filename) : filename;
+      const asked = `${IMAGES_FOLDER}${filename}`;
+      const stored = taken.has(asked) ? `${IMAGES_FOLDER}${generatedFilename(filename)}` : asked;
       taken.add(stored);
       return stored;
     });
@@ -1044,8 +1054,11 @@ export class EditSession {
 
   /** No image, calibration point or sensor: nothing is in `camera.resolution`'s pixels. */
   private _nothingPositioned(): boolean {
-    const { images, layout } = this.archive.getManifest();
-    return images.length === 0 && layout.calibration.points.length === 0 && layout.sensors.length === 0;
+    return (
+      this.archive.getImages().length === 0 &&
+      this._points().length === 0 &&
+      this.archive.getSensors().length === 0
+    );
   }
 
 
@@ -1060,6 +1073,10 @@ export class EditSession {
    * has, which is the hole this design refuses everywhere.
    */
   async deleteImage(filename: string) {
+    if (filename === this.archive.getManifest().reference) {
+      this._notify(REFERENCE_DELETE_MESSAGE);
+      return;
+    }
     // `retain` keeps the bytes, which removeImage drops, so the delete can be undone.
     try {
       await this._record('delete image', { kind: 'images' }, () => this.archive.removeImage(filename), {
@@ -1069,13 +1086,6 @@ export class EditSession {
       console.error(`Failed to read ${filename}, so it was not deleted`, err);
       this._notify(`Could not read ${filename}, so it was not deleted.`);
     }
-  }
-
-  /** Moves the image at `from` to `to`. The image on screen stays on screen. */
-  async reorderImages(from: number, to: number) {
-    await this._record('reorder images', { kind: 'images' }, () =>
-      this.archive.reorderImages(from, to)
-    );
   }
 
   /**
@@ -1161,7 +1171,7 @@ export class EditSession {
   ) {
     const points = [...this._points()];
     const sensors = [...this._sensors()];
-    const image = this.archive.getManifest().images.find(img => img.filename === filename);
+    const image = this.archive.getImages().find(img => img.filename === filename);
     const labels = image ? [...image.labels] : [];
     let movedLayout = false;
     let movedLabels = false;
@@ -1230,19 +1240,20 @@ export class EditSession {
     this._changed();
   }
 
-  /** Replaces the parts of `layout` given, by value. */
+  /** Replaces the parts of `layout` and the sensors given, by value. */
   private _writeLayout(changes: {
     calibrationPoints?: readonly ReferencePoint[];
     sensors?: readonly Sensor[];
     tracks?: readonly Track[];
   }) {
+    if (changes.sensors) this.archive.setSensors([...changes.sensors]);
+    if (!changes.calibrationPoints && !changes.tracks) return;
     const manifest = this.archive.getManifest();
     manifest.layout = {
       ...manifest.layout,
       ...(changes.calibrationPoints
         ? { calibration: { ...manifest.layout.calibration, points: [...changes.calibrationPoints] } }
         : {}),
-      ...(changes.sensors ? { sensors: [...changes.sensors] } : {}),
       ...(changes.tracks ? { tracks: [...changes.tracks] } : {}),
     };
   }
@@ -1257,18 +1268,14 @@ export class EditSession {
     changes: { labels?: readonly CarLabel[]; labeledComplete?: boolean; checked?: readonly Point[] },
     uncheck = true
   ) {
-    const manifest = this.archive.getManifest();
-    const index = manifest.images.findIndex(img => img.filename === filename);
-    if (index < 0) return;
-    const before = manifest.images[index].labels;
-    const image: Image = {
-      ...manifest.images[index],
-      ...(changes.labels ? { labels: [...changes.labels] } : {}),
-      ...(changes.labeledComplete !== undefined ? { labeled_complete: changes.labeledComplete } : {}),
-    };
+    // `R49Archive` hands out each image live, so the change is made in place.
+    const image = this.archive.getImages().find(img => img.filename === filename);
+    if (!image) return;
+    const before = image.labels;
+    if (changes.labels) image.labels = [...changes.labels];
+    if (changes.labeledComplete !== undefined) image.labeled_complete = changes.labeledComplete;
     if (changes.checked?.length) image.checked = [...changes.checked];
     else if (changes.checked) delete image.checked;
-    manifest.images[index] = image;
     if (changes.labels && uncheck) this._uncheck(filename, before);
   }
 
@@ -1278,7 +1285,7 @@ export class EditSession {
    * box it had or the box it has.
    */
   private _uncheck(filename: string, before: readonly CarLabel[]) {
-    const image = this.archive.getManifest().images.find(img => img.filename === filename);
+    const image = this.archive.getImages().find(img => img.filename === filename);
     if (!image?.checked) return;
     const scene = { ...this._scene(), cars: changedLabels(before, image.labels) };
     const kept = image.checked.filter(p => !carCovering(scene, p));
@@ -1328,7 +1335,7 @@ export class EditSession {
     const setup = this._view === 'setup';
     return {
       cars: setup ? [] : this.image?.labels ?? [],
-      sensors: setup ? manifest.layout.sensors : [],
+      sensors: setup ? this.archive.getSensors() : [],
       calibrationPoints: setup ? manifest.layout.calibration.points : [],
       dpt: getDPT(manifest),
     };
@@ -1339,7 +1346,7 @@ export class EditSession {
   }
 
   private _sensors(): readonly Sensor[] {
-    return this.archive.getManifest().layout.sensors;
+    return this.archive.getSensors();
   }
 
   /** The click under the track tool's pointer. Null under another tool, or while the tool is gated. */

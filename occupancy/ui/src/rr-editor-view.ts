@@ -361,7 +361,7 @@ function unreadNotice(filenames: readonly string[]): string {
  * The camera button asks `rr-app` for the occupancy service's next frame
  * (#381), and the file button adds images from files. `readOnly` turns authoring off: a
  * click, a drag of a point, a right-click, the completeness control and the
- * thumbnail bar's add, delete and reorder. Zoom and pan stay.
+ * thumbnail bar's add and delete. Zoom and pan stay.
  *
  * It owns the zoom (#44): a drag on empty image draws a rect to zoom to, or
  * pans once zoomed, a Shift-drag draws a rect wherever it begins, and the
@@ -689,7 +689,9 @@ export class RREditorView extends LitElement {
     this._place = null;
     this._framed = null;
     const first =
-      this.session && findingsQueue(this.session.archive.getManifest(), files, this._struck).images[0];
+      this.session &&
+      findingsQueue(this.session.archive.getManifest(), this.session.archive.getImages(), files, this._struck)
+        .images[0];
     if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
   }
 
@@ -709,8 +711,9 @@ export class RREditorView extends LitElement {
       this._framed = null;
       return;
     }
-    if (this._queue) this._struck = strike(this._queue, manifest, this._struck);
-    this._queue = findingsQueue(manifest, this.findingsFiles, this._struck);
+    const images = this.session!.archive.getImages();
+    if (this._queue) this._struck = strike(this._queue, manifest, images, this._struck);
+    this._queue = findingsQueue(manifest, images, this.findingsFiles, this._struck);
     this._place = settle(this._queue, this.session?.image?.filename ?? null, this._place);
     const finding = this._place && findingAt(this._queue, this._place);
     if (!finding || sameFinding(finding, this._framed)) return;
@@ -851,7 +854,7 @@ export class RREditorView extends LitElement {
 
   /** The archive's images, or none without a session. */
   private _images(): readonly Image[] {
-    return this.session?.archive.getManifest().images ?? [];
+    return this.session?.archive.getImages() ?? [];
   }
 
   /**
@@ -1240,10 +1243,6 @@ export class RREditorView extends LitElement {
     if (image) await this.session?.deleteImage(image.filename);
   }
 
-  private async _onImageReorder(e: CustomEvent) {
-    await this.session?.reorderImages(e.detail.from, e.detail.to);
-  }
-
   /**
    * A press. Only the primary button authors. A press on the same `pointerId`
    * as a live gesture means that gesture's end never arrived, so it is closed;
@@ -1442,7 +1441,7 @@ export class RREditorView extends LitElement {
     this._pendingSensor = { id };
     await this._sensorDialog.show(
       { id: sensor.id, name: sensor.name ?? null },
-      { taken: session.archive.getManifest().layout.sensors.map(other => other.id) }
+      { taken: session.archive.getSensors().map(other => other.id) }
     );
   }
 
@@ -1776,6 +1775,7 @@ export class RREditorView extends LitElement {
     const ruler = this.session?.tool === 'ruler' ? this.session.ruler : null;
     const inks = this._findingInks(currentImage?.labels ?? []);
     const view = this.session?.view;
+    const images = this._images();
 
     return html`
       <div class="main-content">
@@ -1801,7 +1801,7 @@ export class RREditorView extends LitElement {
                 .src=${src}
                 .resolution=${manifest.camera.resolution}
                 .calibrationPoints=${manifest.layout.calibration.points}
-                .sensors=${manifest.layout.sensors}
+                .sensors=${this.session.archive.getSensors()}
                 .sensorNames=${this.session.tool === 'sensor'}
                 .cars=${currentImage?.labels ?? []}
                 .carInks=${inks.carInks}
@@ -1840,8 +1840,8 @@ export class RREditorView extends LitElement {
             ${view === 'setup'
               ? ''
               : html`<rr-thumbnail-bar
-                  .images=${manifest.images.map(img => this._imageUrls.get(img.filename)?.thumbnail || '')}
-                  .complete=${manifest.images.map(img => img.labeled_complete)}
+                  .images=${images.map(img => this._imageUrls.get(img.filename)?.thumbnail || '')}
+                  .complete=${images.map(img => img.labeled_complete)}
                   .selectedIndex=${this.session.imageIndex}
                   .cameraDisabled=${!this.cameraReady}
                   .readOnly=${this.readOnly}
@@ -1849,7 +1849,6 @@ export class RREditorView extends LitElement {
                   @rr-image-select=${this._onImageSelect}
                   @rr-image-add=${this._onImageAdd}
                   @rr-image-delete=${this._onImageDelete}
-                  @rr-image-reorder=${this._onImageReorder}
                 ></rr-thumbnail-bar>`}
 
             <rr-calibration-dialog

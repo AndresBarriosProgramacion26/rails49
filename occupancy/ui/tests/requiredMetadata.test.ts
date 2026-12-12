@@ -5,17 +5,16 @@ import type { Layout, ManifestData } from '@rails49/r49';
 /** A manifest whose layout satisfies the gate, spread-and-overridden per test. */
 function manifest(over: Partial<Layout> = {}): ManifestData {
   return {
-    version: 4,
+    version: 5,
     id: 'archive',
     layout: {
       name: 'West Yard',
       scale: 'HO',
       calibration: { points: [], camera_height_mm: 1150 },
-      sensors: [],
       ...over,
     },
     camera: { resolution: { width: 1920, height: 1080 } },
-    images: [],
+    reference: 'ref.jpg',
   } as ManifestData;
 }
 

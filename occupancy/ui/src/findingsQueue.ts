@@ -147,7 +147,7 @@ export interface FindingsFiles {
 }
 
 /**
- * The queue for `manifest` from the open files. The two models' findings are
+ * The queue for the archive of `manifest` and `images` from the open files. The two models' findings are
  * listed side by side, never merged with each other.
  *
  * An entry of this archive for an image it no longer holds gives nothing.
@@ -159,6 +159,7 @@ export interface FindingsFiles {
  */
 export function findingsQueue(
   manifest: ManifestData,
+  images: readonly Image[],
   files: FindingsFiles,
   struck: ReadonlySet<string> = new Set()
 ): FindingsQueue {
@@ -180,7 +181,7 @@ export function findingsQueue(
     };
   }
 
-  const imageOf = new Map(manifest.images.map(image => [image.filename, image]));
+  const imageOf = new Map(images.map(image => [image.filename, image]));
   const patchPx = (files.scoredPositions?.patch.acrossG ?? 0) * dpt;
   const findingsOf = new Map<string, QueuedFinding[]>();
   let hiddenByChecked = 0;
@@ -211,13 +212,13 @@ export function findingsQueue(
     }
   }
 
-  const images: QueuedImage[] = [...findingsOf].map(([filename, findings]) => ({
+  const queued: QueuedImage[] = [...findingsOf].map(([filename, findings]) => ({
     filename,
     findings: findings.sort((a, b) => b.score - a.score),
   }));
-  images.sort((a, b) => b.findings[0].score - a.findings[0].score);
+  queued.sort((a, b) => b.findings[0].score - a.findings[0].score);
   return {
-    images,
+    images: queued,
     predictionsElsewhere,
     scoredPositionsElsewhere,
     hiddenByChecked,
@@ -371,19 +372,20 @@ function labelValue(label: CarLabel): string {
 /**
  * `struck` with the keys added of the classifier findings of `queue`, in it
  * or hidden by a checked point, that have a label under them changed in
- * `manifest`: added, moved, deleted or given another class. The file's scores
+ * `images`: added, moved, deleted or given another class. The file's scores
  * are not computed again, so a finding stays struck for the session, even
  * once the label is back.
  */
 export function strike(
   queue: FindingsQueue,
   manifest: ManifestData,
+  images: readonly Image[],
   struck: ReadonlySet<string> = new Set()
 ): Set<string> {
   const result = new Set(struck);
   const dpt = getDPT(manifest);
   if (dpt === null) return result;
-  const labelsOf = new Map(manifest.images.map(image => [image.filename, image.labels]));
+  const labelsOf = new Map(images.map(image => [image.filename, image.labels]));
   const findings = [...queue.images.flatMap(image => image.findings), ...queue.hiddenStretches];
   for (const finding of findings) {
     if (finding.model !== 'classifier') continue;

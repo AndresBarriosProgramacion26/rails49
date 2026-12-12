@@ -1,42 +1,28 @@
 /**
- * How an archive opened from an occupancy service is saved back to it (#333).
+ * The archive on an occupancy service, as `@rails49/r49` reads and writes it.
  *
- * The archive itself is `@rails49/r49`'s, and so is the save: `R49Archive.load`
- * takes the service's base URL, `getImage` fetches an image as it is needed,
- * `export()` fetches whatever is still unread, and `writeChanges` puts the
- * added images, then the manifest, then deletes what the manifest no longer
- * names. **None of that lives here** — a `.r49` reader in `ui/` would be a
- * second implementation of the format (org ADR-0022).
- *
- * What is left is the one thing the format cannot state: how *this* page
- * reaches a service. {@link createOnService} makes the archive where the
- * service has none (#382). `writeChanges` asks for an {@link ArchiveWriter} with a
- * `put` and a `remove`, and {@link ServiceWriter} is that pair over
- * `liveContract.ts`'s requests — `If-Match` on each, the new `ETag` carried out
- * of the manifest's answer, and a failed `DELETE` that leaves an orphan rather
- * than failing the save.
- *
- * The version held — the manifest's `ETag` — is **not** held here: it belongs
- * to the binding in `persistence.ts`, which is what decides where a save goes,
- * and it is handed in per save and handed back.
+ * The format is `@rails49/r49`'s (org ADR-0022): `R49Archive.load` reads the
+ * files, and `R49Archive.save` writes only the files whose content changed.
+ * What lives here is {@link ServiceFiles}, the `ArchiveFiles` those two go
+ * through: the service's list route, one request per file, `If-Match` on each
+ * write, and the create of occupancy-service's `LIVE.md` where the service has
+ * no archive.
  */
 
-import type { ArchiveWriter, R49Archive } from '@rails49/r49';
+import type { ArchiveFiles, R49Archive } from '@rails49/r49';
 import {
   MANIFEST_NAME,
   SAVE_REFUSED,
   SAVE_STALE,
-  createArchive,
-  deleteArchiveFile,
-  putArchiveFile,
+  archiveFileUrl,
   readEtag,
   saveRefusalRule,
 } from './liveContract.js';
 
-/** What a write to the service did. A network failure rejects instead. */
+/** What a save to the service did. A network failure rejects instead. */
 export type ServiceWrite =
-  /** Landed. `etag` is the version the manifest's answer gave, to save against next. */
-  | { readonly kind: 'wrote'; readonly etag: string }
+  /** Every changed file landed. */
+  | { readonly kind: 'wrote' }
   /** The service said no, in words the caller shows as they are. */
   | { readonly kind: 'refused'; readonly message: string }
   /** A 412: the archive on the service changed since this page read it (#381). */
@@ -50,24 +36,15 @@ function contentType(name: string): string {
   return 'application/octet-stream';
 }
 
-/** One file's bytes as a body, typed from its name. */
-function bodyOf(name: string, bytes: Uint8Array): Blob {
-  return new Blob([bytes as unknown as BlobPart], { type: contentType(name) });
-}
-
 /**
- * A refusal, thrown so it ends the pass.
- *
- * `writeChanges` has one way to stop: a rejected `put`. A refusal is not a
- * failure — it is an answer the person has to act on — so it travels as this,
- * and {@link saveToService} turns it back into a value at the seam. Nothing
- * above sees it.
+ * A refusal, thrown so it ends `R49Archive.save`, and turned back into a value
+ * by {@link saveToService}.
  */
 class ServiceRefusal extends Error {
   /** Whether the answer was a 412. */
   readonly stale: boolean;
 
-  constructor(message: string, stale = false) {
+  constructor(message: string, stale: boolean) {
     super(message);
     this.name = 'ServiceRefusal';
     this.stale = stale;
@@ -75,127 +52,140 @@ class ServiceRefusal extends Error {
 }
 
 /**
- * The writer `R49Archive.writeChanges` sends each file through (#333).
+ * The files of the archive an occupancy service serves at `<base>/archive/`.
  *
- * `put` is `PUT <base>/archive/<name>` and `remove` is `DELETE`, both holding
- * the version in `If-Match` so a copy somebody else moved on refuses this save
- * rather than taking it. The write order is the format's — images, manifest,
- * then deletes — and the manifest's answer carries the new version, so
- * {@link etag} changes under the deletes that follow it and is what the next
- * save holds.
+ * `list` is the service's list route, `read` a `GET` of one file, `write` a
+ * `PUT` and `remove` a `DELETE`, each write with the manifest's `ETag` in
+ * `If-Match`. The manifest's answer carries the new `ETag`, which the writes
+ * after it hold.
  *
- * One writer per save: it is a position in a pass, not a connection.
+ * With no archive on the service ({@link creating}), the writes are held here
+ * until the manifest's: then the reference image goes, then the manifest, each
+ * with `If-None-Match: *`, and the rest after them with the `ETag` the
+ * manifest's answer gave. A create that is refused keeps them all for the next
+ * save.
  */
-export class ServiceWriter implements ArchiveWriter {
-  /** The version the next request holds. The manifest's answer replaces it. */
-  etag: string;
+export class ServiceFiles implements ArchiveFiles {
+  /** Where the service answers, as `liveContract.ts`'s `LIVE_BASE`. */
+  readonly base: string;
+  /** The manifest's `ETag` as last seen, or `null` for a read-only archive or one not yet created. */
+  etag: string | null;
+  /** Whether the service has no archive yet, so the next save creates it (#382). */
+  creating: boolean;
+  /** The writes held until the create's manifest, in the order they came. */
+  private readonly held = new Map<string, Uint8Array>();
 
-  /** Where the service answers, which every request here is relative to. */
-  private readonly base: string;
-
-  constructor(base: string, etag: string) {
+  /**
+   * The archive at `base`, read at the version `etag`. `null` with
+   * `creating` false is a service that serves its archive read-only.
+   */
+  constructor(base: string, etag: string | null, { creating = false }: { creating?: boolean } = {}) {
     this.base = base;
     this.etag = etag;
+    this.creating = creating;
+  }
+
+  /** Every file the service lists. */
+  async list(): Promise<string[]> {
+    if (this.creating) return [...this.held.keys()];
+    const answer = await fetch(`${this.base}/archive/`);
+    if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to the list of files`);
+    const { files } = (await answer.json()) as { files: { path: string }[] };
+    return files.map(file => file.path);
+  }
+
+  /** The bytes of one file, or null where the service has none. */
+  async read(name: string): Promise<Uint8Array | null> {
+    if (this.creating) return this.held.get(name) ?? null;
+    const answer = await fetch(archiveFileUrl(this.base, name));
+    if (answer.status === 404) return null;
+    if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to ${name}`);
+    return new Uint8Array(await answer.arrayBuffer());
   }
 
   /**
    * One file onto the service.
    *
-   * The body is a `Blob` rather than the bytes so the request carries a
-   * `Content-Length`: a service following `LIVE.md` answers 411 without one.
-   *
    * @throws {ServiceRefusal} on any answer that is not a 2xx, which ends the
-   *         pass — the files `writeChanges` has not reached stay unwritten and
-   *         the next save carries them.
+   *         save: what it has not reached is written by the next one.
    */
-  async put(name: string, bytes: Uint8Array): Promise<void> {
-    const answer = await putArchiveFile(this.base, name, this.etag, bodyOf(name, bytes));
-    if (!answer.ok) {
-      throw new ServiceRefusal(await refusalMessage(answer), answer.status === SAVE_STALE);
+  async write(name: string, bytes: Uint8Array): Promise<void> {
+    if (this.creating) {
+      this.held.set(name, bytes);
+      if (name === MANIFEST_NAME) await this.create(bytes);
+      return;
     }
-    if (name !== MANIFEST_NAME) return;
-    // `LIVE.md` has the answer carry the new version.
-    this.etag = readEtag(answer) ?? this.etag;
+    await this.put(name, bytes, { 'If-Match': this.etag! });
   }
 
   /**
-   * One file off the service.
-   *
-   * **A failed `DELETE` is logged and resolves**, so the save does not fail and
-   * the deletes after it still run. The file stays on the service as an orphan,
-   * which rails49/occupancy-service#7 accepts, and r49 forgets the name — the
-   * orphan is never retried. What the archive *is* is what the manifest names,
-   * and the manifest is already written by the time any of this runs.
+   * One file off the service. A failed `DELETE` is logged and resolves, so the
+   * save stands and the file stays as an orphan, which does no harm.
    */
   async remove(name: string): Promise<void> {
+    if (this.creating) {
+      this.held.delete(name);
+      return;
+    }
     try {
-      const gone = await deleteArchiveFile(this.base, name, this.etag);
+      const gone = await fetch(archiveFileUrl(this.base, name), {
+        method: 'DELETE',
+        headers: { 'If-Match': this.etag! },
+      });
       if (!gone.ok) {
-        console.error(
-          `The occupancy service answered ${gone.status} deleting ${name}; ` +
-            'it stays there as an orphan and the save stands.'
-        );
+        console.error(`The occupancy service answered ${gone.status} deleting ${name}; it stays there as an orphan.`);
       }
     } catch (err) {
       console.error(`Failed to delete ${name} from the occupancy service`, err);
     }
   }
+
+  /** The create: the reference image, the manifest, then what was held. */
+  private async create(manifest: Uint8Array): Promise<void> {
+    const { reference } = JSON.parse(new TextDecoder().decode(manifest)) as { reference: string };
+    const image = this.held.get(reference);
+    if (image) await this.put(reference, image, { 'If-None-Match': '*' });
+    await this.put(MANIFEST_NAME, manifest, { 'If-None-Match': '*' });
+    this.creating = false;
+    this.held.delete(reference);
+    this.held.delete(MANIFEST_NAME);
+    for (const [name, bytes] of [...this.held]) {
+      await this.put(name, bytes, { 'If-Match': this.etag! });
+      this.held.delete(name);
+    }
+  }
+
+  /** A `PUT` of one file with `headers`, taking the new `ETag` from the manifest's answer. */
+  private async put(name: string, bytes: Uint8Array, headers: Record<string, string>): Promise<void> {
+    const answer = await fetch(archiveFileUrl(this.base, name), {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': contentType(name) },
+      body: bytes as unknown as BodyInit,
+    });
+    if (!answer.ok) throw new ServiceRefusal(await refusalMessage(answer), answer.status === SAVE_STALE);
+    if (name === MANIFEST_NAME) this.etag = readEtag(answer) ?? this.etag;
+  }
 }
 
 /**
- * Saves `archive` back to the service at `base`, against the version `etag`.
- *
- * **What goes is the archive as it was when the save started.** That is
- * `writeChanges`'s own rule: it takes the manifest and the added images as they
- * stand when it is called, so an edit landing while the requests are in flight
- * is written by the *next* save — and cannot put an image into the manifest on
- * the service whose bytes this save never sent, which is the hole the write
- * order exists to prevent. It is the same position `EditHistory.markSaved` is
- * given, and for the same reason.
+ * Saves `archive`, opened from a {@link ServiceFiles}, back to the service:
+ * only the files whose content changed, as `R49Archive.save` writes them. What goes is
+ * the archive as it was when the save started; an edit made meanwhile goes
+ * with the next save.
  *
  * @throws on a network failure, which the caller reports as a failed save. A
- *         refusal, and a 412 as `stale`, come back as a value instead: it is
- *         the service answering, not the save breaking.
+ *         refusal, and a 412 as `stale`, come back as a value.
  */
-export async function saveToService(
-  archive: R49Archive,
-  base: string,
-  etag: string
-): Promise<ServiceWrite> {
-  const writer = new ServiceWriter(base, etag);
+export async function saveToService(archive: R49Archive): Promise<ServiceWrite> {
   try {
-    await archive.writeChanges(writer);
+    await archive.save();
   } catch (err) {
     if (err instanceof ServiceRefusal) {
       return err.stale ? { kind: 'stale' } : { kind: 'refused', message: err.message };
     }
     throw err;
   }
-  return { kind: 'wrote', etag: writer.etag };
-}
-
-/**
- * Creates the archive on the service at `base`, which has none (#382): the
- * whole archive, exported as a `.r49` zip, in one `PUT <base>/archive.r49`
- * with `If-None-Match: *`.
- *
- * A 412 is `stale`: another page created it first. Any other refusal is
- * `refused`, a 422 quoting its rule, as a save's is.
- *
- * @throws on a network failure, and on a 2xx with no `ETag`, which `LIVE.md`
- *         has the answer carry.
- */
-export async function createOnService(archive: R49Archive, base: string): Promise<ServiceWrite> {
-  const bytes = await archive.export();
-  const answer = await createArchive(
-    base,
-    new Blob([bytes as unknown as BlobPart], { type: 'application/zip' })
-  );
-  if (answer.status === SAVE_STALE) return { kind: 'stale' };
-  if (!answer.ok) return { kind: 'refused', message: await refusalMessage(answer) };
-  const etag = readEtag(answer);
-  if (etag === null) throw new Error('the occupancy service created the archive and sent no ETag');
-  return { kind: 'wrote', etag };
+  return { kind: 'wrote' };
 }
 
 /** A refusal, in the words the toast shows. */

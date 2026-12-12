@@ -90,24 +90,22 @@ describe('rr-thumbnail-bar', () => {
       expect(camera.getAttribute('aria-disabled')).to.equal('true');
     });
 
-    it('offers no add, delete or reorder when read-only', async () => {
+    it('offers no add or delete when read-only', async () => {
       const el = await fixture<RRThumbnailBar>(html`
         <rr-thumbnail-bar .images=${images} .readOnly=${true}></rr-thumbnail-bar>
       `);
 
       expect(el.shadowRoot!.querySelectorAll('.add-btn')).to.have.length(0);
       expect(el.shadowRoot!.querySelectorAll('.delete-btn')).to.have.length(0);
-      expect(el.shadowRoot!.querySelector('.thumbnail-wrapper')!.getAttribute('draggable')).to.equal('false');
     });
 
-    it('offers no add when not addable, and keeps delete and reorder (#458)', async () => {
+    it('offers no add when not addable, and keeps delete (#458)', async () => {
       const el = await fixture<RRThumbnailBar>(html`
         <rr-thumbnail-bar .images=${images} .addable=${false}></rr-thumbnail-bar>
       `);
 
       expect(el.shadowRoot!.querySelectorAll('.add-btn')).to.have.length(0);
       expect(el.shadowRoot!.querySelectorAll('.delete-btn')).to.have.length(2);
-      expect(el.shadowRoot!.querySelector('.thumbnail-wrapper')!.getAttribute('draggable')).to.equal('true');
     });
   });
 
@@ -155,34 +153,5 @@ describe('rr-thumbnail-bar', () => {
       el.shadowRoot!.querySelectorAll('img')[0].click();
       expect(seen).to.deep.equal([0]);
     });
-  });
-
-  it('emits rr-image-reorder when a thumbnail is dropped', async () => {
-    const el = await fixture<RRThumbnailBar>(html`
-      <rr-thumbnail-bar .images=${['img1.jpg', 'img2.jpg']}></rr-thumbnail-bar>
-    `);
-    const wrappers = el.shadowRoot!.querySelectorAll('.thumbnail-wrapper');
-    
-    // Simulate drag and drop
-    const dragStartEvent = new Event('dragstart', { 
-      bubbles: true,
-      composed: true
-    });
-    (dragStartEvent as any).dataTransfer = {
-      effectAllowed: '',
-      setData: () => {}
-    };
-    wrappers[0].dispatchEvent(dragStartEvent);
-    
-    const dropEvent = new Event('drop', { 
-      bubbles: true,
-      composed: true
-    });
-    (dropEvent as any).preventDefault = () => {};
-    setTimeout(() => wrappers[1].dispatchEvent(dropEvent));
-    
-    const ev = await oneEvent(el, 'rr-image-reorder');
-    expect(ev.detail.from).to.equal(0);
-    expect(ev.detail.to).to.equal(1);
   });
 });

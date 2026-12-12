@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { R49Archive, MANIFEST_VERSION } from '@rails49/r49';
+import { R49Archive, MANIFEST_VERSION, memoryFiles } from '@rails49/r49';
 import type { ManifestData } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
 import { addPrepared, captureFilename, portraitRefusal, sizeRefusal } from '../src/imageAdd.js';
@@ -38,10 +38,9 @@ function manifest(positioned: boolean): ManifestData {
             ]
           : [],
       },
-      sensors: [],
     },
     camera: { resolution: DECLARED },
-    images: [],
+    reference: 'ref.jpg',
   };
 }
 
@@ -53,19 +52,20 @@ function manifest(positioned: boolean): ManifestData {
  * to it (#254).
  */
 function session(positioned = true): EditSession {
-  const archive = new R49Archive();
+  const archive = new R49Archive(memoryFiles());
   archive.setManifest(manifest(positioned));
   const session = new EditSession(archive);
   session.setView('label');
   return session;
 }
 
-const images = (s: EditSession) => s.archive.getManifest().images;
+const images = (s: EditSession) => s.archive.getImages();
 
-/** One add, as `rr-app` makes it for a frozen frame. */
+/** One add, as `rr-app` makes it for a frozen frame, and the path it is stored under. */
 const freeze = (s: EditSession, bytes: Uint8Array) => {
   const filename = captureFilename();
-  return addPrepared(s, filename, filename, bytes).then(refusal => ({ filename, refusal }));
+  const stored = `images/${filename}`;
+  return addPrepared(s, filename, filename, bytes).then(refusal => ({ filename, stored, refusal }));
 };
 
 describe('adding one prepared image (#334)', () => {
@@ -78,31 +78,31 @@ describe('adding one prepared image (#334)', () => {
     const s = session();
     const frame = jpeg();
 
-    const { filename, refusal } = await freeze(s, frame);
+    const { filename, stored, refusal } = await freeze(s, frame);
 
     expect(refusal).to.be.null;
     expect(filename).to.match(/^capture_[^.]+\.jpg$/);
-    expect(images(s).map(image => image.filename)).toEqual([filename]);
+    expect(images(s).map(image => image.filename)).toEqual([stored]);
     // A JPEG with no orientation tag is stored byte for byte: preparing it
     // rewrites that one value and re-encodes nothing.
-    expect(await s.archive.getImage(filename)).toEqual(frame);
+    expect(await s.archive.getImage(stored)).toEqual(frame);
   });
 
   it('sets the orientation tag to 1 in what it stores', async () => {
     const s = session();
 
-    const { filename } = await freeze(s, jpegWithOrientation(6));
+    const { stored } = await freeze(s, jpegWithOrientation(6));
 
-    const stored = (await s.archive.getImage(filename))!;
-    expect(readExifOrientation(stored)).toBe(1);
+    const bytes = (await s.archive.getImage(stored))!;
+    expect(readExifOrientation(bytes)).toBe(1);
     // And the size both rules are judged on is measured on those bytes.
-    expect(imageSize).toHaveBeenCalledWith(stored);
+    expect(imageSize).toHaveBeenCalledWith(bytes);
   });
 
   it('is one history entry, which undo takes back, and leaves the archive dirty', async () => {
     const s = session();
 
-    const { filename } = await freeze(s, jpeg());
+    const { stored } = await freeze(s, jpeg());
 
     expect(s.history.isDirty).toBe(true);
     expect(s.history.undoLabel).toBe('add image');
@@ -112,24 +112,19 @@ describe('adding one prepared image (#334)', () => {
 
     expect(images(s)).toEqual([]);
     expect(s.history.canUndo).toBe(false);
-    // Removed from the zip too, not just from the manifest.
-    expect(await s.archive.getImage(filename)).to.be.null;
+    // The bytes go too.
+    expect(await s.archive.getImage(stored)).to.be.null;
   });
 
   it('shows the image it added', async () => {
     const s = session();
-    await s.archive.addImage('img_1.jpg', jpeg());
-    s.archive.getManifest().images.push({
-      filename: 'img_1.jpg',
-      labeled_complete: false,
-      labels: [],
-    });
+    await s.archive.addImage('images/img_1.jpg', jpeg());
 
-    const { filename } = await freeze(s, jpeg());
+    const { stored } = await freeze(s, jpeg());
 
     // The person goes to the editor and the frame they just added is what is
     // on screen there.
-    expect(s.image?.filename).toBe(filename);
+    expect(s.image?.filename).toBe(stored);
   });
 
   it('sets camera.resolution where nothing is positioned', async () => {

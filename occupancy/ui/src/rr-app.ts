@@ -7,7 +7,7 @@ import { lookTheme, type LookViewDetail } from '@rails49/look';
 import { missingLayoutMetadata } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
 import { revealTarget, type HistoryEntry } from './history.js';
-import { writeArchive, type ServiceBinding } from './persistence.js';
+import { ServiceFiles, saveToService } from './serviceArchive.js';
 // Shared with the editor and the findings queue, which bind keys to `window`
 // too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
@@ -15,7 +15,7 @@ import { GATE_REASON } from './tools.js';
 import { addPrepared, captureFilename } from './imageAdd.js';
 import { imageSize } from './imageSize.js';
 import type { Size } from './geometry.js';
-import { LIVE_BASE, archiveBase, findService, readEtag } from './liveContract.js';
+import { LIVE_BASE, findService, readEtag } from './liveContract.js';
 import { occupancyService } from './occupancyService.js';
 import type { LiveSources } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
@@ -70,21 +70,23 @@ export const NO_SERVICE_MESSAGE =
 export const NO_RAILROAD_MESSAGE =
   'No railroad is loaded on this occupancy service. Load one in control, then reload this page.';
 
-/** What a service page says when an edit made while the create ran is not in the archive it reopens (#382). */
-export const LOST_EDIT_MESSAGE =
-  'An edit made while the archive was being created on the occupancy service was not kept. Make it again.';
-
 /** What a service page with no archive says when the camera sends no picture to size one from (#382). */
 export const NO_FRAME_MESSAGE =
   "The occupancy service's camera sends no picture, so no archive can be started. Reload this page once it does.";
 
 /**
- * A new archive with nothing in it but an id of its own: scale N, no
- * calibration, no sensors and no images, at `resolution`. A service page with
- * no archive makes one (#382).
+ * A new archive on `files` with an id of its own: scale N, no calibration and
+ * no sensors, with `frame`, of size `resolution`, as its reference image. A
+ * service page with no archive makes one (#382).
  */
-function freshArchive(name: string, resolution: Size): R49Archive {
-  const archive = new R49Archive();
+async function freshArchive(
+  files: ServiceFiles,
+  name: string,
+  frame: Uint8Array,
+  resolution: Size
+): Promise<R49Archive> {
+  const archive = new R49Archive(files);
+  const reference = captureFilename();
   archive.setManifest({
     version: MANIFEST_VERSION,
     id: make_id(),
@@ -93,11 +95,11 @@ function freshArchive(name: string, resolution: Size): R49Archive {
       scale: 'N',
       // Uncalibrated is a real state, expressed as an empty point list.
       calibration: { points: [] },
-      sensors: []
     },
     camera: { resolution },
-    images: []
+    reference,
   });
+  await archive.addImage(reference, frame);
   return archive;
 }
 
@@ -137,10 +139,11 @@ export class RRApp extends LitElement {
   private _findingsModel: keyof FindingsFiles = 'predictions';
 
   /**
-   * The archive on the occupancy service this session writes back to (#333),
-   * or `null` before one is open. It stays for the life of the page (#381).
+   * The files of the archive on the occupancy service this session reads and
+   * writes (#333), or `null` before one is open. They stay for the life of the
+   * page (#381).
    */
-  @state() private _binding: ServiceBinding | null = null;
+  @state() private _files: ServiceFiles | null = null;
 
   /**
    * Whether a save is running (#333).
@@ -196,8 +199,6 @@ export class RRApp extends LitElement {
   private _saveAgain = false;
   /** Whether the page is about to reload after a 412, which nothing may hold up (#381). */
   private _reloading = false;
-  /** The create running on the service, which a frame add waits for, or `null` (#382). */
-  private _created: Promise<void> | null = null;
   /** What the editor says with no archive on a service page, or `null` for its own sentence (#382). */
   @state() private _emptyMessage: string | null = null;
 
@@ -294,21 +295,22 @@ export class RRApp extends LitElement {
       this._emptyMessage = NO_RAILROAD_MESSAGE;
       return;
     }
-    const etag = readEtag(found.manifest);
-    const archive = await this._loadServiceArchive();
+    const files = new ServiceFiles(LIVE_BASE, readEtag(found.manifest));
+    const archive = await this._loadServiceArchive(files);
     if (archive === null) return;
     this._open(archive);
-    this._binding = { base: LIVE_BASE, etag };
+    this._files = files;
     this._notify('Opened the archive on the occupancy service', 'success', 'file-earmark-check');
   }
 
   /**
-   * The service's archive, from its base URL: the manifest now and each image
-   * when something asks for it. `null`, with a toast, where it will not load.
+   * The service's archive, through its list of files: the manifest, the
+   * sensors file and the label files now, and each image when something asks
+   * for it. `null`, with a toast, where it will not load.
    */
-  private async _loadServiceArchive(): Promise<R49Archive | null> {
+  private async _loadServiceArchive(files: ServiceFiles): Promise<R49Archive | null> {
     try {
-      return await R49Archive.load(archiveBase(LIVE_BASE));
+      return await R49Archive.load(files);
     } catch (err) {
       console.error('Failed to load the archive on the occupancy service', err);
       this._notify(`Load failed: ${String(err)}`, 'danger', 'exclamation-octagon');
@@ -318,21 +320,23 @@ export class RRApp extends LitElement {
 
   /**
    * A service with no archive (#382): a fresh archive bound to the service,
-   * named `name`, at the size of the service's frames. The settings dialog
-   * opens by itself, since it has no camera height, and the first save creates
-   * the archive on the service.
+   * named `name`, with the service's frame as its reference image. The
+   * settings dialog opens by itself, since it has no camera height, and the
+   * first save creates the archive on the service.
    */
   private async _startFresh(name: string) {
     const frame = await this._camera!.next();
     // The watch reports only a change, and this read already set `ready`.
     this._cameraReady = this._camera!.ready;
-    const size = frame && (await imageSize(new Uint8Array(await frame.bytes.arrayBuffer())));
-    if (!size) {
+    const bytes = frame && new Uint8Array(await frame.bytes.arrayBuffer());
+    const size = bytes && (await imageSize(bytes));
+    if (!bytes || !size) {
       this._emptyMessage = NO_FRAME_MESSAGE;
       return;
     }
-    this._open(freshArchive(name, size));
-    this._binding = { base: LIVE_BASE, etag: null, create: true };
+    const files = new ServiceFiles(LIVE_BASE, null, { creating: true });
+    this._open(await freshArchive(files, name, bytes, size));
+    this._files = files;
   }
 
   disconnectedCallback() {
@@ -346,16 +350,16 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Whether the archive is a service's that takes writes: its binding carries
-   * an `ETag`, or the first save creates it (#382).
+   * Whether the archive is a service's that takes writes: the service sent an
+   * `ETag`, or the first save creates it (#382).
    */
   private get _writable(): boolean {
-    return Boolean(this._binding?.etag || this._binding?.create);
+    return Boolean(this._files?.etag || this._files?.creating);
   }
 
   /** Whether editing is off: the archive is a service's that sent no `ETag` (#381). */
   private get _readOnly(): boolean {
-    return this._binding !== null && this._binding.etag === null && !this._binding.create;
+    return this._files !== null && this._files.etag === null && !this._files.creating;
   }
 
   /**
@@ -399,7 +403,7 @@ export class RRApp extends LitElement {
     this._clearAutosave();
     if (!this._writable || this._reloading || !this._session?.history.isDirty) return;
     if (
-      this._binding?.create &&
+      this._files?.creating &&
       (this._settingsDialog.open ||
         missingLayoutMetadata(this._session.archive.getManifest()).length > 0)
     ) {
@@ -512,7 +516,8 @@ export class RRApp extends LitElement {
   // DPT instead. See SPEC.md § Reference points.
   /**
    * Writes the archive back to the occupancy service it was opened from
-   * (#333), through `persistence.ts`. It says nothing unless it fails (#381).
+   * (#333), through `serviceArchive.ts`: only the files whose content changed.
+   * It says nothing unless it fails (#381).
    *
    * **The history position is taken before the first request** and that
    * position is what is marked saved, so an edit made while the save was in
@@ -524,23 +529,19 @@ export class RRApp extends LitElement {
    * service — and says what the service said. This page merges nothing. A 412
    * reloads the page (#381).
    *
-   * The save that creates a fresh archive on the service (#382) reopens it from
-   * the service afterwards, as page start opens it, so later saves go file by
-   * file. Its history starts again there. A frame added while the create runs
-   * waits for it and goes into the reopened archive; any other edit made
-   * meanwhile is not in it, and the page says so.
+   * The save that creates a fresh archive on the service (#382) sends the
+   * reference image, then the manifest, then the rest; the session goes on,
+   * and later saves go file by file.
    */
   private async _save() {
     const session = this._session;
-    const binding = this._binding;
-    if (!session || !binding || this._saving) return;
+    const files = this._files;
+    if (!session || !files || this._saving) return;
     this._saving = true;
     const position = session.history.position;
-    const creating = Boolean(binding.create);
-    let created = () => {};
-    if (creating) this._created = new Promise(resolve => (created = resolve));
+    const creating = files.creating;
     try {
-      const outcome = await writeArchive(session.archive, binding);
+      const outcome = await saveToService(session.archive);
       if (outcome.kind === 'stale') {
         this._stale(creating ? CREATED_ELSEWHERE_MESSAGE : STALE_MESSAGE);
         return;
@@ -552,40 +553,16 @@ export class RRApp extends LitElement {
         return;
       }
 
-      this._binding = outcome.binding;
       // Saving marks the position rather than clearing the stack: what was
       // written is unaffected by anything undone afterwards, so undoing past a
       // save stays legitimate. The marker is what `isDirty` is measured from.
       session.history.markSaved(position);
-      if (creating) await this._reopen(outcome.binding, session, position);
       this.requestUpdate();
     } catch (err) {
       console.error('Failed to save archive', err);
       this._notify(`Save failed: ${String(err)}`, 'danger', 'exclamation-diamond');
     } finally {
       this._saving = false;
-      if (creating) this._created = null;
-      created();
-    }
-  }
-
-  /**
-   * After the create (#382): the archive again, from the service, bound to the
-   * version the create answered with. One that will not load reloads the page,
-   * whose start opens it. An edit `saved` took after `position` is not in it,
-   * and the page says so.
-   */
-  private async _reopen(binding: ServiceBinding, saved: EditSession, position: number) {
-    const archive = await this._loadServiceArchive();
-    if (archive === null) {
-      this._reloading = true;
-      this._reload();
-      return;
-    }
-    this._open(archive);
-    this._binding = binding;
-    if (saved.history.position !== position) {
-      this._notify(LOST_EDIT_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
     }
   }
 
@@ -653,12 +630,6 @@ export class RRApp extends LitElement {
   /** One frame from the service into the archive. See {@link _onFrameAdd}. */
   private async _addFrame(bytes: Blob, frameId: string) {
     if (this._freezing || frameId === this._frozenId) return;
-    if (this._created) {
-      // A frame added while the create runs goes into the archive it reopens.
-      this._freezing = true;
-      await this._created;
-      this._freezing = false;
-    }
     const session = this._session;
     if (!session) {
       // A service whose manifest would not load leaves the live view watching
