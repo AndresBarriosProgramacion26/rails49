@@ -273,7 +273,7 @@ def test_the_corpus_folder_is_bound_read_write_and_passed_to_the_service() -> No
     assert corpus[0]["type"] == "bind"
     assert corpus[0]["target"] == "/corpus"
     assert not corpus[0].get("read_only")
-    assert "--corpus=/corpus" in service["command"]
+    assert "--corpus=/corpus/r49" in service["command"]
 
 
 def test_with_no_corpus_folder_the_service_is_given_none(project: dict[str, Any]) -> None:

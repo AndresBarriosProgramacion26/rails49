@@ -53,6 +53,7 @@ from occupancy_service.drift import (
     in_reference_pose,
     luma_of,
 )
+from occupancy_service.findings import FILES
 from occupancy_service.flip import EveryFrame, FlipTimer
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
@@ -86,6 +87,7 @@ _IDLE_TIMEOUT = 30.0  # Seconds an idle connection stays open, and any one write
 _BODY_CHUNK = 1 << 16  # Bytes of a request's body read at a time.
 _NO_ARCHIVE = "archive/none"
 _NO_CORPUS = "corpus/none"
+_NO_FINDINGS = "findings/none"
 _NOT_JPEG = "frame/jpeg"
 _WRONG_SIZE = "frame/size"
 _NOT_JSON = "body/json"
@@ -245,6 +247,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._corpus()
             elif path == _CORPUS_STATISTICS:
                 self._corpus_statistics()
+            elif path.removeprefix(_CORPUS) in FILES:
+                self._findings(path.removeprefix(_CORPUS))
             elif (found := self._corpus_archive(path)) is not None:
                 folder, writer, name = found
                 if name:
@@ -396,6 +400,18 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(500)
             return
         self._reply(_json(answer), "application/json", no_store=True)
+
+    def _findings(self, name: str) -> None:
+        """The findings file ``name`` of the newest model tag, with the tag in ``Model-Tag``."""
+        corpus = self.live.corpus
+        found = None if corpus is None or not corpus.ready() else corpus.findings.get(name)
+        if found is None:
+            self._reply(
+                _json({"error": _NO_FINDINGS}), "application/json", no_store=True, status=404
+            )
+            return
+        tag, body = found
+        self._reply(body, "application/json", no_store=True, headers={"Model-Tag": tag})
 
     def _corpus_archive(self, path: str) -> tuple[Path, ArchiveWriter, str] | None:
         """For a path under an archive of the box's copy of the corpus, the archive's folder, its
@@ -762,6 +778,7 @@ class _Handler(BaseHTTPRequestHandler):
         no_store: bool = False,
         etag: str | None = None,
         status: int = 200,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -770,6 +787,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
         if etag is not None:
             self.send_header("ETag", etag)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 

@@ -5,12 +5,15 @@ import hashlib
 import logging
 import subprocess
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import r49
 
 from occupancy_service.archive_writer import MANIFEST, ArchiveWriter, can_name
+from occupancy_service.findings import API, Findings
 
 _log = logging.getLogger(__name__)
 
@@ -53,11 +56,19 @@ class ArchiveStatistics:
 class Corpus:
     """The clone of ``remote`` in ``folder``. ``start`` clones it there when the folder is empty or
     absent, and leaves a folder that holds a clone as it is. Until that is done, and after a clone
-    that fails, there is no copy."""
+    that fails, there is no copy. ``findings`` keeps the findings files fetched from GitHub at
+    ``api`` in the folder beside the clone, ``<folder>-findings``, so the clone never holds them."""
 
-    def __init__(self, folder: Path, remote: str = REMOTE) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        remote: str = REMOTE,
+        api: str = API,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.folder = folder
         self.remote = remote
+        self.findings = Findings(folder.with_name(f"{folder.name}-findings"), api, clock)
         self._ready = threading.Event()
         self._writers: dict[str, ArchiveWriter] = {}
         self._lock = threading.Lock()
