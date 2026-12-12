@@ -165,17 +165,20 @@ export function serveArchive(
   const etag = () => etagOf(archive!);
   const manifest = () => manifestOf(archive!);
 
-  /** The rule `@rails49/r49` refuses `bytes` under as `name` in `files`, or null. */
+  /**
+   * The rule `@rails49/r49` refuses `bytes` under as `name` in `files`, or
+   * null. A label file is loaded beside its image, since the load parses only
+   * the label files of images it finds.
+   */
   async function refusal(name: string, bytes: Uint8Array, files: ArchiveFiles = archive!): Promise<string | null> {
     if (!name.endsWith('.json')) return null;
     try {
-      const probe =
-        name === 'manifest.json'
-          ? new Map([[name, bytes]])
-          : new Map([
-              ['manifest.json', files.get('manifest.json')!],
-              [name, bytes],
-            ]);
+      const probe = new Map([[name, bytes]]);
+      if (name !== 'manifest.json') {
+        probe.set('manifest.json', files.get('manifest.json')!);
+        const image = name.slice(0, -'.json'.length);
+        if (name !== 'sensors.json') probe.set(image, files.get(image) ?? new Uint8Array());
+      }
       await R49Archive.load(memoryFiles(probe));
       return null;
     } catch (err) {
