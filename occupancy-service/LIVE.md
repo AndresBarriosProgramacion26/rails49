@@ -408,6 +408,19 @@ Each archive of the copy has the face the service's own archive has, at `<base>/
 
 On a corpus archive a manifest that keeps the `id` and changes the calibration, the tracks, the scale, `camera.resolution` or `reference` is accepted, and so is the reference image with other bytes. `layout/same-id` holds for the service's own archive alone. There is no [create](#creating-an-archive) under `<base>/corpus/`.
 
+### The findings files
+
+A service with a copy serves the findings file of the newest model tag of each trainer, for review:
+
+- `GET <base>/corpus/scored-positions.json` serves `scored-positions.json` from the release of the newest model tag of [rails49/classifier](https://github.com/rails49/classifier) whose release holds that file.
+- `GET <base>/corpus/predictions.json` serves `predictions.json` from the release of the newest model tag of [rails49/detector](https://github.com/rails49/detector) whose release holds that file.
+
+Newest is by the release's publish time. A model tag whose release has no such file is passed over. Each answers 200, `no-store`, with the bytes of the release's file as `application/json`, and the header `Model-Tag` names the model tag. This contract does not define the files' content.
+
+The service keeps the files it fetched, outside the clone, so they are never among the copy's changes. When a page asks for a file, the service first asks GitHub for a newer model tag, at most once in ten minutes for each file. When GitHub cannot be reached, it serves the file it kept.
+
+Each answers 404 with `{"error": "findings/none"}` when there is none: with no copy, when GitHub names no model tag whose release holds the file, and when nothing is kept and GitHub cannot be reached. With no copy the service does not ask GitHub.
+
 Any other path under `<base>/corpus/` is 404, and so is every path with no copy.
 
 ## `POST <base>/align`

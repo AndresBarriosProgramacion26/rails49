@@ -44,7 +44,7 @@ With no archive at the path, or none yet for the railroad, the service runs, pub
 | `--detect-every SECONDS` | `L1Settings.detect_every` | `10` |
 | `--combine-l0` | `L1Settings.combine_l0` | Off: L1 is the classifier's alone |
 | `--power-topic` | `PowerSettings.topic`, on the `--broker` | None: never [paused](#track-power) |
-| `--corpus FOLDER` | `Corpus.folder`: the folder of the box's [copy of the corpus](#the-copy-of-the-corpus). Empty is none | None: no copy |
+| `--corpus FOLDER` | `Corpus.folder`: the folder of the box's [copy of the corpus](#the-copy-of-the-corpus). The findings files are kept in `FOLDER-findings` beside it. Empty is none | None: no copy |
 | `--corpus-remote URL` | `Corpus.remote`: the repository the copy is cloned from | `https://github.com/rails49/r49` |
 
 `auto` lets the service pick, and any other value is used as given. For the classifier:
@@ -82,6 +82,8 @@ uv run live-check --save http://localhost:8000/live    # also rewrites manifest.
 ### The copy of the corpus
 
 With `--corpus`, `occupancy_service.corpus` keeps a clone of r49 in that folder, and the service serves the corpus's archives beside its own for review, as [LIVE.md](LIVE.md#basecorpus) says. At start, a folder that is empty or absent is cloned into from `--corpus-remote`, in the background, so the service answers meanwhile. A folder that holds a clone is left as it is, with any change in it. A folder that holds other files, or a clone that fails, leaves the service running with no copy, and one log line says why. The camera, the loop and what the service publishes do not read the copy. Each clone needs `git` on the `PATH`, which the service image holds.
+
+`occupancy_service.findings` fetches the findings file of the newest model tag of each trainer from GitHub's API and keeps it, with its tag, in the folder `<FOLDER>-findings` beside the clone. It asks GitHub when a page asks for a file, at most once in ten minutes for each file, with no token. A failure leaves the kept file as it is, and logs one line.
 
 ## L1
 
@@ -429,7 +431,7 @@ scripts/deploy.sh <user>@<box>
 | `OCCUPANCY_CAMERA` | The camera: its path under `/dev/v4l/by-id/`, or an MJPEG stream URL ([below](#a-camera-that-is-not-a-usb-webcam)) | `occupancy.env` | None |
 | `TC49_UID`, `TC49_GID` | The user and group the service runs as, so the files it saves are the person's (`id -u`, `id -g`) | `occupancy.env` | None |
 | `VIDEO_GID`, `RENDER_GID` | The host's `video` and `render` groups, for the camera and the GPU (`getent group video`, `getent group render`) | `occupancy.env` | None |
-| `OCCUPANCY_CORPUS` | The folder of the box's [copy of the corpus](#the-copy-of-the-corpus), mounted read-write at `/corpus`. It must be outside `control`'s store, so that the store's backup does not carry the corpus. Create it, owned by `TC49_UID`, before the first start | `occupancy.env` | None: no copy |
+| `OCCUPANCY_CORPUS` | The folder of the box's [copy of the corpus](#the-copy-of-the-corpus), mounted read-write at `/corpus`. It holds the clone in `r49/` and the findings files in `r49-findings/`. It must be outside `control`'s store, so that the store's backup does not carry the corpus. Create it, owned by `TC49_UID`, before the first start | `occupancy.env` | None: no copy |
 | `OCCUPANCY_DETECTOR_THREADS` | The most threads a detector run uses, passed as `--detector-threads` | `occupancy.env` | `2` |
 | `OCCUPANCY_DETECT_EVERY` | The seconds the detector waits after each run, passed as `--detect-every` | `occupancy.env` | `10` |
 | `OCCUPANCY_SERVICE_COMMIT` | The commit the images are named by and carry as `org.opencontainers.image.revision` | `scripts/deploy.sh` | `dev`, and an empty revision |
