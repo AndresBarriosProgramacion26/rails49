@@ -5,7 +5,7 @@ packages:
 # The packages from rails49/r49 and rails49/detector, pinned once for every
 # package here (org ADR-0022, ADR 0019).
 catalog:
-  "@rails49/detector": 0.0.3
+  "@rails49/detector": 0.0.4
   "@rails49/r49": 0.5.0
 allowBuilds:
   esbuild: true
