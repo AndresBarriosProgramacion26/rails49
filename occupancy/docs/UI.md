@@ -163,7 +163,7 @@ person who wants only occupancy reports uses Setup and Live and never sees a car
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |
-| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | |
+| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | the rail's Reference group, with New Reference Image (#461) |
 | Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control |
 | Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the rail's Review group with the two buttons that open findings files |
 | Live | the camera's frames | none | § Frames and results come from sources |
@@ -245,6 +245,17 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   save under a new id lands, `layoutSaved` sets `EditSession.newArchive`, and Setup says that images
   from now on go to a new archive. The archive keeps its folder on the service and every image in it.
   A `layout/same-id` refusal is shown like any other 422, and the edit stays.
+* **A new reference image replaces the old one and the images in its pose** (#461). When the camera
+  or the rails moved, Setup's New Reference Image saves any edit not yet saved, then
+  `rr-reference-dialog` says how many images under `images/` the service deletes, and asks. Cancel
+  sends nothing. On confirm `rr-app` takes the service's next frame and sends it with
+  `serviceArchive.ts`'s `postReference`: one `POST <base>/reference` with the parts `manifest` and
+  `image`, and `If-Match`. The manifest is the one on screen with a new id, `camera.resolution` the
+  frame's size, and `reference` a new `capture_<id>.jpg`. The service keeps `sensors.json` and deletes
+  the old reference image, its label file and everything under `images/`. Once it answers 204, the
+  page opens the archive again with a new session: Setup shows the new image with the layout as it
+  was, Label shows no other image, and Setup says that images from now on go to a new archive. The
+  history starts empty. A refusal changes nothing and says why; a 412 reloads, as a save's does.
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
   check's answer *before* the manifest is loaded, so a save landing between the two leaves this page
   holding the older version and **this page's** save refused — which is the right way round. A 412
