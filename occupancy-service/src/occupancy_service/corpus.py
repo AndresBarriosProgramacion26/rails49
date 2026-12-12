@@ -144,7 +144,8 @@ class Corpus:
         return found
 
     def changes(self) -> Changes:
-        """The files under ``archives/`` that differ from the commit the copy is at."""
+        """The files under ``archives/`` that differ from the commit the copy is at. A dot path,
+        such as a save's file still being written, is none of them."""
         commit = self.commit()
         listed = self._git(
             "status",
@@ -158,6 +159,8 @@ class Corpus:
         changed, deleted = [], []
         for entry in filter(None, listed.split("\0")):
             status, path = entry[:2], entry[3:].removeprefix(f"{_ARCHIVES}/")
+            if any(segment.startswith(".") for segment in path.split("/")):
+                continue
             (deleted if "D" in status else changed).append(path)
         return Changes(commit, sorted(changed), sorted(deleted))
 

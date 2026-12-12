@@ -14,6 +14,7 @@ from fake_corpus import SHED, YARD, bare_r49, git
 from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
 from test_saving import Service, files_in
 
+from occupancy_service.archive_writer import temp_beside
 from occupancy_service.corpus import Corpus
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.server import LiveServer, ServerSettings
@@ -435,3 +436,16 @@ def test_main_from_another_page_is_refused_and_from_the_own_page_is_answered(
     port = service.server.port
     origin = f"http://box:{port}"
     assert post_main(service, Origin=origin, Host=f"box:{port}") == (200, {"commit": remote[1]})
+
+
+def test_a_save_still_being_written_is_no_change_and_does_not_stop_main(
+    service: Service, copy: Corpus, remote: tuple[Path, str]
+) -> None:
+    target = copy.folder / "archives" / YARD / "images/photo.jpg.json"
+    with temp_beside(target, [LABELS]):
+        assert get_json(service, "/live/corpus/changes") == (
+            200,
+            {"commit": remote[1], "changed": [], "deleted": []},
+        )
+        assert post_main(service) == (200, {"commit": remote[1]})
+
