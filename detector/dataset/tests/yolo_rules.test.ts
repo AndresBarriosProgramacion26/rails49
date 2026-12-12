@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DETECTOR_CANVAS, DETECTOR_DPT } from '@detector/config';
 import { carWidthPx } from '@rails49/detector';
-import { R49Archive, getDPT, type ManifestData } from '@rails49/r49';
+import { R49Archive, getDPT, memoryFiles, type CarLabel, type Image, type ManifestData } from '@rails49/r49';
 import { planArchive, type ImageDecoder, type ImagePlan, type PlanOptions } from '../src/yolo_rules.ts';
 
 /**
@@ -9,12 +9,11 @@ import { planArchive, type ImageDecoder, type ImagePlan, type PlanOptions } from
  * trains badly for a reason nobody can name, which is why these are pinned
  * rather than eyeballed once.
  *
- * Every archive is built by `R49Archive` and round-tripped through the real
- * serializer, so each manifest under test is one the format accepts. Nothing
- * reads a fixture off disk: a rule is only pinned if the archive that triggers
- * it can be constructed exactly. The decoder is the one stand-in — it reports
- * a stated size for any image the archive carries, so no test needs a real
- * JPEG or `sharp`.
+ * Every archive is built by `R49Archive` in memory and loaded again, so each
+ * manifest and label file under test is one the format accepts. Nothing reads
+ * a fixture off disk: a rule is only pinned if the archive that triggers it can
+ * be constructed exactly. The decoder is the one stand-in — it reports a
+ * stated size for any image, so no test needs a real JPEG or `sharp`.
  *
  * The car box's own cases are `@rails49/detector`'s, with `spanToPolygon`.
  */
@@ -47,15 +46,18 @@ interface ImageSpec {
   filename?: string;
   complete?: boolean;
   labels?: Record<string, unknown>[];
-  /** Leave the file out of the zip while the manifest still names it. */
-  missing?: boolean;
 }
 
 interface Built {
   manifest: ManifestData;
+  images: Image[];
   decode: ImageDecoder;
 }
 
+/**
+ * An archive whose first image is the reference image, at the root, and whose
+ * other images are under `images/`.
+ */
 async function build(
   images: ImageSpec[],
   opts: {
@@ -64,32 +66,33 @@ async function build(
     frame?: { width: number; height: number };
   } = {}
 ): Promise<Built> {
-  const filenames = images.map((spec, i) => spec.filename ?? `image-${i}.jpeg`);
-  const draft = new R49Archive();
+  const filenames = images.map((spec, i) => {
+    const name = spec.filename ?? `image-${i}.jpeg`;
+    return i === 0 ? name : `images/${name}`;
+  });
+  const files = memoryFiles();
+  const draft = new R49Archive(files);
   // Typed `unknown` on the way in, as the format's own tests build manifests:
   // a literal checked against ManifestData would need every optional key.
   const manifest: unknown = {
-    version: 4,
+    version: 5,
     id: 'arch1',
-    layout: { scale: 'HO', calibration: { points: opts.calibration ?? CALIBRATED }, sensors: [] },
+    layout: { scale: 'HO', calibration: { points: opts.calibration ?? CALIBRATED } },
     camera: { resolution: opts.frame ?? FRAME },
-    images: images.map((spec, i) => ({
-      filename: filenames[i],
-      labeled_complete: spec.complete ?? true,
-      labels: spec.labels ?? [],
-    })),
+    reference: filenames[0],
   };
   draft.setManifest(manifest as ManifestData);
   for (const [i, spec] of images.entries()) {
-    if (!spec.missing) await draft.addImage(filenames[i], A_JPEG);
+    await draft.addImage(filenames[i]!, A_JPEG);
+    const image = draft.getImages().find(image => image.filename === filenames[i])!;
+    image.labeled_complete = spec.complete ?? true;
+    image.labels = (spec.labels ?? []) as CarLabel[];
   }
+  await draft.save();
 
-  const archive = await R49Archive.load(await draft.export());
+  const archive = await R49Archive.load(files);
   const size = opts.decodesAs ?? opts.frame ?? FRAME;
-  return {
-    manifest: archive.getManifest(),
-    decode: async filename => ((await archive.getImage(filename)) === null ? null : size),
-  };
+  return { manifest: archive.getManifest(), images: archive.getImages(), decode: async () => size };
 }
 
 /**
@@ -98,7 +101,7 @@ async function build(
  * pixel positions are the frame's own.
  */
 async function plan(name: string, built: Built, options: Partial<PlanOptions> = {}): Promise<readonly ImagePlan[]> {
-  const result = await planArchive(name, built.manifest, built.decode, { dpt: getDPT(built.manifest)!, ...options });
+  const result = await planArchive(name, built.manifest, built.images, built.decode, { dpt: getDPT(built.manifest)!, ...options });
   if (result.kind !== 'planned') throw new Error(`expected a plan, got: ${result.reason}`);
   return result.images;
 }
@@ -120,10 +123,7 @@ describe('the labeled_complete gate', () => {
   });
 
   it('does not look inside a skipped image, so its faults are not fatal', async () => {
-    const images = await plan(
-      'a',
-      await build([{ complete: false, missing: true, labels: [car({ class: 'tree' })] }])
-    );
+    const images = await plan('a', await build([{ complete: false, labels: [car({ class: 'tree' })] }]));
     expect(images.map(i => i.kind)).toEqual(['skipped']);
   });
 });
@@ -133,7 +133,7 @@ describe('fatal', () => {
     const built = await build([{ labels: [car()] }], { calibration: UNCALIBRATED });
     expect(getDPT(built.manifest)).toBeNull();
 
-    const result = await planArchive('west', built.manifest, built.decode, { dpt: DETECTOR_DPT });
+    const result = await planArchive('west', built.manifest, built.images, built.decode, { dpt: DETECTOR_DPT });
     expect(result.kind).toBe('fatal');
     if (result.kind === 'fatal') expect(result.reason).toMatch(/^west: no DPT/);
   });
@@ -145,15 +145,6 @@ describe('fatal', () => {
       expect(image.reasons).toHaveLength(1);
       expect(image.reasons[0]).toMatch(/^a\/image-0\.jpeg: label x has class "tree"/);
     }
-  });
-
-  it('is an image the manifest names and the archive does not carry', async () => {
-    const [image] = await plan('a', await build([{ missing: true }]));
-    expect(image).toEqual({
-      kind: 'fatal',
-      filename: 'image-0.jpeg',
-      reasons: ['a: manifest names image-0.jpeg, which the archive does not contain'],
-    });
   });
 
   it('is an image with a span whose ends coincide, which has no orientation', async () => {
@@ -170,18 +161,17 @@ describe('fatal', () => {
       'a',
       await build([
         {
-          missing: true,
           labels: [car({ id: 'x', class: 'tree' }), car({ id: 'y', class: 'rock' })],
         },
       ])
     );
-    expect(image?.kind === 'fatal' && image.reasons).toHaveLength(3);
+    expect(image?.kind === 'fatal' && image.reasons).toHaveLength(2);
   });
 
   it('leaves the other images planned, so the caller sees every fatal one', async () => {
     const images = await plan(
       'a',
-      await build([{ labels: [car({ class: 'tree' })] }, { labels: [car()] }, { missing: true }])
+      await build([{ labels: [car({ class: 'tree' })] }, { labels: [car()] }, { labels: [car({ class: 'rock' })] }])
     );
     expect(images.map(i => i.kind)).toEqual(['fatal', 'exported', 'fatal']);
   });
@@ -331,7 +321,7 @@ describe('the DPT', () => {
 
   it('is fatal above the native DPT, which would invent pixels', async () => {
     const built = await build([{}]);
-    const result = await planArchive('a', built.manifest, built.decode, { dpt: 100 });
+    const result = await planArchive('a', built.manifest, built.images, built.decode, { dpt: 100 });
     expect(result.kind).toBe('fatal');
     if (result.kind === 'fatal') {
       expect(result.reason).toMatch(/^a: native DPT 20\.\d is below the target DPT 100/);

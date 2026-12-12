@@ -1,19 +1,18 @@
 import fs from 'node:fs/promises';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { DETECTOR_CANVAS, DETECTOR_DPT } from '@detector/config';
 import { R49Archive } from '@rails49/r49';
+import { folderFiles } from '@rails49/r49/folder';
 import { fetchCorpus, R49_REMOTE } from './r49_corpus.ts';
 import { decodeResampled } from './yolo_pixels.ts';
 import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo_rules.ts';
 
 /**
  * Derives the Ultralytics OBB tiles and labels from a directory of `.r49`
- * archives — directly, with no intermediate database.
+ * archives, read through `@rails49/r49`, with no intermediate database.
  *
  *     images/<archive>__<image>__<x>_<y>.jpg
  *     labels/<archive>__<image>__<x>_<y>.txt
@@ -24,7 +23,8 @@ import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo
  * absent) and cut into `detector.canvas` tiles at the positions `inputLayout`
  * gives, the same ones `detect` cuts at run time. No image is assigned to a
  * split: `train.py` splits by the held-out list. `tiles.json` names the
- * archives directory read and, for every image, its archive id and filename,
+ * archives directory read and, for every image, its archive id and its path in
+ * the archive,
  * where each of its tiles sits in its frame, and the frame's cars, so the
  * evaluation can join tile detections without recomputing the tiling.
  *
@@ -39,8 +39,7 @@ const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--r49 <commit> |
   --r49  The rails49/r49 commit whose archives/ to export, fetched from GitHub
          into ./r49/<commit>/ (gitignored) unless already there.
          Default: the tip of r49's main.
-  --in   Directory of .r49 archives, zips or folders, scanned recursively,
-         instead of r49. The export then records no commit.
+  --in   Directory of .r49 archives, scanned recursively, instead of r49. The export then records no commit.
   --out  Dataset root to write. Default: ./yolo — gitignored, and replaced
          wholesale on every run.
   --dpt  DPT to resample every image to. Default: detector.dpt (${DETECTOR_DPT}).
@@ -94,8 +93,7 @@ function fail(message: string): never {
 }
 
 /**
- * Every `.r49` under `dir`, a zip file or a folder, in sorted order so a run is
- * reproducible.
+ * Every `.r49` folder under `dir`, in sorted order so a run is reproducible.
  *
  * `dir` is searched at any depth: r49's `archives/` holds
  * `<handle>/<slug>.r49`.
@@ -109,37 +107,9 @@ function fail(message: string): never {
 async function findArchives(dir: string): Promise<string[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true });
   return entries
-    .filter(e => (e.isFile() || e.isDirectory()) && e.name.endsWith('.r49'))
+    .filter(e => e.isDirectory() && e.name.endsWith('.r49'))
     .map(e => path.join(e.parentPath ?? (e as { path?: string }).path ?? dir, e.name))
     .sort();
-}
-
-/**
- * Serves the files under `root` on the loopback interface, and returns the
- * base URL. `@rails49/r49` reads a folder archive through a base URL, one file
- * at a time. A path outside `root` or a file that is not there is a 404, and
- * any other failure a 500, which r49 throws as an HTTP failure.
- */
-async function serveDir(root: string): Promise<{ base: string; server: http.Server }> {
-  const server = http.createServer(async (req, res) => {
-    try {
-      const file = path.join(root, decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
-      if (path.relative(root, file).split(path.sep)[0] === '..') return void res.writeHead(404).end();
-      const bytes = await fs.readFile(file);
-      res.writeHead(200).end(bytes);
-    } catch (err) {
-      res.writeHead((err as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500).end();
-    }
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
-}
-
-/** Loads a zip archive from its bytes, or a folder archive through `base`, which serves `inDir`. */
-async function loadArchive(file: string, inDir: string, base: string): Promise<R49Archive> {
-  if (!(await fs.stat(file)).isDirectory()) return await R49Archive.load(await fs.readFile(file));
-  const segments = path.relative(inDir, file).split(path.sep).map(encodeURIComponent);
-  return await R49Archive.load(`${base}/${segments.join('/')}`);
 }
 
 /**
@@ -170,6 +140,7 @@ async function resetOutDir(outDir: string): Promise<void> {
 interface Frame {
   /** The manifest's `id`. */
   readonly archive: string;
+  /** The image's path in the archive. */
   readonly filename: string;
   readonly stem: string;
   readonly dpt: number;
@@ -201,14 +172,13 @@ async function exportArchive(
   const archiveName = path.basename(file, '.r49');
 
   const decode: ImageDecoder = async filename => {
-    const bytes = await archive.getImage(filename);
-    if (bytes === null) return null;
+    const bytes = (await archive.getImage(filename))!;
     const { width, height } = await sharp(Buffer.from(bytes)).metadata();
     return { width: width ?? 0, height: height ?? 0 };
   };
 
   const manifest = archive.getManifest();
-  const plan = await planArchive(archiveName, manifest, decode, { dpt });
+  const plan = await planArchive(archiveName, manifest, archive.getImages(), decode, { dpt });
   if (plan.kind === 'fatal') fail(plan.reason);
 
   // Every fatal image is named before anything of this archive is written.
@@ -294,14 +264,9 @@ async function main(): Promise<void> {
     frames: [],
   };
 
-  const { base, server } = await serveDir(inDir);
-  try {
-    for (const file of archives) {
-      const archive = await loadArchive(file, inDir, base).catch(err => fail(`${file}: ${err.message}`));
-      await exportArchive(file, archive, outDir, dpt, tally);
-    }
-  } finally {
-    server.close();
+  for (const file of archives) {
+    const archive = await R49Archive.load(folderFiles(file)).catch(err => fail(`${file}: ${err.message}`));
+    await exportArchive(file, archive, outDir, dpt, tally);
   }
 
   await fs.writeFile(
@@ -318,7 +283,7 @@ async function main(): Promise<void> {
     [
       `Exported ${tally.imagesExported} images (${tally.cars} cars) from ${tally.archives} archives.`,
       `  ${tally.tiles} tiles`,
-      `  ${tally.imagesSkipped} images skipped: not labeled_complete`,
+      `  ${tally.imagesSkipped} images skipped: not labeled complete, or no label file`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
       corpus ? `  from rails49/r49 at ${corpus.commit}` : `  from ${inDir}, at no r49 commit`,

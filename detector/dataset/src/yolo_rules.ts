@@ -7,7 +7,7 @@ import {
   spanToPolygon,
   inputLayout,
 } from '@rails49/detector';
-import { getDPT, type ManifestData, type Point } from '@rails49/r49';
+import { getDPT, type Image, type ManifestData, type Point } from '@rails49/r49';
 
 /**
  * The rules of the YOLO OBB export, with no filesystem in it.
@@ -41,12 +41,8 @@ export interface ImageSize {
   readonly height: number;
 }
 
-/**
- * Decodes the named image far enough to know its size.
- *
- * @returns `null` when the archive does not carry the image.
- */
-export type ImageDecoder = (filename: string) => Promise<ImageSize | null>;
+/** Decodes the image at a path of the archive far enough to know its size. */
+export type ImageDecoder = (filename: string) => Promise<ImageSize>;
 
 /** A car span in the resampled frame's pixels. */
 export interface Span {
@@ -71,10 +67,10 @@ export interface TilePlan {
   readonly cornersClamped: number;
 }
 
-/** What the export does with one manifest image. */
+/** What the export does with one image of an archive. */
 export type ImagePlan =
   | {
-      /** Not `labeled_complete`: left out whole. */
+      /** Not labeled complete, which an image with no label file is not: left out whole. */
       readonly kind: 'skipped';
       readonly filename: string;
     }
@@ -117,7 +113,7 @@ export interface PlanOptions {
 /**
  * The export of one archive, decided without writing anything.
  *
- * Images are planned in manifest order, and every fatal image is reported
+ * Images are planned in the order given, and every fatal image is reported
  * rather than only the first, so one run names every fix an archive needs.
  * Skipped images are not decoded.
  *
@@ -127,6 +123,7 @@ export interface PlanOptions {
 export async function planArchive(
   archiveName: string,
   manifest: ManifestData,
+  archiveImages: readonly Image[],
   decode: ImageDecoder,
   { dpt: outDpt }: PlanOptions
 ): Promise<ArchivePlan> {
@@ -154,7 +151,7 @@ export async function planArchive(
   const { scale, size } = layout;
 
   const images: ImagePlan[] = [];
-  for (const image of manifest.images) {
+  for (const image of archiveImages) {
     const { filename } = image;
     if (!image.labeled_complete) {
       images.push({ kind: 'skipped', filename });
@@ -166,14 +163,12 @@ export async function planArchive(
     const warnings: string[] = [];
 
     const decoded = await decode(filename);
-    if (decoded === null) {
-      reasons.push(`${archiveName}: manifest names ${filename}, which the archive does not contain`);
-    } else if (decoded.width !== frame.width || decoded.height !== frame.height) {
+    if (decoded.width !== frame.width || decoded.height !== frame.height) {
       // Labels are authored in the camera frame, so that is what normalizes
       // them. A decoded size that disagrees means the two have come apart and
       // every box in this image is scaled wrong — worth saying loudly, but not
-      // worth failing on: the frozen v4 test fixture pairs a real declared
-      // resolution with a 1x1 placeholder image on purpose.
+      // worth failing on: a test fixture may pair a real declared resolution
+      // with a 1x1 placeholder image on purpose.
       warnings.push(
         `${where}: camera.resolution is ${frame.width}x${frame.height} ` +
           `but the image decodes as ${decoded.width}x${decoded.height}; labels were normalized ` +
@@ -268,11 +263,11 @@ function labelLine(classIndex: number, corners: readonly number[]): string {
 }
 
 /**
- * The output stem for an image, qualified by its archive.
+ * The output stem for an image, from its archive and its path in the archive.
  *
- * Every archive in the corpus names its images `image-0.jpeg`, so the archive
- * has to be in the name or the sixth `image-0` silently overwrites the first
- * five. Ultralytics pairs a label to its image by stem, so both files take this
+ * Archives share image names such as `image-0.jpeg`, so the archive has to be
+ * in the name or one archive's `image-0` overwrites another's. The path's `/`
+ * becomes `-`. Ultralytics pairs a label to its image by stem, so both files take this
  * one.
  */
 function outputStem(archive: string, filename: string): string {

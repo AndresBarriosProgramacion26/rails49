@@ -6,34 +6,69 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { R49Archive, type ManifestData } from '@rails49/r49';
+import { R49Archive, type CarLabel, type ManifestData } from '@rails49/r49';
+import { folderFiles } from '@rails49/r49/folder';
 
 /**
- * The export run as a script, over a corpus that holds a folder archive and a
- * zip archive.
+ * The export run as a script, over a corpus of version 5 folder archives.
  */
 
 const DATASET = fileURLToPath(new URL('..', import.meta.url));
 const FRAME = { width: 64, height: 48 };
 
-function manifest(id: string, filenames: string[]): ManifestData {
+const CAR: CarLabel = { id: 'car-1', class: 'stock', p0: { x: 10, y: 24 }, p1: { x: 50, y: 24 }, provenance: 'human' };
+
+/** An image of an archive: its path, and its label file's content, or none for no label file. */
+interface ImageSpec {
+  readonly path: string;
+  readonly labels?: CarLabel[];
+}
+
+/**
+ * Writes a folder archive whose reference image is `ref.jpg`, through
+ * `@rails49/r49`. Every image with labels is labeled complete. `bytes` gives
+ * the bytes of an image by its path.
+ */
+async function writeArchive(
+  folder: string,
+  id: string,
+  images: ImageSpec[],
+  bytes: (path: string) => Promise<Buffer>
+): Promise<void> {
   // 60 px over 40 mm at HO is a DPT of about 25, above detector.dpt.
   const points = [
     { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
     { px: { x: 60, y: 0 }, world: { x: 40, y: 0, z: 0 } },
   ];
-  const data: unknown = {
-    version: 4,
+  const manifest: unknown = {
+    version: 5,
     id,
-    layout: { scale: 'HO', calibration: { points }, sensors: [] },
+    layout: { scale: 'HO', calibration: { points } },
     camera: { resolution: FRAME },
-    images: filenames.map(filename => ({ filename, labeled_complete: true, labels: [] })),
+    reference: 'ref.jpg',
   };
-  return data as ManifestData;
+  const archive = new R49Archive(folderFiles(folder));
+  archive.setManifest(manifest as ManifestData);
+  for (const spec of images) {
+    await archive.addImage(spec.path, await bytes(spec.path));
+    if (spec.labels === undefined) continue;
+    const image = archive.getImages().find(i => i.filename === spec.path)!;
+    image.labeled_complete = true;
+    image.labels = spec.labels;
+  }
+  await archive.save();
 }
 
-const jpeg = () =>
-  sharp({ create: { ...FRAME, channels: 3, background: { r: 90, g: 120, b: 60 } } }).jpeg().toBuffer();
+const jpeg = (red = 90) =>
+  sharp({ create: { ...FRAME, channels: 3, background: { r: red, g: 120, b: 60 } } })
+    .jpeg()
+    .toBuffer();
+
+/** A distinct JPEG for each path. */
+const distinct = async (p: string) => jpeg(p.length * 7);
+
+const exportYolo = (...args: string[]) =>
+  promisify(execFile)(process.execPath, ['--import', 'tsx', 'src/yolo_export.ts', ...args], { cwd: DATASET });
 
 let tmp: string | undefined;
 let cached: string | undefined;
@@ -43,45 +78,50 @@ afterEach(async () => {
 });
 
 describe('export:yolo', () => {
-  it('exports a folder archive and a zip archive, every labeled-complete image, in no split', async () => {
+  it('exports an image with a label file with its boxes, and no image without one', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
-    const handle = path.join(tmp, 'corpus', 'archives', 'example');
-
-    const folder = path.join(handle, 'west.r49');
-    await fs.mkdir(folder, { recursive: true });
-    const westImages = ['IMG_2866.jpg', 'a.jpg', 'c.jpg'];
-    await fs.writeFile(path.join(folder, 'manifest.json'), JSON.stringify(manifest('0Rc97ho9K88', westImages)));
-    for (const filename of westImages) await fs.writeFile(path.join(folder, filename), await jpeg());
-
-    const zip = new R49Archive();
-    zip.setManifest(manifest('east-id', ['a.jpg', 'b.jpg']));
-    for (const filename of ['a.jpg', 'b.jpg']) await zip.addImage(filename, await jpeg());
-    await fs.writeFile(path.join(handle, 'east.r49'), await zip.export());
+    const corpus = path.join(tmp, 'corpus');
+    await writeArchive(
+      path.join(corpus, 'example', 'west.r49'),
+      'west-id',
+      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [CAR] }, { path: 'images/b.jpg' }],
+      distinct
+    );
 
     const out = path.join(tmp, 'yolo');
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      ['--import', 'tsx', 'src/yolo_export.ts', '--in', path.join(tmp, 'corpus'), '--out', out],
-      { cwd: DATASET }
-    );
-    expect(stdout).toContain('Exported 5 images (0 cars) from 2 archives.');
+    const { stdout } = await exportYolo('--in', corpus, '--out', out);
+    expect(stdout).toContain('Exported 1 images (1 cars) from 1 archives.');
 
-    const stems = async (dir: string) => (await fs.readdir(path.join(out, dir))).map(name => name.split('.')[0]).sort();
-    const tiles = ['east__a__0_0', 'east__b__0_0', 'west__IMG_2866__0_0', 'west__a__0_0', 'west__c__0_0'];
-    expect(await stems('images')).toEqual(tiles);
-    expect(await stems('labels')).toEqual(tiles);
+    expect(await fs.readdir(path.join(out, 'images'))).toEqual(['west__images-a__0_0.jpg']);
+    expect(await fs.readdir(path.join(out, 'labels'))).toEqual(['west__images-a__0_0.txt']);
+    const lines = (await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^0( \d\.\d{6}){8}$/);
 
     const written = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
-    expect(written.archives).toBe(path.join(tmp, 'corpus'));
+    expect(written.archives).toBe(corpus);
     expect(written.frames.map((f: { archive: string; filename: string }) => `${f.archive}/${f.filename}`)).toEqual([
-      'east-id/a.jpg',
-      'east-id/b.jpg',
-      '0Rc97ho9K88/IMG_2866.jpg',
-      '0Rc97ho9K88/a.jpg',
-      '0Rc97ho9K88/c.jpg',
+      'west-id/images/a.jpg',
     ]);
-    expect(written.frames[0].tiles).toEqual([{ stem: 'east__a__0_0', x: 0, y: 0 }]);
+    expect(written.frames[0].tiles).toEqual([{ stem: 'west__images-a__0_0', x: 0, y: 0 }]);
     await expect(fs.access(path.join(out, 'r49-commit'))).rejects.toThrow();
+  }, 30_000);
+
+  it('exports a reference image two archives share once, from the archive that labels it', async () => {
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
+    const corpus = path.join(tmp, 'corpus');
+    const reference = await jpeg();
+    const same = async () => reference;
+    await writeArchive(path.join(corpus, 'example', 'east.r49'), 'east-id', [{ path: 'ref.jpg', labels: [CAR] }], same);
+    await writeArchive(path.join(corpus, 'example', 'west.r49'), 'west-id', [{ path: 'ref.jpg' }], same);
+
+    const out = path.join(tmp, 'yolo');
+    const { stdout } = await exportYolo('--in', corpus, '--out', out);
+    expect(stdout).toContain('Exported 1 images (1 cars) from 2 archives.');
+    const written = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
+    expect(written.frames.map((f: { archive: string; filename: string }) => `${f.archive}/${f.filename}`)).toEqual([
+      'east-id/ref.jpg',
+    ]);
   }, 30_000);
 
   it('exports a commit the r49 cache holds, and records the commit', async () => {
@@ -89,18 +129,15 @@ describe('export:yolo', () => {
     // A commit no remote has: the export must read it from the cache.
     const commit = 'f'.repeat(40);
     cached = path.join(DATASET, 'r49', commit);
-    const folder = path.join(cached, 'archives', 'example', 'west.r49');
-    await fs.mkdir(folder, { recursive: true });
-    const images = ['a.jpg', 'c.jpg'];
-    await fs.writeFile(path.join(folder, 'manifest.json'), JSON.stringify(manifest('0Rc97ho9K88', images)));
-    for (const filename of images) await fs.writeFile(path.join(folder, filename), await jpeg());
+    await writeArchive(
+      path.join(cached, 'archives', 'example', 'west.r49'),
+      'west-id',
+      [{ path: 'ref.jpg', labels: [] }, { path: 'images/c.jpg', labels: [] }],
+      distinct
+    );
 
     const out = path.join(tmp, 'yolo');
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      ['--import', 'tsx', 'src/yolo_export.ts', '--r49', 'fffffff', '--out', out],
-      { cwd: DATASET }
-    );
+    const { stdout } = await exportYolo('--r49', 'fffffff', '--out', out);
     expect(stdout).toContain('Exported 2 images (0 cars) from 1 archives.');
     expect(await fs.readFile(path.join(out, 'r49-commit'), 'utf8')).toBe(`${commit}\n`);
   }, 30_000);
@@ -110,12 +147,7 @@ describe('export:yolo', () => {
     const folder = path.join(tmp, 'corpus', 'empty.r49');
     await fs.mkdir(folder, { recursive: true });
 
-    const run = promisify(execFile)(
-      process.execPath,
-      ['--import', 'tsx', 'src/yolo_export.ts', '--in', path.join(tmp, 'corpus'), '--out', path.join(tmp, 'yolo')],
-      { cwd: DATASET }
-    );
-    await expect(run).rejects.toMatchObject({
+    await expect(exportYolo('--in', path.join(tmp, 'corpus'), '--out', path.join(tmp, 'yolo'))).rejects.toMatchObject({
       stderr: expect.stringContaining(`${folder}: manifest.json not found`),
     });
   }, 30_000);
