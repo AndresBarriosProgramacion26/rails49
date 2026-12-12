@@ -42,9 +42,8 @@ detector:
   #
   # The exported graph does **not** deduplicate. `end2end`'s `TopK` selects the
   # 300 highest-scoring slots; it suppresses nothing, and measurement across the
-  # fixture corpus found 130 boxes over 87 distinct vehicles at fp32 and 139
-  # over 89 at INT8 — up to four boxes on one car. Quantization is not the
-  # cause; the premise that the head deduplicates was simply wrong.
+  # fixture corpus found 130 boxes over 87 distinct vehicles — up to four boxes
+  # on one car. The premise that the head deduplicates was wrong.
   #
   # 0.5, not Ultralytics' predict-time 0.7: coupled cars **abut** rather than
   # overlap, so a consist's neighbours score near zero against each other and

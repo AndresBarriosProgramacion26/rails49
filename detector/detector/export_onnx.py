@@ -31,7 +31,7 @@ from ultralytics import YOLO
 HERE = Path(__file__).parent
 REPO = HERE.parent
 R49_DATA = REPO / "node_modules" / "@rails49" / "r49" / "dist" / "data.json"
-# The format both runtimes read, as `conformance/model.json` states it.
+# The format the runtime reads, as `conformance/model.json` states it.
 FORMAT = "detector-1"
 
 

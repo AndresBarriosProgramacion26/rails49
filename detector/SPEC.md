@@ -12,40 +12,16 @@ Settled in [rails49/occupancy#3](https://github.com/rails49/occupancy/issues/3) 
 | Head | Oriented bounding box; NMS-free, exported `end2end: True` |
 | Output tensor | `[1, 300, 7]`, a fixed 300-slot buffer every frame |
 | Input | one square canvas at constant DPT (see [Input geometry](#input-geometry-is-dpt-normalized)) |
-| Browser quantization | static INT8 |
-| Browser artifact | `.ort`, 3.30 MiB measured, against the 25 MiB Cloudflare Pages limit |
-| Browser runtime | `onnxruntime-web`, WASM execution provider |
-| Service artifact | `detector.onnx`, FP32, with [its JSON file](#the-json-file-beside-a-model) |
-| Service runtime | [`rails49-detector`](#the-python-runtime), on onnxruntime or OpenVINO |
+| Artifact | `detector.onnx`, FP32, with [its JSON file](#the-json-file-beside-a-model) |
+| Runtime | [`rails49-detector`](#the-python-runtime), on onnxruntime or OpenVINO |
 
 The oriented head is required. [The occupancy test](https://github.com/rails49/occupancy/blob/main/SPEC.md#the-occupancy-test) is a point inside the car's own oriented box, so orientation is an output the model must produce. It costs 2.5% in model size and about 1% in FLOPs.
 
-Browser quantization must be static INT8. Dynamic quantization emits `ConvInteger`, which the CPU execution provider does not implement. Static quantization needs calibration data; ten corpus images were enough. FP16 does not help on a CPU or WASM target.
-
 The training and export pipeline lives in `detector/`.
-
-### Inference cost
-
-Measured in [rails49/occupancy#11](https://github.com/rails49/occupancy/issues/11) against the static-INT8 `.ort` under ORT-web 1.26.0 (WASM EP). Median steady-state `session.run()`, 20 timed passes after 3 warmups:
-
-| Device | Threads | 960×544 | 640×384 |
-| :--- | ---: | ---: | ---: |
-| iPhone (iOS 26.5.2, Safari) | 4 | 120.1 ms | 86.0 ms |
-| iPhone | 1 | 191.3 ms | 103.8 ms |
-| iPad (iOS 26.5.2, Chrome) | 8 | 444.9 ms | 277.9 ms |
-| MacBook i7-7820HQ (Chrome) | 1 | 297.7 ms | 138.5 ms |
-
-* The phone is the fastest device measured. It beats the 2017 laptop by 2.5×.
-* Plan against ~450 ms. The spread across two current iOS devices is 3.7×. The iPad was slowest despite reporting 8 cores, possibly thread oversubscription on big.LITTLE.
-* Time to first result is 1.0–4.5 s. Session creation alone ranged from 32 ms to 3637 ms, and fetching the model took 22–574 ms.
-* Threading gains ~1.2–1.6×. iOS supports it: `crossOriginIsolated` and `SharedArrayBuffer` were confirmed on iPhone and iPad.
-* Region-of-interest or tiled inference saves no time: N tiles cost the same convolution work plus N times the fixed overhead, and cropping to the model's fixed input only upsamples the region. Cropping saves time only by discarding part of the layout.
-
-> These figures measure `session.run()` alone, with no capture and no pre- or post-processing. Input was random; the NMS-free head emits 300 slots whatever the content, so latency does not depend on content. Quote medians, not p95: scheduler and thermal noise dominate the spread on every device.
 
 ### Input geometry is DPT-normalized
 
-Decided in [ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md) ([rails49/occupancy#130](https://github.com/rails49/occupancy/issues/130)). The export side ([#25](https://github.com/rails49/detector/issues/25)) and the runtime ([#10](https://github.com/rails49/detector/issues/10)) are built. Both take a frame's layout from one pure function, `inputLayout` in the `@rails49/detector` root: the scale to the target DPT, the resampled size and the tile positions. The runtime scales a frame in both directions and refuses no DPT; training only scales down, and an archive below the DPT it is exported at is fatal. The runtime reduces a frame with the same filter as training, on every user agent ([#7](https://github.com/rails49/detector/issues/7)); `docs/SYSTEM.md` § The pipeline says how.
+Decided in [ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md) ([rails49/occupancy#130](https://github.com/rails49/occupancy/issues/130)). The export side ([#25](https://github.com/rails49/detector/issues/25)) and the runtime ([#10](https://github.com/rails49/detector/issues/10)) are built. The export takes a frame's layout from one pure function, `inputLayout` in the `@rails49/detector` root: the scale to the target DPT, the resampled size and the tile positions. The runtime follows it through the cases in `conformance/`. The runtime scales a frame in both directions and refuses no DPT; training only scales down, and an archive below the DPT it is exported at is fatal. The runtime reduces a frame with the same filter as training ([#7](https://github.com/rails49/detector/issues/7)); `docs/SYSTEM.md` § The pipeline says how.
 
 Requirements:
 
@@ -53,7 +29,7 @@ Requirements:
 * Every image is resampled to the target DPT (`detector.dpt`) and padded onto the canvas, never resized. See [YOLO annotations](#yolo-annotations-for-the-detector).
 * A capture larger than the canvas is tiled into canvas-sized tiles. The overlap between tiles is longer than the longest car. With stride `T − O`, a car of length `L` lies whole inside some tile when `L ≤ O`.
 * Tile detections are joined in full-frame coordinates. Since any covering detection reads occupied, adding boxes can turn clear into occupied but never the reverse. Tiling can add phantoms but cannot cause a false clear.
-* Export stays static at the canvas size. A dynamic export was measured to work through INT8 and `.ort` and is kept as a fallback.
+* Export stays static at the canvas size. A dynamic export was measured to work and is kept as a fallback.
 * The format sees none of this. v4 gains no field, and the editor and live view draw in full-frame image pixels. Normalization and tiling happen between a frame arriving and occupancy being computed, and detections are mapped back into the frame's own coordinates. Two things reach the user, both already present: the `min_dpt` bar at capture, and inference cost growing with tile count.
 
 The canvas is 2048 (`detector.canvas`). The `end2end` head's anchor floor bounds it from below (`H·W ≥ ~14,629` px, measured). Training memory bounds it from above; [rails49/occupancy#128](https://github.com/rails49/occupancy/issues/128) measured that ceiling on the M2, where YOLO26l trains at 2048 with batch 2.
@@ -62,7 +38,7 @@ The tile overlap is `detector.tile_overlap_mm`, a prototype length converted to 
 
 ### Minimum DPT
 
-Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt` and exported as `MIN_DPT`. It is set separately from the format's recommended DPT. Occupancy's editor warns below it and never blocks ([occupancy SPEC § Calibration](https://github.com/rails49/occupancy/blob/main/SPEC.md#establishes-the-relation-between-image-pixels-and-physical-dimensions)).
+Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT. Occupancy's editor warns below it and never blocks ([occupancy SPEC § Calibration](https://github.com/rails49/occupancy/blob/main/SPEC.md#establishes-the-relation-between-image-pixels-and-physical-dimensions)).
 
 ### Car width is derived from DPT, never stored
 
@@ -70,7 +46,7 @@ A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx
 
 ### The runtime reports detections in the caller's frame
 
-`detect` returns one detection per box the model scores above the confidence threshold (`CONFIDENCE_THRESHOLD`, unless the call passes `minConfidence`), after dropping each box whose IoU with a higher-scoring one exceeds `detector.nms_iou`. It takes the source's own DPT, and the suppression runs over every tile's boxes at once, so a car two overlapping tiles both see is one detection. That list is L0: every car the model found, one detection each. Each detection has:
+`detect` returns one detection per box the model scores above the confidence threshold, `detector.confidence_threshold`, after dropping each box whose IoU with a higher-scoring one exceeds `detector.nms_iou`. It takes the source's own DPT, and the suppression runs over every tile's boxes at once, so a car two overlapping tiles both see is one detection. That list is L0: every car the model found, one detection each. Each detection has:
 
 * `centre`, `length` and `width`, in pixels of the frame the caller passes;
 * `angle`, the long axis's orientation in radians from the +x axis;
@@ -82,7 +58,7 @@ A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx
 
 `rails49-detector` (`lib/detector-py`, imported as `detector`) is the runtime for the occupancy service. It has no Torch. `Detector(model_path, engine="onnxruntime", device=None, threads=None)` loads a model, `detect(frame, dpt)` takes a frame (height × width × RGB, 8 bits) and its DPT and returns L0 in that frame's pixels, and `car_width_px(dpt)` returns the car width. Each detection has the fields above, under those names, with `centre` as `x` and `y`.
 
-It follows `@rails49/detector`: the input layout, tiles padded on the right and bottom with level 114, values scaled to `0…1`, one model run per tile, a strict `>` on the threshold, the long axis as `length`, and duplicate removal across all tiles at once, class-agnostic and ordered by confidence. The two share the cases in `conformance/`.
+It follows the input layout of `@rails49/detector`, and the rules the cases in `conformance/` fix: tiles padded on the right and bottom with level 114, values scaled to `0…1`, one model run per tile, a strict `>` on the threshold, the long axis as `length`, and duplicate removal across all tiles at once, class-agnostic and ordered by confidence. It runs every case in `conformance/`; `@rails49/detector` runs the layout and resample cases.
 
 Reducing goes through `pyvips` with Lanczos3 and gap 2, then sharp's centre crop, and is within 2 per channel of sharp. Enlarging goes through the same call and only has to be deterministic, because training never enlarges.
 
@@ -94,9 +70,9 @@ Whether a model is good enough to release stays a person's call ([ADR 0007](docs
 
 ### The JSON file beside a model
 
-`export_onnx.py` writes `<model stem>.json` beside each model it produces, and every value the Python runtime uses comes from it: `canvas`, `dpt`, `tile_overlap_mm`, `confidence_threshold`, `nms_iou`, `classes`, `standard_width` and `standard_gauge`. The occupancy service loads the FP32 `detector.onnx` that `--float` stops at, and its `detector.json`. The `.ort` shares the JSON file beside the INT8 ONNX file.
+`export_onnx.py` writes two files: the FP32 `detector.onnx` and `detector.json` beside it. Every value the Python runtime uses comes from the JSON file: `canvas`, `dpt`, `tile_overlap_mm`, `confidence_threshold`, `nms_iou`, `classes`, `standard_width` and `standard_gauge`. The occupancy service loads both.
 
-The file also states its `format`. Both runtimes read one format, `detector-1`, and refuse a file that states another, or none, at load, with an error naming the format found and the one expected. The browser's caller fetches the file beside the `.ort` and passes it to `loadDetector`. The cases are in `conformance/format.json`.
+The file also states its `format`. The runtime reads one format, `detector-1`, and refuses a file that states another, or none, at load, with an error naming the format found and the one expected. The cases are in `conformance/format.json`.
 
 ### Licensing: the project is AGPL-3.0
 
@@ -141,7 +117,7 @@ The `stock.` root is required rather than cosmetic: a new car is `stock` and ref
 
 **`config.yaml` is authored; every other representation is generated and verified.** Exports assert against it and abort on mismatch, and nothing writes a vocabulary back. TypeScript reaches these values through a **generated, committed** `lib/config` package emitted by `pnpm config:generate`, with a staleness check in `bin/test.sh`; `@rails49/r49` reads the gauge, the scale-to-ratio table, its scale enum and the vocabulary from its own data file, not from `lib/config`. Python reads `config.yaml` directly, and the package's data file for the gauge.
 
-The detector runs through ONNX Runtime in the browser, and through onnxruntime or OpenVINO in the occupancy service.
+The detector runs through onnxruntime or OpenVINO in the occupancy service.
 
 ## Deriving Training Data
 

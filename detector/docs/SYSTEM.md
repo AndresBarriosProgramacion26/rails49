@@ -22,13 +22,9 @@ Each directory is a stage in one data path.
             detector/runs/.../best.pt  ── detector/evaluate.py: misses, phantoms on held-out frames
                 │                     ── detector/detect.py: detections drawn on an unlabeled archive
                 │                     ── detector/folds.py: three fold models predict the rest
-                │  detector/export_onnx.py ONNX → static INT8 → .ort
+                │  detector/export_onnx.py ONNX, FP32
                 ▼
-            detector/models/             detector.onnx, detector_int8.ort, each with
-                │                        a JSON file (not in git)
-                ├─▶ lib/detector/         loadDetector → L0
-                │       │
-                │       └─▶ occupancy's ui/   occupancy() → L1
+            detector/models/             detector.onnx and detector.json (not in git)
                 │
                 └─▶ lib/detector-py/      Detector → L0
                         │
@@ -43,12 +39,11 @@ the commit; `--in` takes a local directory of `.r49` archives, zip files or
 folders instead, and records none.
 
 Training and `detect` resample with one filter. The export resizes with sharp
-(`dataset/src/yolo_pixels.ts`), and `detect` with `resample` in the
-`@rails49/detector` root, which reproduces sharp's resize; its doc comment
-describes the filter. `rails49-detector`
-resamples through `pyvips`, the library sharp is built on. `conformance/` holds
-the cases both runtimes read, and `conformance/README.md` says how they relate
-to sharp.
+(`dataset/src/yolo_pixels.ts`). `resample` in the `@rails49/detector` root
+reproduces sharp's resize; its doc comment describes the filter.
+`rails49-detector` resamples through `pyvips`, the library sharp is built on.
+`conformance/` holds the cases both packages read, and `conformance/README.md`
+says how they relate to sharp.
 
 `dataset/README.md` covers the export and its gates. `detector/README.md`
 covers training and export.
@@ -98,8 +93,9 @@ model is published as a model tag
 ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 `bin/test.sh` downloads no model.
 
-Neither package holds a model. `@rails49/detector`'s `loadDetector` takes
-the `.ort` file and its JSON file from the caller, which fetches both.
-`rails49-detector`'s `Detector` takes the path of an ONNX file and reads the
-JSON file beside it. Both refuse a JSON file that does not state the format
-they read (`SPEC.md` § The JSON file beside a model).
+A model tag carries two model files: `detector.onnx`, FP32, and
+`detector.json` beside it, both as `export_onnx.py` writes them.
+
+Neither package holds a model. `rails49-detector`'s `Detector` takes the path
+of an ONNX file and reads the JSON file beside it. It refuses a JSON file that
+does not state the format it reads (`SPEC.md` § The JSON file beside a model).

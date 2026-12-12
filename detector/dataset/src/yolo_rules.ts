@@ -30,9 +30,9 @@ import { getDPT, type ManifestData, type Point } from '@rails49/r49';
  * else that could drop a car is fatal instead.
  *
  * The car box itself is **not** here. `carWidthPx` and `spanToPolygon` are
- * `@rails49/detector`'s, which is the only way the UI's archive diagnostics
- * can draw ground truth in the browser, and the only way the width constant that biases
- * boxes toward `occupied` has one home rather than two.
+ * `@rails49/detector`'s, so that the width constant that biases boxes toward
+ * `occupied` has one home, which `rails49-detector` follows through
+ * `conformance/`.
  */
 
 /** The size an image decodes to, in pixels. */

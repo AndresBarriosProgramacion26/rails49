@@ -65,8 +65,8 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 * **Every image is cut into `detector.canvas` tiles** overlapping by
   `detector.tile_overlap_mm`, converted to pixels like car width. A frame
   smaller than the canvas is one tile, padded on the right and bottom. The
-  positions are `inputLayout`'s, from `@rails49/detector`, which `detect` cuts
-  its input with too.
+  positions are `inputLayout`'s, from `@rails49/detector`, which
+  `rails49-detector` follows through `conformance/`.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
@@ -79,8 +79,7 @@ the tiles with their label lines, and warnings, or the reasons it is fatal. Noth
 filesystem or `sharp`, and it is where the tests point; `src/yolo_export.ts`
 only walks directories, decodes, writes what it is handed and reports, and
 names every fatal image of an archive before writing any of it. The car box itself is not there: `carWidthPx` and `spanToPolygon`
-are `@rails49/detector`'s, so that the width constant has one home and occupancy's
-UI can draw ground truth beside detections without importing `node:crypto`.
+are `@rails49/detector`'s, so that the width constant has one home.
 
 ## Directory Structure
 

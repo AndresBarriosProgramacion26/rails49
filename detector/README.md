@@ -3,18 +3,17 @@
 The detector side of [rails49 occupancy](https://github.com/rails49/occupancy),
 which detects track occupancy on a model railroad from an overhead camera. This
 repository holds the training-data export, YOLO training, the model, and the
-two runtimes of the detector: one in the browser and one in Python. The UI, the
-live view and the deploy are in occupancy.
+detector's runtime in Python. The UI, the live view and the deploy are in
+occupancy.
 
 **WARNING**: The detector sometimes misses rolling stock and sometimes reports
 trains where there are none. It is not a safety interlock. Responsibility for
 safe operation rests with the user.
 
 `lib/detector` is [`@rails49/detector`](https://www.npmjs.com/package/@rails49/detector)
-on npm, the package occupancy's UI depends on
-([occupancy ADR 0019](https://github.com/rails49/occupancy/blob/main/docs/adr/0019-detection-and-training-move-to-rails49-detector.md)).
-`lib/detector-py` is `rails49-detector` on PyPI, the same runtime with no Torch,
-for the occupancy service. A model is published as a model tag, apart from
+on npm: the car box, the tile layout and the resample the training-data export
+uses. `lib/detector-py` is `rails49-detector` on PyPI, the runtime with no
+Torch, for the occupancy service. A model is published as a model tag, apart from
 these packages ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 
 ## Development
@@ -39,8 +38,6 @@ noted.
 | Fine-tune, measure and export the detector | `cd detector && uv run python train.py --epochs 20 && uv run python evaluate.py runs/tracer/weights/best.pt && uv run python export_onnx.py` (see [detector/README.md](detector/README.md)) |
 | Train a finished run's three folds and add their predictions to its `predictions.json` | `cd detector && uv run python folds.py runs/<name>`, about two hours (see [detector/README.md](detector/README.md)) |
 | Draw a model's detections on a new, unlabeled archive | `cd detector && uv run python detect.py runs/<name>/weights/best.pt <archive.r49> --dpt <dpt> --out <dir>` (see [detector/README.md](detector/README.md)) |
-| Run occupancy's gate, or its UI, against this checkout's package | in a [rails49/occupancy](https://github.com/rails49/occupancy) checkout beside this one, `bin/with-detector.sh` (or `bin/with-detector.sh pnpm --filter @occupancy/ui dev`); it packs `../detector` |
-| Build and deploy the Safari test page for #42 | see [bench/README.md](bench/README.md) |
 
 ## Releasing
 
@@ -51,9 +48,7 @@ Release with generated notes.
 1. In a pull request, set the same version in `lib/detector/package.json` and
    `lib/detector-py/pyproject.toml`.
 2. Merge it.
-3. With the merge commit checked out, run occupancy's gate against it
-   (`bin/with-detector.sh`, see [Development](#development)).
-4. Tag the merge commit on `main` and push the tag:
+3. Tag the merge commit on `main` and push the tag:
 
    ```sh
    git tag vX.Y.Z
@@ -76,7 +71,8 @@ repository `rails49/detector`, workflow `release.yml`, environment `release`.
 
 A release `vX.Y.Z` carries code only. A model is published as a model tag,
 apart from it, as [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
-describes. That doc also states that a person, not a gate, decides a model is
+describes. Its two model files are `detector.onnx`, FP32, and `detector.json`,
+as `detector/export_onnx.py` writes them. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).
 
 ## Contributing

@@ -162,7 +162,7 @@ def render_generated_ts(config: dict, r49: dict) -> str:
     # root rather than hardcoding one. None leaves it with no class to write at
     # all; a second makes "the root" — the thing every class must be rooted at —
     # ambiguous. Failing here is what keeps both a config error with a message
-    # rather than a runtime one in the browser: occupancy's UI enforces the same
+    # rather than a runtime one: occupancy's UI enforces the same
     # rule and can only throw.
     roots = [name for name, node in vocabulary.items() if isinstance(node, dict)]
     if len(roots) != 1:

@@ -2,15 +2,14 @@
 
 All written in TypeScript except `detector-py`. `detector` is built and
 published as `@rails49/detector`, `detector-py` as `rails49-detector`, and `config`
-is consumed as source. `dataset/` is the only consumer here; occupancy's UI
-depends on `detector`.
+is consumed as source. `dataset/` is the only consumer of `detector` and
+`config`.
 
-* `detector` : car boxes — the YOLO OBB session (browser), the L0 decode, and
-  the span→box construction the exporter uses. L1 is in occupancy's UI
-  (`ui/src/occupancy.ts`, [occupancy ADR 0019](https://github.com/rails49/occupancy/blob/main/docs/adr/0019-detection-and-training-move-to-rails49-detector.md))
+* `detector` : what the export needs from the detector: the span→box
+  construction, the tile layout, the resample and the class index
 * `config` : **generated** from `config.yaml` — layout and detector constants
 * `detector-py` : the runtime in Python, imported as `detector`. It reads the JSON file beside a model, not `config.yaml`,
-  and shares its test cases with `detector` through `conformance/`. The interface
+  and shares the layout and resample cases with `detector` through `conformance/`. The interface
   convention below is TypeScript's; here `__init__.py` is the interface
 
 ## `config` is generated, and committed
@@ -60,18 +59,8 @@ Three rules:
   bundle time. A `paths` entry — especially a wildcard one — would let deep
   imports typecheck cleanly and then fail only at build.
 
-* **`detector` has two entry points.** `.` is pure — types, geometry, the tile layout, `resample` and the two thresholds, importable from node, which is how
-  `dataset` gets `spanToPolygon` and occupancy's editor gets `MIN_DPT` without
-  loading ORT — and `./browser` carries the ORT session. There is no
-  `./geometry`: pure geometry has no dependency to keep out of anything, so a
-  third entry point would be ceremony. `loadDetector` is a factory rather than
-  a constructor plus `await load()` on purpose — an unloaded session cannot be
-  represented, so `detect` has no null branch and "model not loaded" stays the
-  view's `unknown` rather than an empty detection list.
-
-  The package holds no model. `loadDetector` takes the `.ort` file and the
-  JSON file beside it, which the caller fetches, and refuses a JSON file that
-  does not state the format it reads.
+* **`detector` has one entry point.** `.` is pure: types, geometry, the tile
+  layout, `resample` and the class index. It holds no runtime and no model.
 
 * **`detector`'s entries point at `dist/`**, so `pnpm -r build` runs before
   anything imports it. It reads its constants from its own `src/generated.ts`
