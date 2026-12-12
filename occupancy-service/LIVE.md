@@ -19,8 +19,7 @@ Nothing here is a safety interlock.
 | `GET <base>/latest` | yes | The latest frame and its L1 |
 | `GET <base>/events` | yes | Every [L1 change](GLOSSARY.md#l1-change) |
 | `<base>/archive/` | yes | The archive |
-| `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive |
-| `PUT <base>/archive.r49` | no | [Creating an archive](#creating-an-archive) where there is none |
+| `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive, and [creating one](#creating-an-archive) where there is none |
 | `POST <base>/align` | no | A frame [in the reference image's pose](#post-basealign) |
 | `POST <base>/row` | no | The [scores of a row of points](#post-baserow) along a track past a sensor |
 | `POST <base>/delays/reset` | no | [Starts a new period](#post-basedelaysreset) of service delays |
@@ -364,7 +363,7 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` and `
 {"error": "archive/none", "railroad": "Riverton"}
 ```
 
-`railroad` is there when the archive's path depends on the loaded railroad. It is the railroad's name, or `null` when none is loaded. With a path that does not depend on it, the answer has no `railroad`. Every other file under `<base>/archive/` is 404, and `PUT` and `DELETE` under it answer 405. A page may [create an archive](#creating-an-archive).
+`railroad` is there when the archive's path depends on the loaded railroad. It is the railroad's name, or `null` when none is loaded. With a path that does not depend on it, the answer has no `railroad`. Every other file under `<base>/archive/` is 404. `PUT` and `DELETE` under it answer 405 where the service offers no [create](#creating-an-archive).
 
 `latest` answers with an empty `l1`, and still carries each frame, so a page can make the railroad's first archive from it. With no `camera.resolution`, a frame is at the camera's own size. `events` sends no event.
 
@@ -508,23 +507,27 @@ An archive's `id` names one reference image with its calibration, tracks, scale 
 
 ### Creating an archive
 
-`PUT <base>/archive.r49`, with a `.r49` zip as the body and `If-None-Match: *`, creates the archive where there is none. A service offers it when it can write to the archive's folder. The archive's path may depend on the loaded railroad.
+A page creates the archive where there is none by saving its reference image, then its manifest, each with `If-None-Match: *` in place of `If-Match`. The archive exists once the manifest is saved. A service offers it when it can write to the archive's folder. The archive's path may depend on the loaded railroad.
 
-Checked in this order:
+Under `<base>/archive/<path>`, a `PUT` with `If-None-Match: *` is checked in this order:
 
 | Status | When |
 | :--- | :--- |
-| 405 | The service cannot write to the archive's folder. The answer has `Allow: GET`. |
+| 405 | There is no archive and the service cannot write to the archive's folder, or there is an archive and saving is not offered. The answer has `Allow: GET`. |
 | 403 | The `Origin` is foreign, as for [every write](#every-write). |
-| 428 | There is no `If-None-Match: *`. |
-| 409 | The archive's path depends on the loaded railroad, and none is loaded. |
 | 412 | An archive exists. |
+| 409 | The archive's path depends on the loaded railroad, and none is loaded. |
+| 404 | `manifest/filename` refuses the name, or a segment starts with a dot. |
 | 411 | There is no `Content-Length`. |
-| 422 | The zip is refused, with the rule in a JSON `error` field: `archive/empty` for an empty body, `archive/not-zip` for a body that is no zip, a rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) that `rails49-r49` applies when it loads the unpacked folder, or `images/missing`. An archive of another format version is refused under its rule. |
 
-204 carries the new manifest's `ETag`, as `GET manifest.json` gives it, for the page's next save to send in `If-Match`.
+With no archive, a `PUT` or `DELETE` with neither `If-None-Match: *` nor `If-Match` is 428, and one with `If-Match` is 412.
 
-The zip is unpacked into a folder beside the archive's path and renamed to it. A refused or failed create leaves nothing there. A file whose name has a segment that starts with a dot, or that would leave the folder, is not unpacked. Of two creates at once, one succeeds and the other gets 412. The next frame scored uses the new archive.
+| Route | Answer |
+| :--- | :--- |
+| `PUT <name>` | 204. Starts the archive afresh with this file as its reference image. Any name with a `/`, or ending in `.json`, is 409. |
+| `PUT manifest.json` | 204 with the new manifest's `ETag`, as `GET manifest.json` gives it, for the page's next save to send in `If-Match`. 422 with the rule in a JSON `error` field when `parse_manifest` refuses it, or `images/missing` when its `reference` names an image the page did not save. A manifest of another format version is refused under its rule. |
+
+The image is kept in a folder beside the archive's path, and the manifest's save renames that folder to it. Until then there is no archive: `GET manifest.json` answers as with [no archive](#no-archive), and the next reference image saved starts the archive afresh. A refused or failed manifest save leaves no archive. Of two manifest saves at once, one succeeds and the other gets 412. The next frame scored uses the new archive. The page then saves the sensors file and the rest with `If-Match`.
 
 ## Conformance
 
@@ -536,7 +539,7 @@ uvx --from git+https://github.com/rails49/occupancy-service live-check <base>
 
 It exits non-zero and names each broken rule. It accepts an implementation that omits every optional field, and checks an optional field's shape when present. If it cannot read the manifest or the sensors file it stops there, because the other rules need it. With [no archive](#no-archive) it checks the rest with no sensors, and `--save` checks only the create.
 
-With `--save` it also checks saving: 428, 412, 403 and 422, and that a rewrite of the same bytes succeeds. With no `ETag` it checks for 405. It tries each of these on `manifest.json`, so run it with care on an archive that matters: a service that wrongly accepts the refused manifest has it overwritten, and then put back. It checks creating with a body that is no zip, for 428 and 403. Over the archive it read, it checks for 412. With no archive, it checks for 422, or for 409 when the answer has `"railroad": null`. A service that answers 405 with `Allow: GET` does not offer creating. A service that wrongly accepts that body has it as its archive. Without the flag it writes nothing.
+With `--save` it also checks saving: 428, 412, 403 and 422, and that a rewrite of the same bytes succeeds. With no `ETag` it checks for 405. It tries each of these on `manifest.json`, so run it with care on an archive that matters: a service that wrongly accepts the refused manifest has it overwritten, and then put back. It checks creating with a manifest that is not JSON. Over the archive it read, it checks for 412. With no archive, it checks for 428 and 403, and then for 422, or for 409 when the answer has `"railroad": null`. A service that answers 405 with `Allow: GET` does not offer creating. Without the flag it writes nothing.
 
 It checks format and consistency only, so it does not run the [L1 cases](#l1-cases). Timing rules need control of a camera, so they stay in rails49/occupancy-service#2 and rails49/occupancy-service#5. It checks the answer the service gives at that moment, so run it with the camera on and off to cover both forms of `latest`.
 
@@ -597,10 +600,10 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `save/origin` | With `--save`, a save with a foreign `Origin` does not answer 403. |
 | `save/manifest-refused` | With `--save`, a manifest with no version does not answer 422 with a JSON `error` field. |
 | `save/rewrite` | With `--save`, a rewrite of the same bytes does not answer 204 with the same `ETag`. |
-| `create/not-offered` | With `--save`, a create answers 405 with no `Allow: GET`. |
-| `create/if-none-match-missing` | With `--save`, a create with no `If-None-Match` does not answer 428. |
-| `create/origin` | With `--save`, a create with a foreign `Origin` does not answer 403. |
-| `create/exists` | With `--save`, a create over the archive it read does not answer 412. |
-| `create/refused` | With `--save` and no archive, a create of a body that is no zip does not answer 422 with a JSON `error` field, or 409 with `"railroad": null`. |
+| `create/not-offered` | With `--save` and no archive, a save answers 405 with no `Allow: GET`. |
+| `create/if-none-match-missing` | With `--save` and no archive, a save of `manifest.json` with no `If-None-Match` does not answer 428. |
+| `create/origin` | With `--save` and no archive, a create with a foreign `Origin` does not answer 403. |
+| `create/exists` | With `--save`, a save of `manifest.json` with `If-None-Match: *` over the archive it read does not answer 412. |
+| `create/refused` | With `--save` and no archive, a create of a manifest that is not JSON does not answer 422 with a JSON `error` field, or 409 with `"railroad": null`. |
 
 An event breaks the `l1/` rules as an entry in `latest` does.
