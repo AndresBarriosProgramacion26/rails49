@@ -432,8 +432,20 @@ field, and writes them through the history like any other edit.
 * A drag checks once, on release, against the labels it began with. A point the car only passed
   over stays, and so does every point under a cancelled drag.
 * Reclassifying a car, `labeled_complete` and track edits remove no checked point.
-* The editor sets one with the key that says the label is right, and draws and removes them while a
-  findings file is open (#441): § The editor steps through a findings file.
+* A checked point carries an optional `reason` (#462), one of `CHECKED_REASONS` from
+  `@rails49/r49`, in that order. The editor takes the list from the package and keeps no copy.
+  `addCheckedPoint(at, reason?)` writes a point with no `reason` key when none is given, so a point
+  with no reason stays valid and an archive whose points have none opens and saves unchanged.
+  `addCheckedPoint` returns the point it wrote.
+* `EditSession.setCheckedReason(filename, at, reason)` changes the reason of the point at pixel `at`
+  of any image, or removes the key for `null`, as one `image` entry. It names the image because
+  the queue's reason step comes after the check has gone on, perhaps to another image. A pixel with
+  no point, or the reason the point already has, writes nothing.
+* A point that a car label edit leaves keeps its reason.
+* The editor sets one with the key that says the label is right, then offers the reasons, and draws
+  and removes them while a findings file is open (#441, #462): § The editor steps through a
+  findings file. The menu on a checked point has a **Reason** submenu with each reason and **No
+  reason**.
 
 ## The calibration gate
 
@@ -971,11 +983,15 @@ checked point at `findingCentre` of the current finding, through `EditSession.ad
 goes to the first finding after it that is still in the queue (`nextStillQueued`). The centre is the
 label's middle for a miss or a pose-off, the box's centre for a phantom, and the stretch's middle
 position for a classifier finding, so the point covers the finding it was set on. It is one history
-entry; an undo takes the point away and the finding is back in the queue. The bar shows the
+entry; an undo takes the point away and the finding is back in the queue. After the check the bar
+offers r49's reasons for the point just set, each a button with its digit key, `1` for the first.
+A digit or a click sets the reason through `setCheckedReason` on the point's image, as a second
+entry. The next step, by key or button, takes the offer away and leaves the point with no reason,
+so a check without a reason costs no more keys than before. The bar shows the
 archive's count of findings hidden by checked points. While a file is open the viewer draws the
 image's checked points, a white tick in a dark disc over the sensors, and a right-click within the
 grab radius of one names it before anything else; the menu's **Remove checked point** removes it
-through `removeCheckedPoint`. With no file open checked points are neither drawn nor reachable by
+through `removeCheckedPoint`, and its **Reason** submenu sets or removes the reason. With no file open checked points are neither drawn nor reachable by
 the menu. A file opened replaces the one of its model, and a scored-positions file starts with no
 finding struck. A file the reader refuses closes the open one of its model, and its error stays in a
 bar until the next file is opened. The files stay open when the archive is replaced, which forgets
