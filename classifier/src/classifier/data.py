@@ -23,7 +23,8 @@ HELD_OUT = -1
 class Index:
     """The positions of ``index.csv``, one array entry each. ``x`` and ``y`` are in
     the pixels of the image cache at DPT ``dpt``, and ``x · archive_dpt / dpt`` in
-    the archive's image pixels; a blank ``ahead_g`` or ``behind_g`` is NaN.
+    the archive's image pixels; a blank ``ahead_g``, ``behind_g`` or ``end_g`` is
+    NaN, and a blank ``car_class`` is ``""``.
     ``fold`` is the image's fold, or ``HELD_OUT``."""
 
     dpt: float
@@ -42,6 +43,8 @@ class Index:
     track: npt.NDArray[np.int64]
     along_g: npt.NDArray[np.int64]
     archive_dpt: npt.NDArray[np.float64]
+    end_g: npt.NDArray[np.float64]
+    car_class: npt.NDArray[np.str_]
 
     def __len__(self) -> int:
         return len(self.x)
@@ -80,6 +83,8 @@ def read_index(path: Path, dpt: float) -> Index:
         track=np.array([int(r["track"]) for r in rows]),
         along_g=np.array([int(r["along_g"]) for r in rows]),
         archive_dpt=archive_dpt,
+        end_g=column("end_g"),
+        car_class=np.array([r["car_class"] for r in rows]),
     )
 
 

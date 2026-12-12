@@ -45,6 +45,13 @@ describes. A model is published only from a run whose directory holds
 `r49-commit`, the rails49/r49 commit the notes state. A run from archives given
 as local paths records no commit, and a model from it is not published.
 
+A classifier model tag holds `classifier.onnx`, `classifier.json` and the run's
+`scored-positions.json`. The occupancy service fetches `scored-positions.json`
+from the newest model tag for label review. Its format is `scored-positions-2`,
+which rails49/occupancy's
+[`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files)
+defines.
+
 For the classifier, a model tag's notes state false clear and false occupied at the model's
 threshold, with 95% intervals from resampling placements. They are counted per
 (image, position) along all labeled track, and given overall, by region and by

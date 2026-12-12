@@ -13,7 +13,7 @@ import numpy.typing as npt
 from .cut import Shape
 from .data import Index
 
-FORMAT = "scored-positions-1"
+FORMAT = "scored-positions-2"
 
 
 def write(
@@ -35,6 +35,7 @@ def write(
     x, y = np.rint(column("x") * scale), np.rint(column("y") * scale)
     occupied = column("occupied")
     score = np.concatenate([s for _, s in scored])
+    end_g, car_class = column("end_g"), column("car_class")
 
     images = []
     rows = np.lexsort((along_g, track, image, archive))
@@ -51,6 +52,8 @@ def write(
                     "y": y[on].astype(int).tolist(),
                     "occupied": occupied[on].astype(int).tolist(),
                     "score": np.round(score[on], 4).tolist(),
+                    "end_g": [None if np.isnan(g) else round(float(g), 1) for g in end_g[on]],
+                    "car_class": [c or None for c in car_class[on].tolist()],
                 }
             )
         images.append({"archive": key[0], "image": key[1], "tracks": tracks})

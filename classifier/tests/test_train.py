@@ -44,7 +44,8 @@ def write_cache(
     on two tracks. ``references`` maps each archive to its reference image's hash; by default
     archives ``a`` and ``b`` with hashes of their own. The archives are at DPT 16 and the cache
     at 8. Image 3.jpg of each archive is held out, unless not ``held_out``; the others are
-    dealt to the three folds."""
+    dealt to the three folds. In every archive but ``a`` the clear position's track holds no
+    car."""
     references = references or {"a": "aaaa", "b": "bbbb"}
     rng = np.random.default_rng(0)
     rows = []
@@ -54,9 +55,9 @@ def write_cache(
         for i in range(4):
             pixels = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
             Image.fromarray(pixels).save(cache / "dpt8" / archive / f"{i}.png")
-            for label, region, track, along_g, x, ahead in (
-                ("occupied", "inside", 1, 4, 100, 0),
-                ("clear", "end", 0, 7, 220, 3),
+            for label, region, track, along_g, x, ahead, end_g, car_class in (
+                ("occupied", "inside", 1, 4, 100, 0, "0.96", "stock.loco.steam"),
+                ("clear", "end", 0, 7, 220, 3, "3.04" if archive == "a" else "", "stock"),
             ):
                 rows.append(
                     {
@@ -75,6 +76,8 @@ def write_cache(
                         "ahead_g": ahead,
                         "behind_g": ahead,
                         "fold": "held-out" if held_out and i == 3 else i % 3,
+                        "end_g": end_g,
+                        "car_class": car_class if end_g else "",
                     }
                 )
     with (cache / "index.csv").open("w", newline="") as f:
@@ -358,7 +361,7 @@ def test_the_scored_positions_file_has_the_format_and_shape_of_occupancy_s_examp
 
     written = json.loads((tmp_path / "out" / "scored-positions.json").read_text())
     reference = json.loads(REFERENCE.read_text())
-    assert written["format"] == reference["format"] == "scored-positions-1"
+    assert written["format"] == reference["format"] == "scored-positions-2"
     assert shape(written) == shape(reference)
 
 
@@ -405,6 +408,8 @@ def test_the_scored_positions_file_holds_each_position_once_with_its_model_s_sco
                 "y": [120],
                 "occupied": [0],
                 "score": [scored[(a, f, False)]],
+                "end_g": [3.0 if a == "a" else None],
+                "car_class": ["stock" if a == "a" else None],
             },
             {
                 "track": 1,
@@ -413,5 +418,7 @@ def test_the_scored_positions_file_holds_each_position_once_with_its_model_s_sco
                 "y": [120],
                 "occupied": [1],
                 "score": [scored[(a, f, True)]],
+                "end_g": [1.0],
+                "car_class": ["stock.loco.steam"],
             },
         ]

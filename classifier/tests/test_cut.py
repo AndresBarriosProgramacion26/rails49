@@ -55,7 +55,8 @@ def grid_sampled(
         dpt,
         *map(
             one,
-            ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0, 0, 0, dpt],
+            ["a", "i.jpg", x, y, heading, False, "elsewhere", 0.0, 0, np.nan, np.nan, 0, 0, 0, dpt]
+            + [np.nan, ""],
         ),
     )
     patch = Cutter({("a", "i.jpg"): frame}, dpt, SHAPE, Jitter())(index, Moves.none(1))[0]

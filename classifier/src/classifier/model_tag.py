@@ -1,7 +1,8 @@
 """The newest model tag of rails49/classifier, scored on the held-out positions
 as the run scores the model it trains.
 
-A model tag is ``classifier.onnx`` and ``classifier.json`` in a GitHub Release
+A model tag is ``classifier.onnx``, ``classifier.json`` and the run's
+``scored-positions.json`` in a GitHub Release
 of rails49/classifier named ``model-YYYY-MM-DD``, a second one that day
 ``model-YYYY-MM-DDb`` (rails49/.github's ``docs/MODELS.md``). The newest is
 the last of the repository's ``model-*`` tags in order of name."""

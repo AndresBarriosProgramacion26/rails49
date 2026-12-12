@@ -35,6 +35,8 @@ def held_out(archives: dict[str, int]) -> tuple[Index, dict[tuple[str, str], np.
         track=np.zeros(n, dtype=np.int64),
         along_g=np.arange(n),
         archive_dpt=np.full(n, 8.0),
+        end_g=np.full(n, np.nan),
+        car_class=np.full(n, ""),
     )
     images = {(a, "0.jpg"): np.full((120, 160, 3), v, dtype=np.uint8) for a, v in archives.items()}
     return index, images

@@ -51,6 +51,8 @@ def test_the_report_gives_the_rates_of_the_regions_inside_end_and_elsewhere():
         track=np.zeros(n, dtype=np.int64),
         along_g=np.arange(n),
         archive_dpt=np.full(n, 8.0),
+        end_g=np.full(n, np.nan),
+        car_class=np.full(n, ""),
     )
 
     rates = report(np.where(occupied, 1.0, 0.0), index, 0.5, np.random.default_rng(0))["region"]
