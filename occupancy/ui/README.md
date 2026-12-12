@@ -46,7 +46,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
 │   ├── look-band               ← UI name, layout name and scale, where a save goes, settings gear
-│   └── look-rail               ← the views; in the editor, History, Tools and Review
+│   └── look-rail               ← the four views; in the editor, History and Tools, and Review in Review
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
 │   ├── rr-viewer               ← SHARED: media + SVG overlay; reports pointer gestures
@@ -194,6 +194,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#440]: https://github.com/rails49/occupancy/issues/440
 > [#441]: https://github.com/rails49/occupancy/issues/441
 > [#456]: https://github.com/rails49/occupancy/issues/456
+> [#458]: https://github.com/rails49/occupancy/issues/458
 
 ## State and data flow
 
@@ -216,8 +217,8 @@ rr-app ─────────── rr-editor-view ────────
   `liveContract.ts` § `findService`). The check runs once at page start. Where there is no service
   the page says so and offers nothing else; where there is one, the service is handed to
   `rr-live-view` as both of its sources **and** the archive it serves is opened and bound.
-* **The `EditSession` owns:** the archive and its **undo history**, the image on screen, **the
-  active tool**, the **chain in progress**, and the open drag. Every manifest write the editor and
+* **The `EditSession` owns:** the archive and its **undo history**, the view ([#458]), the image
+  on screen, **the active tool**, the **chain in progress**, and the open drag. Every manifest write the editor and
   the settings dialog make is one of its methods, and each goes through `history.record` (or one
   `beginGesture` per drag). A chain in progress writes nothing until the click that closes a car on
   it, so abandoning one leaves both the manifest and the stack untouched — however many cars the
@@ -253,7 +254,7 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 
 Application shell. Owns the editing session and routes between the views.
 
-**Internal state** (no public properties): `_session`, `_viewMode` (`'editor' | 'live'`),
+**Internal state** (no public properties): `_session`, `_viewMode` (`'setup' | 'label' | 'review' | 'live'`),
 `_binding`, `_service`, `_noService`, `_camera`, `_cameraReady`, `_findingsFiles`,
 `_findingsRefusal`. Starts with no session and no binding; both arrive from the occupancy service
 this origin serves ([#333], [#381]). Where it serves none, `_noService` is set and the page renders
@@ -345,15 +346,17 @@ Feedback is a Shoelace `sl-alert` toast (`_notify`), not `alert()`.
 draw it; the app styles none of it, and `look-check` in `bin/test.sh` holds it to that. `look-gear`
 opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
-The rail's first group is the two views — Label and Live — each one click away and the current one
-marked ([#87]). A `look-view` event switches. Live shows the views alone; the editor adds three
-command groups:
+The rail's first group is the four views — Setup, Label, Review and Live — each one click away and
+the current one marked ([#87], [#458]). The page opens on Setup. A `look-view` event switches, and
+hands Setup, Label or Review to the session (`EditSession.setView`). Live shows the views alone;
+Setup, Label and Review show `rr-editor-view` and add these command groups (`docs/UI.md` § The four
+views):
 
 | Group | Commands | |
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
-| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-car` | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
-| Review | `#findings-open`, `#scored-positions-open` | Pick a predictions file ([#439]) or a scored-positions file ([#440]), read it in place of the one of its model, and pass the files to `rr-editor-view` as `findingsFiles`. The picker is the hidden `#findings-input` in `rr-app`'s template. A file that cannot be read, or that the reader refuses, closes the one of its model, and the error goes down as `findingsRefusal` until the next file. A switch to another view closes both. Only while a manifest is loaded. Absent on a read-only service |
+| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
+| Review | `#findings-open`, `#scored-positions-open` | In the Review view only. Pick a predictions file ([#439]) or a scored-positions file ([#440]), read it in place of the one of its model, and pass the files to `rr-editor-view` as `findingsFiles`. The picker is the hidden `#findings-input` in `rr-app`'s template. A file that cannot be read, or that the reader refuses, closes the one of its model, and the error goes down as `findingsRefusal` until the next file. A switch to another view closes both. Only while a manifest is loaded. Absent on a read-only service |
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
 separating "the stack is empty" from "the undo landed on an image you are not looking at", and
@@ -457,6 +460,7 @@ completeness by landing a few pixels off. See `SPEC.md` § Labeling completeness
 | `selectedIndex` | `number` | Currently selected image; `-1` for none |
 | `cameraDisabled` | `boolean` | Disables the camera button, with `aria-disabled`; a press sends nothing |
 | `readOnly` | `boolean` | No add, delete or reorder, for a service that does not accept changes |
+| `addable` | `boolean` | Default `true`; `false` drops the camera and file buttons, for the Review view ([#458]) |
 
 **Emits:** `rr-image-select` `{ index }`, `rr-image-delete` `{ index }`, `rr-image-add`
 `{ source: 'camera' | 'file' }`, `rr-image-reorder` `{ from, to }`. The `'file'` button opens one
@@ -1086,6 +1090,10 @@ Shows an archive's images and what is authored on them, and turns pointer, dialo
 into calls on an `EditSession` (`editSession.ts`). The editing rules are the session's; this
 element holds dialogs and menus and what they are open on, zoom and pan, the highlight after an
 undo, and blob URLs, and re-renders on every change the session reports.
+
+What it shows follows the session's view ([#458]): in Setup the reference image with no thumbnail
+bar and no completeness control; in Label the thumbnail bar with its camera and file buttons, and
+the completeness control; in Review the thumbnail bar with `addable` false, and the findings queue.
 
 | Property | Type | Description |
 |---|---|---|

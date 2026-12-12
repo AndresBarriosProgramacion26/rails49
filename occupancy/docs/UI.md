@@ -156,6 +156,35 @@ file the pick accepts — which is the same answer, since that file is the one `
 names outside this program; the collision fallback is the session's, beside the other rules about
 what the archive holds (#256).
 
+## The four views (#458)
+
+The rail has four views, in this order: Setup, Label, Review and Live. The page opens on Setup. A
+person who wants only occupancy reports uses Setup and Live and never sees a car tool.
+
+| View | Image | Tools | What else it holds |
+| :--- | :--- | :--- | :--- |
+| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | |
+| Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control |
+| Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the rail's Review group with the two buttons that open findings files |
+| Live | the camera's frames | none | § Frames and results come from sources |
+
+The reference image is the archive's first image until the editor reads version 5.
+
+Setup, Label and Review show `rr-editor-view` on one `EditSession`. The view is the session's
+(`EditSession.view`, `setView`), because the session holds the rules it changes: `tools` is the
+view's list from `tools.ts` (`toolsFor`), `selectTool` takes only one of them, and `setView` starts
+the view on its first tool and ends a chain and the ruler's marks. In Setup the image on screen is
+the reference image and `selectImage` does nothing; leaving Setup shows again the image shown
+before. The session hit-tests only what the view edits: in Setup the reference points and the
+sensors, in Label and Review the cars. A sensor or a reference point is still drawn in Label, and
+a car in Setup, but a click, a drag or a right-click does not reach it. A gated tool drops back to
+the view's first tool, so in Label without DPT the car tool stays chosen, disabled, and a click
+does nothing.
+
+`rr-app` holds the view mode and hands each change of view to the session; an archive it opens
+starts in the view on screen. It watches the service's camera only in Label, the one view with
+capture. A switch to another view closes the findings files, so the queue is in Review alone.
+
 ## State: props down, events up
 
 `rr-app` owns the view mode and one `EditSession` (`src/editSession.ts`) per archive, created when
@@ -394,13 +423,14 @@ field, and writes them through the history like any other edit.
 
 ## The calibration gate
 
-* The rail's Tools group chooses the tool a click means and **disables the labeling tools while DPT
+* The rail's Tools group holds the tools the view offers (§ The four views), chooses the tool a
+  click means and **disables the labeling tools while DPT
   is unresolved, with the reason as their tooltip** — naming DPT, not the width rectangle: car width is derived from DPT
   rather than stored, so an uncalibrated archive cannot draw the rectangle that is the only
   feedback a label covers the car.
 * The gate is on **existence, never completion** (`SPEC.md` § Labeling Workflow): `getDPT` returning
   a number *is* the gate. It is enforced twice on purpose — the rail disables the buttons, and
-  the session demotes a live tool back to calibration after every change — because DPT can vanish
+  the session demotes a live tool back to the view's first tool after every change — because DPT can vanish
   through an **undo**, which no disabled button can stop.
 * The **sensor** tool is gated with the car tool, one step beyond `SPEC.md` § Labeling Workflow — a
   sensor point needs no DPT to draw, but #31 asked for both. The **track** tool is gated because the
@@ -925,8 +955,8 @@ finding's box in its kind's colour from `KIND_COLOR` and a missed label in the m
 classifier finding's stretch as a line a gauge wide along its positions. A false clear takes the
 miss colour and a false occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows
 each open file's r49 commit and its count for other archives, the finding's kind, score and
-description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group in `rr-app`
-opens either file.
+description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group in `rr-app`,
+shown in the Review view, opens either file.
 
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
 checked point at `findingCentre` of the current finding, through `EditSession.addCheckedPoint`, and
@@ -1026,8 +1056,8 @@ opens a bump pull request here
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` naming
   the occupancy service where the archive takes writes, and `look-gear` for the settings dialog.
-  `look-rail` holds the two views, then, in the editor only, History and, while a manifest is
-  loaded, Tools and Review. Live has the views alone. A read-only service has no History, Tools or
+  `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
+  manifest is loaded, Tools, and in Review the Review group. Live has the views alone. A read-only service has no History, Tools or
   Review (#381). The page with no service has the band alone, with no gear and no rail.
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.

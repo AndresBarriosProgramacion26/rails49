@@ -45,6 +45,7 @@ you are touching:
 | class names, `vocabulary.ts` | The vocabulary |
 | `labeled_complete` | Completeness |
 | checked points, `addCheckedPoint`, `removeCheckedPoint` | Checked points |
+| the rail's views, `EditView`, `toolsFor`, `EditSession.view` | The four views |
 | the rail's tools, DPT | The calibration gate |
 | `rr-viewer`, zoom, what each view draws | `rr-viewer` is shared; Zoom; What the two views draw |
 | editor geometry, `geometry.ts` | `geometry.ts` holds the arithmetic |
