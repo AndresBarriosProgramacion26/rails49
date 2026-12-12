@@ -679,9 +679,12 @@ counts. Where the head comes into Y while Y's far sensor already reads
 `occupied`, that sensor will not report the train, so the train is stopped at
 once with `0.0` and stands for its far sensor; the clear hold gives a train
 this app drives its speed back. For a train this app drives, the level read
-is the one that has stood: an `occupied` count that runs stops nothing, and
-where that count stands with the head in, it is the arrival. For a held
-train it is the last level reported.
+is the one that has stood, and for a held train the last level reported. The
+head coming in while the far sensor's `occupied` count runs stops nothing.
+Where that count stands with the head in, the entry sensor's level having
+stood, it is the arrival. Where it stands with only a report from the entry
+sensor, it is no arrival: the train is stopped then and stands for its far
+sensor in the same way.
 
 A move the far sensor ends with no `occupied` report from the entry sensor since
 it was acted on is the arrival like any other. `layout` logs one line naming the
