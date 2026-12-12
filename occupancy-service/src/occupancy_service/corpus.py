@@ -79,9 +79,10 @@ class Unsent(Exception):
 
 class Corpus:
     """The clone of ``remote`` in ``folder``. ``start`` clones it there when the folder is empty or
-    absent, and leaves a folder that holds a clone as it is. Until that is done, and after a clone
-    that fails, there is no copy. ``findings`` keeps the findings files fetched from GitHub at
-    ``api`` in the folder beside the clone, ``<folder>-findings``, so the clone never holds them."""
+    absent, and leaves a folder that holds a clone as it is. A clone that fails is tried again
+    every ``retry_s`` seconds. Until one succeeds there is no copy. ``findings`` keeps the findings
+    files fetched from GitHub at ``api`` in the folder beside the clone, ``<folder>-findings``, so
+    the clone never holds them."""
 
     def __init__(
         self,
@@ -89,9 +90,11 @@ class Corpus:
         remote: str = REMOTE,
         api: str = API,
         clock: Callable[[], float] = time.monotonic,
+        retry_s: float = 60.0,
     ) -> None:
         self.folder = folder
         self.remote = remote
+        self._retry_s = retry_s
         self.findings = Findings(folder.with_name(f"{folder.name}-findings"), api, clock)
         self._ready = threading.Event()
         self._writers: dict[str, ArchiveWriter] = {}
@@ -231,13 +234,15 @@ class Corpus:
         if self.folder.exists() and any(self.folder.iterdir()):
             _log.error("no copy of the corpus: %s holds files and no clone", self.folder)
             return
-        _log.info("cloning %s into %s", self.remote, self.folder)
-        try:
-            _git("clone", "--quiet", self.remote, str(self.folder))
-        except (OSError, subprocess.CalledProcessError) as error:
-            reason = getattr(error, "stderr", None) or error
-            _log.error("no copy of the corpus: cloning %s failed: %s", self.remote, reason)
-            return
+        while True:
+            _log.info("cloning %s into %s", self.remote, self.folder)
+            try:
+                _git("clone", "--quiet", self.remote, str(self.folder))
+                break
+            except (OSError, subprocess.CalledProcessError) as error:
+                reason = getattr(error, "stderr", None) or error
+                _log.error("no copy of the corpus: cloning %s failed: %s", self.remote, reason)
+            time.sleep(self._retry_s)
         self._ready.set()
 
 

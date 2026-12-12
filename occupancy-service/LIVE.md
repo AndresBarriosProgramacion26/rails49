@@ -381,7 +381,7 @@ A service may keep a copy of the corpus: a clone of [r49](https://github.com/rai
 - `commit` is the commit the copy is at.
 - `archives` holds every archive under the copy's `archives/`, in order of `path`. `path` is the archive's folder under `archives/`, `<handle>/<slug>.r49`. `id` is its manifest's `id`, and `name` its railroad's name, or `null` when the manifest has none.
 
-With no copy it answers 404 with `{"error": "corpus/none"}`. A service has no copy when it was given no folder for one, while it is cloning, and after a clone that failed.
+With no copy it answers 404 with `{"error": "corpus/none"}`. A service has no copy when it was given no folder for one, and until a clone succeeds. A clone that fails is tried again.
 
 ### `GET <base>/corpus/statistics`
 

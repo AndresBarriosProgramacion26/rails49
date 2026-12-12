@@ -200,6 +200,17 @@ def test_a_clone_that_fails_leaves_no_copy_and_says_why(
     assert not corpus.ready()
 
 
+def test_a_clone_that_fails_is_tried_again_and_gives_a_copy_once_the_remote_answers(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    corpus = Corpus(tmp_path / "corpus", str(tmp_path / "r49.git"), retry_s=0.1)
+    corpus.start()
+    wait_for(lambda: "cloning" in caplog.text and "failed" in caplog.text, 30)
+    remote = bare_r49(tmp_path)
+    wait_for(corpus.ready, 30)
+    assert corpus.commit() == remote[1]
+
+
 def test_a_folder_with_files_and_no_clone_leaves_no_copy_and_says_why(
     tmp_path: Path, remote: tuple[Path, str], caplog: pytest.LogCaptureFixture
 ) -> None:
