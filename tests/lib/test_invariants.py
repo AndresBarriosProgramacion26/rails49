@@ -1516,6 +1516,30 @@ def test_a_never_held_train_stopped_on_a_far_report_that_has_not_stood_is_report
     assert held == []
 
 
+@pytest.mark.parametrize("released", [False, True])
+def test_a_train_stopped_as_its_far_level_stands_after_an_entry_report_is_not_reported(
+    released: bool,
+) -> None:
+    """The far sensor reports, the entry sensor reports while that count
+    runs, and the far level stands before the entry level: no arrival, and
+    `layout` stops the train in that turn. So does a far level settled
+    `occupied` when the entry report comes. Neither `0.0` is a stop on a far
+    report that has not stood or a stop mid-move, and the train standing
+    there is not one left standing (#1492, #1687)."""
+    let_go: Messages = [TAKES, LET_GO] if released else []
+    orders: list[Messages] = [
+        [reported("dn_e.B"), reported("dn_e.A"), sensor("dn_e.B"), wrote("3", 0.0)],
+        [reported("dn_e.B"), sensor("dn_e.B"), reported("dn_e.A"), wrote("3", 0.0)],
+    ]
+    for order in orders:
+        messages: Messages = [*STARTED, *let_go, *order]
+        for rule in (
+            adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+            adr_0081_release_in_automatic,
+        ):
+            assert breaches_over(rule, BENCH, STANDING, messages) == []
+
+
 def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:
     """A train a throttle holds is stopped after its far sensor's first
     `occupied` report and then released. It stands until the level has stood

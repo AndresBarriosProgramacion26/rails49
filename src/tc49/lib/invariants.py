@@ -1034,6 +1034,9 @@ class _Going:
     tail_in: bool = False  # and has then settled clear
     reached: bool = False  # the far sensor has settled occupied
     far_said: bool = False  # the far sensor has reported occupied
+    # the entry sensor has reported occupied with the head not known short of
+    # `exit`
+    entry_said: bool = False
     # the far sensor of the move before, which the head is known to be short
     # of: until that sensor reports `occupied`
     exit: str | None = None
@@ -1071,6 +1074,8 @@ class _Going:
             return replace(self, exit=None)
         if end == self.far:
             return replace(self, far_said=True)
+        if end == opposite_end(self.far) and self.exit is None:
+            return replace(self, entry_said=True)
         return self
 
     def over(self, listed: frozenset[str]) -> bool:
@@ -1089,8 +1094,9 @@ class _Started:
     signs: dict[str, float]  # addr -> +1.0 or -1.0, the sign the move gives it
     reported: tuple[tuple[str, str], ...] = ()  # its align's reported points
     # its far sensor has reported `occupied` while a throttle held the train,
-    # or the head came in while it read `occupied`, and no nonzero speed was
-    # written to the train since, bar its throttle's
+    # or the head came in while it read `occupied`, or its level stood with
+    # only an entry report, and no nonzero speed was written to the train
+    # since, bar its throttle's
     at_far: bool = False
 
     @property
@@ -1274,7 +1280,8 @@ class Record:
     The raw report, `tc49/layout/sensor`, is followed too: per train with a
     move begun, whether the far sensor of that move has reported `occupied`
     since it began while a throttle held the train, or the head came in
-    while that sensor read `occupied` (`at_far`). A nonzero speed written to
+    while that sensor read `occupied`, or that sensor's `occupied` stood with
+    only a report from the entry sensor, which is no arrival (`at_far`). A nonzero speed written to
     one of the train's cars clears it, bar one written while a throttle holds
     the train, and so does the end of the move. A `move` heard and not yet
     driven counts the same from the far sensor's `occupied` report, and from
@@ -1880,10 +1887,16 @@ class Record:
         speeds = _traction(self.rows)
         for train, started in list(self.started.items()):
             going = started.going.read(end, occupied, listed)
+            # The far level standing with only an entry report: no arrival,
+            # and `layout` stops the train there (`_blocked`).
+            blocked = (
+                occupied and end == going.far and not going.reached and going.entry_said
+            )
             self.started[train] = replace(
                 started,
                 going=going,
                 reported=() if going.tail_in else started.reported,
+                at_far=started.at_far or blocked,
             )
             if going.reached:
                 for addr, _orientation in _addresses(self.roster, train):
