@@ -45,8 +45,8 @@ found no occupancy service and offers nothing else.
 
 `bin/live-stub.mjs` is a stand-in for checking that by hand. It is **not** the service — that is
 [rails49/occupancy-service](https://github.com/rails49/occupancy-service), whose `LIVE.md` is the
-contract — but it answers the same three paths with a real JPEG and a car moving along a length of
-track, which is enough to see frames, states and boxes on a device. It also sends
+contract — but it answers `latest`, `events` and the archive with a real JPEG and a car moving along
+a length of track, which is enough to see frames, states and boxes on a device. It also sends
 every optional field of `LIVE.md`, with a PNG patch per sensor but one, for the Details panel
 ([#332](https://github.com/rails49/occupancy/issues/332)), and with `--archive <dir>` it serves and
 **accepts writes into** that folder, which is what the editor opens and saves
@@ -68,21 +68,24 @@ after a save, so the page re-reads the manifest) and `--archive <dir>` (below).
 
 ### Checking the archive on a service
 
-Without `--archive` the stand-in serves its own made-up manifest and no `ETag`, which is a
+The stand-in serves a version 5 archive as `LIVE.md` gives it: the list of files at
+`GET /live/archive/` and each file under it. Without `--archive` it serves its own made-up archive
+(a manifest, the frame as the reference image, and four sensors) and no `ETag`, which is a
 **read-only** archive from the page's side: the page opens it with editing off.
 With `--archive <dir>` the folder is the archive, and the stand-in follows `LIVE.md`'s saving rules
-over it — `GET`, `PUT` and `DELETE` per file, the manifest's version in `ETag`, `If-Match` on every
-write, 412 on a stale one, and **411 on a body with no `Content-Length`**.
+over it — `PUT` and `DELETE` per file, the SHA-256 of the manifest in `ETag`, `If-Match` on every
+write, 412 on a stale one, and **411 on a body with no `Content-Length`**. It does not serve a new
+reference image, the create of an archive, or the corpus.
 
 ```sh
-mkdir -p /tmp/yard && cp <some>.r49-manifest /tmp/yard/manifest.json   # or unzip a .r49 into it
+cp -R <some archive>.r49 /tmp/yard    # a version 5 archive folder, such as one of rails49/r49's archives/
 pnpm --filter @occupancy/ui build
 node bin/live-stub.mjs --archive /tmp/yard
 ```
 
 The page opens that archive at load. Add an image, label it, wait for the save (10 s, or press
-Cmd/Ctrl+S), reload: the image and the label are there, and the folder holds the file. Delete it,
-save, and the file is gone.
+Cmd/Ctrl+S), reload: the image and the label are there, and the folder holds the image under
+`images/` with its label file beside it. Delete it, save, and both files are gone.
 
 Press Live and then **Freeze** ([#334](https://github.com/rails49/occupancy/issues/334)) and the
 frame on screen is added to that archive: the picture keeps running, the editor shows the new image,

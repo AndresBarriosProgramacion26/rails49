@@ -15,6 +15,9 @@ pnpm lint
 echo "🧪 Running TypeScript tests..."
 pnpm test
 
+echo "🧪 Testing the stand-in service..."
+node --test bin/live-stub.test.mjs
+
 # The chrome is @rails49/look's (rails49/look#8): this fails on app code that
 # styles it.
 echo "🎨 Checking the UI styles none of look's chrome..."

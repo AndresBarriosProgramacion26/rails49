@@ -9,11 +9,11 @@
  * `README.md` § Checking the live view against a service.
  *
  * It is not the service. The real one is rails49/occupancy-service, and the
- * contract it follows is that project's `LIVE.md`. This answers the same three
- * paths with made-up data so that a person can see frames, sensor states, L0
- * boxes and a frame rate on a device, and every optional field of `LIVE.md`
- * with real PNG patches for the Details panel (#332). `POST /live/align`
- * answers the frame unchanged (#410).
+ * contract it follows is that project's `LIVE.md`. This answers `latest`,
+ * `events` and the archive with made-up data so that a person can see frames,
+ * sensor states, L0 boxes and a frame rate on a device, and every optional
+ * field of `LIVE.md` with real PNG patches for the Details panel (#332).
+ * `POST /live/align` answers the frame unchanged (#410).
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
@@ -28,23 +28,26 @@
  * what the real service does after a save and what makes the page re-read the
  * manifest.
  *
- * `--archive <dir>` serves that folder at `/live/archive/` and **accepts writes
- * into it**, which is what the editor saves to (#333): `GET`, `PUT` and
- * `DELETE` per file, the manifest's version in `ETag`, `If-Match` on every
- * write, 412 on a stale one and 411 on a body with no `Content-Length`. The
- * folder's manifest is also what `latest` keys its L1 on, so the live view and
- * the editor agree about which sensors exist. Without the flag the stand-in
- * serves its own made-up manifest and no `ETag`, which is a **read-only**
- * archive from the page's side — the other half of #333 worth seeing by hand.
+ * The archive is a version 5 folder of r49's FORMAT.md, served at
+ * `/live/archive/`: the list of files at `GET /live/archive/` and each file
+ * under it. `--archive <dir>` serves that folder and accepts writes into it,
+ * which is what the editor saves to (#333): `PUT` and `DELETE` per file, the
+ * SHA-256 of the manifest in `ETag`, `If-Match` on every write, 412 on a stale
+ * one and 411 on a body with no `Content-Length`. The folder's `sensors.json` is
+ * also what `latest` keys its L1 on, so the live view and the editor agree
+ * about which sensors exist. Without the flag the stand-in serves its own
+ * made-up archive and no `ETag`, which is a read-only archive from the page's
+ * side. `POST /live/reference`, the create and the corpus are not served.
  *
  * `occupancy-service`'s `live-check` passes against it; see `README.md`.
  */
 
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { crc32, deflateSync } from 'node:zlib';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -75,7 +78,7 @@ const PORT = Number(option('--port', '8080'));
 const FPS = Number(option('--fps', '5'));
 const NO_FRAMES = flag('--no-frames');
 const CHURN = flag('--churn');
-/** The folder served, and written, at `/live/archive/`, or null for the built-in manifest. */
+/** The folder served, and written, at `/live/archive/`, or null for the built-in archive. */
 const ARCHIVE = option('--archive', null);
 
 /**
@@ -120,14 +123,14 @@ const RESOLUTION = { width: 320, height: 240 };
 const TRACK_Y = 120;
 
 /**
- * The manifest, answered at `/live/archive/manifest.json`.
+ * The built-in archive's manifest.
  *
  * Calibrated so that DPT resolves to 20: 100 px over 44.84 model mm in N scale
  * (gauge 8.96875 mm). Without a DPT the page has no track width and draws no
- * sensor at its real size.
+ * sensor at its real size. The reference image is the frame.
  */
 const MANIFEST = {
-  version: 4,
+  version: 5,
   id: 'live-stub',
   layout: {
     name: 'live-stub',
@@ -138,13 +141,6 @@ const MANIFEST = {
         { px: { x: 100, y: 0 }, world: { x: 44.84, y: 0, z: 0 } },
       ],
     },
-    sensors: [
-      { id: 'stub-west', name: 'West', x: 60, y: TRACK_Y },
-      { id: 'stub-middle', name: 'Middle', x: 160, y: TRACK_Y },
-      { id: 'stub-east', name: 'East', x: 260, y: TRACK_Y },
-      // Always `unknown`: the page should show this service's own words for why.
-      { id: 'stub-refused', name: 'Refused', x: 160, y: 40 },
-    ],
     // Drawn as a centerline while Details is open (#332).
     tracks: [
       {
@@ -156,39 +152,50 @@ const MANIFEST = {
     ],
   },
   camera: { resolution: RESOLUTION },
-  images: [],
+  reference: 'reference.jpg',
 };
 
+/** The built-in archive's sensors file. */
+const SENSORS = {
+  sensors: [
+    { id: 'stub-west', name: 'West', x: 60, y: TRACK_Y },
+    { id: 'stub-middle', name: 'Middle', x: 160, y: TRACK_Y },
+    { id: 'stub-east', name: 'East', x: 260, y: TRACK_Y },
+    // Always `unknown`: the page should show this service's own words for why.
+    { id: 'stub-refused', name: 'Refused', x: 160, y: 40 },
+  ],
+};
+
+/** The built-in archive's files, by path. */
+const BUILT_IN = new Map([
+  ['manifest.json', Buffer.from(JSON.stringify(MANIFEST, null, 2))],
+  ['reference.jpg', FRAME_JPEG],
+  ['sensors.json', Buffer.from(JSON.stringify(SENSORS, null, 2))],
+]);
+
 /**
- * The manifest `/live/archive/manifest.json` answers with: the folder's, with
- * `--archive`, and the built-in one otherwise.
+ * The sensors `latest` keys L1 on: the folder's `sensors.json` with
+ * `--archive`, and the built-in ones otherwise.
  *
- * Re-read after every write, because the editor's save is what changes it and
- * the loop below keys L1 on the sensors it names.
+ * Re-read after every write, because the editor's save is what changes it.
  */
-let archiveManifest = null;
+let archiveSensors = SENSORS.sensors;
 
-/** Where the archive folder keeps its manifest. */
-const manifestPath = () => join(ARCHIVE, 'manifest.json');
-
-/** Read the folder's manifest into {@link archiveManifest}, or leave it null. */
-function readArchiveManifest() {
+/** Read the folder's sensors file into {@link archiveSensors}; none where there is no file. */
+function readArchiveSensors() {
   if (ARCHIVE === null) return;
   try {
-    archiveManifest = JSON.parse(readFileSync(manifestPath(), 'utf8'));
+    archiveSensors = JSON.parse(readFileSync(join(ARCHIVE, 'sensors.json'), 'utf8')).sensors ?? [];
   } catch (err) {
-    archiveManifest = null;
-    console.warn(`live-stub: no readable manifest.json in ${ARCHIVE}: ${err.message}`);
+    archiveSensors = [];
+    if (err.code !== 'ENOENT') console.warn(`live-stub: unreadable sensors.json in ${ARCHIVE}: ${err.message}`);
   }
 }
 
-/** The manifest the page sees. */
-const served = () => archiveManifest ?? MANIFEST;
+/** The sensors L1 is keyed on. */
+const sensors = () => archiveSensors;
 
-/** The sensors L1 is keyed on: the served manifest's. */
-const sensors = () => served().layout?.sensors ?? [];
-
-readArchiveManifest();
+readArchiveSensors();
 
 /** How long the car is, in frame pixels. */
 const CAR_LENGTH = 90;
@@ -213,8 +220,8 @@ const frameId = () => `stub-${frameNumber}`;
 /** Each sensor's entry as last sent on `events`, by id. */
 let published = l1();
 /**
- * How many times each sensor's L1 has changed: every sensor the served manifest
- * named at startup, and any that a save adds while this runs.
+ * How many times each sensor's L1 has changed: every sensor served at startup,
+ * and any that a save adds while this runs.
  */
 const changes = Object.fromEntries(sensors().map(sensor => [sensor.id, 0]));
 /** The last message the `occupancy` profile published per sensor, as `last_messages` holds it. */
@@ -295,7 +302,7 @@ function car() {
   };
 }
 
-/** L1: one entry per sensor in the manifest, as `LIVE.md` requires. */
+/** L1: one entry per sensor of the archive, as `LIVE.md` requires. */
 function l1() {
   const box = car();
   const states = {};
@@ -516,9 +523,17 @@ async function serveStatic(req, res, pathname) {
 /** The archive path prefix every file of it hangs off. */
 const ARCHIVE_PREFIX = '/live/archive/';
 
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+/** Whether a segment of `name` starts with a dot, which an archive ignores. */
+const isDotPath = name => name.split('/').some(segment => segment.startsWith('.'));
+
+/** Where the archive folder keeps its manifest. */
+const manifestPath = () => join(ARCHIVE, 'manifest.json');
+
 /**
- * The archive's version: a hash of its `manifest.json`, or null where there is
- * none to read.
+ * The archive's version: the SHA-256 of its `manifest.json` in double quotes,
+ * or null where there is none to read.
  *
  * One version for the whole archive rather than one per file, because that is
  * what makes a save atomic from the page's side: every write of one save
@@ -527,32 +542,59 @@ const ARCHIVE_PREFIX = '/live/archive/';
  */
 async function archiveEtag() {
   try {
-    const bytes = await readFile(manifestPath());
-    return `"${crc32(bytes).toString(16)}-${bytes.length}"`;
+    return `"${sha256(await readFile(manifestPath()))}"`;
   } catch {
     return null;
   }
 }
 
+/** Every file of the folder, by its path from the root, sorted, leaving out dot paths. */
+async function folderNames() {
+  const entries = await readdir(ARCHIVE, { recursive: true, withFileTypes: true });
+  return entries
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath, entry.name).slice(resolve(ARCHIVE).length + 1).split(sep).join('/'))
+    .filter(name => !isDotPath(name))
+    .sort();
+}
+
+/** The archive's files, by path: the folder's with `--archive`, the built-in ones otherwise. */
+async function archiveFiles() {
+  if (ARCHIVE === null) return BUILT_IN;
+  const files = new Map();
+  for (const name of await folderNames()) files.set(name, await readFile(join(ARCHIVE, name)));
+  return files;
+}
+
+/** `GET /live/archive/`: every file with its size and SHA-256, in order of path. */
+async function listFiles(res) {
+  const files = [...(await archiveFiles())].map(([path, bytes]) => ({
+    path,
+    size: bytes.length,
+    sha256: sha256(bytes),
+  }));
+  writeJson(res, { files });
+}
+
 /**
- * Where a request's file is on disk, or null for a name that would leave the
- * folder.
+ * The name of a request's file, decoded, or null for a name the archive does
+ * not hold: one with a dot segment, or one that would leave the folder.
  *
- * The page percent-encodes each segment, so this decodes before it resolves —
- * and then checks the result is still inside the folder, since a decoded `%2F`
- * or a `..` would otherwise address anything on the machine.
+ * The page percent-encodes each segment, so this decodes before it checks — a
+ * decoded `%2F` or a `..` would otherwise address anything on the machine.
  */
-function archivePath(pathname) {
+function archiveName(pathname) {
   let name;
   try {
     name = decodeURIComponent(pathname.slice(ARCHIVE_PREFIX.length));
   } catch {
     return null;
   }
-  if (name === '') return null;
+  if (name === '' || isDotPath(name)) return null;
+  if (ARCHIVE === null) return name;
   const root = resolve(ARCHIVE);
   const onDisk = resolve(root, normalize(name));
-  return onDisk === root || onDisk.startsWith(root + sep) ? onDisk : null;
+  return onDisk.startsWith(root + sep) ? name : null;
 }
 
 /** The whole request body, as one buffer. */
@@ -566,33 +608,36 @@ function readBody(req) {
 }
 
 /**
- * One file of the archive folder: read it, write it, or take it away.
+ * A request under `/live/archive/`: the list, a file, or a write.
  *
  * The rules are `LIVE.md`'s saving rules, which is what makes this worth
  * running the built page against by hand (#333): `If-Match` on every write,
  * 412 where it is not the version on disk, 411 for a body with no
  * `Content-Length`, and the new version in the answer to a `manifest.json`
- * write so the page can go on saving without reloading.
+ * write so the page can go on saving without reloading. The built-in archive
+ * has no `ETag`, and answers every write 405.
  */
 async function archiveRequest(req, res, pathname) {
-  const onDisk = archivePath(pathname);
-  if (onDisk === null) {
-    writeJson(res, { error: 'that name is not inside the archive' }, 400);
+  const reading = req.method === 'GET' || req.method === 'HEAD';
+  if (reading && pathname === ARCHIVE_PREFIX) {
+    await listFiles(res);
     return;
   }
-  const isManifest = onDisk === resolve(manifestPath());
+  const name = archiveName(pathname);
+  if (name === null) {
+    writeJson(res, { error: 'no such file in the archive' }, 404);
+    return;
+  }
 
-  if (req.method === 'GET' || req.method === 'HEAD') {
-    let body;
-    try {
-      body = await readFile(onDisk);
-    } catch {
+  if (reading) {
+    const body = ARCHIVE === null ? BUILT_IN.get(name) : await readFile(join(ARCHIVE, name)).catch(() => undefined);
+    if (body === undefined) {
       writeJson(res, { error: 'no such file in the archive' }, 404);
       return;
     }
-    const etag = isManifest ? await archiveEtag() : null;
+    const etag = ARCHIVE !== null && name === 'manifest.json' ? await archiveEtag() : null;
     res.writeHead(200, {
-      'content-type': TYPES[extname(onDisk)] ?? 'application/octet-stream',
+      'content-type': TYPES[extname(name)] ?? 'application/octet-stream',
       'content-length': String(body.length),
       'cache-control': 'no-store',
       ...(etag === null ? {} : { etag }),
@@ -601,8 +646,8 @@ async function archiveRequest(req, res, pathname) {
     return;
   }
 
-  if (req.method !== 'PUT' && req.method !== 'DELETE') {
-    res.writeHead(405, { allow: 'GET, HEAD, PUT, DELETE', 'content-length': '0' });
+  if (ARCHIVE === null || (req.method !== 'PUT' && req.method !== 'DELETE')) {
+    res.writeHead(405, { allow: ARCHIVE === null ? 'GET' : 'GET, HEAD, PUT, DELETE', 'content-length': '0' });
     res.end();
     return;
   }
@@ -624,25 +669,19 @@ async function archiveRequest(req, res, pathname) {
     return;
   }
 
+  const onDisk = join(ARCHIVE, name);
   if (req.method === 'PUT') {
+    await mkdir(dirname(onDisk), { recursive: true });
     await writeFile(onDisk, await readBody(req));
-    // The manifest is the version, so only its own write answers with a new
-    // one — and that is the one the page carries into the deletes after it.
-    if (!isManifest) {
-      res.writeHead(204, { 'content-length': '0' });
-      res.end();
-      return;
-    }
-    readArchiveManifest();
-    const etag = await archiveEtag();
-    res.writeHead(204, { ...(etag === null ? {} : { etag }), 'content-length': '0' });
-    res.end();
-    return;
+  } else {
+    // Already gone is the state the caller wanted.
+    await unlink(onDisk).catch(() => undefined);
   }
-
-  // Already gone is the state the caller wanted.
-  await unlink(onDisk).catch(() => undefined);
-  res.writeHead(204, { 'content-length': '0' });
+  if (name === 'sensors.json') readArchiveSensors();
+  // The manifest is the version, so only its own write answers with a new
+  // one — and that is the one the page carries into the writes after it.
+  const etag = req.method === 'PUT' && name === 'manifest.json' ? await archiveEtag() : null;
+  res.writeHead(204, { ...(etag === null ? {} : { etag }), 'content-length': '0' });
   res.end();
 }
 
@@ -666,7 +705,7 @@ async function align(req, res) {
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-  if (ARCHIVE !== null && url.pathname.startsWith(ARCHIVE_PREFIX)) {
+  if (url.pathname.startsWith(ARCHIVE_PREFIX)) {
     // Caught, not floated: an aborted upload or an unwritable path would
     // otherwise be an unhandled rejection, and that ends the stand-in in the
     // middle of a hand-check.
@@ -678,11 +717,6 @@ const server = createServer((req, res) => {
     return;
   }
   switch (url.pathname) {
-    case '/live/archive/manifest.json':
-      // No `ETag`: with no folder behind it this archive is read-only, and the
-      // page turns editing off.
-      writeJson(res, MANIFEST);
-      return;
     case '/live/latest':
       void latest(req, res, url.searchParams.get('after'), url.searchParams.get('patches') === '1');
       return;
@@ -704,13 +738,15 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`live-stub: serving ${DIST} and /live on port ${PORT}`);
-  console.log(`  this machine:  http://localhost:${PORT}/`);
-  console.log('  on the LAN:    http://<this machine’s IP>:' + PORT + '/');
+  // `--port 0` takes a free port; this is the one it got.
+  const { port } = server.address();
+  console.log(`live-stub: serving ${DIST} and /live on port ${port}`);
+  console.log(`  this machine:  http://localhost:${port}/`);
+  console.log('  on the LAN:    http://<this machine’s IP>:' + port + '/');
   console.log(`  ${FPS} frames/s, ${NO_FRAMES ? 'no frames' : 'frames on'}${CHURN ? ', churning events' : ''}`);
   console.log(
     ARCHIVE === null
-      ? '  archive:       the built-in manifest, read-only (no ETag)'
+      ? '  archive:       the built-in one, read-only (no ETag)'
       : `  archive:       ${resolve(ARCHIVE)}, writable`
   );
 });

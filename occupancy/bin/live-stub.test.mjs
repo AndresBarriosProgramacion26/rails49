@@ -1,0 +1,165 @@
+/**
+ * `bin/live-stub.mjs` serves a version 5 archive through the routes the page
+ * opens and saves it with (occupancy-service `LIVE.md` § `<base>/archive/`):
+ * the list, each file, and saving with `If-Match`. `@rails49/r49` reads what
+ * it serves, so a format the page would refuse fails here.
+ *
+ *     node --test bin/live-stub.test.mjs
+ */
+
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { R49Archive } from '@rails49/r49';
+
+const STUB = new URL('live-stub.mjs', import.meta.url).pathname;
+
+/** The stub started with `args` on a free port, and its base URL once it listens. */
+async function start(args = []) {
+  const child = spawn(process.execPath, [STUB, '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const port = await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', chunk => {
+      out += chunk;
+      const found = /on port (\d+)/.exec(out);
+      if (found) resolve(Number(found[1]));
+    });
+    child.on('exit', code => reject(new Error(`live-stub exited with ${code}: ${out}`)));
+  });
+  return { child, base: `http://127.0.0.1:${port}/live` };
+}
+
+/** The `ArchiveFiles` of the archive at `base`, as the page's `ServiceFiles` reads and writes it. */
+function serviceFiles(base, etag) {
+  const url = name => `${base}/archive/${name.split('/').map(encodeURIComponent).join('/')}`;
+  return {
+    async list() {
+      const answer = await fetch(`${base}/archive/`);
+      assert.equal(answer.status, 200);
+      return (await answer.json()).files.map(file => file.path);
+    },
+    async read(name) {
+      const answer = await fetch(url(name));
+      return answer.status === 404 ? null : new Uint8Array(await answer.arrayBuffer());
+    },
+    async write(name, bytes) {
+      const answer = await fetch(url(name), { method: 'PUT', headers: { 'If-Match': etag }, body: bytes });
+      assert.equal(answer.status, 204, `PUT ${name}`);
+    },
+    async remove(name) {
+      const answer = await fetch(url(name), { method: 'DELETE', headers: { 'If-Match': etag } });
+      assert.equal(answer.status, 204, `DELETE ${name}`);
+    },
+  };
+}
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+describe('the built-in archive', () => {
+  let stub;
+  before(async () => (stub = await start()));
+  after(() => stub.child.kill());
+
+  test('lists its files with their size and SHA-256, and is not stored', async () => {
+    const answer = await fetch(`${stub.base}/archive/`);
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers.get('cache-control'), 'no-store');
+    const { files } = await answer.json();
+    assert.deepEqual(
+      files.map(file => file.path),
+      ['manifest.json', 'reference.jpg', 'sensors.json']
+    );
+    for (const file of files) {
+      const bytes = new Uint8Array(await (await fetch(`${stub.base}/archive/${file.path}`)).arrayBuffer());
+      assert.equal(file.size, bytes.length);
+      assert.equal(file.sha256, sha256(bytes));
+    }
+  });
+
+  test('opens as a version 5 archive with sensors and a track, read-only', async () => {
+    const manifest = await fetch(`${stub.base}/archive/manifest.json`);
+    assert.equal(manifest.headers.get('etag'), null);
+    const archive = await R49Archive.load(serviceFiles(stub.base, null));
+    assert.equal(archive.getManifest().version, 5);
+    assert.equal(archive.getManifest().reference, 'reference.jpg');
+    assert.equal(archive.getManifest().layout.tracks.length, 1);
+    assert.deepEqual(
+      archive.getSensors().map(sensor => sensor.id),
+      ['stub-west', 'stub-middle', 'stub-east', 'stub-refused']
+    );
+    const put = await fetch(`${stub.base}/archive/sensors.json`, { method: 'PUT', body: '{}' });
+    assert.equal(put.status, 405);
+    assert.equal(put.headers.get('allow'), 'GET');
+  });
+
+  test('keys L1 on the sensors file', async () => {
+    const form = await (await fetch(`${stub.base}/latest`)).formData();
+    const json = JSON.parse(form.get('json'));
+    assert.deepEqual(Object.keys(json.l1), ['stub-west', 'stub-middle', 'stub-east', 'stub-refused']);
+  });
+});
+
+describe('an --archive folder', () => {
+  let stub;
+  let folder;
+  const manifest = {
+    version: 5,
+    id: 'yard',
+    layout: { scale: 'N' },
+    camera: { resolution: { width: 320, height: 240 } },
+    reference: 'reference.jpg',
+  };
+
+  before(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'live-stub-'));
+    await writeFile(join(folder, 'manifest.json'), JSON.stringify(manifest));
+    await writeFile(join(folder, 'reference.jpg'), Uint8Array.from([1, 2, 3]));
+    await writeFile(join(folder, 'sensors.json'), JSON.stringify({ sensors: [{ id: 'yard-1', x: 10, y: 20 }] }));
+    await mkdir(join(folder, '.hidden'));
+    await writeFile(join(folder, '.hidden', 'x.jpg'), 'x');
+    stub = await start(['--archive', folder]);
+  });
+  after(async () => {
+    stub.child.kill();
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  test("lists the folder's files, leaving out dot paths", async () => {
+    const { files } = await (await fetch(`${stub.base}/archive/`)).json();
+    assert.deepEqual(
+      files.map(file => file.path),
+      ['manifest.json', 'reference.jpg', 'sensors.json']
+    );
+  });
+
+  test("serves the manifest with the SHA-256 of its bytes as its ETag", async () => {
+    const answer = await fetch(`${stub.base}/archive/manifest.json`);
+    const bytes = await readFile(join(folder, 'manifest.json'));
+    assert.equal(answer.headers.get('etag'), `"${sha256(bytes)}"`);
+  });
+
+  test('saves a new image and its label file under images/, as the page does', async () => {
+    const etag = (await fetch(`${stub.base}/archive/manifest.json`)).headers.get('etag');
+    const archive = await R49Archive.load(serviceFiles(stub.base, etag));
+    await archive.addImage('images/a.jpg', Uint8Array.from([9, 9]));
+    archive.getImages().find(image => image.filename === 'images/a.jpg').labeled_complete = true;
+    await archive.save();
+
+    assert.deepEqual([...(await readFile(join(folder, 'images', 'a.jpg')))], [9, 9]);
+    const label = JSON.parse(await readFile(join(folder, 'images', 'a.jpg.json'), 'utf8'));
+    assert.equal(label.labeled_complete, true);
+  });
+
+  test('refuses a write with a stale If-Match', async () => {
+    const answer = await fetch(`${stub.base}/archive/sensors.json`, {
+      method: 'PUT',
+      headers: { 'If-Match': '"stale"' },
+      body: '{"sensors": []}',
+    });
+    assert.equal(answer.status, 412);
+  });
+});
