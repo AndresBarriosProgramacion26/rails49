@@ -1401,14 +1401,44 @@ INSIDE: Messages = [TO_DN, ALIGNED, moved(), wrote("3", 0.3), sensor("dn_e.A")]
 entry sensor and short of the far one, dn_e.B."""
 
 
-def test_a_released_train_stopped_on_its_far_sensors_first_report_is_not_reported() -> (
+def test_a_released_train_stopped_on_its_far_sensors_first_report_is_reported() -> None:
+    """A train released mid-move runs on until its far sensor's `occupied`
+    has stood. A `0.0` on that sensor's first report is a train stopped
+    mid-move (#1687)."""
+    stopped: Messages = [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.0)]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == [
+        "single released mid-move and stopped"
+    ]
+
+
+def test_a_released_train_whose_head_comes_in_on_an_occupied_far_sensor_stands() -> (
     None
 ):
-    """A train released mid-move is stopped when its far sensor first reports
-    `occupied`, before the level has stood. That `0.0` is no train stopped
-    mid-move, and the train standing there is not one left standing."""
-    stopped: Messages = [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.0)]
-    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == []
+    """The far sensor's `occupied` stood before the head came in, so it is
+    not the train: `layout` stops the train as its head comes in, and it
+    stands until that sensor's `clear` has stood. That `0.0` is no train
+    stopped mid-move, and the train standing there is not one left standing.
+    With the far sensor's `occupied` not stood, the same `0.0` is one
+    (#1492, #1687)."""
+    released: Messages = [*STARTED, TAKES, LET_GO]
+    blocked: Messages = [
+        *released,
+        reported("dn_e.B"),
+        sensor("dn_e.B"),
+        reported("dn_e.A"),
+        wrote("3", 0.0),
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, blocked) == []
+    not_stood: Messages = [
+        *released,
+        reported("dn_e.B"),
+        reported("dn_e.B", False),
+        reported("dn_e.A"),
+        wrote("3", 0.0),
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, not_stood) == [
+        "single released mid-move and stopped"
+    ]
 
 
 def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:
@@ -1443,9 +1473,9 @@ def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> Non
     ]
     again: Messages = [
         *INSIDE,
-        LET_GO,
         reported("dn_e.B"),
         wrote("3", 0.0),
+        LET_GO,
         cleared,
         wrote("3", 0.3),
         wrote("3", 0.0),
@@ -1477,7 +1507,9 @@ def test_a_speed_the_throttle_wrote_leaves_the_train_standing_at_its_far_sensor(
 def test_a_held_train_driven_on_after_its_far_sensor_stop_is_owed_no_second_0() -> None:
     """A held train is stopped once for its far sensor. A car at `0` since
     that sensor's first `occupied` report, which its throttle then drove on,
-    is owed nothing when the level has stood."""
+    is owed nothing when the level has stood. A train a throttle takes only
+    after its `move` is heard was not stopped for that report, and owes its
+    `0` (#1687)."""
     stopped: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)]
     driven_on: Messages = [*stopped, wrote("3", 0.3), sensor("dn_e.B")]
     assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, HELD, driven_on) == []
@@ -1497,8 +1529,8 @@ def test_a_held_train_driven_on_after_its_far_sensor_stop_is_owed_no_second_0() 
         reported("dn_e.B"),
         TO_DN,
         ALIGNED,
-        moved(),
         TAKES,
+        moved(),
         wrote("3", 0.3),
         sensor("dn_e.A"),
         sensor("dn_e.B"),
@@ -1507,6 +1539,19 @@ def test_a_held_train_driven_on_after_its_far_sensor_stop_is_owed_no_second_0() 
         breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, from_the_start)
         == []
     )
+    taken_later: Messages = [
+        reported("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        TAKES,
+        wrote("3", 0.3),
+        sensor("dn_e.A"),
+        sensor("dn_e.B"),
+    ]
+    assert breaches_over(
+        adr_0081_arrival_stops_the_train, BENCH, STANDING, taken_later
+    ) == ["single reached its far sensor and ['3'] were never written 0"]
 
 
 def test_a_held_train_never_at_0_since_its_far_sensors_report_is_owed_a_0() -> None:
@@ -1560,12 +1605,9 @@ def test_a_train_that_arrived_standing_is_not_reported_on_its_next_grant() -> No
             "aspect": "caution",
         },
     )
-    for standing in (
-        [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), LET_GO],
-        [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.0)],
-    ):
-        arrived: Messages = [*standing, sensor("dn_e.B"), back]
-        assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, arrived) == []
+    standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), LET_GO]
+    arrived: Messages = [*standing, sensor("dn_e.B"), back]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, arrived) == []
 
 
 OTHER_REPORTS: Messages = [
@@ -1656,11 +1698,25 @@ def test_a_move_whose_request_goes_on_ends_at_the_far_sensor_of_a_centered_block
     assert found == {False: ["single released mid-move and stopped"], True: []}
 
 
-def test_a_train_standing_from_the_start_and_released_is_not_reported() -> None:
+def test_a_train_held_from_the_start_and_released_is_not_reported() -> None:
     """The far sensor's last report is `occupied` and has not stood when the
-    `move` is heard, so `layout` gives the train no speed. Taken and released,
-    it still stands, and is not one left standing."""
+    `move` is heard for a train a throttle holds, so the train stands for that
+    sensor. Released, it still stands, and is not one left standing. A train
+    a throttle takes only after its `move` is heard is given its speed while
+    the count runs, so one released standing is left standing (#1687)."""
     from_the_start: Messages = [
+        reported("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        TAKES,
+        moved(),
+        LET_GO,
+    ]
+    assert (
+        breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, from_the_start)
+        == []
+    )
+    taken_later: Messages = [
         reported("dn_e.B"),
         TO_DN,
         ALIGNED,
@@ -1668,10 +1724,9 @@ def test_a_train_standing_from_the_start_and_released_is_not_reported() -> None:
         TAKES,
         LET_GO,
     ]
-    assert (
-        breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, from_the_start)
-        == []
-    )
+    assert breaches_over(
+        adr_0081_release_in_automatic, BENCH, STANDING, taken_later
+    ) == ["single released mid-move and left standing"]
 
 
 def test_a_far_report_before_the_trains_first_speed_counts_too() -> None:
@@ -1707,7 +1762,7 @@ def test_a_far_report_no_longer_counting_when_the_move_is_heard_does_not_count(
     """The far sensor said `clear` after its `occupied`, or its level has
     stood, which a repeat `occupied` report does not undo: `layout` gives that
     train its speed, so one released standing is left standing."""
-    left: Messages = [*before, TO_DN, ALIGNED, moved(), TAKES, LET_GO]
+    left: Messages = [*before, TO_DN, ALIGNED, TAKES, moved(), LET_GO]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, left) == [
         "single released mid-move and left standing"
     ]
@@ -1716,17 +1771,17 @@ def test_a_far_report_no_longer_counting_when_the_move_is_heard_does_not_count(
 def test_a_repeat_of_a_level_that_has_stood_puts_no_train_at_its_far_sensor() -> None:
     """The far sensor's `occupied` stood before the `move` was heard, and the
     sensor goes on repeating it about once a second. No count runs for it, so
-    `layout` gives the train its speed, and one released standing is left
-    standing. Bar a sensor `state/unknown_sensors` lists, whose equal level
-    counts like a new one."""
+    a train a throttle holds is not stopped for it, and one released standing
+    is left standing. Bar a sensor `state/unknown_sensors` lists, whose equal
+    level counts like a new one."""
     stood: Messages = [reported("dn_e.B"), sensor("dn_e.B")]
     left: Messages = [
         *stood,
         TO_DN,
         ALIGNED,
         moved(),
-        reported("dn_e.B"),
         TAKES,
+        reported("dn_e.B"),
         LET_GO,
     ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, left) == [
@@ -1738,25 +1793,27 @@ def test_a_repeat_of_a_level_that_has_stood_puts_no_train_at_its_far_sensor() ->
         TO_DN,
         ALIGNED,
         moved(),
-        reported("dn_e.B"),
         TAKES,
+        reported("dn_e.B"),
         LET_GO,
     ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, listed) == []
 
 
 def test_a_speed_written_ends_the_standing_from_the_start() -> None:
-    """The far sensor says `clear`, and `layout` gives the train its speed
-    once that has stood."""
+    """The far sensor says `clear`, and `layout` gives the released train its
+    speed once that has stood."""
     given: Messages = [
         reported("dn_e.B"),
         TO_DN,
         ALIGNED,
+        TAKES,
         moved(),
+        LET_GO,
         reported("dn_e.B", False),
         wrote("3", 0.3),
-        wrote("3", 0.0),
         TAKES,
+        wrote("3", 0.0),
         LET_GO,
     ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, given) == [
@@ -1822,9 +1879,9 @@ def test_a_step_of_a_running_train_starts_no_move() -> None:
     ) == ["single driven over crossover.straight before an align named it"]
 
 
-# -- braking at the far sensor (rails49/.github#90, #1471) --------------------
+# -- a train slowed at its far sensor (#1687) ---------------------------------
 
-BRAKING: Messages = [
+SLOWED: Messages = [
     *STARTED,
     sensor("dn_e.A"),
     reported("dn_e.B"),
@@ -1832,41 +1889,25 @@ BRAKING: Messages = [
     wrote("3", 0.1),
     sensor("dn_e.B"),
 ]
-"""From `STANDING`: `layout` brakes `single` from its far sensor's first
-`occupied` report, and that level has stood with the train at 0.1."""
+"""From `STANDING`: `single` is slowed after its far sensor's first `occupied`
+report, and that level has stood with the train at 0.1."""
 
 OWED = ["single reached its far sensor and ['3'] were never written 0"]
 
 
-def test_a_train_braking_at_its_far_sensor_is_owed_its_0_at_the_end() -> None:
-    """The `0.0` that ends a braking may come after the far sensor's level has
-    stood. Each lower speed until then breaches nothing, and neither does the
-    train still braking with nothing left to deliver."""
-    to_rest: Messages = [*BRAKING, wrote("3", 0.05), wrote("3", 0.0)]
-    assert (
-        breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, to_rest) == []
-    )
-    still: Messages = [*BRAKING, wrote("3", 0.05)]
-    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, still) == []
-
-
-@pytest.mark.parametrize("speed", [0.15, -0.05], ids=["higher", "the other sign"])
-def test_a_speed_that_is_no_braking_step_breaches_at_the_far_sensor(
-    speed: float,
-) -> None:
-    faster: Messages = [*BRAKING, wrote("3", speed)]
-    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, faster) == [
-        f"single's car 3 written {speed} at its far sensor"
-    ]
-
-
-def test_a_lower_speed_with_no_far_report_is_no_braking() -> None:
-    """A train slowed before its far sensor has reported, by the `caution`
-    drop for one, is owed its `0` when the level has stood, as before."""
+@pytest.mark.parametrize(
+    "report", [[reported("dn_e.B")], []], ids=["far report", "no far report"]
+)
+def test_a_train_slowed_short_of_its_arrival_is_owed_its_0(report: Messages) -> None:
+    """A train no throttle holds is owed its `0` when its far sensor's level
+    has stood, whatever lower speeds it was written after that sensor's first
+    `occupied` report or before it."""
     slowed: Messages = [
         *STARTED,
         sensor("dn_e.A"),
+        *report,
         wrote("3", 0.2),
+        wrote("3", 0.1),
         sensor("dn_e.B"),
     ]
     assert (
@@ -1874,10 +1915,22 @@ def test_a_lower_speed_with_no_far_report_is_no_braking() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "speed", [0.05, 0.15, -0.05], ids=["lower", "higher", "the other sign"]
+)
+def test_a_speed_after_the_arrival_breaches_at_the_far_sensor(speed: float) -> None:
+    """Once the far sensor's level has stood, any nonzero speed before the
+    `0` breaches, a lower one included."""
+    faster: Messages = [*SLOWED, wrote("3", speed)]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, faster) == [
+        f"single's car 3 written {speed} at its far sensor"
+    ]
+
+
 def test_a_move_heard_ends_what_the_far_sensor_was_owed() -> None:
-    """A further `move` is heard for a train braking at its far sensor.
-    `layout` gives the train its speed limit from the speed it has, and the
-    sensor is owed no `0`."""
+    """A further `move` is heard for a train at its far sensor. `layout`
+    gives the train its speed limit from the speed it has, and the sensor is
+    owed no `0`."""
     on: Messages = [
         *STARTED,
         reported("dn_e.B"),
@@ -1889,63 +1942,21 @@ def test_a_move_heard_ends_what_the_far_sensor_was_owed() -> None:
     assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, on) == []
 
 
-@pytest.mark.parametrize(
-    "gone",
-    [placed("single", "up_e"), (TRAIN_REMOVED, {"train": "single"})],
-    ids=["placed", "removed"],
-)
-def test_a_placement_or_a_removal_ends_the_braking(gone: tuple[str, Payload]) -> None:
-    """`layout` stops a train placed or removed at once: its car is owed the
-    `0`, and a lower speed is no braking step."""
-    ended: Messages = [*BRAKING, gone]
-    assert (
-        breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, ended) == OWED
-    )
-    assert breaches_over(
-        adr_0081_arrival_stops_the_train, BENCH, STANDING, [*ended, wrote("3", 0.05)]
-    ) == ["single's car 3 written 0.05 at its far sensor"]
-
-
-def test_a_released_train_braking_at_its_far_sensor_is_not_one_stopped() -> None:
-    """A train released mid-move brakes from its far sensor's first `occupied`
-    report. The `0.0` that ends the braking is no stop mid-move, with the
-    sensor saying `clear` during the braking or not. A higher speed after that
-    `clear` is one `layout` gave the train: with no further far report, a
-    `0.0` after it is a train stopped mid-move."""
-    braking: Messages = [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.2)]
-    to_rest: Messages = [*braking, wrote("3", 0.1), wrote("3", 0.0)]
-    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, to_rest) == []
-    cleared: Messages = [
-        *braking,
-        reported("dn_e.B", False),
-        wrote("3", 0.1),
-        wrote("3", 0.0),
-    ]
-    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, cleared) == []
-    given: Messages = [
-        *braking,
-        reported("dn_e.B", False),
-        wrote("3", 0.25),
-        wrote("3", 0.0),
-    ]
-    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, given) == [
-        "single released mid-move and stopped"
-    ]
-
-
-def test_a_train_braking_where_its_move_ended_is_not_one_standing_in_manual() -> None:
-    """In `manual`, a train no throttle holds is still braking when its far
-    sensor's level has stood and its move is over. One that reached the
-    sensor at its speed, with no braking step, is reported."""
+def test_a_train_running_where_its_move_ended_is_one_standing_in_manual() -> None:
+    """In `manual`, a train no throttle holds that is still running when its
+    far sensor's level has stood and its move is over is reported, at its
+    speed or at a lower one."""
     manual = STANDING | {DRIVING: {"driving": "manual"}}
-    braking: Messages = [
+    slowed: Messages = [
         *STARTED,
         sensor("dn_e.A"),
         reported("dn_e.B"),
         wrote("3", 0.2),
         sensor("dn_e.B"),
     ]
-    assert breaches_over(adr_0079_manual_untaken_stands, BENCH, manual, braking) == []
+    assert breaches_over(adr_0079_manual_untaken_stands, BENCH, manual, slowed) == [
+        "single stands in manual with no throttle at {'3': 0.2}"
+    ]
     running: Messages = [
         *STARTED,
         sensor("dn_e.A"),
@@ -1958,8 +1969,9 @@ def test_a_train_braking_where_its_move_ended_is_not_one_standing_in_manual() ->
 
 
 def test_the_manual_invariant_reads_the_sensor_report_and_the_move() -> None:
-    """It leaves out a train braking at its far sensor, which the record
-    follows from the far sensor's report and the `move` heard (#1471)."""
+    """It follows a move under way from the `move` heard and the sensors'
+    reports, an `occupied` report saying the head is no longer short of the
+    sensor that sent it (#1471, #1492)."""
     by_name = {
         invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
     }
@@ -2010,13 +2022,16 @@ def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor()
     None
 ):
     """`layout` holds a move back out by the entry end until the arrival, bar
-    a train standing since its far sensor's first `occupied` report: that move
-    is acted on at once. Its speed is the move's own sign, and the far sensor
-    the train stood for owes it no `0` once its level has stood."""
+    a train a throttle held at its far sensor's first `occupied` report and
+    standing since: that move is acted on at once. Its speed is the move's own
+    sign, and the far sensor the train stood for owes it no `0` once its
+    level has stood."""
     back: Messages = [
         *IN_DN,
+        TAKES,
         reported("dn_e.B"),
         wrote("3", 0.0),
+        LET_GO,
         *BACK_OUT,
         wrote("3", -0.3),
     ]
@@ -2026,9 +2041,10 @@ def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor()
 
 
 def test_a_move_back_out_starts_at_once_while_the_far_occupied_has_not_stood() -> None:
-    """A person took the standing train, drove it on, stopped it and let it
-    go. The far sensor's `occupied` has not stood, so it stands again, and the
-    move back out is acted on at once."""
+    """A throttle holds the train at its far sensor's first `occupied`
+    report, and the person drives it on, stops it and lets it go. The far
+    sensor's `occupied` has not stood, so it still stands for that sensor,
+    and the move back out is acted on at once."""
     back: Messages = [
         *IN_DN,
         TAKES,
@@ -2054,14 +2070,16 @@ def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
 
 def test_a_move_back_out_heard_while_the_train_ran_stays_held_after_a_stop() -> None:
     """`layout` holds a move back out heard while the train ran until the
-    arrival. The far sensor's `occupied` stops the train and does not stand,
-    and the speed given back is the move under way's, not the start of the
-    one held (#1515)."""
+    arrival. A throttle takes the train, the far sensor's `occupied` stops it
+    and does not stand, and once released the speed given back is the move
+    under way's, not the start of the one held (#1515)."""
     back: Messages = [
         *IN_DN,
         *BACK_OUT,
+        TAKES,
         reported("dn_e.B"),
         wrote("3", 0.0),
+        LET_GO,
         reported("dn_e.B", occupied=False),
         wrote("3", 0.3),
     ]
@@ -3495,12 +3513,11 @@ def test_a_train_whose_move_was_taken_back_owes_its_stop_at_its_far_sensor() -> 
     )
 
 
-def test_the_0_that_ends_a_released_trains_braking_is_not_reported() -> None:
+def test_a_released_train_carried_on_towards_an_occupied_far_sensor_runs_on() -> None:
     """`single` is released running in w_main. Its move on into loop_up comes
-    while loop_up.B reports `occupied`, so it brakes; that level stands and
-    the move is taken back before the braking ends. The `0.0` that ends the
-    braking is no train stopped mid-move, and a `0.0` with no braking still
-    is (#1658)."""
+    while loop_up.B reports `occupied` and that level has not stood: `layout`
+    carries the train on, and a `0.0` then is a train stopped mid-move, as is
+    one with no move on (#1658, #1687)."""
     released: Messages = [
         granted_single("west_throat.from_1", "w_main"),
         *single_moved("west_throat.from_1", "w_main"),
@@ -3509,24 +3526,19 @@ def test_the_0_that_ends_a_released_trains_braking_is_not_reported() -> None:
         LET_GO,
         sensor("w_main.A"),
     ]
-    braked: Messages = [
+    carried_on: Messages = [
         *released,
         reported("loop_up.B"),
         granted_single("west_switch.to_up", "loop_up"),
         *single_moved("west_switch.to_up", "loop_up"),
-        wrote("3", 0.2),
-        sensor("loop_up.B"),
-        (WITHDRAW_WANTED, ON_INTO_LOOP_UP),
-        ("tc49/layout/move_withdrawn", ON_INTO_LOOP_UP),
-        wrote("3", 0.1),
         wrote("3", 0.0),
     ]
     stopped: Messages = [*released, wrote("3", 0.0)]
 
-    assert single_on_the_meet(adr_0081_release_in_automatic, "automatic", braked) == []
-    assert single_on_the_meet(adr_0081_release_in_automatic, "automatic", stopped) == [
-        "single released mid-move and stopped"
-    ]
+    for messages in (carried_on, stopped):
+        assert single_on_the_meet(
+            adr_0081_release_in_automatic, "automatic", messages
+        ) == ["single released mid-move and stopped"]
 
 
 def test_the_move_taken_back_and_granted_again_carries_the_train_on() -> None:

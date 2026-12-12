@@ -37,10 +37,8 @@ either order for messages within one delivery.
 
 The rules over `layout`'s rows — traction, points, the track and who holds
 a train — are here as well. Those over traction allow a speed that changes in
-steps, as momentum makes it, and a braking at the far sensor: what a speed
-starts is read where a car leaves rest, and a train's speeds may fall to its 0
-from its far sensor's first `occupied` report (`Record.brakes`,
-rails49/.github#90). ADR-0089's, that no throttle holds two trains,
+steps, as momentum makes it: what a speed starts is read where a car leaves
+rest (rails49/.github#90). ADR-0089's, that no throttle holds two trains,
 holds since `layout` releases a throttle's train before it takes another
 (#1050). One is not here: ADR-0085's "while `railroad` says `built:
 false`, power does not come on" is not an invariant over the bus: the page
@@ -1090,8 +1088,9 @@ class _Started:
     going: _Going
     signs: dict[str, float]  # addr -> +1.0 or -1.0, the sign the move gives it
     reported: tuple[tuple[str, str], ...] = ()  # its align's reported points
-    # its far sensor has reported `occupied`, and no nonzero speed was written
-    # to the train since, bar its throttle's and a braking step
+    # its far sensor has reported `occupied` while a throttle held the train,
+    # or the head came in while it read `occupied`, and no nonzero speed was
+    # written to the train since, bar its throttle's
     at_far: bool = False
 
     @property
@@ -1274,24 +1273,18 @@ class Record:
 
     The raw report, `tc49/layout/sensor`, is followed too: per train with a
     move begun, whether the far sensor of that move has reported `occupied`
-    since it began (`at_far`). A nonzero speed written to one of the train's
-    cars clears it, bar one written while a throttle holds the train and bar
-    a braking step, and so does the end of the move. A `move` heard and not
-    yet driven counts the same from the far sensor's `occupied` report, and
-    from the start where that sensor's last report was `occupied` and its
-    level had not yet stood when the `move` was heard. Either counts too for
-    as long as the far sensor's last report is `occupied` and has not stood.
+    since it began while a throttle held the train, or the head came in
+    while that sensor read `occupied` (`at_far`). A nonzero speed written to
+    one of the train's cars clears it, bar one written while a throttle holds
+    the train, and so does the end of the move. A `move` heard and not yet
+    driven counts the same from the far sensor's `occupied` report, and from
+    the start where that sensor's last report was `occupied`, its level had
+    not yet stood and a throttle held the train when the `move` was heard. A
+    train no throttle holds at the report runs on until the level has stood.
 
-    A **braking step** is a nonzero speed written on a car with the sign of
-    the car's last nonzero speed and a lower magnitude, while the car's train
-    is at its far sensor or the car is braking already (`brakes`). `braking`
-    holds the addresses braking, from a car's first braking step until its 0,
-    any other nonzero speed, or its train's placement or removal. A braking
-    step is not a speed given: the train stays at its far sensor, and the 0
-    its car is owed there stays owed until it is written. A `move` heard for
-    a train ends what its cars are owed at a far sensor: `layout` gives the
-    train its speed limit from the speed it has, or holds a move back out
-    until the 0.
+    A `move` heard for a train ends what its cars are owed at a far sensor:
+    `layout` gives the train its speed limit from the speed it has, or holds
+    a move back out until the 0.
     """
 
     def __init__(
@@ -1350,8 +1343,6 @@ class Record:
         self.withdrawn: dict[str, tuple[str, str]] = {}
         self.started: dict[str, _Started] = {}  # train -> the move driven, until in
         self.signs: dict[str, float] = {}  # addr -> its last nonzero speed, until 0
-        # addrs braking at their train's far sensor, until a 0 or another speed
-        self.braking: set[str] = set()
         self.resting: set[str] = set()  # addrs owed a 0 since `layout` came up
         self.starting: set[str] = set()  # topics owed an `off` since then
         self.cut = False  # the supply cut, until `power_wanted: on`
@@ -1362,8 +1353,8 @@ class Record:
         # sensors whose last report said `occupied`, until their level stands
         self.counting: set[str] = set()
         # trains whose `move`, heard and not yet driven, has had its far
-        # sensor counting, with no nonzero speed written to the train since,
-        # bar its throttle's and a braking step
+        # sensor counting while a throttle held the train, with no nonzero
+        # speed written to the train since, bar its throttle's
         self.stands: set[str] = set()
         # trains whose `move`, heard and not yet driven, goes back out while
         # their move under way ran: `layout` holds it until the arrival
@@ -1584,7 +1575,6 @@ class Record:
                 self.arrivals.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
-                    self.braking.discard(addr)
         elif topic == PLACEMENT_WANTED:
             # A placement ends the train's moves by hand, not on their readings,
             # and one the dispatcher refuses leaves them running (#1062).
@@ -1904,9 +1894,12 @@ class Record:
     def _report(self, payload: object) -> None:
         """A sensor's report, before its level has stood: an `occupied` from
         the far sensor of a move begun, or heard and not yet driven, puts its
-        train at that sensor. One that repeats a level which has stood starts
-        no count in `layout` and puts no train there, bar a sensor
-        `state/unknown_sensors` lists."""
+        train at that sensor where a throttle holds the train. A train no
+        throttle holds runs on until the level has stood. An `occupied` from
+        the entry sensor that brings the head in while the far sensor reads
+        `occupied` puts the train there too (`_blocks`). One that repeats a
+        level which has stood starts no count in `layout` and puts no train
+        there, bar a sensor `state/unknown_sensors` lists."""
         level, end = detected(payload), reported_sensor(payload)
         if level == UNKNOWN or end is None:
             return
@@ -1922,21 +1915,40 @@ class Record:
         if self.readings.get(end) is True and end not in listed:
             return
         self.counting.add(end)
+        held = taken(self.rows.get(TAKEN))
+        stopped = {
+            train
+            for train, started in self.started.items()
+            if (started.far == end and train in held) or self._blocks(started, end)
+        }
         self.started = {
-            train: replace(started, at_far=started.at_far or started.far == end)
+            train: replace(started, at_far=started.at_far or train in stopped)
             for train, started in self.started.items()
         }
         self.stands |= {
             train
             for train, commanded in self.commanded.items()
-            if self._far(commanded) == end
+            if self._far(commanded) == end and train in held
         }
-        for train, started in self.started.items():
-            if started.far == end:
-                self._at_0(train)
+        for train in stopped:
+            self._at_0(train)
         for train, commanded in self.commanded.items():
-            if self._far(commanded) == end:
+            if self._far(commanded) == end and train in held:
                 self._at_0(train)
+
+    def _blocks(self, started: _Started, end: str) -> bool:
+        """Whether an `occupied` report from `end` brings the head of this
+        move in while its far sensor reads `occupied`, which is not this
+        train (#1492): the entry sensor's report, its head not yet in and not
+        known to be short of the sensor it leaves by. `layout` stops the train
+        there, and it stands until the far sensor's `clear` has stood."""
+        going = started.going
+        return (
+            end == opposite_end(going.far)
+            and not going.head_in
+            and going.exit is None
+            and self.readings.get(going.far) is True
+        )
 
     def _at_0(self, train: str) -> None:
         """The train's cars now at 0 kept as `zeroed`, its far sensor's last
@@ -1956,25 +1968,19 @@ class Record:
 
     def at_far(self, train: str) -> bool:
         """Whether the far sensor of the move the train has begun has reported
-        `occupied` since it began, with no nonzero speed written to the
-        train's cars since that report bar its throttle's and a braking step
-        (`brakes`), or its last report is `occupied` and that level has not
-        stood. `layout` stops the train there before
-        the level has stood, and gives it no speed until the level has stood
-        or the sensor has read `clear` for the clear hold. A `move` heard and
-        not yet driven counts the same, from that report or from the start
-        where the far sensor's `occupied` had not yet stood as it was heard."""
+        `occupied` since it began while a throttle held the train, or the head
+        came in while that sensor read `occupied` (`_blocks`), with no
+        nonzero speed written to the train's cars since that report bar its
+        throttle's. `layout` stops a held train there before the level has
+        stood, and gives it no speed until the level has stood or the sensor
+        has read `clear` for the clear hold. A `move` heard and not yet driven
+        counts the same, from that report or from the start where the far
+        sensor's `occupied` had not yet stood as it was heard and a throttle
+        held the train."""
         started = self.started.get(train)
-        if started is not None and self._stands(started):
+        if started is not None and started.at_far:
             return True
-        commanded = self.commanded.get(train)
-        return commanded is not None and (
-            train in self.stands or self._far(commanded) in self.counting
-        )
-
-    def _stands(self, started: _Started) -> bool:
-        """Whether the train of this move stands at its far sensor (`at_far`)."""
-        return started.at_far or started.far in self.counting
+        return train in self.commanded and train in self.stands
 
     def _over(self, listed: frozenset[str]) -> None:
         """Every move that has now arrived forgotten, `listed` being what
@@ -2103,7 +2109,6 @@ class Record:
             return
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
-        self.braking -= {addr for addr, _ in _addresses(self.roster, placed.train)}
         train, block = placed.train, placed.block
         before = self.trains.get(train)
         if before is not None:
@@ -2260,7 +2265,7 @@ class Record:
         ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
         return (
             started is not None
-            and (train in self.held_back or not self._stands(started))
+            and (train in self.held_back or not started.at_far)
             and ends is not None
             and ends[1] == opposite_end(started.far)
         )
@@ -2308,7 +2313,9 @@ class Record:
         self.held_back.discard(commanded.train)
         if self._reverses(commanded.train, commanded):
             self.held_back.add(commanded.train)
-        if self._far(commanded) in self.counting:
+        if self._far(commanded) in self.counting and commanded.train in taken(
+            self.rows.get(TAKEN)
+        ):
             self.stands.add(commanded.train)
             self._at_0(commanded.train)
         else:
@@ -2331,26 +2338,6 @@ class Record:
             and not self.waits(train)
         )
 
-    def brakes(self, addr: str, speed: float) -> bool:
-        """Whether a speed written on `addr` is a braking step: nonzero, with
-        the sign of the car's last nonzero speed and a lower magnitude, on a
-        car braking already or whose train is at its far sensor (`at_far`)."""
-        last = self.signs.get(addr)
-        return (
-            last is not None
-            and speed != 0.0
-            and (speed > 0.0) == (last > 0.0)
-            and abs(speed) < abs(last)
-            and (
-                addr in self.braking
-                or any(
-                    self.at_far(train)
-                    for train in self.started.keys() | self.commanded.keys()
-                    if any(each == addr for each, _ in _addresses(self.roster, train))
-                )
-            )
-        )
-
     def _wrote(self, addr: str, speed: float) -> None:
         """A speed `layout` wrote on `addr`: whatever stop it owed is written,
         and a nonzero one starts each move it is the start of. A 0 ends a
@@ -2358,16 +2345,9 @@ class Record:
         which is kept running again from the next nonzero speed. A nonzero
         one ends a train's standing at its far sensor (`at_far`), bar a train
         a throttle holds: that speed is the person's, and `layout` stops the
-        train no second time for that sensor.
-
-        Bar a braking step (`brakes`), which is not a speed given: the train
-        stays at its far sensor, and the `0` its car is owed there is still
-        owed."""
-        step = self.brakes(addr, speed)
-        for owed in (self.removed, self.released):
+        train no second time for that sensor."""
+        for owed in (self.removed, self.released, self.arrived):
             owed.pop(addr, None)
-        if not step:
-            self.arrived.pop(addr, None)
         self.resting.discard(addr)
         carried = {
             train
@@ -2378,7 +2358,6 @@ class Record:
             if any(self.at_far(train) for train in carried):
                 self.zeroed.add(addr)
             self.signs.pop(addr, None)
-            self.braking.discard(addr)
             self.keeps -= {
                 train
                 for train in self.keeps
@@ -2388,10 +2367,6 @@ class Record:
             return
         starts = self.starts(addr)
         self.signs[addr] = speed
-        if step:
-            self.braking.add(addr)
-            return
-        self.braking.discard(addr)
         given = carried - taken(self.rows.get(TAKEN)).keys()
         if given or not carried:
             self.zeroed.discard(addr)
@@ -3146,13 +3121,12 @@ def adr_0079_manual_untaken_stands(
 ) -> list[str]:
     """In `manual`, a placed train no throttle holds has traction 0 unless it
     has a move under way, finishing the move it had when the railroad went to
-    `manual`, or is braking at the far sensor where its move ended
+    `manual`
     ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
     as amended by ADR-0081). A history invariant because a train running on to
     its far sensor has left the dispatcher's crossing (#1169). A train whose
     move was taken back as it ran is under way to the far sensor of the block
-    it is in (`Record.under_way`, #1495). A train is braking where each of its
-    running cars is (`Record.braking`)."""
+    it is in (`Record.under_way`, #1495)."""
     if topic != QUIET or driving(view.rows.get(DRIVING)) != MANUAL:
         return []
     holders = taken(view.rows.get(TAKEN))
@@ -3166,7 +3140,7 @@ def adr_0079_manual_untaken_stands(
             for addr, _orientation in _addresses(view.roster, train)
             if speeds.get(addr, 0.0) != 0.0
         }
-        if not running.keys() <= record.braking:
+        if running:
             lines.append(f"{train} stands in manual with no throttle at {running}")
     return lines
 
@@ -3247,8 +3221,8 @@ def adr_0081_arrival_stops_the_train(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """By the time the far sensor of a move `layout` drove has read
-    `occupied` for the confirm time, each car of the train is at 0 or is
-    braking to its 0, whoever drives the train
+    `occupied` for the confirm time, each car of the train is at 0, whoever
+    drives the train
     ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
     The reading counts once the head is in, the sensors read in the order the
     train reaches them (`_Going`, #1492).
@@ -3257,27 +3231,15 @@ def adr_0081_arrival_stops_the_train(
     settled row arrives is owed nothing, and a speed after such a 0 with no
     settled row breaches nothing. A car of a held train that its throttle
     drove on after such a 0 is owed none either: the train is stopped once
-    for its far sensor (rails49/.github#88).
-
-    A car is braking where each speed written on it since that report is
-    lower than the one before, with the same sign (`Record.brakes`): its 0
-    may come after the level has stood, and until then it is owed and not
-    reported. A further `move` heard for the train ends what is owed
-    (rails49/.github#90)."""
+    for its far sensor (rails49/.github#88). A further `move` heard for the
+    train ends what is owed (rails49/.github#90)."""
     written = _written(topic, payload)
     if written is not None and written[1] != 0.0 and written[0] in record.arrived:
-        if record.brakes(*written):
-            return []
         train = record.arrived[written[0]]
         return [f"{train}'s car {written[0]} written {written[1]} at its far sensor"]
     if topic != QUIET:
         return []
-    owed = {
-        addr: train
-        for addr, train in record.arrived.items()
-        if addr not in record.braking
-    }
-    return _owed(owed, "reached its far sensor")
+    return _owed(record.arrived, "reached its far sensor")
 
 
 def adr_0081_release_in_automatic(
@@ -3293,12 +3255,12 @@ def adr_0081_release_in_automatic(
     a drain under way or just pressed and nothing moving, `layout` writes them
     before `state/power: off` (ADR-0078, #1413).
 
-    Bar a train standing or braking between its far sensor's first `occupied`
-    report and the next speed `layout` gives it: a `0.0` in that time is no
-    stop mid-move, the one that ends a braking included, and the train is not
-    one left standing (`Record.at_far`). A braking step is not a speed given
-    (`Record.brakes`), and the `0.0` that ends a braking is no stop mid-move
-    either, the far sensor's level having stood since it began."""
+    Bar a train a throttle held at its far sensor's first `occupied` report,
+    or whose head came in while that sensor read `occupied`, standing from
+    then until the next speed `layout` gives it: a `0.0` in that time is no
+    stop mid-move, and the train is not one left standing (`Record.at_far`). A train no throttle held at that report runs
+    on until the level has stood, so a `0.0` before then is a stop
+    mid-move."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -3312,7 +3274,6 @@ def adr_0081_release_in_automatic(
             f"{train} released mid-move and stopped"
             for train in sorted(record.keeps - overdue_trains)
             if speed == 0.0
-            and addr not in record.braking
             and record.under_way(train)
             and not record.at_far(train)
             and any(each == addr for each, _ in _addresses(view.roster, train))
@@ -3646,8 +3607,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0079",
         "In `manual`, a placed train no throttle holds has traction 0 unless it"
-        " has a move under way, or is braking at the far sensor where its move"
-        " ended.",
+        " has a move under way.",
         (DRIVING, TAKEN, EVERY_TRACTION, ALLOCATION, MOVE_GRANTED, EVERY_SETTLED)
         + (UNKNOWN_SENSORS, MOVE_WITHDRAWN, TRAIN_PLACED, TRAIN_REMOVED)
         + (MOVE, SENSOR, WITHDRAW_WANTED),
@@ -3677,11 +3637,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0081",
         "By the time the far sensor of a move `layout` drove has read `occupied`"
         " for the confirm time, each car of the train is at 0, written then or"
-        " since the sensor's first `occupied` report, or is braking to its 0:"
-        " each speed written since that report lower than the one before, with"
-        " the same sign; whoever drives the train, bar a car its throttle drove"
-        " on after that 0. A further `move` heard for the train ends what is"
-        " owed.",
+        " since the sensor's first `occupied` report, whoever drives the train,"
+        " bar a car its throttle drove on after that 0. A further `move` heard"
+        " for the train ends what is owed.",
         (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
         + (SENSOR,),
         adr_0081_arrival_stops_the_train,
@@ -3690,9 +3648,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0081",
         "A train released in `automatic` gets 0 with no move outstanding or"
         " with dead rails; with a move outstanding and live rails it keeps a"
-        " nonzero speed, bar a train standing or braking between its far"
-        " sensor's first `occupied` report and the next speed `layout` gives"
-        " it.",
+        " nonzero speed, bar a train a throttle held at its far sensor's first"
+        " `occupied` report, standing between that report and the next speed"
+        " `layout` gives it.",
         (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
         + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE),
         adr_0081_release_in_automatic,
