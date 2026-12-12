@@ -1,7 +1,7 @@
 import csv
 import io
 import json
-import zipfile
+import shutil
 from pathlib import Path
 
 import pytest
@@ -17,10 +17,14 @@ def write_archive(
     path: Path,
     px_per_mm: float = 2,
     p1_y: float = 100,
-    folder: bool = False,
     id: str = "a",
     second_track_y: float | None = None,
+    reference_labeled: bool = False,
 ) -> None:
+    """A version 5 archive: the reference image ``ref.jpg``, labeled complete when
+    ``reference_labeled`` and with no label file otherwise, and under ``images/``
+    ``done.jpg`` labeled complete, ``open.jpg`` labeled and not complete and
+    ``bare.jpg`` with no label file. Every image holds one car."""
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
     car = {
@@ -32,7 +36,7 @@ def write_archive(
     }
     track_ys = [100] if second_track_y is None else [100, second_track_y]
     manifest = {
-        "version": 4,
+        "version": 5,
         "id": id,
         "layout": {
             "scale": "N",
@@ -48,30 +52,29 @@ def write_archive(
             ],
         },
         "camera": {"resolution": {"width": 400, "height": 200}},
-        "images": [
-            {"filename": "done.jpg", "labeled_complete": True, "labels": [car]},
-            {"filename": "open.jpg", "labels": [car]},
-        ],
+        "reference": "ref.jpg",
     }
+    done = {"labeled_complete": True, "labels": [car]}
     files = {
         "manifest.json": json.dumps(manifest).encode(),
-        "done.jpg": jpeg.getvalue(),
-        "open.jpg": jpeg.getvalue(),
+        "ref.jpg": jpeg.getvalue(),
+        "images/done.jpg": jpeg.getvalue(),
+        "images/done.jpg.json": json.dumps(done).encode(),
+        "images/open.jpg": jpeg.getvalue(),
+        "images/open.jpg.json": json.dumps({"labels": [car]}).encode(),
+        "images/bare.jpg": jpeg.getvalue(),
     }
-    if folder:
-        path.mkdir()
-        for name, data in files.items():
-            (path / name).write_bytes(data)
-        return
-    with zipfile.ZipFile(path, "w") as z:
-        for name, data in files.items():
-            z.writestr(name, data)
+    if reference_labeled:
+        files["ref.jpg.json"] = json.dumps(done).encode()
+    shutil.rmtree(path, ignore_errors=True)
+    for name, data in files.items():
+        (path / name).parent.mkdir(parents=True, exist_ok=True)
+        (path / name).write_bytes(data)
 
 
-@pytest.mark.parametrize("folder", [False, True], ids=["zip", "folder"])
-def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, folder: bool):
+def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path):
     archive = tmp_path / "layout.r49"
-    write_archive(archive, folder=folder)
+    write_archive(archive)
     out = tmp_path / "out"
 
     export([archive], out, [DPT / 2])
@@ -82,7 +85,7 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
     # The car spans 5.6 to 16.7 G; 19 G is in the band 2-2.5 G from it.
     assert len(rows) == 23 - 1
     assert {(r["archive"], r["image"], r["placement"], r["fold"]) for r in rows} == {
-        ("a", "done.jpg", "0", "0")
+        ("a", "images/done.jpg", "0", "0")
     }
     by_x = {round(float(r["x"]) / DPT): r for r in rows}
     assert [(r["track"], r["along_g"]) for r in rows] == [
@@ -154,7 +157,7 @@ def test_the_export_stops_on_a_car_end_more_than_0_3_g_from_every_track(tmp_path
     archive = tmp_path / "layout.r49"
     write_archive(archive, p1_y=110)  # 10 px is 0.56 G off the track at y 100
 
-    with pytest.raises(SystemExit, match=r"a image 1 done.jpg: car c p1 0.56 G"):
+    with pytest.raises(SystemExit, match=r"a image 1 images/done.jpg: car c p1 0.56 G"):
         export([archive], tmp_path / "out", [DPT / 2])
 
 
@@ -176,8 +179,40 @@ def test_the_export_marks_the_positions_of_images_on_the_held_out_list(tmp_path:
     write_archive(tmp_path / "two.r49", id="b")
     out = tmp_path / "out"
 
-    export([tmp_path / "one.r49", tmp_path / "two.r49"], out, [DPT / 2], held_out=["b/done.jpg"])
+    export(
+        [tmp_path / "one.r49", tmp_path / "two.r49"], out, [DPT / 2], held_out=["b/images/done.jpg"]
+    )
 
     with (out / "index.csv").open() as f:
         rows = list(csv.DictReader(f))
     assert {(r["archive"], r["fold"]) for r in rows} == {("a", "0"), ("b", "held-out")}
+
+
+def test_an_image_with_no_label_file_gives_no_position_and_is_not_counted(tmp_path: Path):
+    archive = tmp_path / "layout.r49"
+    write_archive(archive)
+    out = tmp_path / "out"
+
+    export([archive], out, [DPT / 2])
+
+    with (out / "index.csv").open() as f:
+        images = {r["image"] for r in csv.DictReader(f)}
+    assert images == {"images/done.jpg"}
+    counts = json.loads((out / "counts.json").read_text())["a"]
+    assert (counts["images"], counts["not_labeled_complete"]) == (2, 1)
+    assert not (out / "dpt8.96875" / "a" / "bare.png").exists()
+
+
+def test_a_reference_image_two_archives_share_gives_its_positions_once(tmp_path: Path):
+    write_archive(tmp_path / "one.r49", id="a", reference_labeled=True)
+    write_archive(tmp_path / "two.r49", id="b")
+    out = tmp_path / "out"
+
+    export([tmp_path / "one.r49", tmp_path / "two.r49"], out, [DPT / 2])
+
+    with (out / "index.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert {r["archive"] for r in rows if r["image"] == "ref.jpg"} == {"a"}
+    assert sum(r["image"] == "ref.jpg" for r in rows) == 22
+    counts = json.loads((out / "counts.json").read_text())
+    assert (counts["a"]["images"], counts["b"]["images"]) == (3, 2)

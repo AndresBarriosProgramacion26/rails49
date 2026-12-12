@@ -20,7 +20,7 @@ class Corpus:
     archives: Path
     """The ``archives/`` directory of that commit."""
     held_out: list[str]
-    """The entries of its ``held-out.txt``: ``<archive id>/<filename>``."""
+    """The entries of its ``held-out.txt``: ``<archive id>/<path>``, the path in the archive."""
 
 
 def fetch(remote: str, ref: str | None, cache: Path) -> Corpus:
@@ -64,7 +64,7 @@ def _corpus(commit: str, archives: Path) -> Corpus:
     if not listed.exists():
         raise SystemExit(
             f"{listed} does not exist. A corpus names its held-out images there,"
-            " one <archive id>/<filename> per line."
+            " one <archive id>/<path> per line."
         )
     return Corpus(commit, archives, listed.read_text(encoding="utf-8").splitlines())
 

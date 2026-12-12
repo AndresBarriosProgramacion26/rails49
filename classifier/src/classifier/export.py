@@ -5,10 +5,15 @@ into ``r49/<commit>/`` unless already there: the tip of ``main`` as of the
 export's start, or the commit ``--r49`` names. Archives given as paths are
 read instead, and the export records no commit.
 
-The held-out list is r49's ``archives/held-out.txt`` at that commit, and a
-commit without one stops the export. Archives given as paths have none, and
-nothing is held out. A placement with images on both sides of the list stops
-the export, which names its images.
+The archives are read through ``rails49-r49``. An image with no label file is
+skipped: it gives no position and is not counted. A reference image that a
+second archive shares has no label file there, so its positions are exported
+once.
+
+The held-out list is r49's ``archives/held-out.txt`` at that commit, one
+``<archive id>/<path>`` per line, and a commit without one stops the export.
+Archives given as paths have none, and nothing is held out. A placement with
+images on both sides of the list stops the export, which names its images.
 
 Writes, under the output directory:
 
@@ -16,17 +21,19 @@ Writes, under the output directory:
   A position is left out when it is outside the image, in the band between
   occupied and clear, near another track, or clear within ``BESIDE_G`` of a
   car on another track (``positions.LeftOut``).
-  ``archive`` is the manifest's ``id``. ``track`` is the track's index in the
-  layout's ``tracks`` and ``along_g`` the whole gauges along it from its first
-  node. ``x`` and ``y`` are in the archive's image pixels, ``heading`` in
-  radians as ``TrackNode.heading``, and ``dpt`` is the archive's. A position
-  at DPT ``d`` is at ``x · d / dpt``. ``ahead_g`` and ``behind_g`` are
+  ``archive`` is the manifest's ``id`` and ``image`` the image's path in the
+  archive. ``track`` is the track's index in the layout's ``tracks`` and
+  ``along_g`` the whole gauges along it from its first node. ``x`` and ``y``
+  are in the archive's image pixels, ``heading`` in radians as
+  ``TrackNode.heading``, and ``dpt`` is the archive's. A position at DPT ``d``
+  is at ``x · d / dpt``. ``ahead_g`` and ``behind_g`` are
   ``Position``'s: the distance along the track, in gauges, to the nearest car
   span on it, with and against ``heading``; blank when no span lies that way.
   ``region`` is ``inside``, ``end`` or ``elsewhere`` (``positions.Region``).
   ``fold`` is the image's fold, 0 to 2, or ``held-out`` (``data.folds``).
-- ``counts.json``: per archive, the positions written and those left out, by
-  reason: ``band``, ``outside``, ``near_track`` and ``beside``.
+- ``counts.json``: per archive, the images with a label file, those of them not
+  labeled complete, the positions written and those left out, by reason:
+  ``band``, ``outside``, ``near_track`` and ``beside``.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
 A car end farther than ``OFF_TRACK_G`` from every track in a labeled-complete image
@@ -82,13 +89,15 @@ def export(
     ``commit`` is the rails49/r49 commit they were read at, if any, and
     ``held_out`` the entries of the held-out list."""
     loaded = [(archive.manifest.id, archive) for archive in map(r49.load, archives)]
-    fitted = [(name, archive.manifest, _dpt(name, archive)) for name, archive in loaded]
+    fitted = [
+        (name, archive.manifest, _labeled(archive), _dpt(name, archive)) for name, archive in loaded
+    ]
     groups = placements(fitted)
     fold = folds(groups, held_out)
     off = [
         f"{name} image {k} {image.filename}: car {car} {end} {d:.2f} G"
-        for name, manifest, dpt in fitted
-        for k, image in enumerate(manifest.images, 1)
+        for name, manifest, images, dpt in fitted
+        for k, image in enumerate(images, 1)
         if image.labeled_complete
         for car, end, d in off_track_ends(manifest.layout.tracks, image.labels, dpt)
     ]
@@ -102,9 +111,9 @@ def export(
     with (out / "index.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(COLUMNS)
-        for (name, archive), (_, manifest, dpt) in zip(loaded, fitted, strict=True):
+        for (name, archive), (_, manifest, images, dpt) in zip(loaded, fitted, strict=True):
             size = (manifest.camera.resolution.width, manifest.camera.resolution.height)
-            done = [image for image in manifest.images if image.labeled_complete]
+            done = [image for image in images if image.labeled_complete]
             left_out = LeftOut()
             occupied = clear = 0
             for image in done:
@@ -140,8 +149,8 @@ def export(
                 for target in dpts:
                     _cache(archive, image.filename, dpt, target, out / f"dpt{target:g}" / name)
             counts[name] = {
-                "images": len(manifest.images),
-                "not_labeled_complete": len(manifest.images) - len(done),
+                "images": len(images),
+                "not_labeled_complete": len(images) - len(done),
                 "positions": occupied + clear,
                 "occupied": occupied,
                 "clear": clear,
@@ -163,6 +172,12 @@ def _blank_or_g(value: float | None) -> str:
 
 def _fold(fold: int) -> str:
     return "held-out" if fold == HELD_OUT else str(fold)
+
+
+def _labeled(archive: r49.R49Archive) -> list[r49.Image]:
+    """The images of ``archive`` that have a label file."""
+    files = set(archive.entries())
+    return [image for image in archive.images if f"{image.filename}.json" in files]
 
 
 def _dpt(name: str, archive: r49.R49Archive) -> float:

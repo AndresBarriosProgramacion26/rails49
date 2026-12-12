@@ -88,7 +88,7 @@ def folds(
 ) -> dict[tuple[str, str], int]:
     """The fold, 0 to ``FOLDS`` - 1, of each image ``placements`` names by
     archive id and filename, or ``HELD_OUT``. ``held_out`` is the held-out list:
-    ``<archive id>/<filename>`` entries.
+    ``<archive id>/<path>`` entries, the path in the archive.
 
     A placement whose images are all on the list is held out. The others are
     dealt to the folds in turn, in order of their first image by archive id and
