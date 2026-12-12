@@ -32,7 +32,7 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Build the UI | `pnpm build` |
 | Propose cars with Claude on the images not labeled complete | `bin/propose-cars.py [<service base URL>]` (see below) |
 
-The dev server serves HTTPS with a self-signed certificate, because `getUserMedia` needs a secure context; a phone on the LAN needs the HTTPS URL.
+The dev server serves HTTPS with a self-signed certificate; `dev:http` serves plain HTTP.
 
 ## 🛰 Checking the live view against a service
 

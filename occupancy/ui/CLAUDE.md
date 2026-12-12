@@ -26,8 +26,8 @@ Where README and the code disagree, the code wins and README is the thing to cor
 
 ## Dev server
 
-Dev serves HTTPS with a self-signed cert because `getUserMedia` needs a secure context (a phone on
-the LAN must use the HTTPS URL). It is configured in `vite.config.ts`; don't drop it.
+Dev serves HTTPS with a self-signed cert, and plain HTTP with `dev:http`. It is configured in
+`vite.config.ts`.
 
 ## How the UI works: `docs/UI.md`
 
@@ -118,7 +118,6 @@ fixture, unopened (#376).
   in a `beforeEach`.
 * Assert DOM structure, attributes, computed values, and emitted events; never claim a test verifies
   visual appearance.
-* Camera (`getUserMedia`) is mocked per test file.
 * What each of jsdom's gaps means for a test, and how the suites here handle it:
   [`../docs/UI.md`](../docs/UI.md) § Tests run in jsdom.
 
