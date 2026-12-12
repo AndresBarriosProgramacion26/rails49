@@ -1,8 +1,8 @@
 import { svg, css } from 'lit';
 import type { SVGTemplateResult, CSSResult } from 'lit';
 import type { CarLabel, Point } from '@rails49/r49';
-import { boxCorners } from '@rails49/detector';
-import type { Detection } from '@rails49/detector';
+import { boxCorners } from './detection.js';
+import type { Detection } from './detection.js';
 import { carCorners, placeLabel } from './geometry.js';
 import { HIGHLIGHT_CLASS } from './highlight.js';
 import type { CoupledEnds, FrameSize } from './geometry.js';
@@ -400,15 +400,14 @@ export function renderPendingCar(pending: PendingCar, size: CarSymbolSize): SVGT
  * One L0 detection: the model's own oriented box, as a solid outline. Neither
  * its class nor its confidence is drawn.
  *
- * **The corners come from `@rails49/detector`'s `boxCorners`, not from
+ * **The corners come from `detection.ts`'s `boxCorners`, not from
  * `geometry.ts`'s `carCorners`.** They are two different claims and the
  * difference is the width. An authored car has no stored width — it is derived
  * from DPT, which is why `renderCar` takes the DPT and not a number — while a
  * detection carries the width the model predicted, and L0 is defined as the
  * pose *exactly as emitted* (`SPEC.md` § Occupancy Output). Substituting the
  * derived width here would draw a box the model never produced and hide the
- * error the raw one shows. L1's normalization is L1's, and it happens in
- * `occupancy()` where the sensor is tested.
+ * error the raw one shows. L1's normalization is the occupancy service's.
  *
  * Nothing about a detection is in the manifest, so — like the rubber band —
  * this draws pure view state. There is no `id` to key on either: the 300-slot

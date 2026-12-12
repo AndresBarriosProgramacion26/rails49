@@ -5,9 +5,8 @@ import path from 'node:path';
 // `ui/public` is the one directory vite copies into `dist/` verbatim, with no
 // manifest of what it holds and no transform on the way — and `dist/` is the
 // page an occupancy service serves. Everything else in the bundle is named
-// somewhere: `ortAssets.ts` names the runtime, `modelCopy.ts` pins the
-// model's files, and a test holds each of them to it. `public/` is named by nothing,
-// so what ships from it is whatever happens to be sitting there.
+// somewhere. `public/` is named by nothing, so what ships from it is whatever
+// happens to be sitting there.
 //
 // That is how a symlink to a 21 MB corpus checkout came to be published
 // (#122). Gitignoring it (#108) stopped git from carrying it and did nothing

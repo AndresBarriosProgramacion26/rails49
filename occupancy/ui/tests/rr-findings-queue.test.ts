@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fixture, html, oneEvent } from '@open-wc/testing';
-import type { Detection } from '@rails49/detector';
+import type { Detection } from '../src/detection.js';
 import '../src/rr-findings-queue.js';
 import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
 import type { ClassifierFinding, DetectorFinding, QueuedFinding } from '../src/findingsQueue.js';

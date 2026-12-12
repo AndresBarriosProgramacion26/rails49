@@ -4,7 +4,7 @@
  * are `docs/SYSTEM.md` § Findings files'. No DOM.
  */
 
-import type { Detection } from '@rails49/detector';
+import type { Detection } from './detection.js';
 import type { Point } from '@rails49/r49';
 
 /** The `format` of a predictions file that {@link readPredictions} reads. */

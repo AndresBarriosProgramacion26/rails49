@@ -1,4 +1,4 @@
-import type { Detection } from '@rails49/detector';
+import type { Detection } from './detection.js';
 import type { Point, ReferencePoint, Sensor, Track } from '@rails49/r49';
 
 /**

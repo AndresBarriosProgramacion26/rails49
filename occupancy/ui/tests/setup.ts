@@ -1,8 +1,7 @@
 import { beforeEach, vi } from 'vitest';
 
 // The DOM polyfills below are guarded on a DOM being there at all: a test file
-// that runs `vite build` asks for the node environment, where esbuild refuses
-// jsdom's `TextEncoder` (`modelAssets.test.ts`).
+// may ask for the node environment.
 const hasDom = typeof window !== 'undefined';
 
 // Mock getAnimations and animate for Shoelace components

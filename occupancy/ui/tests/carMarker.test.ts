@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, svg } from 'lit';
 import type { CarLabel } from '@rails49/r49';
-import type { Detection } from '@rails49/detector';
+import type { Detection } from '../src/detection.js';
 import {
   renderCar,
   renderCoupler,
@@ -346,8 +346,8 @@ describe('renderDetection()', () => {
     // The whole reason this takes a `Detection` and not a span. L0 is the pose
     // exactly as emitted (SPEC § Occupancy Output): at DPT 90 a car is ~186 px
     // wide, and drawing that around a box the model called 42 would hide the
-    // error the raw box shows. L1 substitutes the constant — in `occupancy()`,
-    // where a sensor is being tested, not here where a box is being drawn.
+    // error the raw box shows. L1 substitutes the constant where a sensor is
+    // being tested, not here where a box is being drawn.
     const el = renderSvg(renderDetection(detection()));
     const ys = polygonPoints(el).map(([, y]) => y);
 

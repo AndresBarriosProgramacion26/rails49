@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getDPT } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
-import type { Detection } from '@rails49/detector';
+import type { Detection } from '../src/detection.js';
 import { carWidthPx } from '../src/geometry.js';
 import type {
   PredictedImage,

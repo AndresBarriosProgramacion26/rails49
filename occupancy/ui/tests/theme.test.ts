@@ -34,7 +34,6 @@ const PANES = [
   'rr-editor-view.ts',
   'rr-live-view.ts',
   'rr-stats-bar.ts',
-  'rr-video-bar.ts',
   'rr-thumbnail-bar.ts',
 ];
 

@@ -2,7 +2,6 @@ import { LitElement, html, css, svg } from 'lit';
 import { lookTheme } from '@rails49/look';
 import type { SVGTemplateResult } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
 import { renderCalibrationPoint, calibrationMarkerStyles } from './calibrationMarker.js';
 import { renderSensor, sensorMarkerStyles } from './sensorMarker.js';
 import type { SensorSymbolSize } from './sensorMarker.js';
@@ -33,7 +32,7 @@ import { highlightStyles } from './highlight.js';
 import { matteTokens } from './matte.js';
 import { isKnownClass } from './vocabulary.js';
 import type { ReferencePoint, CarLabel, Point, Sensor } from '@rails49/r49';
-import type { Detection } from '@rails49/detector';
+import type { Detection } from './detection.js';
 import type { SensorState } from './occupancy.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
 
@@ -79,7 +78,7 @@ export const viewerStyles = css`
     transform: translate(var(--zoom-x, 0px), var(--zoom-y, 0px)) scale(var(--zoom-scale, 1));
   }
 
-  img, video {
+  img {
     /* The media covers the **container**, exactly as the overlay does, and
        letterboxes its content inside it with object-fit: contain — the same
        rule as the SVG's preserveAspectRatio="xMidYMid meet", over the same box,
@@ -221,7 +220,7 @@ export type ViewerPointerEventName =
  * says so out loud rather than letting the stretch pass as the truth.
  */
 export interface ViewerMediaFrameDetail {
-  /** The media's own pixel dimensions: `naturalWidth`/`videoWidth`. */
+  /** The media's own pixel dimensions: `naturalWidth`/`naturalHeight`. */
   readonly media: FrameSize;
   /** What the archive declares, the frame every coordinate is authored in. */
   readonly frame: FrameSize;
@@ -289,17 +288,15 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
 }
 
 /**
- * Display surface, shared by the editor (`src` → `<img>`) and the live view
- * (`stream` → `<video>` of a camera, `videoSrc` → `<video>` of a file, #286),
- * with annotations drawn over it in image pixel coordinates.
+ * Display surface, shared by the editor and the live view, showing `src` as an
+ * `<img>` with annotations drawn over it in image pixel coordinates.
  *
  * **What it draws splits by view, and the split is the two things the archive
  * holds against the two the model says.** The editor passes authored objects —
  * calibration points, sensors, cars; the live view passes what a frame
  * produced — `detections` (L0) and `sensorStates` (L1) over the same sensor
- * list. Nothing here computes either: `occupancy()` is a pure function in
- * `occupancy.ts` and the viewer is handed its answer, exactly as it is
- * handed the cars.
+ * list. Nothing here computes either: they are the occupancy service's, and the
+ * viewer is handed them, exactly as it is handed the cars.
  *
  * **It reports pointer gestures; it still authors nothing.** The v3 machinery
  * that added, moved and deleted point markers went with the v4 reduction (#19),
@@ -334,7 +331,7 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * arithmetic changed anywhere: annotations stay a constant **screen** size,
  * objects stay a constant **world** size, and a grab radius stays a fingertip.
  *
- * **Properties:** `src`, `stream`, `videoSrc`, `calibrationPoints`, `sensors`,
+ * **Properties:** `src`, `calibrationPoints`, `sensors`,
  * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
  * `checkedPoints`, `highlight`, `zoom`, `zoomPreview`, `dpt`, `resolution`.
  *
@@ -348,7 +345,6 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  * @fires rr-wheel - Mouse wheel over the image. Detail: {@link ViewerWheelDetail}
  * @fires rr-media-frame - Media loaded, with its size against the archive's. Detail: {@link ViewerMediaFrameDetail}
  * @fires rr-viewport - The viewport was measured at a new size. Detail: {@link ViewerViewportDetail}
- * @fires rr-video-pause - The `videoSrc` file paused, including at its end. No detail.
  */
 @customElement('rr-viewer')
 export class RrViewer extends LitElement {
@@ -369,24 +365,6 @@ export class RrViewer extends LitElement {
   ];
 
   @property({ type: String }) src: string | null = null;
-  @property({ attribute: false }) stream: MediaStream | null = null;
-  /**
-   * A video file to play, as an object URL, or `null` where none is (#286).
-   *
-   * The live view's other local source: a video file of the layout stands in
-   * for the camera, and the frame source reads its pixels back out of this element
-   * exactly as it does for the stream. Muted and autoplaying — the transport is
-   * the live view's, which is why this element shows no `controls` of its own:
-   * the overlay above it takes every pointer, so a native control under it
-   * could not be pressed. Muted is set as a **property**, before the `src`
-   * beside it starts the load: the content attribute only seeds `defaultMuted`,
-   * and what the autoplay policy reads is the property.
-   *
-   * At most one of `src`, `stream` and this is set. The editor sets `src`, the
-   * live view sets one of the other two, and a second element would be a
-   * second box to fit (#41).
-   */
-  @property({ type: String }) videoSrc: string | null = null;
   /**
    * The layout's calibration points, drawn as labelled crosshairs.
    *
@@ -416,8 +394,8 @@ export class RrViewer extends LitElement {
    * `null` and an empty map are **different**: `null` is the editor, where a
    * sensor is being placed rather than answered and the symbol keeps its
    * authored amber. An empty map would be a live view that answered no sensor,
-   * which `occupancy()` cannot produce — it is total, one entry per sensor
-   * always, including the whole-system `unknown` cases. So a sensor missing
+   * which the live view never hands over — an answer holds one entry per
+   * sensor always, including the `unknown` cases. So a sensor missing
    * from a non-null map is a bug upstream, and it draws stateless rather than
    * inventing a state to show.
    *
@@ -655,7 +633,7 @@ export class RrViewer extends LitElement {
    * against a frame it was never authored in.
    */
   protected willUpdate(changed: Map<string, unknown>) {
-    if (changed.has('src') || changed.has('stream') || changed.has('videoSrc')) {
+    if (changed.has('src')) {
       this.mediaSize = null;
     }
   }
@@ -747,21 +725,13 @@ export class RrViewer extends LitElement {
     );
   }
 
-  /** Relay the file's `pause`, which does not leave this shadow root. */
-  private onVideoPause() {
-    this.dispatchEvent(new CustomEvent('rr-video-pause', { bubbles: true, composed: true }));
-  }
-
   /**
    * The media reported its own size. Record it, and say whether it is the shape
    * the archive claims.
    */
   private onMediaLoad(e: Event) {
-    const el = e.currentTarget as HTMLImageElement | HTMLVideoElement;
-    const media =
-      el instanceof HTMLVideoElement
-        ? { width: el.videoWidth, height: el.videoHeight }
-        : { width: el.naturalWidth, height: el.naturalHeight };
+    const el = e.currentTarget as HTMLImageElement;
+    const media = { width: el.naturalWidth, height: el.naturalHeight };
     if (media.width <= 0 || media.height <= 0) return;
 
     this.mediaSize = media;
@@ -1006,24 +976,6 @@ export class RrViewer extends LitElement {
         style="--zoom-x: ${zoom.x}px; --zoom-y: ${zoom.y}px; --zoom-scale: ${zoom.scale}"
        >
         ${this.src ? html`<img .src=${this.src} @load=${this.onMediaLoad} />` : ''}
-        ${this.stream
-          ? html`<video
-              .srcObject=${live(this.stream)}
-              autoplay
-              playsinline
-              @loadedmetadata=${this.onMediaLoad}
-            ></video>`
-          : ''}
-        ${this.videoSrc
-          ? html`<video
-              .muted=${true}
-              .src=${this.videoSrc}
-              autoplay
-              playsinline
-              @loadedmetadata=${this.onMediaLoad}
-              @pause=${this.onVideoPause}
-            ></video>`
-          : ''}
 
         <svg
           viewBox="0 0 ${viewBoxSize.width} ${viewBoxSize.height}"
@@ -1124,10 +1076,6 @@ export class RrViewer extends LitElement {
     `;
   }
 
-  getVideoElement(): HTMLVideoElement | null {
-    return this.shadowRoot?.querySelector('video') || null;
-  }
-
   getImageElement(): HTMLImageElement | null {
     return this.shadowRoot?.querySelector('img') || null;
   }
@@ -1152,6 +1100,5 @@ declare global {
     'rr-wheel': CustomEvent<ViewerWheelDetail>;
     'rr-media-frame': CustomEvent<ViewerMediaFrameDetail>;
     'rr-viewport': CustomEvent<ViewerViewportDetail>;
-    'rr-video-pause': CustomEvent<void>;
   }
 }

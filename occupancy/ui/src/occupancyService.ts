@@ -15,8 +15,7 @@
  * (occupancy-service#7 drops every event client after a save). An unsaved edit
  * in the editor does not change what the live view draws.
  *
- * It loads no detector and measures no drift (#336). Paths, parts and fields
- * are `liveContract.ts`'s.
+ * Paths, parts and fields are `liveContract.ts`'s.
  */
 
 import { R49Archive, getDPT } from '@rails49/r49';
@@ -328,11 +327,6 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
   }
 
   return {
-    // Frames arrive one at a time as `SourceFrame.src`. No camera settings:
-    // nothing here measures drift (#336).
-    stream: null,
-    settings: {},
-
     get layout() {
       return layout;
     },
@@ -430,10 +424,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       return null;
     },
 
-    /**
-     * The answers that came with the frame `next()` just handed over. `context`
-     * is unread: a service applies its own drift refusal and DPT.
-     */
+    /** The answers that came with the frame `next()` just handed over. */
     async resultFor(): Promise<FrameResult> {
       return pending ?? unreachable();
     },

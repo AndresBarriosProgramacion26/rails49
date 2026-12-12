@@ -11,7 +11,7 @@
  * answer, and the caller turns that into `unknown` for every sensor.
  */
 
-import type { Detection } from '@rails49/detector';
+import type { Detection } from './detection.js';
 import type { Homography } from './alignment.js';
 
 /** Where a service answers, on the page's own origin (ADR 0006). One constant, not a setting. */

@@ -154,22 +154,13 @@ export interface SensorSymbolSize {
  *
  * A total `Record` rather than a `switch` with a default: `UnknownReason` grows,
  * and a default would render a new reason as whatever the fallback string says
- * while typechecking cleanly. This way adding one is a compile error here — as
- * `drift` was when it landed (#94), which is the mechanism working.
+ * while typechecking cleanly. This way adding one is a compile error here.
  *
  * An occupancy service's reason is not in here and cannot be: it is the
  * service's wording for a cause this page does not enumerate, so it arrives as
  * `serviceReason` and is shown as sent (#331).
  */
 const UNKNOWN_REASONS: Record<UnknownReason, string> = {
-  'no-model': 'no model loaded',
-  'no-frame': 'no camera frame',
-  'no-calibration': 'no calibration — DPT does not resolve',
-  'outside-frame': 'outside the frame',
-  // The only refusal in the set: everything needed to answer is present, and
-  // the answer is withheld because the camera moved. The banner carries the
-  // number and the override; a tooltip is not where a user acts on either.
-  drift: 'camera has drifted — refusing to classify',
   'no-service': 'cannot reach the occupancy service',
   'not-reported': 'the occupancy service did not report this sensor',
 };

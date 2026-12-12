@@ -491,32 +491,20 @@ const TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
-  '.wasm': 'application/wasm',
-  '.ort': 'application/octet-stream',
 };
 
-/**
- * Serve the built page, falling back to `index.html`.
- *
- * The COOP/COEP headers are the ones the dev server sets:
- * ONNX Runtime's threaded WASM needs cross-origin isolation. Nothing in service
- * mode loads a model, but the editor in the same page does.
- */
+/** Serve the built page, falling back to `index.html`. */
 async function serveStatic(req, res, pathname) {
   const wanted = pathname === '/' ? '/index.html' : pathname;
   const onDisk = join(DIST, normalize(wanted).replace(/^(\.\.[/\\])+/, ''));
-  const headers = {
-    'cross-origin-opener-policy': 'same-origin',
-    'cross-origin-embedder-policy': 'require-corp',
-  };
   try {
     const body = await readFile(onDisk);
-    res.writeHead(200, { ...headers, 'content-type': TYPES[extname(onDisk)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': TYPES[extname(onDisk)] ?? 'application/octet-stream' });
     res.end(body);
   } catch {
     try {
       const body = await readFile(join(DIST, 'index.html'));
-      res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(body);
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain' });

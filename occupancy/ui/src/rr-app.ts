@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
-import { R49Archive, MANIFEST_VERSION, getDPT, make_id, type Layout, type ManifestData } from '@rails49/r49';
+import { R49Archive, MANIFEST_VERSION, make_id, type Layout, type ManifestData } from '@rails49/r49';
 import '@rails49/look';
 import '@rails49/look/look.css';
 import { lookTheme, type LookViewDetail } from '@rails49/look';
@@ -281,7 +281,7 @@ export class RRApp extends LitElement {
       return;
     }
     const service = occupancyService();
-    this._service = { frames: service, results: service, service: true };
+    this._service = { frames: service, results: service };
     this._camera = serviceCamera();
 
     if (found.kind === 'no-archive') {
@@ -892,8 +892,6 @@ export class RRApp extends LitElement {
       // Ignore if manifest not yet ready
     }
     const layout: Layout | null = manifest?.layout ?? null;
-    // The live view takes DPT from here, per render (#166).
-    const dpt = manifest ? getDPT(manifest) : null;
 
     if (this._noService) {
       return html`<look-shell>
@@ -918,12 +916,9 @@ export class RRApp extends LitElement {
                   @rr-notify=${this._onNotify}
                   @rr-frame-capture=${this._onFrameCapture}
                 ></rr-editor-view>`
-            // The live view is torn down when it leaves, which stops the
-            // camera. Keeping it alive to preserve state would leave a camera
-            // light on for a view nobody is looking at.
+            // The live view is torn down when it leaves, which closes its
+            // connection to the service.
             : html`<rr-live-view
-                .archive=${this._session?.archive ?? null}
-                .dpt=${dpt}
                 .sources=${this._service}
                 @rr-frame-add=${this._onFrameAdd}
               ></rr-live-view>`}

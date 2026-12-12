@@ -2,7 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { calibrationFit, getDPT } from '@rails49/r49';
 import type { Image, ManifestData, Point } from '@rails49/r49';
-import { MIN_DPT } from '@rails49/detector';
+import { MIN_DPT } from './detection.js';
 import { addPickedFiles } from './imageAdd.js';
 import type {
   ClickResult,

@@ -198,7 +198,7 @@ describe('occupancyService', () => {
     });
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(url => revoked.push(url));
     // jsdom implements neither `decode` nor layout, so the decoded size is 0
-    // here — nothing in service mode reads it.
+    // here — nothing reads it.
     HTMLImageElement.prototype.decode = () => Promise.resolve();
     stubFetch();
   });
@@ -235,7 +235,7 @@ describe('occupancyService', () => {
       });
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(frame.src).toBe('blob:frame-0');
       expect(frame.fresh).to.not.equal(false);
@@ -251,8 +251,6 @@ describe('occupancyService', () => {
       expect(result.sensorStates.size).toBe(2);
 
       expect(result.detections).toEqual([DETECTION]);
-      // Nothing of this page's inferred anything.
-      expect(result.inference).toBeUndefined();
       expect(result.notice).toBeUndefined();
 
       source.close();
@@ -263,7 +261,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(quiet)]);
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.sensorStates.get(SENSOR_B)).toEqual({ state: 'unknown', reason: 'not-reported' });
       source.close();
@@ -277,7 +275,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(refused)]);
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.sensorStates.get(SENSOR_A)).toEqual({ state: 'unknown', serviceReason: 'drift' });
       source.close();
@@ -304,7 +302,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(bare)]);
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.detections).toBeUndefined();
       source.close();
@@ -316,7 +314,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(ids)]);
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.detections).toBeUndefined();
       source.close();
@@ -330,7 +328,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(empty)]);
 
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.detections).toEqual([]);
       source.close();
@@ -397,7 +395,7 @@ describe('occupancyService', () => {
       const { source } = await opened([multipartAnswer(noFrame(), null), multipartAnswer(payload('f-9'))]);
 
       const first = (await source.next())!;
-      const blind = await source.resultFor(first, { drifted: false, dpt: null });
+      const blind = await source.resultFor(first);
 
       // No new picture, so the one on screen stays and the turn does not count
       // toward the rate. `after` is not advanced past it.
@@ -413,7 +411,7 @@ describe('occupancyService', () => {
       );
 
       const next = (await source.next())!;
-      const good = await source.resultFor(next, { drifted: false, dpt: null });
+      const good = await source.resultFor(next);
       expect(next.src).toBe('blob:frame-0');
       expect(good.notice).toBeUndefined();
       expect(latestAsks()).toEqual(['/live/latest', '/live/latest']);
@@ -435,7 +433,7 @@ describe('occupancyService', () => {
         const { source } = await opened([answer(), multipartAnswer(payload('f-9'))]);
 
         const first = (await source.next())!;
-        const blind = await source.resultFor(first, { drifted: false, dpt: null });
+        const blind = await source.resultFor(first);
 
         // No new picture, so the one on screen stays and the turn does not
         // count toward the rate.
@@ -452,7 +450,7 @@ describe('occupancyService', () => {
         // And the next answer recovers: the id was never advanced past a
         // failure, so nothing is skipped.
         const next = (await source.next())!;
-        const good = await source.resultFor(next, { drifted: false, dpt: null });
+        const good = await source.resultFor(next);
         expect(next.src).toBe('blob:frame-0');
         expect(good.sensorStates.get(SENSOR_A)).toEqual({ state: 'occupied', confidence: 0.66 });
         expect(good.notice).toBeUndefined();
@@ -477,7 +475,7 @@ describe('occupancyService', () => {
 
       await vi.advanceTimersByTimeAsync(2);
       expect(frame?.fresh).toBe(false);
-      const blind = await source.resultFor(frame!, { drifted: false, dpt: null });
+      const blind = await source.resultFor(frame!);
       expect(blind.notice).toBe('Cannot reach the occupancy service');
       expect(logged.mock.calls[0][0]).toMatch(/no answer in 5 s/);
 
@@ -651,7 +649,7 @@ describe('occupancyService', () => {
 
       expect(source.layout!.sensors[0].x).toBe(42);
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
       expect(result.sensorStates.size).toBe(2);
       source.close();
     });
@@ -806,7 +804,7 @@ describe('occupancyService', () => {
       const { source } = await opened([withPatches()]);
 
       const frame = (await source.next())!;
-      const { details } = await source.resultFor(frame, { drifted: false, dpt: null });
+      const { details } = await source.resultFor(frame);
 
       // The frame's URL first, then one per patch.
       expect(created).toEqual(['blob:frame-0', 'blob:frame-1', 'blob:frame-2']);
@@ -839,7 +837,7 @@ describe('occupancyService', () => {
 
       await source.next();
       const frame = (await source.next())!;
-      const { details } = await source.resultFor(frame, { drifted: false, dpt: null });
+      const { details } = await source.resultFor(frame);
 
       expect(details).toEqual({ camera: { state: 'lost' } });
       expect(revoked).toEqual(expect.arrayContaining(['blob:frame-1', 'blob:frame-2']));
@@ -852,7 +850,7 @@ describe('occupancyService', () => {
 
       await source.next();
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
 
       expect(result.details).toBeUndefined();
       expect(revoked).toEqual(expect.arrayContaining(['blob:frame-1', 'blob:frame-2']));
@@ -881,7 +879,7 @@ describe('occupancyService', () => {
       expect(source.layout).to.be.null;
       // No sensors to answer, and no rejection either.
       const frame = (await source.next())!;
-      const result = await source.resultFor(frame, { drifted: false, dpt: null });
+      const result = await source.resultFor(frame);
       expect(result.sensorStates.size).toBe(0);
       source.close();
     });

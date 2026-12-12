@@ -4,8 +4,7 @@ import type { Size } from '../src/geometry.js';
 
 // jsdom has no camera, decodes no video and paints no canvas, so `getUserMedia`,
 // the `<video>` the frame is read from and the `<canvas>` it is drawn into are
-// all fakes here — the arrangement `cameraFrameSource.test.ts` uses for the same
-// reason. What this proves is the raise (#273): which size the track is asked
+// all fakes here. What this proves is the raise (#273): which size the track is asked
 // for, that it is asked before the stream reaches the element, and the size the
 // frame is grabbed at. That a 4K frame then actually arrives is the browser's,
 // and is checked by hand.

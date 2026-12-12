@@ -12,8 +12,8 @@
 
 import { getDPT } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
-import type { Detection, Frame } from '@rails49/detector';
-import { polygonIoU } from '@rails49/detector';
+import type { Detection, Frame } from './detection.js';
+import { polygonIoU } from './detection.js';
 import {
   KIND_COLOR,
   KIND_LABEL,
