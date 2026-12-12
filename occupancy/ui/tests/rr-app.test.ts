@@ -1376,6 +1376,102 @@ describe('rr-app', () => {
         expect(table.table!.pose).toEqual([]);
       });
 
+      describe('picking a row of the statistics table (#465)', () => {
+        beforeEach(() => {
+          corpus = corpusOptions({
+            yard: [
+              { track: 1, carClass: 'stock.loco' },
+              { track: 1, carClass: 'stock.loco' },
+            ],
+            shed: [
+              { track: 0, carClass: 'stock.loco' },
+              { track: 0, carClass: 'stock.freight' },
+              { track: 1, carClass: 'stock.freight' },
+            ],
+          });
+          // The shed is a pose of its own; the yard and the loop share a reference image.
+          corpus.archives.get('bob/shed.r49')!.set('ref.jpg', new Uint8Array([9, 9, 9]));
+        });
+
+        const table = (el: RRApp) => el.renderRoot.querySelector<RRStatisticsTable>('rr-statistics-table')!;
+        const queue = (el: RRApp) => editor(el).shadowRoot!.querySelector<RRFindingsQueue>('rr-findings-queue')!;
+
+        /** Picks the table's row of `label`, in the group of `group`, and waits for the page to settle. */
+        async function pickRow(el: RRApp, group: number, label: string) {
+          await vi.waitFor(() => expect(table(el).table).not.toBeNull());
+          await table(el).updateComplete;
+          const button = [...table(el).shadowRoot!.querySelectorAll('tbody')[group].querySelectorAll<HTMLElement>('button.pick')].find(
+            b => b.textContent!.trim() === label
+          )!;
+          button.click();
+          await vi.waitFor(() => expect(list(el)!.rows).not.toBeNull());
+          await el.updateComplete;
+          await editor(el).updateComplete;
+        }
+
+        it('opens the archive a track row belongs to, with the queue narrowed to the track', async () => {
+          const { el } = await inReview();
+
+          await pickRow(el, 1, 'alice/yard.r49, carol/loop.r49 track 1');
+
+          await vi.waitFor(() => expect(list(el)!.open).toBe('alice/yard.r49'));
+          await editor(el).updateComplete;
+          expect(session(el)!.archive.getManifest().id).toBe('yard');
+          expect(queue(el).total).toBe(2);
+          expect(queue(el).finding!.model).toBe('classifier');
+          expect(queue(el).rowLabel).toBe('alice/yard.r49, carol/loop.r49 track 1');
+        });
+
+        it("lists each archive's count for a car class row, and opens the one with the most", async () => {
+          const { el } = await inReview();
+
+          await pickRow(el, 3, 'stock.loco');
+
+          await vi.waitFor(() => expect(list(el)!.open).toBe('alice/yard.r49'));
+          await list(el)!.updateComplete;
+          expect(listRows(el)).toEqual([
+            ["Alice's Yard", '2'],
+            ["Bob's Shed", '1'],
+            ["Carol's Loop", '0'],
+          ]);
+          expect(list(el)!.rowLabel).toBe('stock.loco');
+        });
+
+        it('gives the whole queue of the open archive once the filter is cleared from the queue', async () => {
+          const { el } = await inReview();
+          await pickRow(el, 1, 'alice/yard.r49, carol/loop.r49 track 1');
+          await vi.waitFor(() => expect(list(el)!.open).toBe('alice/yard.r49'));
+          await editor(el).updateComplete;
+
+          queue(el).shadowRoot!.querySelector<HTMLElement>('.row-filter sl-button')!.click();
+          await el.updateComplete;
+          await editor(el).updateComplete;
+
+          // One phantom and the two stretches on track 1.
+          expect(queue(el).total).toBe(3);
+          expect(queue(el).rowLabel).toBeNull();
+          expect(table(el).picked).toBeNull();
+          expect(list(el)!.rowLabel).toBeNull();
+          await list(el)!.updateComplete;
+          expect(listRows(el)).toEqual([
+            ["Bob's Shed", '6'],
+            ["Alice's Yard", '3'],
+            ["Carol's Loop", '0'],
+          ]);
+        });
+
+        it('clears the filter when the row is picked again', async () => {
+          const { el } = await inReview();
+          await pickRow(el, 3, 'stock.loco');
+          await vi.waitFor(() => expect(list(el)!.open).toBe('alice/yard.r49'));
+
+          await pickRow(el, 3, 'stock.loco');
+
+          expect(table(el).picked).toBeNull();
+          expect(queue(el).total).toBe(3);
+        });
+      });
+
       it('shows the model tag of each file, and offers no button or input that opens a findings file', async () => {
         const { el } = await inReview();
 

@@ -70,23 +70,47 @@ export function predictionsText(counts: Record<string, number>): string {
   });
 }
 
-/** A scored-positions file with no image. */
-export function scoredPositionsText(): string {
+/** A false occupied the classifier gives: on a track, near a car of a class. */
+export interface ScoredStretch {
+  readonly track: number;
+  readonly carClass: string;
+}
+
+/**
+ * A scored-positions file with, on `images/a.jpg` of each archive id given,
+ * one false occupied of one position for each stretch, apart from each other.
+ * With none given it has no image.
+ */
+export function scoredPositionsText(stretches: Record<string, readonly ScoredStretch[]> = {}): string {
   return JSON.stringify({
     format: 'scored-positions-2',
     r49_commit: COMMIT,
     threshold: 0.5,
     patch: { across_g: 3, along_g: 6 },
-    images: [],
+    images: Object.entries(stretches).map(([archive, list]) => ({
+      archive,
+      image: 'images/a.jpg',
+      tracks: list.map(({ track, carClass }, i) => ({
+        track,
+        along_g: [10 * i],
+        x: [3000 + 100 * i],
+        y: [500],
+        occupied: [0],
+        score: [0.9],
+        end_g: [0.2],
+        car_class: [carClass],
+      })),
+    })),
   });
 }
 
 /**
  * The copy: `alice/yard.r49` with one finding, `bob/shed.r49` with three and
  * `carol/loop.r49` with none, both findings files served, and `main` at
- * {@link MAIN_COMMIT} holding the same archives.
+ * {@link MAIN_COMMIT} holding the same archives. The scored-positions file
+ * gives the false occupieds of `stretches` ({@link scoredPositionsText}).
  */
-export function corpusOptions(): CorpusOptions {
+export function corpusOptions(stretches: Record<string, readonly ScoredStretch[]> = {}): CorpusOptions {
   const archives = (): Map<string, ArchiveFiles> =>
     new Map([
       ['alice/yard.r49', corpusArchive('yard', "Alice's Yard")],
@@ -98,7 +122,7 @@ export function corpusOptions(): CorpusOptions {
     archives: archives(),
     findings: {
       'predictions.json': { modelTag: DETECTOR_TAG, text: predictionsText({ yard: 1, shed: 3 }) },
-      'scored-positions.json': { modelTag: CLASSIFIER_TAG, text: scoredPositionsText() },
+      'scored-positions.json': { modelTag: CLASSIFIER_TAG, text: scoredPositionsText(stretches) },
     },
     main: { commit: MAIN_COMMIT, archives: archives() },
   };

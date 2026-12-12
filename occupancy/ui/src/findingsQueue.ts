@@ -147,6 +147,33 @@ export interface FindingsFiles {
 }
 
 /**
+ * A row of the statistics table, picked (#465): the classifier findings it
+ * counts. A finding is in it where its archive and track are the row's and one
+ * of its positions is. A field left out does not narrow.
+ */
+export interface RowFilter {
+  /** The ids of the row's archives. */
+  readonly archives?: readonly string[];
+  /** The track's index in the layout. */
+  readonly track?: number;
+  /** The class of the nearest car. */
+  readonly carClass?: string;
+  /** The distance to the nearest car end in half-gauge steps: `Math.floor(endG * 2)`. */
+  readonly endStep?: number;
+}
+
+/** Whether a classifier finding of the archive `id` is one `row` counts. */
+function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'track' | 'positions'>): boolean {
+  if (row.archives && !row.archives.includes(id)) return false;
+  if (row.track !== undefined && row.track !== finding.track) return false;
+  return finding.positions.some(
+    position =>
+      (row.carClass === undefined || position.carClass === row.carClass) &&
+      (row.endStep === undefined || (position.endG !== null && Math.floor(position.endG * 2) === row.endStep))
+  );
+}
+
+/**
  * The queue for the archive of `manifest` and `images` from the open files. The two models' findings are
  * listed side by side, never merged with each other.
  *
@@ -156,12 +183,15 @@ export interface FindingsFiles {
  *
  * @param struck Keys of classifier findings struck for the session, from
  *               {@link strike}. They are left out.
+ * @param row    The row of the statistics table picked, or `null`. With one,
+ *               the queue holds only the classifier findings it counts.
  */
 export function findingsQueue(
   manifest: ManifestData,
   images: readonly Image[],
   files: FindingsFiles,
-  struck: ReadonlySet<string> = new Set()
+  struck: ReadonlySet<string> = new Set(),
+  row: RowFilter | null = null
 ): FindingsQueue {
   const ofArchive = <T extends { readonly archive: string }>(entries: readonly T[] = []) =>
     entries.filter(entry => entry.archive === manifest.id);
@@ -197,7 +227,7 @@ export function findingsQueue(
     if (findings) findings.push(finding);
     else findingsOf.set(finding.filename, [finding]);
   };
-  if (files.predictions) {
+  if (files.predictions && row === null) {
     detectorFindings(files.predictions, predicted, imageOf, dpt).forEach(add);
   }
   if (files.scoredPositions) {
@@ -207,6 +237,7 @@ export function findingsQueue(
       for (const finding of classifierFindings(files.scoredPositions.threshold, entry.tracks)) {
         const found = { ...finding, filename: image.filename };
         if (struck.has(stretchKey(found))) continue;
+        if (row !== null && !inRow(row, manifest.id, found)) continue;
         add({ ...found, labels: labelsUnder(found, image.labels, dpt) });
       }
     }

@@ -203,6 +203,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#462]: https://github.com/rails49/occupancy/issues/462
 > [#463]: https://github.com/rails49/occupancy/issues/463
 > [#464]: https://github.com/rails49/occupancy/issues/464
+> [#465]: https://github.com/rails49/occupancy/issues/465
 
 ## State and data flow
 
@@ -272,11 +273,12 @@ the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
 `rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`,
-`rr-reference-confirm`, `rr-corpus-open`, `rr-corpus-main`.
+`rr-reference-confirm`, `rr-corpus-open`, `rr-corpus-main`, `rr-statistics-pick`, `rr-findings-clear`.
 
 In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
 copy of the corpus), with `rr-statistics-table` in it ([#464], `docs/UI.md` § Review shows the
-statistics table).
+statistics table). A row picked in the table narrows the queue and opens the archive with the most
+of its findings ([#465], `docs/UI.md` § Picking a row narrows the queue).
 
 The rail has no File group, and no command or key opens, saves or downloads an archive file
 ([#381]). The editor's camera button adds the service's next frame (`serviceCamera.ts`), and edits
@@ -1135,6 +1137,7 @@ a `.new-archive` line once a save gave the archive a new id, or a new reference 
 | `emptyMessage` | `string \| null` | What to say with no session, in place of the editor's own sentence ([#382]) |
 | `findingsFiles` | `FindingsFiles` | The predictions file and the scored-positions file open, each or both `null` ([#439], [#440]); see **Findings** below |
 | `findingsRefusal` | `string \| null` | Why the last findings file was refused, shown in a `.findings-refusal` bar |
+| `findingsRow` | `CountRow \| null` | The row of the statistics table picked, which narrows the queue to its findings ([#465]) |
 
 **Emits:** `rr-notify` (`{ message }`) when a click is refused, such as the **car tool** clicking
 inside a car already labelled ([#43]), or when an image add is refused ([#255], [#260]) — one event
@@ -1308,7 +1311,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
   `rr-findings-queue` bar between the viewer and the completeness bar shows the current finding.
   Struck findings and the place are forgotten when the session changes, and struck findings when
   another scored-positions file arrives. A file that arrives without a refusal, and a new session
-  with the files kept ([#463]), select the first finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
+  with the files kept ([#463]), or another `findingsRow` ([#465]), select the first finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
   the next image when the finding is on another one. Whenever the current finding changes, the zoom
   is set to `queuedFindingBounds` of it. The viewer gets a detector finding's box in its kind's
   colour and a missed label in the miss colour, or a classifier finding's `stretch`, and the
@@ -1600,6 +1603,7 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 Review's list of the box's copy of the corpus ([#463]): the commit the copy is at, the model tag of
 each findings file, every archive with its count of findings in the order given, and the button
 that asks for the copy to be brought to `main`. After a refusal it lists the files not yet sent.
+With a row of the statistics table picked, its counts are the row's and it names the row ([#465]).
 Its children go under the archives ([#464]). What a pick and the button do is `rr-app`'s.
 
 | Property | Type | Description |
@@ -1608,6 +1612,7 @@ Its children go under the archives ([#464]). What a pick and the button do is `r
 | `rows` | `readonly CorpusRow[] \| null` | Each archive with its `findings`, or `null` for one that did not load (`not read`). `null` while they are counted |
 | `modelTags` | `FindingsModelTags` | `{ predictions, scoredPositions }`, each a model tag or `null` for a file not served |
 | `open` | `string \| null` | The path of the corpus archive open, marked with `aria-current` |
+| `rowLabel` | `string \| null` | The label of the row of the statistics table picked, shown as `Findings of <label>` |
 | `unsent` | `readonly string[] \| null` | The files the service named when it would not bring the copy to `main` |
 | `busy` | `boolean` | Turns the button off while the copy is being brought to `main` |
 
@@ -1621,13 +1626,15 @@ the button.
 Review's statistics table ([#464]): the rows `statisticsTable.ts` computes, group by group, as the
 module gives them. Each group of positions shows, per row, the positions labeled occupied and clear,
 the false clears and the false occupieds; the last group shows checked points by reason. A group
-with no rows says `None`. It counts nothing itself.
+with no rows says `None`. It counts nothing itself. A row of positions is a button, and the row
+picked is marked ([#465]); a row of checked points cannot be picked.
 
 | Property | Type | Description |
 |---|---|---|
 | `table` | `StatisticsTable \| null` | The module's result. `null` while it is counted |
+| `picked` | `string \| null` | The `key` of the row picked, marked with `aria-pressed` |
 
-**Emits:** nothing.
+**Emits:** `rr-statistics-pick` (`{ row }`, the `CountRow`) when a row of positions is picked.
 
 ---
 
@@ -1637,8 +1644,9 @@ The editor's bar for the open findings files ([#439], [#440]): each file's r49 c
 of entries for other archives, the current finding's kind, score and description, its place in the
 queue, the count of findings hidden by checked points, the step back and on, and the **Label is
 right** button ([#441]). After a check it offers r49's `CHECKED_REASONS`, in that order, each a
-button with its digit key, until a reason is picked or the next step ([#462]). What a step, a
-check and a reason do is the editor's.
+button with its digit key, until a reason is picked or the next step ([#462]). With a row of the
+statistics table picked it shows `Only <label>` and a **Show all** button ([#465]). What a step, a
+check, a reason and a clear do is the editor's and `rr-app`'s.
 
 | Property | Type | Description |
 |---|---|---|
@@ -1649,10 +1657,12 @@ check and a reason do is the editor's.
 | `hiddenByChecked` | `number` | Findings of the archive a checked point covers, shown as `N hidden by checked points` |
 | `canPrevious`, `canNext` | `boolean` | Whether a step back or on goes anywhere; the button is disabled otherwise |
 | `canCheck` | `boolean` | Whether there is a current finding to check; the button is disabled otherwise |
+| `rowLabel` | `string \| null` | The label of the row of the statistics table picked, or `null` |
 
 **Emits:** `rr-findings-step` (`{ delta: 1 | -1 }`) from the buttons, `↓`/`j` and `↑`/`k`;
 `rr-findings-check` (no detail) from the button and `c` with no modifier, while `canCheck`;
-`rr-findings-reason` (`{ reason }`) from a reason's button or its digit key, once after a check. A key
+`rr-findings-reason` (`{ reason }`) from a reason's button or its digit key, once after a check;
+`rr-findings-clear` (no detail) from **Show all**. A key
 typed into a field or inside an open dialog is declined.
 
 ---

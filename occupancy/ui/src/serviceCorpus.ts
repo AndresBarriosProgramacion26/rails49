@@ -7,7 +7,7 @@
 
 import { R49Archive } from '@rails49/r49';
 import { readPredictions, readScoredPositions } from './findingsFiles.js';
-import { findingsQueue, type FindingsFiles } from './findingsQueue.js';
+import { findingsQueue, type FindingsFiles, type RowFilter } from './findingsQueue.js';
 import { statisticsTable, type StatisticsTable } from './statisticsTable.js';
 import {
   LIVE_BASE,
@@ -84,20 +84,23 @@ export interface CorpusRow extends CorpusArchive {
 
 /**
  * Each of `archives` with the count of findings its queue holds against
- * `files`, most first, then by path. An archive that will not load is logged
- * and counted `null`, last. Each archive is read through its list of files:
- * its manifest and label files, and no image.
+ * `files`, most first, then by path. With `row`, a row of the statistics
+ * table picked, the queue holds only the findings it counts (#465). An
+ * archive that will not load is logged and counted `null`, last. Each archive
+ * is read through its list of files: its manifest and label files, and no
+ * image.
  */
 export async function countFindings(
   base: string,
   archives: readonly CorpusArchive[],
-  files: FindingsFiles
+  files: FindingsFiles,
+  row: RowFilter | null = null
 ): Promise<CorpusRow[]> {
   const rows = await Promise.all(
     archives.map(async archive => {
       try {
         const opened = await R49Archive.load(new ServiceFiles(base, null, { folder: corpusArchiveFolder(archive.path) }));
-        const queue = findingsQueue(opened.getManifest(), opened.getImages(), files);
+        const queue = findingsQueue(opened.getManifest(), opened.getImages(), files, new Set(), row);
         const findings = queue.images.reduce((sum, image) => sum + image.findings.length, 0);
         return { ...archive, findings };
       } catch (err) {

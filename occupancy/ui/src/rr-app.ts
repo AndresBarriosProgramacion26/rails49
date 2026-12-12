@@ -37,7 +37,8 @@ import type { FindingsFiles } from './findingsQueue.js';
 import './rr-corpus-list.js';
 import type { CorpusOpenDetail } from './rr-corpus-list.js';
 import './rr-statistics-table.js';
-import type { StatisticsTable } from './statisticsTable.js';
+import type { StatisticsPickDetail } from './rr-statistics-table.js';
+import type { CountRow, StatisticsTable } from './statisticsTable.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-settings-dialog.js';
@@ -143,7 +144,9 @@ const UNSAVED_MESSAGE = 'The edits on this archive are not saved yet, so no othe
  * Review, which lists the box's copy of the corpus with each archive's count
  * of findings and opens the one picked (#463). While a corpus archive is open
  * there is no Live and no capture, a layout save keeps its id, and one command
- * goes back to the box's own archive.
+ * goes back to the box's own archive. Picking a row of the statistics table
+ * narrows the queue to the row's findings, lists each archive's count of
+ * them, and opens the archive with the most where another is open (#465).
  */
 @customElement('rr-app')
 export class RRApp extends LitElement {
@@ -170,6 +173,10 @@ export class RRApp extends LitElement {
   @state() private _statistics: StatisticsTable | null | undefined = null;
   /** The path in the corpus of the corpus archive open, or `null` for the box's own archive. */
   @state() private _corpusOpen: string | null = null;
+  /** The row of the statistics table picked (#465), or `null`. */
+  @state() private _picked: CountRow | null = null;
+  /** The archives with their counts of the picked row's findings, or `null` while they are counted. */
+  @state() private _pickedRows: CorpusRow[] | null = null;
   /** The files the service named when it would not bring the copy to `main`, or `null`. */
   @state() private _unsent: string[] | null = null;
   /** Whether the copy is being brought to `main`. */
@@ -377,7 +384,41 @@ export class RRApp extends LitElement {
       }
     );
     this._corpusRows = await countFindings(LIVE_BASE, corpus.archives, files);
+    if (this._picked) await this._countPicked(this._picked);
     await statistics;
+  }
+
+  /**
+   * Picks a row of the statistics table (#465): the queue holds its findings,
+   * the list each archive's count of them, and the archive with the most
+   * opens where another is open. The row picked again clears the pick.
+   */
+  private async _pickRow(row: CountRow) {
+    if (this._picked?.key === row.key) {
+      this._clearRow();
+      return;
+    }
+    this._picked = row;
+    const rows = await this._countPicked(row);
+    const most = rows?.[0];
+    if (this._picked !== row || !most?.findings || most.path === this._corpusOpen) return;
+    await this._openCorpus(most.path);
+  }
+
+  /** Counts each archive's findings of `row`, and shows them while it is still picked. */
+  private async _countPicked(row: CountRow): Promise<CorpusRow[] | null> {
+    if (!this._corpus) return null;
+    this._pickedRows = null;
+    const files = this._findings?.files ?? NO_FINDINGS_FILES;
+    const rows = await countFindings(LIVE_BASE, this._corpus.archives, files, row.filter);
+    if (this._picked === row) this._pickedRows = rows;
+    return rows;
+  }
+
+  /** Clears the row picked (#465): the queue and the list are whole again. */
+  private _clearRow() {
+    this._picked = null;
+    this._pickedRows = null;
   }
 
   /**
@@ -1085,9 +1126,10 @@ export class RRApp extends LitElement {
   private _renderCorpus() {
     return html`<rr-corpus-list
       .commit=${this._corpus?.commit ?? null}
-      .rows=${this._corpusRows}
+      .rows=${this._picked ? this._pickedRows : this._corpusRows}
       .modelTags=${this._findings?.modelTags ?? { predictions: null, scoredPositions: null }}
       .open=${this._corpusOpen}
+      .rowLabel=${this._picked?.label ?? null}
       .unsent=${this._unsent}
       .busy=${this._bringing}
       @rr-corpus-open=${(e: CustomEvent<CorpusOpenDetail>) => void this._openCorpus(e.detail.path)}
@@ -1095,7 +1137,11 @@ export class RRApp extends LitElement {
     >
       ${this._statistics === undefined
         ? nothing
-        : html`<rr-statistics-table .table=${this._statistics}></rr-statistics-table>`}
+        : html`<rr-statistics-table
+            .table=${this._statistics}
+            .picked=${this._picked?.key ?? null}
+            @rr-statistics-pick=${(e: CustomEvent<StatisticsPickDetail>) => void this._pickRow(e.detail.row)}
+          ></rr-statistics-table>`}
     </rr-corpus-list>`;
   }
 
@@ -1131,6 +1177,8 @@ export class RRApp extends LitElement {
                   .emptyMessage=${this._emptyMessage}
                   .findingsFiles=${review ? (this._findings?.files ?? NO_FINDINGS_FILES) : NO_FINDINGS_FILES}
                   .findingsRefusal=${review ? (this._findings?.refusal ?? null) : null}
+                  .findingsRow=${review ? this._picked : null}
+                  @rr-findings-clear=${() => this._clearRow()}
                   @rr-notify=${this._onNotify}
                   @rr-frame-capture=${this._onFrameCapture}
                 ></rr-editor-view>

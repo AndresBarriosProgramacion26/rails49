@@ -34,13 +34,14 @@ export interface FindingsFileSummary {
  * score and description, the count of findings hidden by checked points, the
  * step back and on, and the label-is-right button (#441). After a check it
  * offers r49's reasons for the point just set, in r49's order, each with its
- * digit key (#462), until a reason is picked or the next step. The editor
- * decides what a step, a check and a reason do.
+ * digit key (#462), until a reason is picked or the next step. With a row of
+ * the statistics table picked it names the row and offers to clear it (#465).
+ * The editor decides what a step, a check, a reason and a clear do.
  *
  * **Properties:** `finding` (the current one, or `null` on an image with
  * none), `position` (its place in the queue, from 1), `total`, `files` (one
  * `FindingsFileSummary` per open file), `hiddenByChecked`, `canPrevious`,
- * `canNext`, `canCheck`.
+ * `canNext`, `canCheck`, `rowLabel` (the label of the row picked, or `null`).
  *
  * @fires rr-findings-step - `FindingsStepDetail`, from the buttons, the arrow
  *   keys, `j` and `k`.
@@ -48,6 +49,7 @@ export interface FindingsFileSummary {
  *   modifier, while `canCheck`.
  * @fires rr-findings-reason - `FindingsReasonDetail`, from a reason's button
  *   or its digit key, once after a check.
+ * @fires rr-findings-clear - No detail, from the button that clears the row picked.
  */
 @customElement('rr-findings-queue')
 export class RRFindingsQueue extends LitElement {
@@ -59,6 +61,7 @@ export class RRFindingsQueue extends LitElement {
   @property({ attribute: false }) canPrevious = false;
   @property({ attribute: false }) canNext = false;
   @property({ attribute: false }) canCheck = false;
+  @property({ attribute: false }) rowLabel: string | null = null;
   /** Whether the reasons are offered for the point just set. */
   @state() private _choosing = false;
 
@@ -104,6 +107,15 @@ export class RRFindingsQueue extends LitElement {
       .reasons {
         display: flex;
         gap: 0.25rem;
+      }
+
+      .row-filter {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--sl-color-neutral-900);
       }
 
       .file,
@@ -153,6 +165,10 @@ export class RRFindingsQueue extends LitElement {
     );
   }
 
+  private _clear() {
+    this.dispatchEvent(new CustomEvent('rr-findings-clear', { bubbles: true, composed: true }));
+  }
+
   private _step(delta: 1 | -1) {
     this._choosing = false;
     this.dispatchEvent(
@@ -177,6 +193,12 @@ export class RRFindingsQueue extends LitElement {
     const kind = finding ? `--kind:${FINDING_COLOR[finding.kind]}` : '';
     return html`<div class="bar" style="${kind}">
       <span class="files">${this.files.map(file => this._renderFile(file))}</span>
+      ${this.rowLabel === null
+        ? ''
+        : html`<span class="row-filter">
+            Only ${this.rowLabel}
+            <sl-button size="small" @click=${() => this._clear()}>Show all</sl-button>
+          </span>`}
       <span class="finding">
         ${finding
           ? html`<span class="kind">${FINDING_LABEL[finding.kind]}</span

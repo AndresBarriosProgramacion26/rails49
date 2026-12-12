@@ -34,6 +34,14 @@ describe('rr-corpus-list (#463)', () => {
     expect(rows.map(row => text(row.querySelector('.count')))).toEqual(['3', '1', 'not read']);
   });
 
+  it('names the row of the statistics table its counts are for', async () => {
+    const plain = await mount();
+    expect(plain.shadowRoot!.querySelector('.row-picked')).toBeNull();
+
+    const el = await mount({ rowLabel: 'stock.loco' });
+    expect(text(el.shadowRoot!.querySelector('.row-picked'))).toBe('Findings of stock.loco');
+  });
+
   it('says it is counting before the rows come', async () => {
     const el = await mount({ rows: null });
 

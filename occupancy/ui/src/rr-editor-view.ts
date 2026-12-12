@@ -47,6 +47,7 @@ import {
 } from './findingsQueue.js';
 import type { FindingsFiles, FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
 import type { FindingsFileSummary, FindingsReasonDetail, FindingsStepDetail } from './rr-findings-queue.js';
+import type { CountRow } from './statisticsTable.js';
 import { classChoices, rootClass } from './vocabulary.js';
 import type { ClassChoice } from './vocabulary.js';
 import { lookTheme, TURN_HEIGHT_PX } from '@rails49/look';
@@ -363,7 +364,8 @@ function unreadNotice(filenames: readonly string[]): string {
  * for a corpus archive, #463), `readOnly` and `emptyMessage`, the
  * sentence shown with no archive in place of its own (#382). Takes
  * `findingsFiles` and `findingsRefusal`, and steps through the files' findings
- * (#439, #440, `findingsQueue.ts`). Emits `rr-notify` (`NotifyDetail`) when a
+ * (#439, #440, `findingsQueue.ts`); `findingsRow`, a row of the statistics
+ * table picked, narrows them to the row's (#465). Emits `rr-notify` (`NotifyDetail`) when a
  * click is refused, and for `NOTICE_MS` with each notice the session sends
  * (`subscribeNotices`). Emits `rr-frame-capture` (no detail) when the camera
  * button is pressed.
@@ -413,6 +415,8 @@ export class RREditorView extends LitElement {
   };
   /** Why the last findings file was refused, or `null`. */
   @property({ attribute: false }) findingsRefusal: string | null = null;
+  /** The row of the statistics table picked, which narrows the queue (#465), or `null`. */
+  @property({ attribute: false }) findingsRow: CountRow | null = null;
   /**
    * Blob URLs for each image, by filename: the full-size image for the viewer,
    * and a small copy for the thumbnail strip (#252), `null` until it is made.
@@ -692,9 +696,10 @@ export class RREditorView extends LitElement {
     }
     if (changedProperties.has('findingsFiles')) {
       this._findingsFilesChanged(changedProperties.get('findingsFiles') as FindingsFiles | undefined);
-    } else if (changedProperties.has('session')) {
+    } else if (changedProperties.has('session') || changedProperties.has('findingsRow')) {
       // Another archive with the files kept, as when Review opens a corpus
-      // archive (#463), goes to its first finding as a file just opened does.
+      // archive (#463), or another row picked (#465), goes to the queue's
+      // first finding as a file just opened does.
       this._findingsFilesChanged(this.findingsFiles);
     }
     if (!this.session?.chain) this._cursor = null;
@@ -714,8 +719,13 @@ export class RREditorView extends LitElement {
     this._framed = null;
     const first =
       this.session &&
-      findingsQueue(this.session.archive.getManifest(), this.session.archive.getImages(), files, this._struck)
-        .images[0];
+      findingsQueue(
+        this.session.archive.getManifest(),
+        this.session.archive.getImages(),
+        files,
+        this._struck,
+        this.findingsRow?.filter ?? null
+      ).images[0];
     if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
   }
 
@@ -737,7 +747,7 @@ export class RREditorView extends LitElement {
     }
     const images = this.session!.archive.getImages();
     if (this._queue) this._struck = strike(this._queue, manifest, images, this._struck);
-    this._queue = findingsQueue(manifest, images, this.findingsFiles, this._struck);
+    this._queue = findingsQueue(manifest, images, this.findingsFiles, this._struck, this.findingsRow?.filter ?? null);
     this._place = settle(this._queue, this.session?.image?.filename ?? null, this._place);
     const finding = this._place && findingAt(this._queue, this._place);
     if (!finding || sameFinding(finding, this._framed)) return;
@@ -820,6 +830,7 @@ export class RREditorView extends LitElement {
       .canPrevious=${place !== null && step(queue, place, -1) !== null}
       .canNext=${place !== null && step(queue, place, 1) !== null}
       .canCheck=${finding !== null && !this.readOnly}
+      .rowLabel=${this.findingsRow?.label ?? null}
       @rr-findings-step=${this._onFindingsStep}
       @rr-findings-check=${this._onFindingsCheck}
       @rr-findings-reason=${this._onFindingsReason}

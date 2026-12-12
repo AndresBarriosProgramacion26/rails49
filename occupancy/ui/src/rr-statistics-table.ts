@@ -3,15 +3,26 @@ import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
 import type { CountRow, ReasonRow, StatisticsTable } from './statisticsTable.js';
 
+/** Detail of `rr-statistics-pick`: the row of positions picked. */
+export interface StatisticsPickDetail {
+  readonly row: CountRow;
+}
+
 /**
  * Review's statistics table (#464): the rows `statisticsTable.ts` computes,
- * group by group, as it gives them. It counts nothing itself.
+ * group by group, as it gives them. It counts nothing itself. A row of
+ * positions can be picked (#465), and the row picked is marked; `rr-app`
+ * decides what a pick does.
  *
- * **Properties:** `table` (`StatisticsTable`, or `null` while it is counted).
+ * **Properties:** `table` (`StatisticsTable`, or `null` while it is counted),
+ * `picked` (the key of the row picked, or `null`).
+ *
+ * @fires rr-statistics-pick - `StatisticsPickDetail`, when a row of positions is picked.
  */
 @customElement('rr-statistics-table')
 export class RRStatisticsTable extends LitElement {
   @property({ attribute: false }) table: StatisticsTable | null = null;
+  @property({ attribute: false }) picked: string | null = null;
 
   static styles = [
     lookTheme,
@@ -62,16 +73,54 @@ export class RRStatisticsTable extends LitElement {
       td:first-child {
         overflow-wrap: anywhere;
       }
+
+      .pick {
+        padding: 0;
+        border: none;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .pick:hover {
+        text-decoration: underline;
+      }
+
+      .pick[aria-pressed='true'] {
+        font-weight: 600;
+        color: var(--sl-color-neutral-900);
+      }
+
+      tr.picked {
+        background: var(--sl-color-neutral-100);
+      }
     `,
   ];
+
+  private _pick(row: CountRow) {
+    this.dispatchEvent(
+      new CustomEvent<StatisticsPickDetail>('rr-statistics-pick', { detail: { row }, bubbles: true, composed: true })
+    );
+  }
 
   private _counts(title: string, rows: readonly CountRow[]) {
     return html`<tbody>
       <tr><th colspan="5">${title}</th></tr>
       ${rows.length === 0 ? html`<tr><td class="none" colspan="5">None</td></tr>` : ''}
       ${rows.map(
-        row => html`<tr class="row">
-          <td>${row.label}</td>
+        row => html`<tr class="row ${row.key === this.picked ? 'picked' : ''}">
+          <td>
+            <button
+              class="pick"
+              aria-pressed=${row.key === this.picked ? 'true' : 'false'}
+              title="Narrow the queue to these findings"
+              @click=${() => this._pick(row)}
+            >
+              ${row.label}
+            </button>
+          </td>
           <td>${row.occupied}</td>
           <td>${row.clear}</td>
           <td>${row.falseClear}</td>

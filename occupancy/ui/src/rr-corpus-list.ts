@@ -20,12 +20,15 @@ export interface FindingsModelTags {
  * at, the model tag of each findings file, every archive with its count of
  * findings in the order given, and a button that asks for the copy to be
  * brought to `main`. After a refusal it lists the files not yet sent. The
- * archive open is marked. What it is given as children goes under the
- * archives (#464). `rr-app` decides what a pick and the button do.
+ * archive open is marked. With a row of the statistics table picked, the
+ * counts are that row's, and the list names the row (#465). What it is given
+ * as children goes under the archives (#464). `rr-app` decides what a pick
+ * and the button do.
  *
  * **Properties:** `commit`, `rows` (`CorpusRow[]`, or `null` while they are
  * counted), `modelTags`, `open` (the path of the archive open, or `null`),
- * `unsent` (the files a refusal named, or `null`), `busy`.
+ * `rowLabel` (the label of the row picked, or `null`), `unsent` (the files a
+ * refusal named, or `null`), `busy`.
  *
  * @fires rr-corpus-open - `CorpusOpenDetail`, when an archive is picked.
  * @fires rr-corpus-main - No detail, from the button.
@@ -36,6 +39,7 @@ export class RRCorpusList extends LitElement {
   @property({ attribute: false }) rows: readonly CorpusRow[] | null = null;
   @property({ attribute: false }) modelTags: FindingsModelTags = { predictions: null, scoredPositions: null };
   @property({ attribute: false }) open: string | null = null;
+  @property({ attribute: false }) rowLabel: string | null = null;
   @property({ attribute: false }) unsent: readonly string[] | null = null;
   /** Whether the copy is being brought to `main`, which turns the button off. */
   @property({ attribute: false }) busy = false;
@@ -58,6 +62,11 @@ export class RRCorpusList extends LitElement {
       }
 
       .commit {
+        font-weight: 600;
+        color: var(--sl-color-neutral-900);
+      }
+
+      .row-picked {
         font-weight: 600;
         color: var(--sl-color-neutral-900);
       }
@@ -150,6 +159,7 @@ export class RRCorpusList extends LitElement {
       <span class="model-tag">
         ${scoredPositions ? `Scored positions from ${scoredPositions}` : 'No scored-positions file'}
       </span>
+      ${this.rowLabel === null ? '' : html`<span class="row-picked">Findings of ${this.rowLabel}</span>`}
       ${this.rows === null
         ? html`<span class="counting">Counting the findings…</span>`
         : html`<div class="archives">

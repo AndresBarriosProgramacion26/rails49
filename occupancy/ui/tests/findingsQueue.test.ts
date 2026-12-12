@@ -439,6 +439,79 @@ describe('classifier findings', () => {
   });
 });
 
+describe('a row of the statistics table picked', () => {
+  /** A position like {@link at}'s, near a car of `carClass` whose end is `endG` away. */
+  function near(alongG: number, label: 'occupied' | 'clear', score: number, carClass: string, endG: number) {
+    return { ...at(alongG, label, score), carClass, endG };
+  }
+
+  const archive = manifest([image('images/a.jpg', []), image('images/b.jpg', [])]);
+  const files: FindingsFiles = {
+    predictions: predictions([predicted('images/a.jpg', [box(1000, 1300, 0.99)])]),
+    scoredPositions: scored([
+      scoredImage('images/a.jpg', [
+        { track: 0, positions: [near(0, 'clear', 0.6, 'stock.loco', 0.2), near(1, 'clear', 0.7, 'stock.freight', 1.1)] },
+        { track: 1, positions: [near(5, 'occupied', 0.1, 'stock.loco', 0.7)] },
+      ]),
+      scoredImage('images/b.jpg', [
+        { track: 0, positions: [near(3, 'clear', 0.8, 'stock.freight', 0.3)] },
+        { track: 1, positions: [near(7, 'occupied', 0.4, 'stock.freight', 2.0)] },
+      ]),
+    ]),
+  };
+
+  it('holds the whole queue with no row picked', () => {
+    expect(summary(queueOf(archive, files))).toEqual([
+      { filename: 'images/a.jpg', findings: [['phantom', 0.99], ['false-clear', 0.9], ['false-occupied', 0.7]] },
+      { filename: 'images/b.jpg', findings: [['false-occupied', 0.8], ['false-clear', 0.6]] },
+    ]);
+  });
+
+  it("holds a track row's findings and no other, in the queue's order, and no detector finding", () => {
+    const queue = findingsQueue(archive.manifest, archive.images, files, new Set(), { archives: [ARCHIVE], track: 0 });
+
+    expect(summary(queue)).toEqual([
+      { filename: 'images/b.jpg', findings: [['false-occupied', 0.8]] },
+      { filename: 'images/a.jpg', findings: [['false-occupied', 0.7]] },
+    ]);
+  });
+
+  it('holds a finding with one of its positions near a car of the class', () => {
+    const queue = findingsQueue(archive.manifest, archive.images, files, new Set(), { carClass: 'stock.loco' });
+
+    expect(summary(queue)).toEqual([
+      { filename: 'images/a.jpg', findings: [['false-clear', 0.9], ['false-occupied', 0.7]] },
+    ]);
+  });
+
+  it("holds the findings of a half-gauge step of distance from the car's end", () => {
+    const queue = findingsQueue(archive.manifest, archive.images, files, new Set(), { endStep: 0 });
+
+    expect(summary(queue)).toEqual([
+      { filename: 'images/b.jpg', findings: [['false-occupied', 0.8]] },
+      { filename: 'images/a.jpg', findings: [['false-occupied', 0.7]] },
+    ]);
+  });
+
+  it('holds nothing for a row of other archives', () => {
+    const queue = findingsQueue(archive.manifest, archive.images, files, new Set(), { archives: ['archive-b'] });
+
+    expect(queue.images).toEqual([]);
+  });
+
+  it("counts only the row's findings hidden by checked points", () => {
+    const checked = manifest([
+      { ...image('images/a.jpg', []), checked: [{ x: 50, y: 500 }] },
+      { ...image('images/b.jpg', []), checked: [{ x: 30, y: 500 }] },
+    ]);
+    const queue = findingsQueue(checked.manifest, checked.images, files, new Set(), { carClass: 'stock.loco' });
+
+    // Each point hides both of its image's classifier findings; only image a's are near a loco.
+    expect(queueOf(checked, files).hiddenByChecked).toBe(4);
+    expect(queue.hiddenByChecked).toBe(2);
+  });
+});
+
 describe('checked points', () => {
   const dpt = getDPT(manifest([]).manifest)!;
   /** Half a label's box across the track, in pixels. */

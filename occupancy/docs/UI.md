@@ -993,6 +993,28 @@ and by distance from a car's end. `statisticsTable.ts` computes the table and ho
 * A position whose track holds no car (`end_g` and `car_class` `null`) is in no car class row and
   in no distance row. With no scored-positions file, only the checked points are counted.
 
+### Picking a row narrows the queue (#465)
+
+A person goes from a count to the cases behind it. Each row of positions carries a `RowFilter`
+(`findingsQueue.ts`): the ids of its archives, its track, its car class or its step of distance,
+whichever the row is by. A pose row names the archives of the pose, a track row those and the
+track, a DPT row the archives of that DPT, and a car class row and a distance row no archive. The
+rows of checked points by reason count no finding and cannot be picked.
+
+* `findingsQueue`, given a row, holds only the classifier findings it counts: a finding of one of
+  the row's archives, on its track, with at least one of its positions of the row's class or step.
+  It holds no detector finding, since no row counts one. The order and the count hidden by checked
+  points are the queue's as before, over those findings alone.
+* `rr-app` holds the row picked. It counts each archive's findings of the row (`countFindings` with
+  the row), and `rr-corpus-list` shows those counts in place of the whole ones and names the row.
+  Where the archive with the most of them is not the one open, the page opens it as a pick from the
+  list does. A row of one archive, such as a track row, opens that archive.
+* `rr-editor-view` gets the row as `findingsRow` in Review, makes its queue with it, goes to its
+  first finding, and `rr-findings-queue` names the row.
+* Picking the row again, or the queue's **Show all** button, clears the row: the queue of the
+  archive open and the list's counts are whole again. The row stays picked across a save, a switch
+  of archive and a recount of the list, which counts its findings again.
+
 ## The editor steps through a findings file (#439)
 
 A person who reviews steps through the findings of a run's predictions file, its scored-positions

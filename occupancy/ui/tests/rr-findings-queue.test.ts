@@ -149,6 +149,18 @@ describe('rr-findings-queue', () => {
     expect(text(el, '.hidden')).to.equal('4 hidden by checked points');
   });
 
+  it('names the row of the statistics table picked, and asks to clear it from its button', async () => {
+    const el = await render();
+    expect(el.shadowRoot!.querySelector('.row-filter')).to.equal(null);
+
+    el.rowLabel = 'stock.loco';
+    await el.updateComplete;
+    expect(text(el, '.row-filter')).to.contain('Only stock.loco');
+
+    setTimeout(() => el.shadowRoot!.querySelector<HTMLElement>('.row-filter sl-button')!.click());
+    await oneEvent(el, 'rr-findings-clear');
+  });
+
   it('asks for a check with c or its button, and not with a modifier held', async () => {
     const el = await render();
     el.canCheck = true;

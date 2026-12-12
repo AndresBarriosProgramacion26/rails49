@@ -7,11 +7,16 @@
 
 import { CHECKED_REASONS } from '@rails49/r49';
 import type { ScoredPositions } from './findingsFiles.js';
+import type { RowFilter } from './findingsQueue.js';
 import type { ArchiveStatistics, CorpusArchive } from './liveContract.js';
 
 /** One row of positions: how many there are and how many the classifier got wrong. */
 export interface CountRow {
+  /** Names the row among all the table's rows. */
+  readonly key: string;
   readonly label: string;
+  /** The findings the row counts, for the queue (#465). */
+  readonly filter: RowFilter;
   /** Positions the run labeled occupied. */
   readonly occupied: number;
   /** Positions the run labeled clear. */
@@ -63,10 +68,17 @@ function compareOrder(a: Order, b: Order): number {
 class Rows {
   private readonly rows = new Map<string, { order: Order; row: CountRow }>();
 
-  add(key: string, label: string, order: Order, wrong: boolean, occupied: boolean) {
+  private readonly group: string;
+
+  constructor(group: string) {
+    this.group = group;
+  }
+
+  /** Counts one position in the row of `key`, made with `filter()` where it is new. */
+  add(key: string, label: string, filter: () => RowFilter, order: Order, wrong: boolean, occupied: boolean) {
     const entry = this.rows.get(key) ?? {
       order,
-      row: { label, occupied: 0, clear: 0, falseClear: 0, falseOccupied: 0 },
+      row: { key: `${this.group} ${key}`, label, filter: filter(), occupied: 0, clear: 0, falseClear: 0, falseOccupied: 0 },
     };
     const { row } = entry;
     entry.row = {
@@ -104,8 +116,9 @@ export function statisticsTable(
   const statisticsOf = new Map(archives.map(archive => [archive.path, archive]));
   /** Each pose's key: the reference image's hash, or the path where there is none. */
   const poseKey = (archive: ArchiveStatistics) => archive.referenceSha256 ?? archive.path;
+  const sorted = [...archives].sort((a, b) => a.path.localeCompare(b.path));
   const posePaths = new Map<string, string[]>();
-  for (const archive of [...archives].sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const archive of sorted) {
     const key = poseKey(archive);
     posePaths.set(key, [...(posePaths.get(key) ?? []), archive.path]);
   }
@@ -116,32 +129,47 @@ export function statisticsTable(
       return statistics ? [[archive.id, statistics] as const] : [];
     })
   );
+  const idOf = new Map(corpus.map(archive => [archive.path, archive.id]));
+  /** The ids of the archives at `paths`, in their order. */
+  const ids = (paths: readonly string[]) => paths.flatMap(path => idOf.get(path) ?? []);
+  const pixelsOf = (archive: ArchiveStatistics) => (archive.dpt === null ? null : Math.floor(archive.dpt));
+  /** The ids of the archives of each DPT row. */
+  const dptIds = (pixels: number | null) => ids(sorted.filter(archive => pixelsOf(archive) === pixels).map(a => a.path));
 
-  const pose = new Rows();
-  const track = new Rows();
-  const dpt = new Rows();
-  const carClass = new Rows();
-  const distance = new Rows();
+  const pose = new Rows('pose');
+  const track = new Rows('track');
+  const dpt = new Rows('dpt');
+  const carClass = new Rows('class');
+  const distance = new Rows('distance');
   for (const image of scored?.images ?? []) {
     const archive = byId.get(image.archive);
     if (!archive) continue;
     const key = poseKey(archive);
     const label = poseLabel(key);
-    const pixels = archive.dpt === null ? null : Math.floor(archive.dpt);
+    const pixels = pixelsOf(archive);
+    const poseIds = ids(posePaths.get(key)!);
     for (const scoredTrack of image.tracks) {
       for (const position of scoredTrack.positions) {
         const occupied = position.label === 'occupied';
         const wrong = (position.score >= scored!.threshold) !== occupied;
-        const add = (rows: Rows, rowKey: string, rowLabel: string, order: Order) =>
-          rows.add(rowKey, rowLabel, order, wrong, occupied);
-        add(pose, key, label, [label]);
-        add(track, `${key} ${scoredTrack.track}`, `${label} track ${scoredTrack.track}`, [label, scoredTrack.track]);
-        if (pixels === null) add(dpt, 'none', 'No DPT', [Infinity]);
-        else add(dpt, String(pixels), `${pixels}–${pixels + 1} px`, [pixels]);
-        if (position.carClass !== null) add(carClass, position.carClass, position.carClass, [position.carClass]);
+        const add = (rows: Rows, rowKey: string, rowLabel: string, filter: () => RowFilter, order: Order) =>
+          rows.add(rowKey, rowLabel, filter, order, wrong, occupied);
+        add(pose, key, label, () => ({ archives: poseIds }), [label]);
+        add(
+          track,
+          `${key} ${scoredTrack.track}`,
+          `${label} track ${scoredTrack.track}`,
+          () => ({ archives: poseIds, track: scoredTrack.track }),
+          [label, scoredTrack.track]
+        );
+        const dptLabel = pixels === null ? 'No DPT' : `${pixels}–${pixels + 1} px`;
+        add(dpt, String(pixels), dptLabel, () => ({ archives: dptIds(pixels) }), [pixels ?? Infinity]);
+        const carClassOf = position.carClass;
+        if (carClassOf !== null) add(carClass, carClassOf, carClassOf, () => ({ carClass: carClassOf }), [carClassOf]);
         if (position.endG !== null) {
           const step = Math.floor(position.endG * 2);
-          add(distance, String(step), `${(step / 2).toFixed(1)}–${((step + 1) / 2).toFixed(1)} g`, [step]);
+          const stepLabel = `${(step / 2).toFixed(1)}–${((step + 1) / 2).toFixed(1)} g`;
+          add(distance, String(step), stepLabel, () => ({ endStep: step }), [step]);
         }
       }
     }

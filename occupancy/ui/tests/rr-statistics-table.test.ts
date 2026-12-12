@@ -1,11 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fixture, html } from '@open-wc/testing';
 import '../src/rr-statistics-table.js';
 import type { RRStatisticsTable } from '../src/rr-statistics-table.js';
 import type { StatisticsTable } from '../src/statisticsTable.js';
 
 const row = (label: string, occupied: number, clear: number, falseClear: number, falseOccupied: number) => ({
+  key: label,
   label,
+  filter: { carClass: label },
   occupied,
   clear,
   falseClear,
@@ -88,5 +90,32 @@ describe('rr-statistics-table (#464)', () => {
 
     expect(el.shadowRoot!.querySelector('table')).toBeNull();
     expect(text(el.shadowRoot!.querySelector('.counting'))).toBe('Counting the statistics…');
+  });
+
+  it('fires the row picked, with the findings it counts', async () => {
+    const el = await mount(TABLE);
+    const picked = vi.fn();
+    el.addEventListener('rr-statistics-pick', e => picked((e as CustomEvent).detail));
+    const groups = el.shadowRoot!.querySelectorAll('tbody');
+
+    groups[3].querySelector<HTMLButtonElement>('tr.row button.pick')!.click();
+
+    expect(picked).toHaveBeenCalledWith({ row: TABLE.carClass[0] });
+  });
+
+  it('marks the row picked', async () => {
+    const el = await mount(TABLE);
+    el.picked = 'bob/shed.r49';
+    await el.updateComplete;
+
+    const pressed = [...el.shadowRoot!.querySelectorAll('button.pick')].map(b => b.getAttribute('aria-pressed'));
+    expect(pressed).toEqual(['false', 'true', 'false', 'false', 'false', 'false', 'false']);
+  });
+
+  it('offers no pick on a row of checked points', async () => {
+    const el = await mount(TABLE);
+    const group = el.shadowRoot!.querySelectorAll('tbody')[5];
+
+    expect(group.querySelector('button')).toBeNull();
   });
 });

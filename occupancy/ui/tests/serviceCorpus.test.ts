@@ -175,6 +175,31 @@ describe('countFindings', () => {
     ]);
   });
 
+  it("gives each archive its count of a row's findings, most first", async () => {
+    const options = corpusOptions({
+      yard: [
+        { track: 0, carClass: 'stock.loco' },
+        { track: 1, carClass: 'stock.loco' },
+      ],
+      shed: [
+        { track: 0, carClass: 'stock.loco' },
+        { track: 0, carClass: 'stock.freight' },
+        { track: 1, carClass: 'stock.freight' },
+      ],
+    });
+    serveArchive(undefined, { corpus: options });
+    const corpus = (await readCorpus(BASE))!;
+    const { files } = await loadFindings(BASE);
+
+    const rows = await countFindings(BASE, corpus.archives, files, { carClass: 'stock.loco' });
+
+    expect(rows.map(row => [row.path, row.findings])).toEqual([
+      ['alice/yard.r49', 2],
+      ['bob/shed.r49', 1],
+      ['carol/loop.r49', 0],
+    ]);
+  });
+
   it('counts an archive that will not load as unread, last', async () => {
     const options = corpusOptions();
     options.archives.get('alice/yard.r49')!.set('images/a.jpg.json', jsonBytes({ unknown: 1 }));
