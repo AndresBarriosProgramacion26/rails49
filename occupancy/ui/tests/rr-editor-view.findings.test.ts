@@ -8,6 +8,13 @@ import '../src/rr-editor-view.js';
 import type { RREditorView } from '../src/rr-editor-view.js';
 import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
 
+/** A session on `archive` in the Review view, where the queue shows (#458). */
+function review(archive: R49Archive): EditSession {
+  const session = new EditSession(archive);
+  session.setView('review');
+  return session;
+}
+
 // The thumbnail needs `createImageBitmap`, which jsdom lacks.
 vi.mock('../src/thumbnail.js', () => ({
   makeThumbnail: async (image: Blob) => image,
@@ -119,7 +126,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
 
   async function mount() {
     return fixture<RREditorView>(html`
-      <rr-editor-view .session=${new EditSession(archive)}></rr-editor-view>
+      <rr-editor-view .session=${review(archive)}></rr-editor-view>
     `);
   }
 
@@ -165,6 +172,16 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queue.position).to.equal(1);
     expect(queue.finding?.kind).to.equal('phantom');
     expect(queue.finding?.score).to.equal(0.9);
+  });
+
+  it('shows the queue only in the Review view (#458)', async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+
+    el.session!.setView('label');
+    await el.updateComplete;
+
+    expect(queueOf(el)).to.be.null;
   });
 
   it("goes to the first finding's image, zoomed to it, with its box drawn", async () => {
@@ -418,7 +435,7 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     const manifest = archive.getManifest();
     replaced.setManifest({ ...manifest, images: [manifest.images[2], ...manifest.images.slice(0, 2)] });
     vi.spyOn(replaced, 'getImage').mockResolvedValue(new Uint8Array());
-    el.session = new EditSession(replaced);
+    el.session = review(replaced);
     await el.updateComplete;
     expect(el.session.image?.filename).to.equal('c.jpg');
 

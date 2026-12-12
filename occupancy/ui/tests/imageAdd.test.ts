@@ -55,7 +55,9 @@ function manifest(positioned: boolean): ManifestData {
 function session(positioned = true): EditSession {
   const archive = new R49Archive();
   archive.setManifest(manifest(positioned));
-  return new EditSession(archive);
+  const session = new EditSession(archive);
+  session.setView('label');
+  return session;
 }
 
 const images = (s: EditSession) => s.archive.getManifest().images;

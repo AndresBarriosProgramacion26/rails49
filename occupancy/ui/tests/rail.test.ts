@@ -4,13 +4,13 @@ import { R49Archive } from '@rails49/r49';
 import type { LookCommand, LookView } from '@rails49/look';
 import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
-import { RRApp } from '../src/rr-app.js';
+import { RRApp, type ViewMode } from '../src/rr-app.js';
 import type { EditHistory } from '../src/history.js';
 import { GATE_REASON } from '../src/tools.js';
 
 /**
  * The rail, as `rr-app` declares it on look's elements: the views, then
- * History, Tools and Review while the editor is shown. How the rail draws is
+ * History and Tools while the editor is shown, and Review in the Review view. How the rail draws is
  * look's; these assert what this app puts on it and what a press does.
  */
 
@@ -50,11 +50,18 @@ async function settle(el: RRApp) {
   }
 }
 
-async function mount(open: R49Archive | null = archive) {
+async function mount(open: R49Archive | null = archive, view: ViewMode = 'setup') {
   const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+  if (view !== 'setup') await switchTo(el, view);
   if (open) (el as any)._open(open);
   await settle(el);
   return el;
+}
+
+/** Presses the view named `view` on the rail. */
+async function switchTo(el: RRApp, view: ViewMode) {
+  press(el.renderRoot.querySelector<LookView>(`look-view[name="${view}"]`)!);
+  await settle(el);
 }
 
 const command = (el: RRApp, id: string) => el.renderRoot.querySelector<LookCommand>(`#${id}`)!;
@@ -71,17 +78,30 @@ function calibrate() {
 }
 
 describe('the views', () => {
-  it('offers every mode as its own view, so none is two clicks away (#87)', async () => {
+  it('offers four views, Setup, Label, Review and Live, so none is two clicks away (#87, #458)', async () => {
     const el = await mount(null);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
-    expect(labels).toEqual(['Label', 'Live']);
+    expect(labels).toEqual(['Setup', 'Label', 'Review', 'Live']);
   });
 
-  it('marks the current view, on exactly one', async () => {
+  it('marks the current view, on exactly one, and opens on Setup', async () => {
     const el = await mount(null);
     const current = el.renderRoot.querySelectorAll<LookView>('look-view[current]');
     expect(current).toHaveLength(1);
-    expect(current[0].label).toBe('Label');
+    expect(current[0].label).toBe('Setup');
+  });
+
+  it("makes the view chosen the session's, in each view that shows the editor", async () => {
+    const el = await mount();
+    for (const view of ['label', 'review', 'setup'] as const) {
+      await switchTo(el, view);
+      expect(el.renderRoot.querySelector('rr-editor-view')!.session!.view, view).toBe(view);
+    }
+  });
+
+  it('opens an archive in the view on screen', async () => {
+    const el = await mount(archive, 'label');
+    expect(el.renderRoot.querySelector('rr-editor-view')!.session!.view).toBe('label');
   });
 
   it('switches to the view chosen', async () => {
@@ -95,13 +115,17 @@ describe('the views', () => {
     expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe('Live');
   });
 
-  it('shows only the views outside the editor', async () => {
+  it('shows Review in the Review view alone, and only the views outside the editor', async () => {
     const el = await mount();
+    expect(groups(el)).toEqual(['History', 'Tools']);
+
+    await switchTo(el, 'label');
+    expect(groups(el)).toEqual(['History', 'Tools']);
+
+    await switchTo(el, 'review');
     expect(groups(el)).toEqual(['History', 'Tools', 'Review']);
 
-    (el as any)._viewMode = 'live';
-    await settle(el);
-
+    await switchTo(el, 'live');
     expect(groups(el)).toEqual([]);
   });
 });
@@ -109,7 +133,7 @@ describe('the views', () => {
 describe('History', () => {
   /** An app on the first image, with one car placed on the second. */
   async function mountWithEdit() {
-    const el = await mount();
+    const el = await mount(archive, 'label');
     const history = (el as any)._session.history as EditHistory;
     await history.record('place car', { kind: 'image', filename: 'img2.jpg' }, () => {
       archive.getManifest().images[1].labels = [
@@ -181,10 +205,18 @@ describe('Tools', () => {
     expect(groups(await mount())).toContain('Tools');
   });
 
-  it('offers calibration point, track, sensor, car and ruler, in the order they are used', async () => {
+  const tools = (el: RRApp) => [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
+
+  it('offers calibration point, track, sensor and ruler in Setup, in the order they are used, and no car', async () => {
     const el = await mount();
-    const tools = [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
-    expect(tools).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-car', 'tool-ruler']);
+    expect(tools(el)).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-ruler']);
+  });
+
+  it('offers the car tool alone in Label and in Review (#458)', async () => {
+    const el = await mount(archive, 'label');
+    expect(tools(el)).toEqual(['tool-car']);
+    await switchTo(el, 'review');
+    expect(tools(el)).toEqual(['tool-car']);
   });
 
   it('marks the active tool, because a click means something different per tool', async () => {
@@ -209,10 +241,14 @@ describe('Tools', () => {
     it('disables the labeling tools while DPT is unresolved, and says why', async () => {
       const el = await mount();
 
-      for (const tool of ['sensor', 'car', 'ruler']) {
+      for (const tool of ['track', 'sensor', 'ruler']) {
         expect(command(el, `tool-${tool}`).disabled, tool).toBe(true);
         expect(command(el, `tool-${tool}`).reason, tool).toBe(GATE_REASON);
       }
+      await switchTo(el, 'label');
+      expect(command(el, 'tool-car').disabled).toBe(true);
+      expect(command(el, 'tool-car').reason).toBe(GATE_REASON);
+      await switchTo(el, 'setup');
       // Calibration is the tool that *produces* the DPT: gating it deadlocks.
       expect(command(el, 'tool-calibration').disabled).toBe(false);
       expect(command(el, 'tool-calibration').reason).toBe('');
@@ -228,10 +264,12 @@ describe('Tools', () => {
       calibrate();
       const el = await mount();
 
-      for (const tool of ['sensor', 'car', 'ruler']) {
+      for (const tool of ['track', 'sensor', 'ruler']) {
         expect(command(el, `tool-${tool}`).disabled, tool).toBe(false);
         expect(command(el, `tool-${tool}`).reason, tool).toBe('');
       }
+      await switchTo(el, 'label');
+      expect(command(el, 'tool-car').disabled).toBe(false);
     });
   });
 });

@@ -53,10 +53,10 @@ describe('rr-app', () => {
     expect(el).to.be.instanceOf(RRApp);
   });
 
-  it("holds Label and Live in the rail's view group (#448)", async () => {
+  it("holds Setup, Label, Review and Live in the rail's view group (#448, #458)", async () => {
     const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
     const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
-    expect(views.map(view => view.label)).toEqual(['Label', 'Live']);
+    expect(views.map(view => view.label)).toEqual(['Setup', 'Label', 'Review', 'Live']);
   });
 
   it('keeps a toast inside the app, so removing the app removes it (#376)', async () => {
@@ -126,6 +126,7 @@ describe('rr-app', () => {
 
     async function mountedEditor() {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as any)._viewMode = 'review';
       (el as any)._open(archive);
       await el.updateComplete;
       return { el, editor: () => el.renderRoot.querySelector('rr-editor-view')! };
@@ -191,7 +192,7 @@ describe('rr-app', () => {
 
       rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'live' } }));
       await el.updateComplete;
-      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'editor' } }));
+      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'review' } }));
       await el.updateComplete;
 
       expect(editor().findingsFiles).toEqual({ predictions: null, scoredPositions: null });
@@ -244,6 +245,7 @@ describe('rr-app', () => {
         ],
       });
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as any)._viewMode = 'label';
       (el as any)._open(archive);
       const history = (el as any)._session.history as EditHistory;
       await history.record('place car', { kind: 'image', filename: 'img2.jpg' }, () => {
@@ -356,6 +358,7 @@ describe('rr-app', () => {
     /** An app whose history has one unsaved edit on it. */
     async function mountDirty() {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as any)._viewMode = 'label';
       (el as any)._open(archive);
       const history = (el as any)._session.history as EditHistory;
       await history.record('rename layout', { kind: 'layout' }, () => {
@@ -576,8 +579,9 @@ describe('rr-app', () => {
     const writable = () => serve(() => jsonManifest('"v1"'));
 
     /** Mount, let the check settle, and hand back the app and its toasts. */
-    async function mounted() {
+    async function mounted(view = 'setup') {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as unknown as { _viewMode: string })._viewMode = view;
       const notify = vi.spyOn(el as unknown as { _notify: () => void }, '_notify');
       await new Promise(resolve => setTimeout(resolve, 0));
       await el.updateComplete;
@@ -720,7 +724,7 @@ describe('rr-app', () => {
       for (const id of ['file-new', 'file-open', 'file-save', 'file-download']) {
         expect(command(el, id), id).toBeNull();
       }
-      expect(groups(el)).toEqual(['History', 'Tools', 'Review']);
+      expect(groups(el)).toEqual(['History', 'Tools']);
       expect(editor(el).readOnly).toBe(false);
     });
 
@@ -1567,9 +1571,20 @@ describe('rr-app', () => {
         const capture = (el: RRApp) =>
           editor(el).dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
 
+        it('is watched in Label alone, the view with capture (#458)', async () => {
+          serveFrames();
+          const { el } = await mounted();
+          await new Promise(resolve => setTimeout(resolve, 50));
+          await el.updateComplete;
+          expect(editor(el).cameraReady).toBe(false);
+
+          (el as unknown as { _viewMode: string })._viewMode = 'label';
+          await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
+        });
+
         it('adds the service\'s next frame, once per press', async () => {
           serveFrames();
-          const { el, notify } = await mounted();
+          const { el, notify } = await mounted('label');
           await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
 
           capture(el);
@@ -1588,7 +1603,7 @@ describe('rr-app', () => {
         it('stores the next frame as POST /live/align answers it, as one history entry', async () => {
           serveFrames();
           const sent = aligning();
-          const { el, notify } = await mounted();
+          const { el, notify } = await mounted('label');
           await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
           const before = session(el)!.history.size;
 
@@ -1607,7 +1622,7 @@ describe('rr-app', () => {
         it('adds nothing when POST /live/align refuses the frame, and says why', async () => {
           serveFrames();
           refusing();
-          const { el, notify } = await mounted();
+          const { el, notify } = await mounted('label');
           await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
 
           capture(el);
@@ -1620,7 +1635,7 @@ describe('rr-app', () => {
 
         it('is disabled while the service sends no frame', async () => {
           serveFrames({ frame: false });
-          const { el } = await mounted();
+          const { el } = await mounted('label');
           // Long enough for the watch to have had its answer.
           await new Promise(resolve => setTimeout(resolve, 50));
           await el.updateComplete;
@@ -1630,7 +1645,7 @@ describe('rr-app', () => {
 
         it('says so when the service sends no frame for a press', async () => {
           serveFrames({ frame: false });
-          const { el, notify } = await mounted();
+          const { el, notify } = await mounted('label');
 
           capture(el);
           await idle(el);

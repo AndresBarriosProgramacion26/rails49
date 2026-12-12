@@ -11,7 +11,7 @@ import { writeArchive, type ServiceBinding } from './persistence.js';
 // Shared with the editor and the findings queue, which bind keys to `window`
 // too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
-import { GATE_REASON, TOOLS } from './tools.js';
+import { GATE_REASON } from './tools.js';
 import { addPrepared, captureFilename } from './imageAdd.js';
 import { imageSize } from './imageSize.js';
 import type { Size } from './geometry.js';
@@ -36,11 +36,13 @@ import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 setBasePath('/shoelace');
 
 /**
- * The two things the app can be doing: the rail's views, each one click away
- * (#87), with the current one marked.
+ * The rail's views, each one click away (#87), with the current one marked
+ * (#458). Setup, Label and Review show the editor; Live shows the live view.
  */
 const VIEW_MODES = [
-  { mode: 'editor', icon: 'image-fill', label: 'Label' },
+  { mode: 'setup', icon: 'sliders', label: 'Setup' },
+  { mode: 'label', icon: 'image-fill', label: 'Label' },
+  { mode: 'review', icon: 'list-check', label: 'Review' },
   { mode: 'live', icon: 'camera-video-fill', label: 'Live' },
 ] as const;
 
@@ -118,13 +120,13 @@ const NO_FINDINGS_FILES: FindingsFiles = { predictions: null, scoredPositions: n
 export class RRApp extends LitElement {
   /** The archive being edited, with its rules and history. */
   @state() private _session: EditSession | null = null;
-  @state() private _viewMode: ViewMode = 'editor';
+  @state() private _viewMode: ViewMode = 'setup';
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
 
   /**
    * The findings files open beside the archive, at most one of each model
-   * (#439, #440), for the editor. Kept when the archive is replaced, and
+   * (#439, #440), for the Review view. Kept when the archive is replaced, and
    * closed on a switch to another view.
    */
   @state() private _findingsFiles: FindingsFiles = NO_FINDINGS_FILES;
@@ -181,7 +183,7 @@ export class RRApp extends LitElement {
 
   /** The service's camera, which the editor's camera button reads, or `null` before the service is found (#381). */
   private _camera: ServiceCamera | null = null;
-  /** Whether `_camera` is being watched: on a writable service page, in the editor. */
+  /** Whether `_camera` is being watched: on a writable service page, in Label. */
   private _watching = false;
   /** Whether the service's last answer carried a frame, which enables the camera button. */
   @state() private _cameraReady = false;
@@ -358,10 +360,10 @@ export class RRApp extends LitElement {
 
   /**
    * Watch the service's camera while its button is on screen: on a writable
-   * service page, in the editor (#381).
+   * service page, in Label (#381, #458).
    */
   protected updated() {
-    const want = this._camera !== null && this._writable && this._viewMode === 'editor';
+    const want = this._camera !== null && this._writable && this._viewMode === 'label';
     if (want === this._watching) return;
     this._watching = want;
     if (want) this._camera!.watch(() => (this._cameraReady = this._camera!.ready));
@@ -453,7 +455,7 @@ export class RRApp extends LitElement {
   };
 
   /**
-   * Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y, and Cmd/Ctrl+S, editor view only.
+   * Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y, and Cmd/Ctrl+S, in the views that show the editor.
    *
    * The rail's Undo and Redo are not a duplicate of this: they carry the
    * disabled state, which is the only honest signal that the stack has a
@@ -465,7 +467,7 @@ export class RRApp extends LitElement {
    * repeat (#326).
    */
   private _onKeyDown = async (event: KeyboardEvent) => {
-    if (this._viewMode !== 'editor' || !this._session) return;
+    if (this._viewMode === 'live' || !this._session) return;
     if (!event.metaKey && !event.ctrlKey) return;
 
     const key = event.key.toLowerCase();
@@ -498,6 +500,7 @@ export class RRApp extends LitElement {
   /** Starts editing `archive`, dropping the previous session and its history. */
   private _open(archive: R49Archive) {
     const session = new EditSession(archive);
+    if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._seenPosition = session.history.position;
     session.subscribe(() => this._onSessionChange(session));
@@ -694,10 +697,12 @@ export class RRApp extends LitElement {
 
   /**
    * A view switch, which on a service page saves at once (#381), and closes
-   * the findings files.
+   * the findings files. A view that shows the editor is the session's too
+   * (#458).
    */
   private _onViewChange(e: CustomEvent<LookViewDetail>) {
     this._viewMode = e.detail.name as ViewMode;
+    if (this._viewMode !== 'live') this._session?.setView(this._viewMode);
     this._findingsFiles = NO_FINDINGS_FILES;
     this._findingsRefusal = null;
     void this._saveNow();
@@ -806,13 +811,14 @@ export class RRApp extends LitElement {
           ?current=${this._viewMode === mode}
         ></look-view>`
       )}
-      ${this._viewMode === 'editor' ? this._renderEditorGroups() : nothing}
+      ${this._viewMode === 'live' ? nothing : this._renderEditorGroups()}
     </look-rail>`;
   }
 
   /**
-   * History and, while a manifest is loaded, Tools and Review. A read-only
-   * service has none of them (#381).
+   * History and, while a manifest is loaded, the tools the view offers and, in
+   * the Review view, Review (#458). A read-only service has none of them
+   * (#381).
    *
    * **While DPT is unresolved the labeling tools are disabled and the reason
    * is their tooltip** — car width is derived from DPT rather than stored
@@ -828,7 +834,7 @@ export class RRApp extends LitElement {
       ${editable ? this._renderHistory() : nothing}
       ${session && editable
         ? html`<look-group label="Tools">
-            ${TOOLS.map(spec => {
+            ${session.tools.map(spec => {
               const disabled = spec.needsDpt && !session.calibrated;
               return html`<look-command
                 id="tool-${spec.tool}"
@@ -841,22 +847,27 @@ export class RRApp extends LitElement {
               ></look-command>`;
             })}
           </look-group>
-          <look-group label="Review">
-            <look-command
-              id="findings-open"
-              icon="list-check"
-              label="Open Predictions File"
-              @look-press=${() => this._openFindingsFile('predictions')}
-            ></look-command>
-            <look-command
-              id="scored-positions-open"
-              icon="graph-up"
-              label="Open Scored-Positions File"
-              @look-press=${() => this._openFindingsFile('scoredPositions')}
-            ></look-command>
-          </look-group>`
+          ${this._viewMode === 'review' ? this._renderReview() : nothing}`
         : nothing}
     `;
+  }
+
+  /** The two buttons that open findings files (#439, #440). */
+  private _renderReview() {
+    return html`<look-group label="Review">
+      <look-command
+        id="findings-open"
+        icon="list-check"
+        label="Open Predictions File"
+        @look-press=${() => this._openFindingsFile('predictions')}
+      ></look-command>
+      <look-command
+        id="scored-positions-open"
+        icon="graph-up"
+        label="Open Scored-Positions File"
+        @look-press=${() => this._openFindingsFile('scoredPositions')}
+      ></look-command>
+    </look-group>`;
   }
 
   private _renderHistory() {
@@ -904,7 +915,7 @@ export class RRApp extends LitElement {
       <look-shell>
         ${this._renderBand(layout)} ${this._renderRail()}
         <main>
-          ${this._viewMode === 'editor'
+          ${this._viewMode !== 'live'
             ? html`
                 <rr-editor-view
                   .session=${this._session}

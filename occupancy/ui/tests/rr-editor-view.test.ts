@@ -5,6 +5,7 @@ import { R49Archive, getDPT } from '@rails49/r49';
 import { MIN_DPT } from '../src/detection.js';
 import type { ReferencePoint, CarLabel, Point, Sensor, WorldPoint } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
+import type { EditView } from '../src/tools.js';
 import { HIGHLIGHT_DURATION_MS } from '../src/highlight.js';
 import { classChoices, rootClass } from '../src/vocabulary.js';
 import '../src/rr-editor-view.js';
@@ -108,10 +109,12 @@ describe('rr-editor-view', () => {
     global.URL.revokeObjectURL = vi.fn();
   });
 
-  /** The editor on `archive`, without stubbing its dialogs. */
-  async function render(on: R49Archive = archive) {
+  /** The editor on `archive` in `view`, without stubbing its dialogs. */
+  async function render(on: R49Archive = archive, view: EditView = 'label') {
+    const session = new EditSession(on);
+    session.setView(view);
     return fixture<RREditorView>(html`
-      <rr-editor-view .session=${new EditSession(on)}></rr-editor-view>
+      <rr-editor-view .session=${session}></rr-editor-view>
     `);
   }
 
@@ -139,6 +142,42 @@ describe('rr-editor-view', () => {
 
     expect(el.shadowRoot!.querySelector('rr-viewer')).to.exist;
     expect(el.shadowRoot!.querySelector('rr-thumbnail-bar')).to.exist;
+  });
+
+  describe('the views (#458)', () => {
+    beforeEach(() => {
+      archive.getManifest().images.push({ filename: 'img2.jpg', labeled_complete: false, labels: [] });
+    });
+
+    const bar = (el: RREditorView) => el.shadowRoot!.querySelector('rr-thumbnail-bar');
+
+    it('shows the reference image in Setup, with no thumbnail of another image and no completeness control', async () => {
+      const el = await render(archive, 'setup');
+      el.session!.selectImage('img2.jpg');
+      await el.updateComplete;
+
+      expect(el.session!.image!.filename).toBe('img1.jpg');
+      expect(bar(el)).to.be.null;
+      expect(el.shadowRoot!.querySelector('.complete-bar')).to.be.null;
+    });
+
+    it('shows every image in Label, with capture, adding from files and the completeness control', async () => {
+      const el = await render(archive, 'label');
+      await bar(el)!.updateComplete;
+
+      expect(bar(el)!.images).toHaveLength(2);
+      expect(bar(el)!.addable).toBe(true);
+      expect(bar(el)!.shadowRoot!.querySelectorAll('.add-btn')).toHaveLength(2);
+      expect(el.shadowRoot!.querySelector('.complete-bar')).to.exist;
+    });
+
+    it('shows every image in Review, with no add and no completeness control', async () => {
+      const el = await render(archive, 'review');
+
+      expect(bar(el)!.images).toHaveLength(2);
+      expect(bar(el)!.addable).toBe(false);
+      expect(el.shadowRoot!.querySelector('.complete-bar')).to.be.null;
+    });
   });
 
   describe('DPT readout', () => {
@@ -434,8 +473,8 @@ describe('rr-editor-view', () => {
   }
 
   /** The editor on a new session over `archive`, with both dialogs stubbed. */
-  async function mount() {
-    const el = await render();
+  async function mount(view: EditView = 'label') {
+    const el = await render(archive, view);
     stubDialog(el);
     stubSensorDialog(el);
     return el;
@@ -472,7 +511,7 @@ describe('rr-editor-view', () => {
   async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler') {
     calibrate();
     if (tool === 'sensor' || tool === 'car') layRows();
-    const el = await mount();
+    const el = await mount(tool === 'car' ? 'label' : 'setup');
     el.session!.selectTool(tool);
     await el.updateComplete;
     return el;
@@ -564,12 +603,12 @@ describe('rr-editor-view', () => {
       archive.getManifest().layout.calibration.points = [
         { px: { x: 10, y: 20 }, world: { x: 0, y: 0, z: 0 } },
       ];
-      const el = await mount();
+      const el = await mount('setup');
       expect(el.shadowRoot!.querySelector('rr-viewer')!.calibrationPoints).to.deep.equal(points());
     });
 
     it('asks for a coordinate on a click, and places the pixel once it is given', async () => {
-      const el = await mount();
+      const el = await mount('setup');
       const show = stubDialog(el);
 
       await clickAt(el, { x: 120.4, y: 200.6 });
@@ -581,7 +620,7 @@ describe('rr-editor-view', () => {
     });
 
     it('places nothing when the dialog is dismissed', async () => {
-      const el = await mount();
+      const el = await mount('setup');
       await clickAt(el, { x: 10, y: 10 });
       // No commit: the user cancelled.
       expect(points()).to.have.length(0);
@@ -592,7 +631,7 @@ describe('rr-editor-view', () => {
       archive.getManifest().layout.calibration.points = [
         { px: { x: 100, y: 100 }, world: { x: 0, y: 0, z: 0 } },
       ];
-      const el = await mount();
+      const el = await mount('setup');
       const show = stubDialog(el);
 
       await clickAt(el, { x: 105, y: 103 });
@@ -606,7 +645,7 @@ describe('rr-editor-view', () => {
       archive.getManifest().layout.calibration.points = [
         { px: { x: 100, y: 100 }, world: { x: 0, y: 0, z: 0 } },
       ];
-      const el = await mount();
+      const el = await mount('setup');
       const show = stubDialog(el);
 
       // 40 image px away: inside the grab radius only at four image px per screen px.
@@ -616,7 +655,7 @@ describe('rr-editor-view', () => {
     });
 
     it('ignores a swipe, so it places nothing', async () => {
-      const el = await mount();
+      const el = await mount('setup');
       const show = stubDialog(el);
 
       await drag(el, [{ x: 10, y: 10 }, { x: 60, y: 40 }]);
@@ -626,7 +665,7 @@ describe('rr-editor-view', () => {
     });
 
     it('tolerates the hand tremor inside a click, and uses the press position', async () => {
-      const el = await mount();
+      const el = await mount('setup');
       // Two image pixels apart at 1:1 — inside the slop.
       gesture(el, 'rr-pointer-down', { x: 30, y: 20 }, 1);
       gesture(el, 'rr-pointer-up', { x: 32, y: 21 }, 1);
@@ -638,7 +677,7 @@ describe('rr-editor-view', () => {
     });
 
     it('updates the DPT readout as points are placed', async () => {
-      const el = await mount();
+      const el = await mount('setup');
       const bar = () => el.shadowRoot!.querySelector('.dpt-bar')!;
 
       await clickAt(el, { x: 0, y: 0 });
@@ -660,7 +699,7 @@ describe('rr-editor-view', () => {
 
       it('moves the point that was grabbed, as one entry, and opens no dialog', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
         const show = stubDialog(el);
 
         await drag(el, [
@@ -676,7 +715,7 @@ describe('rr-editor-view', () => {
 
       it('takes the DPT readout with it, before the pointer is released', async () => {
         seed({ x: 0, y: 0 }, { x: 100, y: 0 });
-        const el = await mount();
+        const el = await mount('setup');
         const bar = () => el.shadowRoot!.querySelector('.dpt-bar')!.textContent!;
         expect(bar()).to.contain('DPT 89.7');
 
@@ -690,7 +729,7 @@ describe('rr-editor-view', () => {
 
       it('records nothing for a drag returned to its origin, and opens no dialog', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
         const show = stubDialog(el);
 
         await drag(el, [
@@ -705,7 +744,7 @@ describe('rr-editor-view', () => {
 
       it('puts the point back and records nothing when the browser cancels', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1);
         gesture(el, 'rr-pointer-move', { x: 60, y: 40 }, 1);
@@ -719,7 +758,7 @@ describe('rr-editor-view', () => {
 
       it('ignores a second finger arriving mid-drag', async () => {
         seed({ x: 10, y: 10 }, { x: 80, y: 80 });
-        const el = await mount();
+        const el = await mount('setup');
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1, { pointerId: 1 });
         gesture(el, 'rr-pointer-down', { x: 80, y: 80 }, 1, { pointerId: 2 });
@@ -739,7 +778,7 @@ describe('rr-editor-view', () => {
         // A press on the same pointerId cannot be a second finger, so it ends
         // the stale gesture, which keeps both the editor and undo responsive.
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1);
         gesture(el, 'rr-pointer-move', { x: 30, y: 30 }, 1);
@@ -755,7 +794,7 @@ describe('rr-editor-view', () => {
         // `rr-app` replaces this element on the view toggle. A drag left open
         // there would refuse every undo for the rest of the session.
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
         const session = el.session!;
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1);
@@ -780,7 +819,7 @@ describe('rr-editor-view', () => {
 
       it('opens on the object under the cursor, carrying delete', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         await rightClickAt(el, { x: 13, y: 11 }, { x: 640, y: 400 });
 
@@ -793,7 +832,7 @@ describe('rr-editor-view', () => {
 
       it('opens nothing on empty image', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         await rightClickAt(el, { x: 80, y: 80 });
 
@@ -802,7 +841,7 @@ describe('rr-editor-view', () => {
 
       it('suppresses the browser menu inside the viewer, hit or miss', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         expect((await rightClickAt(el, { x: 10, y: 10 })).defaultPrevented).to.be.true;
         expect((await rightClickAt(el, { x: 80, y: 80 })).defaultPrevented).to.be.true;
@@ -810,7 +849,7 @@ describe('rr-editor-view', () => {
 
       it('deletes the point, closes, and takes the DPT readout with it', async () => {
         seed({ x: 0, y: 0 }, { x: 100, y: 0 });
-        const el = await mount();
+        const el = await mount('setup');
 
         await rightClickAt(el, { x: 100, y: 0 });
         await choose(el, 'delete');
@@ -822,7 +861,7 @@ describe('rr-editor-view', () => {
 
       it('does not run the click path for the right button', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
         const show = stubDialog(el);
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1, { button: 2 });
@@ -838,7 +877,7 @@ describe('rr-editor-view', () => {
         // One `pointerId` covers every mouse button, so the right button's
         // release carries the left drag's id.
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1);
         gesture(el, 'rr-pointer-move', { x: 30, y: 30 }, 1);
@@ -857,7 +896,7 @@ describe('rr-editor-view', () => {
 
       it('ignores a right-click during a drag', async () => {
         seed({ x: 10, y: 10 });
-        const el = await mount();
+        const el = await mount('setup');
 
         gesture(el, 'rr-pointer-down', { x: 10, y: 10 }, 1);
         gesture(el, 'rr-pointer-move', { x: 30, y: 30 }, 1);
@@ -2266,6 +2305,7 @@ describe('rr-editor-view', () => {
 
       it('reads the image on screen first, and paints it before the rest are read', async () => {
         const session = new EditSession(archive);
+        session.setView('label');
         session.selectImage('img3.jpg');
         const el = await fixture<RREditorView>(
           html`<rr-editor-view .session=${session}></rr-editor-view>`
@@ -2498,6 +2538,8 @@ describe('rr-editor-view', () => {
       await clickAt(el, { x: 50, y: 100 });
       const { id } = sensors()[0];
       await el.session!.undo();
+      el.session!.setView('label');
+      await el.updateComplete;
       await selectImage(el, 1);
 
       await el.session!.redo();
@@ -2596,7 +2638,7 @@ describe('rr-editor-view', () => {
       await clickAt(el, { x: 50, y: 100 });
       const { id } = sensors()[0];
       await el.session!.undo();
-      el.session!.selectTool('car');
+      el.session!.selectTool('calibration');
       await el.updateComplete;
       const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
       const nameOf = () => viewer.shadowRoot!.querySelector(`.sensor[data-sensor-id="${id}"] text`);
@@ -2907,7 +2949,7 @@ describe('rr-editor-view', () => {
       archive.getManifest().layout.calibration.points = [
         { px: { x: 100, y: 100 }, world: { x: 0, y: 0, z: 0 } },
       ];
-      const el = await mount();
+      const el = await mount('setup');
       const history = el.session!.history;
 
       const drag = async (ratio: number) => {
@@ -2932,7 +2974,7 @@ describe('rr-editor-view', () => {
       archive.getManifest().layout.calibration.points = [
         { px: { x: 100, y: 100 }, world: { x: 0, y: 0, z: 0 } },
       ];
-      const el = await mount();
+      const el = await mount('setup');
       const history = el.session!.history;
       await zoomTo(el, { x: 0, y: 0, width: 300, height: 300 });
 
@@ -2991,7 +3033,7 @@ describe('rr-editor-view', () => {
       // the dismissing press: one Escape closes one thing.
       widen();
       archive.getManifest().layout.sensors = [{ id: 'sensor-a', x: 500, y: 500 }];
-      const el = await mount();
+      const el = await mount('setup');
       await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
       await rightClickAt(el, { x: 500, y: 500 });
       expect(menuOf(el).open).to.be.true;

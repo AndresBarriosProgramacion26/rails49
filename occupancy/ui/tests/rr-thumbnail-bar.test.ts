@@ -99,6 +99,16 @@ describe('rr-thumbnail-bar', () => {
       expect(el.shadowRoot!.querySelectorAll('.delete-btn')).to.have.length(0);
       expect(el.shadowRoot!.querySelector('.thumbnail-wrapper')!.getAttribute('draggable')).to.equal('false');
     });
+
+    it('offers no add when not addable, and keeps delete and reorder (#458)', async () => {
+      const el = await fixture<RRThumbnailBar>(html`
+        <rr-thumbnail-bar .images=${images} .addable=${false}></rr-thumbnail-bar>
+      `);
+
+      expect(el.shadowRoot!.querySelectorAll('.add-btn')).to.have.length(0);
+      expect(el.shadowRoot!.querySelectorAll('.delete-btn')).to.have.length(2);
+      expect(el.shadowRoot!.querySelector('.thumbnail-wrapper')!.getAttribute('draggable')).to.equal('true');
+    });
   });
 
   // Scanning a set for which images are done is the workflow (`SPEC.md`

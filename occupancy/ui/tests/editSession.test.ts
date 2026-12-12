@@ -10,8 +10,8 @@ import { buildLine, fitNodes, fitOptions } from '../src/trackFit.js';
 import type { Refusal } from '../src/trackFit.js';
 import { G, along, laidAlong, offLine, positionsAlong, tightClicks, tooTight, type Piece } from './trackClicks.js';
 import type { MenuSubject, Reveal } from '../src/editSession.js';
-import { TOOLS } from '../src/tools.js';
-import type { EditorTool } from '../src/tools.js';
+import { TOOLS, toolsFor } from '../src/tools.js';
+import type { EditorTool, EditView } from '../src/tools.js';
 import { classChoices, rootClass } from '../src/vocabulary.js';
 
 // No DOM: the session is a plain module, driven here the way the editor drives
@@ -65,18 +65,27 @@ function session({
   calibrated = true,
   tool,
   rows = true,
+  view = viewOf(tool),
 }: {
   images?: readonly string[];
   calibrated?: boolean;
   tool?: EditorTool;
   /** Whether the layout has the {@link ROWS} of track. */
   rows?: boolean;
+  /** The view the session edits in: by default the one that offers `tool`, and Setup with no tool. */
+  view?: EditView;
 } = {}): EditSession {
   const archive = new R49Archive();
   archive.setManifest(manifest(images, calibrated, rows));
   const s = new EditSession(archive);
+  s.setView(view);
   if (tool) s.selectTool(tool);
   return s;
+}
+
+/** The view that offers `tool`, and Setup with none. */
+function viewOf(tool: EditorTool | undefined): EditView {
+  return tool && !toolsFor('setup').some(spec => spec.tool === tool) ? 'label' : 'setup';
 }
 
 /** A calibrated session whose images carry bytes. */
@@ -86,7 +95,9 @@ async function withBytes(filenames: readonly string[]): Promise<EditSession> {
   for (const [i, filename] of filenames.entries()) {
     await archive.addImage(filename, Uint8Array.from([i + 1, 2, 3]));
   }
-  return new EditSession(archive);
+  const s = new EditSession(archive);
+  s.setView('label');
+  return s;
 }
 
 /** Where the next car of a live car chain starts, or null when none is live. */
@@ -173,6 +184,79 @@ async function train(s: EditSession, xs: readonly number[], y = 100) {
 }
 
 describe('EditSession', () => {
+  describe('the views (#458)', () => {
+    const offered = (s: EditSession) => s.tools.map(spec => spec.tool);
+
+    it('opens in Setup', () => {
+      const archive = new R49Archive();
+      archive.setManifest(manifest(['img1.jpg'], true));
+      expect(new EditSession(archive).view).toBe('setup');
+    });
+
+    it('offers the calibration point, track, sensor and ruler tools in Setup, and no car tool', () => {
+      const s = session({ view: 'setup' });
+      expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'ruler']);
+
+      s.selectTool('car');
+      expect(s.tool).toBe('calibration');
+    });
+
+    it('offers the car tool alone in Label and in Review', () => {
+      for (const view of ['label', 'review'] as const) {
+        const s = session({ view });
+        expect(offered(s), view).toEqual(['car']);
+        expect(s.tool, view).toBe('car');
+
+        for (const tool of ['calibration', 'track', 'sensor', 'ruler'] as const) {
+          s.selectTool(tool);
+          expect(s.tool, `${view} ${tool}`).toBe('car');
+        }
+      }
+    });
+
+    it("starts each view on its first tool, and ends a chain on a view change", async () => {
+      const s = session({ tool: 'car' });
+      await clicks(s, { x: 100, y: 100 });
+
+      s.setView('setup');
+      expect(s.tool).toBe('calibration');
+      expect(s.chain).toBeNull();
+      s.setView('label');
+      expect(s.tool).toBe('car');
+    });
+
+    it('shows the reference image in Setup, the first, and no other', () => {
+      const s = session({ images: ['ref.jpg', 'b.jpg', 'c.jpg'], view: 'label' });
+      s.selectImage('c.jpg');
+
+      s.setView('setup');
+      expect(s.image!.filename).toBe('ref.jpg');
+      s.selectImage('b.jpg');
+      expect(s.image!.filename).toBe('ref.jpg');
+
+      s.setView('label');
+      expect(s.image!.filename).toBe('c.jpg');
+    });
+
+    it('edits no sensor or reference point in Label', async () => {
+      const s = session({ tool: 'car' });
+      sensors(s).push({ id: 'S1abcdefghi', x: 500, y: 300 });
+
+      expect(s.rightClick({ x: 500, y: 300 }, SCALE)).toBeNull();
+      expect(s.rightClick({ x: 100, y: 0 }, SCALE)).toBeNull();
+      expect(s.beginDrag({ x: 100, y: 0 }, SCALE)).toBeNull();
+    });
+
+    it('edits no car in Setup', async () => {
+      const s = session({ tool: 'car' });
+      await train(s, [100, 400], 500);
+
+      s.setView('setup');
+      expect(s.rightClick({ x: 250, y: 500 }, SCALE)).toBeNull();
+      expect(s.beginDrag({ x: 400, y: 500 }, SCALE)).toBeNull();
+    });
+  });
+
   describe('the tool and the calibration gate', () => {
     it('opens on calibration, with an uncalibrated archive gated', () => {
       const s = session({ calibrated: false });
@@ -217,13 +301,21 @@ describe('EditSession', () => {
       expect(sensors(s)).toHaveLength(0);
     });
 
-    it('keeps calibration when a gated tool is chosen without DPT, and authors no car', async () => {
-      const s = session({ calibrated: false, tool: 'car' });
+    it('keeps calibration when a gated tool is chosen without DPT', async () => {
+      const s = session({ calibrated: false, tool: 'sensor' });
 
       expect(s.tool).toBe('calibration');
       expect(await s.click({ x: 100, y: 100 }, SCALE)).toMatchObject({
         kind: 'place-reference-point',
       });
+      expect(sensors(s)).toHaveLength(0);
+    });
+
+    it('keeps the car tool in Label without DPT, and authors no car', async () => {
+      const s = session({ calibrated: false, tool: 'car' });
+
+      expect(s.tool).toBe('car');
+      expect(await s.click({ x: 100, y: 100 }, SCALE)).toEqual({ kind: 'none' });
       expect(cars(s)).toHaveLength(0);
     });
 
@@ -817,10 +909,11 @@ describe('EditSession', () => {
       expect(s.history.undoEntry!.target).toEqual({ kind: 'image', filename: 'img1.jpg' });
     });
 
-    it('writes nothing for a car abandoned by a tool change', async () => {
+    it('writes nothing for a car abandoned by a view change', async () => {
       const s = session({ tool: 'car' });
 
       await clicks(s, { x: 200, y: 300 });
+      s.setView('setup');
       s.selectTool('sensor');
       await clicks(s, { x: 500, y: 300 });
 
@@ -1160,14 +1253,11 @@ describe('EditSession', () => {
         it('leaves the anchor where it is when the undo reversed something else', async () => {
           const s = session({ tool: 'car' });
           await clicks(s, { x: 100, y: 100 }, { x: 400, y: 100 });
-          await drag(s, [
-            { x: 100, y: 0 },
-            { x: 120, y: 40 },
-          ]);
+          await s.setCameraHeight(1000);
 
           await s.undo();
 
-          expect(points(s)[1].px).toEqual({ x: 100, y: 0 });
+          expect(s.archive.getManifest().layout.calibration.camera_height_mm).toBeUndefined();
           expect(cars(s)).toHaveLength(1);
           expect(anchor(s)).toEqual({ x: 400, y: 100 });
         });
@@ -1342,19 +1432,13 @@ describe('EditSession', () => {
         expect(s.rightClick({ x: 402, y: 101 }, SCALE)).toBeNull();
       });
 
-      it('names a sensor drawn over a car, not the car', async () => {
+      it('names the car under a sensor or a reference point, which Label does not edit (#458)', async () => {
         const s = session({ tool: 'car' });
         await train(s, [100, 400]);
         sensors(s).push({ id: 'S1abcdefghi', x: 250, y: 100 });
 
-        expect(s.rightClick({ x: 250, y: 100 }, SCALE)).toEqual({ kind: 'sensor', id: 'S1abcdefghi' });
-      });
-
-      it('names a reference point drawn over a car, not the car', async () => {
-        const s = session({ tool: 'car' });
-        await train(s, [100, 400]);
-
-        expect(s.rightClick({ x: 100, y: 10 }, SCALE)?.kind).toBe('calibration');
+        expect(s.rightClick({ x: 250, y: 100 }, SCALE)?.kind).toBe('car');
+        expect(s.rightClick({ x: 100, y: 10 }, SCALE)?.kind).toBe('car');
       });
 
       it('reaches a car drawn with no rectangle after DPT went away', async () => {
@@ -1594,7 +1678,7 @@ describe('EditSession', () => {
 
   describe('labeled complete', () => {
     it('writes the flag for the image on screen as one entry', async () => {
-      const s = session({ images: ['img1.jpg', 'img2.jpg'] });
+      const s = session({ images: ['img1.jpg', 'img2.jpg'], view: 'label' });
       s.selectImage('img2.jpg');
 
       await s.setComplete(true);
@@ -1989,6 +2073,7 @@ describe('EditSession', () => {
     it('leaves the image alone for an entry on the layout', async () => {
       const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'sensor' });
       await clicks(s, { x: 300, y: 300 });
+      s.setView('label');
       s.selectImage('img2.jpg');
 
       await s.undo();
@@ -2026,16 +2111,16 @@ describe('EditSession', () => {
       const s = session({ images: ['img1.jpg', 'img2.jpg'], tool: 'car' });
       await train(s, [100, 400]);
       s.selectImage('img2.jpg');
-      seedPoints(s, { x: 900, y: 900 });
-      const d = s.beginDrag({ x: 900, y: 900 }, SCALE)!;
-      d.move({ x: 950, y: 950 });
+      await train(s, [100, 400], 500);
+      const d = s.beginDrag({ x: 400, y: 500 }, SCALE)!;
+      d.move({ x: 450, y: 500 });
 
       await s.undo();
 
       expect(s.image!.filename).toBe('img2.jpg');
       expect(cars(s, 'img1.jpg')).toHaveLength(1);
-      d.move({ x: 960, y: 960 });
-      expect(points(s)[0].px).toEqual({ x: 960, y: 960 });
+      d.move({ x: 460, y: 500 });
+      expect(cars(s, 'img2.jpg')[0].p1).toEqual({ x: 460, y: 500 });
     });
 
     it('ends a live chain on redo', async () => {
@@ -2094,14 +2179,14 @@ describe('EditSession', () => {
         points: CALIBRATION.map(point => ({ ...point, world: { ...point.world, z: 50 } })),
         camera_height_mm: 1000,
       };
-      s.selectTool('car');
+      s.setView('label');
       await clicks(s, { x: 100, y: 100 });
       expect(anchor(s)).toEqual({ x: 100, y: 100 });
 
       await s.setCameraHeight(undefined);
 
       expect(s.calibrated).toBe(false);
-      expect(s.tool).toBe('calibration');
+      expect(s.tool).toBe('car');
       expect(anchor(s)).toBeNull();
     });
   });
@@ -2112,20 +2197,20 @@ describe('EditSession', () => {
       const listener = vi.fn();
       const stop = s.subscribe(listener);
 
-      s.selectTool('car');
+      s.setView('label');
+      s.selectImage('img2.jpg');
       await clicks(s, { x: 100, y: 100 });
       await clicks(s, { x: 400, y: 100 });
       s.endChain();
-      s.selectImage('img2.jpg');
-      const d = s.beginDrag({ x: 100, y: 0 }, SCALE)!;
-      d.move({ x: 120, y: 0 });
+      const d = s.beginDrag({ x: 400, y: 100 }, SCALE)!;
+      d.move({ x: 420, y: 100 });
       await d.end();
 
       expect(listener).toHaveBeenCalledTimes(7);
       expect(listener).toHaveBeenCalledWith(null);
 
       stop();
-      s.selectTool('sensor');
+      s.setView('setup');
       expect(listener).toHaveBeenCalledTimes(7);
     });
   });
@@ -2355,7 +2440,7 @@ describe('EditSession track tool (#284, #298)', () => {
   it('ends a trace on a tool change, keeping the line', async () => {
     const s = session({ tool: 'track', rows: false });
     await clicks(s, { x: 100, y: 100 }, { x: 300, y: 100 });
-    s.selectTool('car');
+    s.selectTool('ruler');
     expect(trackChain(s)).toBeNull();
     expect(s.tracks).toHaveLength(1);
   });
@@ -4267,7 +4352,7 @@ describe('EditSession checked points (#438)', () => {
   }
 
   it('adds a checked point to the image on screen as one entry, which undo and redo take back and restore', async () => {
-    const s = session({ images: ['img1.jpg', 'img2.jpg'] });
+    const s = session({ images: ['img1.jpg', 'img2.jpg'], view: 'label' });
     s.selectImage('img2.jpg');
 
     await s.addCheckedPoint({ x: 250, y: 300 });

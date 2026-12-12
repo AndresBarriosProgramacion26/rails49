@@ -43,6 +43,23 @@ export const TOOLS: readonly ToolSpec[] = [
 ];
 
 /**
+ * The rail's views that show the editor (#458). Setup works on the layout, on
+ * the reference image alone. Label and Review work on the images' labels.
+ */
+export type EditView = 'setup' | 'label' | 'review';
+
+const VIEW_TOOLS: Readonly<Record<EditView, readonly EditorTool[]>> = {
+  setup: ['calibration', 'track', 'sensor', 'ruler'],
+  label: ['car'],
+  review: ['car'],
+};
+
+/** The tools `view` offers, in the order of {@link TOOLS}. The first is the one the view starts with. */
+export function toolsFor(view: EditView): readonly ToolSpec[] {
+  return TOOLS.filter(spec => VIEW_TOOLS[view].includes(spec.tool));
+}
+
+/**
  * Why the gated tools are off: the tooltip of each disabled tool.
  *
  * It names **DPT** rather than the width rectangle. The rectangle is why the

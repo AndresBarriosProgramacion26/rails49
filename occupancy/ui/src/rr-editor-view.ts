@@ -353,6 +353,11 @@ function unreadNotice(filenames: readonly string[]): string {
  * (`subscribeNotices`). Emits `rr-frame-capture` (no detail) when the camera
  * button is pressed.
  *
+ * It shows what the session's view holds (#458): Setup the reference image
+ * alone, with no thumbnail bar; Label every image, with the camera and file
+ * buttons and the completeness control; Review every image, with the
+ * findings queue.
+ *
  * The camera button asks `rr-app` for the occupancy service's next frame
  * (#381), and the file button adds images from files. `readOnly` turns authoring off: a
  * click, a drag of a point, a right-click, the completeness control and the
@@ -1770,6 +1775,7 @@ export class RREditorView extends LitElement {
     const trackCues = this.session && manifest ? this._trackCues(manifest) : null;
     const ruler = this.session?.tool === 'ruler' ? this.session.ruler : null;
     const inks = this._findingInks(currentImage?.labels ?? []);
+    const view = this.session?.view;
 
     return html`
       <div class="main-content">
@@ -1827,21 +1833,24 @@ export class RREditorView extends LitElement {
               ${this._renderFitControl()}
             </div>
 
-            ${this._renderFindings()}
+            ${view === 'review' ? this._renderFindings() : ''}
 
-            ${currentImage ? this._renderCompleteness(currentImage) : ''}
+            ${view === 'label' && currentImage ? this._renderCompleteness(currentImage) : ''}
 
-            <rr-thumbnail-bar
-              .images=${manifest.images.map(img => this._imageUrls.get(img.filename)?.thumbnail || '')}
-              .complete=${manifest.images.map(img => img.labeled_complete)}
-              .selectedIndex=${this.session.imageIndex}
-              .cameraDisabled=${!this.cameraReady}
-              .readOnly=${this.readOnly}
-              @rr-image-select=${this._onImageSelect}
-              @rr-image-add=${this._onImageAdd}
-              @rr-image-delete=${this._onImageDelete}
-              @rr-image-reorder=${this._onImageReorder}
-            ></rr-thumbnail-bar>
+            ${view === 'setup'
+              ? ''
+              : html`<rr-thumbnail-bar
+                  .images=${manifest.images.map(img => this._imageUrls.get(img.filename)?.thumbnail || '')}
+                  .complete=${manifest.images.map(img => img.labeled_complete)}
+                  .selectedIndex=${this.session.imageIndex}
+                  .cameraDisabled=${!this.cameraReady}
+                  .readOnly=${this.readOnly}
+                  .addable=${view === 'label'}
+                  @rr-image-select=${this._onImageSelect}
+                  @rr-image-add=${this._onImageAdd}
+                  @rr-image-delete=${this._onImageDelete}
+                  @rr-image-reorder=${this._onImageReorder}
+                ></rr-thumbnail-bar>`}
 
             <rr-calibration-dialog
               @rr-calibration-commit=${this._onCalibrationCommit}

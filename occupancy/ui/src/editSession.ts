@@ -24,7 +24,7 @@ import {
 import type { DragHandle, HitKind, HitScene, HitTarget, Size } from './geometry.js';
 import { EditHistory, revealTarget } from './history.js';
 import type { HistoryEntry, HistoryGesture, HistoryHighlight, HistoryTarget } from './history.js';
-import { TOOLS } from './tools.js';
+import { TOOLS, toolsFor } from './tools.js';
 import { grab, grabRadius, pixel, NONE, NO_TRACK_NOTICE } from './chain.js';
 import type { Chain, ChainContext, ChainTool, ChainView, ClickResult } from './chain.js';
 import { carTool, edited } from './carChain.js';
@@ -50,7 +50,7 @@ import { fitOptions } from './trackFit.js';
 import type { Refusal } from './trackFit.js';
 import { nearestGap, nearestOnTrack, positionOnTrack, SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
 import type { ClickHit, Track, TrackHit, TrackNode } from './track.js';
-import type { EditorTool } from './tools.js';
+import type { EditorTool, EditView, ToolSpec } from './tools.js';
 import { refusalText } from './trackHint.js';
 import { sensorId, sensorIdRefusal } from './sensorId.js';
 import type { SensorFields } from './sensorId.js';
@@ -181,6 +181,7 @@ export class EditSession {
   private _filename: string | null;
   /** Where the current image was last seen, for picking a neighbour once it is gone. */
   private _index = 0;
+  private _view: EditView = 'setup';
   private _tool: EditorTool = 'calibration';
   /** The car or track chain in progress. */
   private _chain: Chain | null = null;
@@ -235,9 +236,13 @@ export class EditSession {
     return () => this._noticeListeners.delete(listener);
   }
 
-  /** The image on screen, or undefined when the archive has none. */
+  /**
+   * The image on screen, or undefined when the archive has none. In Setup it is
+   * the reference image, the archive's first.
+   */
   get image(): Image | undefined {
     const images = this.archive.getManifest().images;
+    if (this._view === 'setup') return images[0];
     return (
       images.find(image => image.filename === this._filename) ??
       images[Math.min(this._index, images.length - 1)]
@@ -252,6 +257,30 @@ export class EditSession {
 
   get tool(): EditorTool {
     return this._tool;
+  }
+
+  /** The rail's view the session edits in (#458). */
+  get view(): EditView {
+    return this._view;
+  }
+
+  /** The tools the view offers. */
+  get tools(): readonly ToolSpec[] {
+    return toolsFor(this._view);
+  }
+
+  /**
+   * Makes `view` the one the session edits in, with the first tool it offers.
+   * Ends a live chain and clears the ruler. Setup shows the reference image;
+   * leaving it shows again the image shown before.
+   */
+  setView(view: EditView) {
+    if (view === this._view) return;
+    this._view = view;
+    this._tool = this.tools[0].tool;
+    this._endChainAndMarks();
+    this._refusal = null;
+    this._changed();
   }
 
   /** Whether DPT resolves: the calibration gate. */
@@ -355,9 +384,12 @@ export class EditSession {
     return this._sensors().find(sensor => sensor.id === id);
   }
 
-  /** Makes `tool` the active one. Ends a live chain and clears the ruler. A gated tool drops back to calibration. */
+  /**
+   * Makes `tool` the active one, if the view offers it. Ends a live chain and
+   * clears the ruler. A gated tool drops back to the view's first tool.
+   */
   selectTool(tool: EditorTool) {
-    if (tool === this._tool) return;
+    if (tool === this._tool || !this.tools.some(spec => spec.tool === tool)) return;
     this._tool = tool;
     this._endChainAndMarks();
     this._refusal = null;
@@ -389,9 +421,9 @@ export class EditSession {
     if (this._select(filename)) this._changed();
   }
 
-  /** Makes `filename` current, if it is another image that exists. */
+  /** Makes `filename` current, if it is another image that exists. Setup shows only the reference image. */
   private _select(filename: string): boolean {
-    if (filename === this.image?.filename) return false;
+    if (this._view === 'setup' || filename === this.image?.filename) return false;
     if (!this.archive.getManifest().images.some(image => image.filename === filename)) return false;
     this._filename = filename;
     return true;
@@ -1255,17 +1287,19 @@ export class EditSession {
 
   /**
    * Brings the session's own state in step with the manifest: a gated tool
-   * drops back to calibration, ends the chain and clears the ruler, a chain that cannot go on
+   * drops back to the view's first tool, ends the chain and clears the ruler, a chain that cannot go on
    * ends, and an image that is gone is replaced by its neighbour.
    */
   private _settle() {
     if (this._gated(this._tool)) {
-      this._tool = 'calibration';
+      this._tool = this.tools[0].tool;
       this._endChainAndMarks();
     }
     const image = this.image;
-    if (image?.filename !== this._filename) this._filename = image?.filename ?? null;
-    if (image) this._index = this.imageIndex;
+    if (this._view !== 'setup') {
+      if (image?.filename !== this._filename) this._filename = image?.filename ?? null;
+      if (image) this._index = this.imageIndex;
+    }
     if (this._chain && !this._chain.settle()) this._chain = null;
   }
 
@@ -1285,13 +1319,17 @@ export class EditSession {
     return TOOLS.some(spec => spec.tool === tool && spec.needsDpt) && !this.calibrated;
   }
 
-  /** Everything a pointer can land on: the current image's cars and the layout's points and sensors. */
+  /**
+   * Everything a pointer can land on: in Setup the layout's points and
+   * sensors, in Label and Review the current image's cars.
+   */
   private _scene(): HitScene {
     const manifest = this.archive.getManifest();
+    const setup = this._view === 'setup';
     return {
-      cars: this.image?.labels ?? [],
-      sensors: manifest.layout.sensors,
-      calibrationPoints: manifest.layout.calibration.points,
+      cars: setup ? [] : this.image?.labels ?? [],
+      sensors: setup ? manifest.layout.sensors : [],
+      calibrationPoints: setup ? manifest.layout.calibration.points : [],
       dpt: getDPT(manifest),
     };
   }

@@ -21,10 +21,11 @@ import { matteTokens } from './matte.js';
  * The camera button takes the occupancy service's camera (#381), and is
  * disabled while the service sends no frame (`cameraDisabled`). The file button
  * adds images from files. `readOnly` drops the add, delete and reorder
- * controls, for a service that does not accept changes.
+ * controls, for a service that does not accept changes. `addable` false drops
+ * the two add buttons alone, for the Review view (#458).
  *
  * **Properties:** `images`, `complete`, `selectedIndex`, `cameraDisabled`,
- * `readOnly`.
+ * `readOnly`, `addable`.
  *
  * @fires rr-image-select - When a thumbnail is clicked. Detail: { index: number }
  * @fires rr-image-delete - When the delete button on a thumbnail is clicked. Detail: { index: number }
@@ -48,6 +49,8 @@ export class RRThumbnailBar extends LitElement {
   @property({ attribute: false }) cameraDisabled = false;
   /** Whether to offer no add, delete or reorder. */
   @property({ attribute: false }) readOnly = false;
+  /** Whether to offer the camera and file buttons. */
+  @property({ attribute: false }) addable = true;
 
   @state() private _draggedIndex: number | null = null;
   @state() private _dropIndex: number | null = null;
@@ -286,7 +289,7 @@ export class RRThumbnailBar extends LitElement {
         </div>
       `)}
 
-      ${this.readOnly ? '' : this._renderAdd()}
+      ${this.readOnly || !this.addable ? '' : this._renderAdd()}
     `;
   }
 
