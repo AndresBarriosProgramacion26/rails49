@@ -168,7 +168,7 @@ person who wants only occupancy reports uses Setup and Live and never sees a car
 | Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the rail's Review group with the two buttons that open findings files |
 | Live | the camera's frames | none | § Frames and results come from sources |
 
-The reference image is the archive's first image until the editor reads version 5.
+The reference image is the one the manifest's `reference` names.
 
 Setup, Label and Review show `rr-editor-view` on one `EditSession`. The view is the session's
 (`EditSession.view`, `setView`), because the session holds the rules it changes: `tools` is the
@@ -212,24 +212,28 @@ archive is written back to the service a file at a time. It needs no file handle
 every supported browser and on a phone. There is no Save button and no command that opens, saves or
 downloads an archive file: `rr-app` saves by itself (§ The service page saves by itself).
 
-`persistence.ts` holds the binding and the one write. **`writeArchive` takes the archive, not its
-bytes**: it writes the files that changed and never an archive, so exporting would fetch every image
-the page has not looked at for nothing. A binding with `create` is the exception: the first save of
-a fresh archive sends it whole, as one `PUT <base>/archive.r49` (#382).
+`serviceArchive.ts` holds the archive's files on the service. **The archive saves itself**:
+`saveToService` calls `R49Archive.save()`, which writes only the files that changed, through a
+`ServiceFiles` that speaks the routes of `LIVE.md` (version 5). A label edit is one `PUT` of that
+image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touches the manifest.
 
-* A **`ServiceBinding`** is the archive on the service this session writes back to: its base, the
-  manifest's `ETag`, and `create` for an archive the service does not have yet. `rr-app` holds it,
-  and the check in § An occupancy service is found at `/live` sets it at page start.
-* **The write order, and what it is snapshotted from, are the format's** — `R49Archive.writeChanges`
-  puts each added image, then `manifest.json`, then deletes each name the base held that the manifest
-  no longer names, taking the manifest as it stood when it was called. `serviceArchive.ts` supplies
-  only the `ArchiveWriter` that pair of verbs goes over: `PUT` and `DELETE` under `<base>/archive/`
-  with each segment percent-encoded, `If-Match` on every request, the `ETag` out of the manifest's
-  answer carried into the deletes after it, and a **failed `DELETE` logged rather than fatal** — the
-  file stays on the service as an orphan, which rails49/occupancy-service#7 accepts, and r49 forgets
-  the name so it is never retried. The order is what keeps the archive readable at every moment in
-  between: an image is there before the manifest names it, and a file goes only once the manifest no
-  longer does.
+* A **`ServiceFiles`** is the archive on the service this session writes back to: its base, the
+  manifest's `ETag`, and `creating` for an archive the service does not have yet. `rr-app` holds it,
+  and the check in § An occupancy service is found at `/live` makes it at page start. It lists the
+  archive with `GET <base>/archive/` and reads each file under it, so the archive loads its manifest,
+  sensors and label files at once and each image when something asks for it.
+* **The write order is the format's** — `R49Archive.save()` writes each added image, then each
+  changed label file, then `sensors.json`, then the manifest if it changed, then removes each deleted
+  image and its label file. `ServiceFiles` supplies only the verbs: `PUT` and `DELETE` under
+  `<base>/archive/` with each segment percent-encoded, `If-Match` on every request, the `ETag` out of
+  the manifest's answer carried into the requests after it, and a **failed `DELETE` logged rather
+  than fatal**: the file stays on the service as a stray file. A captured or picked image goes under
+  `images/`. The reference image is the only image at the root, and the editor refuses to delete it.
+* **The first save creates the archive** (#382). Until it lands, `ServiceFiles` holds every file the
+  archive writes. When the manifest arrives it sends the reference image and then the manifest, each
+  with `If-None-Match: *`, then the files it held, with `If-Match` and the `ETag` the create answered
+  with. The session goes on: nothing is reloaded, and later saves go file by file. A create that is
+  refused keeps what it held, and the next save sends it all again.
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
   check's answer *before* the manifest is loaded, so a save landing between the two leaves this page
   holding the older version and **this page's** save refused — which is the right way round. A 412
@@ -238,7 +242,7 @@ a fresh archive sends it whole, as one `PUT <base>/archive.r49` (#382).
   is reported and nothing else: the archive stays dirty and stays bound to the service, and the page
   merges nothing. 422 quotes the rule in the answer's `error`, any other status is named, and a
   network failure is the ordinary `Save failed` toast.
-* **No `ETag` means read-only** — a `.r49` zip on the service, or a folder it cannot write. The
+* **No `ETag` means read-only**: a service that cannot write its archive. The
   page turns editing off and says this service does not accept changes (#381), so nothing is saved.
 * **A save is not instant.** The history position is taken when the save starts and *that* position
   is what is marked, so an edit made while the requests were in flight leaves the archive dirty — it
@@ -260,8 +264,7 @@ half-finished one included. While an edit has not reached the service, `beforeun
 
 ## An image is read when it is needed, and a read can fail (#333)
 
-`R49Archive.getImage` used to be a zip lookup that could not fail. An archive opened from a base URL
-— which is what an archive on an occupancy service is — reads each image over the network instead,
+An archive on an occupancy service reads each image over the network,
 so **it can reject, and every caller takes that.** The reading is `@rails49/r49` 0.3.0's, not this
 package's (org ADR-0022).
 
@@ -279,7 +282,7 @@ package's (org ADR-0022).
   is removed — rather than leaving an undo that would restore a manifest entry naming bytes the
   archive no longer has, which is the hole this design refuses everywhere.
 * A 404 is **not** a failed read: it is the archive having a hole in it, which `imageMismatches()`
-  is the question for, and it answers `null` exactly as an absent zip entry does. It gets no toast,
+  is the question for, and it answers `null` as for any absent file. It gets no toast,
   but like a failed read it is not asked for again while the manifest names it.
 
 ## Every manifest mutation goes through `history.record`
@@ -292,15 +295,15 @@ Nothing enforces this. A component that reaches into `.archive` directly still t
 renders, and leaves a stack that is *wrong* rather than merely short: undo then reverses the edit
 before it, which is worse than having no undo. Rules, from entries being scoped snapshots:
 
-* **Declare the subtree you actually touch** (`layout`, one `image`, or the `images` array, whose
-  entry also holds `camera.resolution`).
+* **Declare the subtree you actually touch** (`layout`, whose entry also holds the sensors, one
+  `image`, or the image list, whose entry also holds `camera.resolution`).
   Mis-declaring it is the only class of bug this design admits; `tests/history.test.ts` fuzzes a
   round-trip specifically to catch it. Cars are per **image** and sensors are per **layout**, so a
   car edit targets `{ kind: 'image', filename }` and a sensor edit targets `layout` — a drag picks
   its target from what the press grabbed.
 * **Key on label `id`, never on object identity.** Applying a snapshot replaces objects wholesale.
 * An edit that **removes images** must pass `options.retain` with their filenames — the bytes are
-  gone from the zip by the time the entry could look for them. Additions are captured automatically.
+  gone from the archive by the time the entry could look for them. Additions are captured automatically.
 * **A drag uses `beginGesture`, not `record`**: a drag mutates on every pointer-move and must still
   be one Cmd+Z. Snapshot when the drag starts, mutate freely, `commit()` at pointer-up records one entry
   — or none, when the subtree came back byte-identical. One entry covering several objects falls
@@ -781,11 +784,11 @@ dragged, its content scrolls in it. The height is kept in the browser's `localSt
 `occupancy.details`, and a reload brings it back. A browser that refuses the store opens the panel
 at its undragged size. `rr-live-view` hands the height to its stylesheet as `--details-height`.
 
-**The page opens the archive the service serves** (#333), in `rr-app._lookForService`: the service's
-`archive/` is a base URL, and `R49Archive.load` takes one. The check's answer gives the `ETag` and
+**The page opens the archive the service serves** (#333), in `rr-app._lookForService`:
+`R49Archive.load` reads it through a `ServiceFiles` on the service's `archive/`. The check's answer gives the `ETag` and
 the load reads the manifest again — two reads, deliberately, since the version has to be the one this page is saving *against*
 and a save landing between them is exactly what `If-Match` is for. Images follow one at a time, as
-they are asked for, and § Saving is three routes has where a save goes. A manifest that will not
+they are asked for, and § Saving goes to the occupancy service has where a save goes. A manifest that will not
 load is a failed load like any other, with the same toast; the live view still watches the service,
 since finding one and loading its archive are different questions.
 
@@ -794,17 +797,12 @@ since finding one and loading its archive are different questions.
 does not depend on the railroad, or `null` with none loaded. With none loaded, `rr-app` hands the
 editor `NO_RAILROAD_MESSAGE` and opens nothing. Otherwise it reads one frame through
 `serviceCamera.next()`, sizes it with `imageSize`, and opens a fresh archive named for the railroad
-(empty without one) at that size, bound with `create`; with no frame it says so instead. The
+(empty without one) at that size, with that frame as its reference image, on a `ServiceFiles` that
+is `creating`; with no frame it says so instead. The
 required-metadata gate opens the settings dialog, and `rr-settings-close`, sent on the dialog's
 `sl-hide`, saves at once. A fresh archive is not saved while the dialog is open or the gate still
-asks for something. Its first save is `createOnService`:
-the archive exported whole, `PUT /live/archive.r49` with `If-None-Match: *`. `R49Archive.writeChanges`
-writes only an archive loaded from a base URL, so after the create `rr-app` loads the archive again
-from the service and binds it to the `ETag` the create answered with, and later saves are the
-service route above. The history starts again there. A frame added while the create runs waits
-for it (`_created`) and goes into the reopened archive; any other edit made meanwhile is not in it,
-and `rr-app` says so with `LOST_EDIT_MESSAGE`. A 412 on the create says another page created it
-first and reloads; a 422 quotes its rule.
+asks for something. Its first save creates the archive, as § Saving goes to the occupancy service
+says. A 412 on the create says another page created it first and reloads; a 422 quotes its rule.
 
 **The page holds only the service's archive** (#381). It offers no New, no Open, no Save to a file,
 no download and no device camera, so nothing leaves the service. Add Images from Files
@@ -822,11 +820,10 @@ through `imageAdd.ts` under a `capture_<id>.jpg` name, which is Capture from Cam
 **A frame from the service is stored in the reference image's pose** (#410). Before the add,
 `rr-app` sends the frame through `serviceAlign.ts` to the service's `POST /live/align`, and stores
 the JPEG it answers, so a picture from a camera that has moved lines up with the sensors and tracks
-drawn in the first image's pixels. The answer is the frame's size, so the size rule still holds.
-With nothing to measure against, as in an archive with no first image, the service answers the frame
-unchanged, and it becomes the reference image. The service aligns against its own copy of the
-archive, so until autosave writes, a frame added after an unsaved first image, or after deleting
-`images[0]`, is aligned against what the service holds. A refusal adds nothing and is a warning toast naming
+drawn in the reference image's pixels. The answer is the frame's size, so the size rule still holds.
+With nothing to measure against, the service answers the frame unchanged. The service aligns
+against its own copy of the archive, so a frame added before the first save is aligned against
+what the service holds. A refusal adds nothing and is a warning toast naming
 the service's reason. The align makes no history entry, so one press is still one.
 
 Three things follow from that split, and all three are deliberate. The button is **disabled while
@@ -1099,13 +1096,10 @@ caught none of the six. Two more things follow, and both are load-bearing:
   browser would run. It is scoped to those two files rather than put in `setup.ts` because every
   other test file wants jsdom's two.
 
-* **jsdom has no File System Access API**, which is the honest baseline — it is the fallback path,
-  and it is what Safari and every phone run. `tests/persistence.test.ts` covers the write-back
-  routes by installing fakes on `window`, so it proves the module *routes* correctly and **not**
-  that Chromium's API behaves as documented, which nothing in jsdom could show. The service route
-  (#333) needs no handle, so it is the one write-back route jsdom runs end to end, against a
-  stubbed `fetch` — `tests/serviceArchive.test.ts` asserts the requests, in order, with their
-  headers.
+* **The service route needs no file handle**, so jsdom runs it end to end, against a stubbed
+  `fetch`. `tests/serviceStandIn.ts` answers the archive routes as `LIVE.md` gives them, status codes
+  and headers included, and `tests/serviceArchive.test.ts` asserts the requests a save sends, in
+  order, with their headers.
 
 * **jsdom does not lay out or paint.** `getBoundingClientRect()` is all zeros and SVG geometry
   (`createSVGPoint`, `getScreenCTM`) is absent, so `tests/rr-viewer.test.ts` stubs both per test —

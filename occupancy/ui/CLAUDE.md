@@ -38,7 +38,7 @@ you are touching:
 | :--- | :--- |
 | what the editor does and deliberately does not do | What the editor builds |
 | `rr-app`, `editSession.ts`, who owns which state | State: props down, events up |
-| `persistence.ts`, saving | Saving goes to the occupancy service |
+| `serviceArchive.ts`, saving | Saving goes to the occupancy service |
 | `serviceArchive.ts`, `getImage`, reading images | An image is read when it is needed, and a read can fail |
 | anything that writes `ManifestData`, `history.ts` | Every manifest mutation goes through `history.record` |
 | car authoring clicks | Chaining; Right-click is a state branch, and the menu knows nothing |

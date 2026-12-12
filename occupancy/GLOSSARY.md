@@ -71,7 +71,7 @@ One of the six archives kept to exercise the code. See [docs/SYSTEM.md](docs/SYS
 The camera position the images of an archive share. See [ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md).
 
 **Reference image**:
-The first image in an archive, whose pose drift is measured against. See [ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md).
+r49's word: the image at an archive's root that its layout is drawn on, which the manifest names. See rails49/r49's [GLOSSARY](https://github.com/rails49/r49/blob/main/GLOSSARY.md). Drift is measured against its pose ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md)).
 
 **Drift**:
 How far the camera has moved from the pose, measured in pixels of the reference image. See [SPEC § Image Alignment](SPEC.md#image-alignment).

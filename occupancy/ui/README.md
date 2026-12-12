@@ -255,8 +255,8 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 Application shell. Owns the editing session and routes between the views.
 
 **Internal state** (no public properties): `_session`, `_viewMode` (`'setup' | 'label' | 'review' | 'live'`),
-`_binding`, `_service`, `_noService`, `_camera`, `_cameraReady`, `_findingsFiles`,
-`_findingsRefusal`. Starts with no session and no binding; both arrive from the occupancy service
+`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_camera`, `_cameraReady`, `_findingsFiles`,
+`_findingsRefusal`. Starts with no session and no files; both arrive from the occupancy service
 this origin serves ([#333], [#381]). Where it serves none, `_noService` is set and the page renders
 the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
@@ -273,10 +273,10 @@ is read-only: no History, no Tools, no settings edits, no Freeze, and `rr-editor
 `readOnly`. `docs/UI.md` § The service page saves by itself.
 
 **A service with no archive** ([#382]) gets a fresh archive named for the loaded railroad, at the
-size of the service's frames, bound with `create`. The settings dialog asks for the camera height,
-and its close saves: the first save creates the archive with `PUT /live/archive.r49`, and the page
-then reopens it from the service. A frame added meanwhile waits for the create; another edit made
-meanwhile is lost, with a warning. With no railroad loaded, `rr-editor-view` gets
+size of the service's frames, with the service's frame as its reference image, on a `ServiceFiles`
+that is `creating`. The settings dialog asks for the camera height, and its close saves: the first
+save sends the reference image and then the manifest, each with `If-None-Match: *`, then the rest.
+The session goes on, and an edit made meanwhile goes with the next save. With no railroad loaded, `rr-editor-view` gets
 `emptyMessage` and nothing opens. `docs/UI.md` § A service with no archive gets a fresh one.
 
 `rr-notify` is a child's transient message, toasted here because this is where toasts live. A toast
@@ -301,7 +301,7 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
 * Undo and redo call `session.undo()` and `session.redo()`, which select the image the entry is on,
   apply it, and tell the editor what to highlight ([#37]). A live chain takes every undo ([#33]).
 
-* A save hands the **archive** and the binding to `persistence.ts`'s `writeArchive` ([#333]). A
+* A save hands the **archive** to `serviceArchive.ts`'s `saveToService` ([#333]). A
   refusal from the service says what the service said, up until it is closed, and marks nothing.
 * **The history position is taken before the first request** and that position is marked, so an
   edit made while the save was in flight leaves the archive dirty. A save asked for while one is
@@ -445,7 +445,7 @@ never auto-generated.
 
 ### `rr-thumbnail-bar`
 
-Horizontal strip of image thumbnails, with drag-and-drop reordering. It also **shows which images
+Horizontal strip of image thumbnails, in the archive's order. It also **shows which images
 are labeled complete** — a green check badge, bottom-left — because scanning a set for what is left
 to label is the workflow and must not require selecting each image in turn.
 
@@ -459,11 +459,11 @@ completeness by landing a few pixels off. See `SPEC.md` § Labeling completeness
 | `complete` | `boolean[]` | `labeled_complete` per image, parallel to `images`; short reads as incomplete |
 | `selectedIndex` | `number` | Currently selected image; `-1` for none |
 | `cameraDisabled` | `boolean` | Disables the camera button, with `aria-disabled`; a press sends nothing |
-| `readOnly` | `boolean` | No add, delete or reorder, for a service that does not accept changes |
+| `readOnly` | `boolean` | No add or delete, for a service that does not accept changes |
 | `addable` | `boolean` | Default `true`; `false` drops the camera and file buttons, for the Review view ([#458]) |
 
 **Emits:** `rr-image-select` `{ index }`, `rr-image-delete` `{ index }`, `rr-image-add`
-`{ source: 'camera' | 'file' }`, `rr-image-reorder` `{ from, to }`. The `'file'` button opens one
+`{ source: 'camera' | 'file' }`. The `'file'` button opens one
 picker for any number of files ([#262]); how many were chosen is `rr-editor-view`'s business, not
 this bar's.
 
@@ -1099,7 +1099,7 @@ the completeness control; in Review the thumbnail bar with `addable` false, and 
 |---|---|---|
 | `session` | `EditSession \| null` | The archive being edited, created by `rr-app` |
 | `cameraReady` | `boolean` | Whether the service's answer carries a frame; the camera button is disabled without one |
-| `readOnly` | `boolean` | Editing off: no click, point drag, right-click, completeness toggle, add, delete or reorder, and a sentence saying the service does not accept changes. Zoom and pan stay |
+| `readOnly` | `boolean` | Editing off: no click, point drag, right-click, completeness toggle, add or delete, and a sentence saying the service does not accept changes. Zoom and pan stay |
 | `emptyMessage` | `string \| null` | What to say with no session, in place of the editor's own sentence ([#382]) |
 | `findingsFiles` | `FindingsFiles` | The predictions file and the scored-positions file open, each or both `null` ([#439], [#440]); see **Findings** below |
 | `findingsRefusal` | `string \| null` | Why the last findings file was refused, shown in a `.findings-refusal` bar |
@@ -1321,7 +1321,7 @@ it gets the objects the entry changed.
 | `placeReferencePoint`, `editReferencePoint`, `editSensor`, `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `setComplete` | The answers to a dialog, a menu row or the checkbox. `editSensor(id, { id, name })` writes a sensor's **both** fields as one entry, and writes nothing when `sensorId.ts` refuses the new id ([#335]). `deleteLine` takes a `track-click` subject and deletes its line; `markGap(subject, straight)` makes a `track` subject's gap straight or free. A `delete` or `markGap` the rule refuses writes nothing and sets `refusal` |
 | `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, moved inside the image, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
 | `editLayout`, `setCameraHeight` | The settings dialog's edits, one `layout` entry each |
-| `addImage`, `deleteImage`, `reorderImages` | The image list. Deleting the image on screen shows its neighbour. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
+| `addImage`, `deleteImage` | The image list. `addImage` stores a file under `images/`. Deleting the image on screen shows its neighbour, and deleting the reference image is refused with a notice. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
 | `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |
 | `requiredImageSize` | The size an added image must be, or null while nothing is positioned and the next image sets `camera.resolution` instead ([#254], [#260]). The editor asks before it adds, and words the refusal |
 | `undo`, `redo` | Select the image the entry is on, apply it, and report what changed. An entry applied clears the ruler's marks |
@@ -1465,7 +1465,7 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
     which is what `dragHandles` was shaped for; `rr-viewer` derives the couplings from the cars it
     was handed.
 * **Images.** Adding an image selects it; deleting the image on screen shows the one after it, or
-  the one before when it was last; a reorder keeps the same image on screen. Each is one `images`
+  the one before when it was last. Each is one `images`
   entry, and a delete passes `retain` so the bytes survive for undo. Any change of image ends a
   live chain.
 * **Undo and redo** ([#37]). Undo selects the image the pending entry is on, applies it, and reports
@@ -1676,10 +1676,8 @@ a field, a method or a header of it.
 | `LIVE_BASE` | `'/live'`, on the page's own origin. One constant, not a setting |
 | `LIVE_VERSION`, `LATEST_TIMEOUT_MS` | The one contract version this reads, and how long a `latest` may take |
 | `manifestUrl`, `latestUrl`, `eventsUrl` | The three paths. `latestUrl(base, after)` sends the previous `frame_id` back **unchanged** |
-| `MANIFEST_NAME`, `archiveFileUrl(base, name)` | One file of the service's archive, each path segment percent-encoded ([#333]) |
-| `archiveBase(base)` | The archive's base, **absolute**, which is what `R49Archive.load` takes ([#333]) |
+| `MANIFEST_NAME`, `SENSORS_NAME`, `archiveFileUrl(base, name)` | One file of the service's archive, each path segment percent-encoded ([#333]) |
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
-| `putArchiveFile`, `deleteArchiveFile` | `PUT` and `DELETE` one file, with `If-Match` ([#333]) |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
 | `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
 | `resetDelays(base?)`, `putDetectEvery(seconds, base?)` | `POST <base>/delays/reset` and `PUT <base>/detect-every` with `{"seconds": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
@@ -1769,39 +1767,30 @@ layout also holds the manifest's `tracks` and calibration points.
 
 ### `serviceArchive.ts`
 
-How an archive opened from an occupancy service is saved back to it ([#333]).
+The archive on an occupancy service, read and saved through the routes of its `LIVE.md` ([#333]).
 
 | Export | Description |
 |---|---|
-| `ServiceWriter` | `@rails49/r49`'s `ArchiveWriter` over the contract's requests. `etag` is the version the next request holds |
-| `saveToService(archive, base, etag)` | One save: `archive.writeChanges` through a fresh `ServiceWriter`. Resolves `ServiceWrite` |
-| `ServiceWrite` | `{ kind: 'wrote', etag }` or `{ kind: 'refused', message }` |
+| `ServiceFiles` | `@rails49/r49`'s `ArchiveFiles` over the contract's requests: `base`, `etag` (the version the next write holds, `null` for read-only or not yet created) and `creating` ([#382]) |
+| `saveToService(archive)` | One save: `archive.save()` through the archive's `ServiceFiles`. Resolves `ServiceWrite`; a network failure rejects |
+| `ServiceWrite` | `{ kind: 'wrote' }`, `{ kind: 'refused', message }` or `{ kind: 'stale' }` |
 
 **The archive and the save are the format's, not this package's** (org ADR-0022). `R49Archive.load`
-takes the service's base URL, `getImage` fetches an image as it is needed, `export()` fetches
-whatever is still unread, and `writeChanges` puts the added images, then `manifest.json`, then
-deletes each name the base held that the manifest no longer names — taking the manifest as it stood
-when it was called, so an edit made during a save is the next save's. What is left here is the one
-thing the format cannot state: how *this* page reaches a service.
+reads the files through a `ServiceFiles`, `getImage` reads an image as it is needed, and `save()`
+writes only the files that changed: added images, changed label files, `sensors.json`, the manifest
+if it changed, then the removals. What is left here is how this page reaches a service.
 
-* **`put` is `PUT <base>/archive/<name>` and `remove` is `DELETE`**, with each path segment
-  percent-encoded and `If-Match` holding the version. The body is a `Blob` so the request carries a
-  `Content-Length`, which a service following `LIVE.md` answers 411 without.
-* **The manifest's answer replaces the version held**, so the deletes after it and the next save
-  hold the new one. An answer carrying no `ETag` is followed by a read of the manifest, because
-  holding the version from before the write would refuse every `DELETE` after it and the next save
-  too, reporting a copy somebody else changed when nobody did.
-* **A refused `put` ends the pass**, and comes back as `refused` rather than as a failure: 412 says
-  the copy changed, 422 quotes the answer's `error`, any other status is named.
-  The files the pass did not reach stay unwritten and the next save carries them.
-* **A failed `DELETE` is logged and resolves**, so the save stands and the deletes after it still
-  run. The file stays on the service as an orphan, which occupancy-service#7 accepts, and r49
-  forgets the name — the orphan is never retried. What the archive *is* is what the manifest names,
-  and the manifest is already written by then.
-* **A network failure rejects**, which the caller reports as a failed save.
-
-`docs/UI.md` § An image is read when it is needed has what each caller does with a rejected
-`getImage`, and § Saving is three routes has where a save goes.
+* **`list` is `GET <base>/archive/`, `read` a `GET` of one file, `write` a `PUT` and `remove` a
+  `DELETE`**, with each path segment percent-encoded and `If-Match` holding the version.
+* **The manifest's answer replaces the version held**, so the writes after it and the next save
+  hold the new one.
+* **A refused `PUT` ends the save**, and comes back as a value rather than as a failure: 412 is
+  `stale`, 422 quotes the answer's `error`, any other status is named. The files the save did not
+  reach stay unwritten and the next save carries them.
+* **A failed `DELETE` is logged and resolves**, so the save stands. The file stays on the service.
+* **With no archive (`creating`)**, every write is held until the manifest's. Then the reference
+  image goes, then the manifest, each with `If-None-Match: *`, then the rest with the `ETag` the
+  manifest's answer gave. A refused create keeps what it held for the next save.
 
 ---
 
@@ -1908,27 +1897,6 @@ refusals to keep in step rather than two. `prepareImage` and `addRefusal` stay i
 that judged without recording, or recorded without preparing, is the bug this module exists to
 prevent. Nothing here owns a toast — each function **returns** the notice and the component that was
 pressed shows it, which is why the message names what the user chose and the session never sees it.
-
----
-
-### `persistence.ts`
-
-Where a session's work goes when it is saved: the occupancy service the archive was opened from
-([#333]).
-
-| Export | Description |
-|---|---|
-| `ServiceBinding` | `{ base, etag, create? }` — the archive on an occupancy service. `etag` `null` is a read-only copy, or with `create` one the service does not have yet ([#382]) |
-| `SaveOutcome` | `{ kind: 'served', binding }`, `{ kind: 'refused', binding, message }` or `{ kind: 'stale' }` |
-| `writeArchive(archive, binding)` | Writes, and reports how it went |
-
-It takes the **archive**, not its bytes: it writes the files that changed and never an archive, so a
-save costs no export, and an archive on a service would otherwise fetch every unread image for it.
-A binding with an `ETag` sends the changed files, the manifest and the deletes
-([`serviceArchive.ts`](#servicearchivets)). A binding with `create` sends the whole archive as one
-`PUT archive.r49`, and the binding returned carries its `ETag` and no `create`. A 412 comes back as
-`stale`, any other refusal as `refused`, and both leave the binding alone; a network failure throws.
-`rr-app` never saves a read-only binding.
 
 ---
 
