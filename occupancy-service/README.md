@@ -57,7 +57,7 @@ One log line at start names the classifier's engine and device, with the reason 
 
 Each of these refuses the process: it exits 1 with one line on stderr, with no `ffmpeg` started and no port left bound. A flag that argparse refuses, such as a malformed `--broker`, exits 2.
 
-- An archive that cannot be read, which is anything `r49.load` raises but for a path with nothing at it, including a manifest with no `id`. `control`'s timer per sensor reports the silence, and a restart policy picks up a repaired archive with no person restarting anything. A running service that loses its archive keeps its geometry. A railroad's archive that cannot be read is logged, and leaves the service with no archive.
+- An archive that cannot be read, which is anything `r49.load` raises but for a path with nothing at it, including a manifest with no `id` and an archive of format version 4. A version 4 archive is converted with r49's `scripts/convert-v4.py`. `control`'s timer per sensor reports the silence, and a restart policy picks up a repaired archive with no person restarting anything. A running service that loses its archive keeps its geometry. A railroad's archive that cannot be read is logged, and leaves the service with no archive.
 - A profile that raises `ProfileError`, and two active profiles that name different railroad topics.
 - An address that cannot be bound.
 
@@ -79,7 +79,7 @@ uv run live-check --save http://localhost:8000/live    # also rewrites manifest.
 
 ## L1
 
-`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest, and only the drift check reads an image. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s settings, and the engine, device and model, which default to `auto` and the [model in the image](#models). `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
+`occupancy_service.l1` turns the newest frame into L1. It reads the archive's manifest and sensors file, and only the drift check reads an image. An archive with no sensors file has no sensors. `L1Settings` holds the archive's path, the distance from a track past which a sensor has no track (0.3 G), the time until `scoring stalled` (`stalled_after`, 1 s), the [drift check](#drift)'s settings, and the engine, device and model, which default to `auto` and the [model in the image](#models). `CaptureSettings` holds the time until the camera is `lost` (`lost_after`, 1 s).
 
 The `openvino` engine needs the `openvino` extra (`uv sync --extra openvino`). The dev group holds it too, so the tests run it on the CPU. onnxruntime runs only on the CPU, and any other device reads `no model`.
 
@@ -150,7 +150,7 @@ While paused, no frame is decoded, scored, given to the detector or checked for 
 
 ## Drift
 
-`occupancy_service.drift` fits an alignment of each sampled frame to the archive's `images[0]`, the reference image: the homography that takes a point of the reference image to the same point of the layout in the frame. [L1](#l1) and [L0](#l0) judge each sensor through the newest alignment.
+`occupancy_service.drift` fits an alignment of each sampled frame to the archive's reference image, the image its manifest names in `reference`: the homography that takes a point of the reference image to the same point of the layout in the frame. [L1](#l1) and [L0](#l0) judge each sensor through the newest alignment.
 
 The fit:
 
@@ -179,13 +179,13 @@ The check takes the newest frame on its own thread, at once and then every inter
 | `unmeasured` | When |
 | :--- | :--- |
 | `no reading yet` | The check has not read a frame yet. |
-| `no first image` | The manifest has no images, or the archive does not hold the first. |
+| `no reference image` | The archive does not hold the reference image. |
 | `DPT unresolved` | The calibration gives no DPT. |
-| `check failed` | The first image or a frame does not decode, the first image is too small to hold a block, or the check raised. A failed first image stays so until a reload, and a failed frame until the next sample. |
+| `check failed` | The reference image or a frame does not decode, the reference image is too small to hold a block, or the check raised. A failed reference image stays so until a reload, and a failed frame until the next sample. |
 
-With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new `images[0]` and sensors. The last alignment, and any refusal, stands until the next reading, under the reload's DPT and so its tolerance, unless the reload leaves nothing to measure against.
+With any of these, L1 goes on as if the camera had not moved. A reload rebuilds the check, on the thread that samples, from the new reference image and sensors. The last alignment, and any refusal, stands until the next reading, under the reload's DPT and so its tolerance, unless the reload leaves nothing to measure against.
 
-The alignment error is in pixels of the first image and DPT is in `camera.resolution` pixels, so the two compare directly only when the first image is at `camera.resolution`.
+The alignment error is in pixels of the reference image and DPT is in `camera.resolution` pixels, so the two compare directly only when the reference image is at `camera.resolution`.
 
 ## HTTP
 
@@ -198,7 +198,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `GET /live/latest?patches=1` | Also one PNG part per sensor with a patch, encoded only then. |
 | `GET /live/latest?times=1` | Also `times`, the service delay of each frame scored in the last 2 s. |
 | `GET /live/events` | Every sensor's state, then each new state or reason, with a comment line every 15 s. |
-| `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from a zip or a folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
+| `GET /live/archive/<path>` | The file, through `rails49-r49`'s `image()`, from the archive's folder. What it reports absent, or a path with a segment that starts with a dot, is a 404. With no archive, `manifest.json` is a 404 with a [JSON body](LIVE.md#no-archive). |
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
 | `POST /live/row` | [The scores of a row of points along a track past a sensor](LIVE.md#post-baserow), on the newest frame, which is [saved](#scoring-a-row). |
 | `POST /live/delays/reset` | [Starts a new period](LIVE.md#post-basedelaysreset) of `delays`. The period is kept in memory only, so a restart starts one too. |
@@ -207,7 +207,7 @@ The alignment error is in pixels of the first image and DPT is in `camera.resolu
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
 | `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |
 
-`PUT` and `DELETE` under `/live/archive/` [save back to a folder archive](LIVE.md#saving). `occupancy_service.archive_writer` does the writing, because `rails49-r49` only reads: each file goes to a dot-named temp file in its folder, is flushed to disk, then renamed. A saved manifest reloads the `L1Loop`. `PUT /live/archive.r49` [creates the archive](LIVE.md#creating-an-archive) at `--archive`'s path, the loaded railroad's name in place of `{railroad}`, where nothing is: `ArchiveCreator` writes the zip to a dot-named temp file, unpacks it into a dot-named folder beside that path, and renames the folder to it. The `L1Loop` then opens it. `occupancy_service.origin` holds a copy of `is_own_page` from `control`, with the code unchanged, and a change there is copied here by hand.
+`PUT` and `DELETE` under `/live/archive/` [save back to a folder archive](LIVE.md#saving). `occupancy_service.archive_writer` does the writing, because `rails49-r49` only reads: each file goes to a dot-named temp file in its folder, is flushed to disk, then renamed. A saved manifest, and a saved or deleted `sensors.json`, reloads the `L1Loop`. A label file and `sensors.json` are parsed with `rails49-r49` before they go in place. `PUT /live/archive.r49` [creates the archive](LIVE.md#creating-an-archive) at `--archive`'s path, the loaded railroad's name in place of `{railroad}`, where nothing is: `ArchiveCreator` writes the zip to a dot-named temp file, unpacks it with Python's `zipfile` into a dot-named folder beside that path, loads that folder with `rails49-r49`, and renames the folder to it. The `L1Loop` then opens it. `occupancy_service.origin` holds a copy of `is_own_page` from `control`, with the code unchanged, and a change there is copied here by hand.
 
 `latest`, `events` and `manifest.json` are `no-store`. `frame_id` holds a token for this run of the service, and readers treat it as opaque.
 
@@ -430,11 +430,7 @@ The service is passed `--archive=/archives/{railroad}.r49`, so it opens the arch
 
 The service runs the `occupancy` and `control` profiles, pauses while control's track power is off, with OpenVINO on the GPU when the GPU is there, and on the CPU otherwise. It restarts unless stopped, so an archive that could not be read is picked up again once it is repaired. The host's `/dev` is mounted, with video devices and the GPU allowed, so a camera that is unplugged and plugged back in appears with no restart.
 
-The page can save only to an archive that is a folder named `*.r49`. A zip is served, and refuses saves. To make a folder from a zip:
-
-```sh
-mv layout.r49 layout.zip && unzip layout.zip -d layout.r49
-```
+An archive is a folder named `*.r49`, of r49's format version 5. A box's archive of version 4 is converted with r49's `scripts/convert-v4.py`, which keeps its sensors.
 
 The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
 
@@ -442,7 +438,7 @@ The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSI
 
 The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 
-With no camera at `OCCUPANCY_CAMERA`, the service keeps running: `latest` has `camera` `lost`, and every sensor reads `no frames`. `deploy/check.r49` is a small archive, with two sensors and no images, that the installation release's check starts the service with, with no camera.
+With no camera at `OCCUPANCY_CAMERA`, the service keeps running: `latest` has `camera` `lost`, and every sensor reads `no frames`. `deploy/check.r49` is a small archive, with two sensors and a plain grey reference image, that the installation release's check starts the service with, with no camera.
 
 Two steps belong to the box and are not code here:
 
@@ -535,7 +531,7 @@ uv run python bench/alignment.py http://box:8000/live --save frames/still
 uv run python bench/alignment.py frames/still --block-size 64 128 --min-blocks 8 16 --tolerance-g 0.1 0.25
 ```
 
-It takes a frame about every second for 30 s through `GET <base>/latest`, with the archive's manifest for the sensors and DPT, or reads a folder that `--save` wrote. The camera must stay still meanwhile. The first frame is the reference. Each later frame is moved by known homographies, a slide, a pan, a tilt, a roll and a mix of them, each moving the frame's farthest corner by 0.5, 1 and 2 G (`--gauges`), and lit four ways: unchanged, dimmed, brightened and lit from one side (`--lights`). A turn is taken about the frame's centre, with the focal length of a lens with an 86° diagonal field of view (`--fov`). Frames are cut down by a margin that covers the largest move, so no moved frame has an empty edge. Run it once with a train running and once without, saving each. A frame moved by a homography is moved by exactly one, so the bench does not measure what the lens's distortion adds.
+It takes a frame about every second for 30 s through `GET <base>/latest`, with the archive's manifest for the DPT and its sensors file for the sensors, or reads a folder that `--save` wrote. The camera must stay still meanwhile. The first frame is the reference. Each later frame is moved by known homographies, a slide, a pan, a tilt, a roll and a mix of them, each moving the frame's farthest corner by 0.5, 1 and 2 G (`--gauges`), and lit four ways: unchanged, dimmed, brightened and lit from one side (`--lights`). A turn is taken about the frame's centre, with the focal length of a lens with an 86° diagonal field of view (`--fov`). Frames are cut down by a margin that covers the largest move, so no moved frame has an empty edge. Run it once with a train running and once without, saving each. A frame moved by a homography is moved by exactly one, so the bench does not measure what the lens's distortion adds.
 
 Each of `--working-width`, `--block-size`, `--min-blocks` and `--tolerance-g` takes one or more values, and every combination is run. For each, it prints a row per move, a row per light, and one for all fits: the fits that failed, those past the tolerance, the error at the reference's corners and at the sensors, and the alignment error, each in gauges as median and largest, the usable and kept blocks as least and median, and the time per fit. `--csv` writes every fit.
 

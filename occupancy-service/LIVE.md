@@ -174,7 +174,7 @@ A frame's span runs from the start of its wait, as [Timings](#timings) defines i
 | `class` | non-empty string | What the detector says the car is. |
 | `confidence` | number from 0 to 1 | How sure the detector is. |
 
-Positions and sizes are in reference pixels, the pixels of the archive's `images[0]` (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no L0: no detector, no archive, or no run since the archive was loaded or the camera came back. `l0` says nothing of whether L1 counts it: whether and how the service combines L0 with its classifier is in its [README](README.md#l0).
+Positions and sizes are in reference pixels, the pixels of the archive's reference image (see [Drift](#drift)), so a detection and a sensor are in the same pixels whatever the camera did. The detector finds a car in frame pixels, as its SPEC states. Its centre then goes through the inverse of the newest alignment, its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels. An absent `l0` means there is no L0: no detector, no archive, or no run since the archive was loaded or the camera came back. `l0` says nothing of whether L1 counts it: whether and how the service combines L0 with its classifier is in its [README](README.md#l0).
 
 #### L1 cases
 
@@ -287,7 +287,7 @@ The JSON part with no frame in about 1 s:
 
 ### Drift
 
-`drift` says how the camera has moved since the archive's `images[0]`, the reference image, as an [alignment](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md): the homography that takes a point of the reference image to the same point of the layout in a frame. Every pixel value is in pixels of the reference image. `drift` has one of three forms.
+`drift` says how the camera has moved since the archive's reference image, the image its manifest names in `reference`, as an [alignment](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md): the homography that takes a point of the reference image to the same point of the layout in a frame. Every pixel value is in pixels of the reference image. `drift` has one of three forms.
 
 An alignment:
 
@@ -339,7 +339,7 @@ data: {"sensor": "C3.B", "state": "unknown", "reason": "no frames"}
 
 ## `<base>/archive/`
 
-Serves the archive in the URL form of rails49/r49#60: `<base>/archive/manifest.json` and `<base>/archive/<filename>`. `manifest.json` has the content type `application/json`.
+Serves the archive, a folder of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) version 5: `<base>/archive/manifest.json`, and each other file at `<base>/archive/<path>`, its path from the archive's root. The sensors are in `<base>/archive/sensors.json`, and an archive with no sensors file has no sensors. `manifest.json` has the content type `application/json`.
 
 ### No archive
 
@@ -357,7 +357,7 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` answe
 
 Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`. A `POST` to a path the service does not offer answers 404.
 
-The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the frame's size. Each of its pixels, stretched onto the reference image, goes through the alignment to a point of the frame, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no first image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
+The service fits a new [alignment](#drift) of the frame to the reference image, and answers 200 with a JPEG of the frame's size. Each of its pixels, stretched onto the reference image, goes through the alignment to a point of the frame, read bilinearly. A pixel the frame does not cover is black. With nothing to measure against, the answer is 200 with the body unchanged: with [no archive](#no-archive), no reference image, an unresolved DPT, or the drift check turned off. L1 then goes on as if the camera had not moved.
 
 It changes nothing on the service, so a service that does not offer [saving](#saving) answers it too.
 
@@ -451,9 +451,9 @@ It is not required, and [`live-check`](#conformance) does not test it.
 
 Saving back to the archive is optional. A service offers it when the archive is a folder it can write to. `GET <base>/archive/manifest.json` then carries a strong `ETag`: the SHA-256 of the file's bytes, in hex, in double quotes.
 
-With no `ETag`, as with a zip or a read-only folder, `PUT` and `DELETE` answer 405 with `Allow: GET`.
+With no `ETag`, as with a read-only folder, `PUT` and `DELETE` answer 405 with `Allow: GET`.
 
-A page writes the images, then the manifest, then deletes the images it removed. It sends the `ETag` it read in `If-Match` each time, and takes the new one from the manifest's answer.
+A page writes the images, their label files and the sensors file, then the manifest, then deletes the files it removed. It sends the `ETag` it read in `If-Match` each time, and takes the new one from the manifest's answer.
 
 ### Every write
 
@@ -471,22 +471,22 @@ Under `<base>/archive/<path>`, checked in this order:
 
 | Route | Answer |
 | :--- | :--- |
-| `PUT <filename>` | 204. Stores the image, creating folders as needed, and replaces a file already there. 409 if a folder is at that name, or a file on the way to it. |
+| `PUT <path>` | 204. Stores an image, a label file or `sensors.json`, creating folders as needed, and replaces a file already there. At the archive's root only the reference image, its label file and `sensors.json` go: any other name there is 409. Every other image and its label file go under `images/`. 409 if a folder is at that name, or a file on the way to it. A label file, any name ending in `.json`, or `sensors.json` is 422 with the rule in a JSON `error` field when `parse_label_file` or `parse_sensors_file` refuses it. |
 | `PUT manifest.json` | 204 with the new `ETag`. 422 with the rule in a JSON `error` field if it is refused, as below. |
-| `DELETE <filename>` | 204. 409 if the manifest still names the file, or the name is `manifest.json`. 404 if there is no such file. |
+| `DELETE <path>` | 204. 409 for `manifest.json` and for the reference image. 404 if there is no such file. |
 
 | `error` | A manifest is refused because |
 | :--- | :--- |
 | A rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) | `parse_manifest` refuses it, under that rule. |
-| `images/missing` | It names an image that is absent. |
+| `images/missing` | Its `reference` names an image that is absent. |
 | `manifest/id` | It changes the archive's `id`. |
 
 ### After a save
 
 - Of two saves from one copy, one succeeds and the other gets 412.
-- A failed write leaves the old file in place. A crash or a refused save may leave an image no manifest names, which a reader reports as an orphan, and which does no harm.
-- The next frame scored uses the new manifest. A sensor that stays gets no `unknown` from the save.
-- `events` clients are closed at the first result under the new manifest. A reader treats a connect as the full list of sensors.
+- A failed write leaves the old file in place. A crash or a refused save may leave a file a reader reports as an orphan, which does no harm.
+- The next frame scored uses the new manifest, or the new or deleted `sensors.json`. A sensor that stays gets no `unknown` from the save.
+- `events` clients are closed at the first result under the new manifest or sensors file. A reader treats a connect as the full list of sensors.
 - The service does not watch the folder. A hand edit takes effect at restart, and a page holding the earlier copy is refused.
 
 ### Creating an archive
@@ -503,7 +503,7 @@ Checked in this order:
 | 409 | The archive's path depends on the loaded railroad, and none is loaded. |
 | 412 | An archive exists. |
 | 411 | There is no `Content-Length`. |
-| 422 | The zip is refused, with the rule in a JSON `error` field: a rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) that `rails49-r49` applies when it loads the zip, or `images/missing`. An archive of a newer format is refused under its rule. |
+| 422 | The zip is refused, with the rule in a JSON `error` field: `archive/empty` for an empty body, `archive/not-zip` for a body that is no zip, a rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) that `rails49-r49` applies when it loads the unpacked folder, or `images/missing`. An archive of another format version is refused under its rule. |
 
 204 carries the new manifest's `ETag`, as `GET manifest.json` gives it, for the page's next save to send in `If-Match`.
 
@@ -517,7 +517,7 @@ One command checks a running implementation against this document:
 uvx --from git+https://github.com/rails49/occupancy-service live-check <base>
 ```
 
-It exits non-zero and names each broken rule. It accepts an implementation that omits every optional field, and checks an optional field's shape when present. If it cannot read the manifest it stops there, because the other rules need it. With [no archive](#no-archive) it checks the rest with no sensors, and `--save` checks only the create.
+It exits non-zero and names each broken rule. It accepts an implementation that omits every optional field, and checks an optional field's shape when present. If it cannot read the manifest or the sensors file it stops there, because the other rules need it. With [no archive](#no-archive) it checks the rest with no sensors, and `--save` checks only the create.
 
 With `--save` it also checks saving: 428, 412, 403 and 422, and that a rewrite of the same bytes succeeds. With no `ETag` it checks for 405. It tries each of these on `manifest.json`, so run it with care on an archive that matters: a service that wrongly accepts the refused manifest has it overwritten, and then put back. It checks creating with a body that is no zip, for 428 and 403. Over the archive it read, it checks for 412. With no archive, it checks for 422, or for 409 when the answer has `"railroad": null`. A service that answers 405 with `Allow: GET` does not offer creating. A service that wrongly accepts that body has it as its archive. Without the flag it writes nothing.
 
@@ -526,10 +526,11 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | Rule | Broken by |
 | :--- | :--- |
 | `http/unreachable` | A required URL does not answer. |
-| `archive/status` | `manifest.json` answers neither 200 nor [no archive](#no-archive)'s 404. |
+| `archive/status` | `manifest.json` answers neither 200 nor [no archive](#no-archive)'s 404, or `sensors.json` neither 200 nor 404. |
 | `archive/none` | A 404 with `archive/none` has a `railroad` that is neither a non-empty string nor `null`. |
 | `archive/content-type` | `manifest.json` is not `application/json`. |
 | `archive/manifest` | The published `rails49-r49` refuses `manifest.json`. |
+| `archive/sensors` | The published `rails49-r49` refuses `sensors.json`. |
 | `latest/status` | `latest` does not answer 200. |
 | `latest/content-type` | The answer is not `multipart/form-data` with a boundary. |
 | `latest/multipart` | The body has no closing delimiter. |
