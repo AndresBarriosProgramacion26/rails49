@@ -957,6 +957,42 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   opened again, and the counts are made again. On a 409 the list names the files the service gives
   as not yet sent, and the copy stays at its commit. Any other refusal is a toast.
 
+## Review shows the statistics table (#464)
+
+A person who improves the classifier sees where it fails: by pose, by track, by DPT, by car class
+and by distance from a car's end. `statisticsTable.ts` computes the table and holds no DOM.
+`rr-statistics-table` shows its rows as given and counts nothing itself. `rr-app` puts it in
+`rr-corpus-list`, under the archives.
+
+* Each switch to Review, and each recount of the list, reads `GET <base>/corpus/statistics`
+  (`readCorpusStatistics`; occupancy-service's `LIVE.md` § `GET <base>/corpus/statistics`): each
+  archive's DPT, the hash of its reference image and its checked points. With the corpus list and
+  the scored-positions file the service serves, that is all the table needs; it opens no archive. A
+  service that does not answer it is logged, and the table is left out.
+* A position is a column entry of the scored-positions file (`../docs/SYSTEM.md` § The
+  scored-positions file). Its archive is found by `id` in the corpus list, and a position of an
+  archive the copy does not hold is in no row. A false clear is a position labeled occupied that
+  scores below the file's threshold; a false occupied one labeled clear that scores at or above it.
+  Every row of positions gives the positions labeled occupied and clear, the false clears and the
+  false occupieds, so a rate can be read from it.
+* A position counts whatever its findings: one a checked point covers counts, and so does one of an
+  archive that is not open.
+* The rows, each group in order:
+  * **Pose.** Archives that share a reference image (`reference_sha256`) are one pose, named by
+    their paths. An archive with no reference image is a pose by itself.
+  * **Track.** Per track of a pose, by the track's index in the layout.
+  * **DPT.** By the archive's DPT in steps of one pixel, `16–17 px`, then `No DPT`.
+  * **Car class.** By the class of the nearest car on the position's track (`car_class`), in
+    alphabetical order.
+  * **Distance from the car's end.** By `end_g` in half-gauge steps, `0.0–0.5 g`, `0.5–1.0 g`, and
+    on. A step holds its lower end. A false clear in a step lies under a car, and a false occupied
+    outside one, since `occupied` says which side of the end the position is on.
+  * **Checked points by reason.** Every checked point of the copy, by reason: r49's
+    `CHECKED_REASONS` in its order, any other reason alphabetically, then `No reason` for those
+    with none.
+* A position whose track holds no car (`end_g` and `car_class` `null`) is in no car class row and
+  in no distance row. With no scored-positions file, only the checked points are counted.
+
 ## The editor steps through a findings file (#439)
 
 A person who reviews steps through the findings of a run's predictions file, its scored-positions
