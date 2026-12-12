@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { convexIntersectionArea, polygonArea, polygonIoU } from '../src/overlap.ts';
+import { convexIntersectionArea, polygonArea } from '../src/overlap.ts';
 
 // Moved down from occupancy's `ui/tests/diagnostics.test.ts` with the arithmetic itself
 // (rails49/occupancy#107), when the decode became a second consumer.
@@ -53,18 +53,5 @@ describe('convexIntersectionArea', () => {
     // suppression would eat a car out of every consist.
     const abutting = square.map(p => ({ x: p.x + 10, y: p.y }));
     expect(convexIntersectionArea(square, abutting)).toBeCloseTo(0, 9);
-  });
-});
-
-describe('polygonIoU', () => {
-  it('scores 1 for identical and 0 for disjoint', () => {
-    expect(polygonIoU(square, square)).toBeCloseTo(1, 9);
-    expect(polygonIoU(square, square.map(p => ({ x: p.x + 50, y: p.y })))).toBe(0);
-  });
-
-  it('halves as the overlap halves', () => {
-    // Two equal squares sharing half their area: intersection 50, union 150.
-    const shifted = square.map(p => ({ x: p.x + 5, y: p.y }));
-    expect(polygonIoU(square, shifted)).toBeCloseTo(50 / 150, 9);
   });
 });

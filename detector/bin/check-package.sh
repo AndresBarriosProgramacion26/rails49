@@ -27,24 +27,24 @@ const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
 const files = fs.readFileSync(listFile, 'utf8').split('\n').filter(Boolean);
 const fail = (message) => { console.error(`❌ ${message}`); process.exit(1); };
 
-if (!manifest.peerDependencies?.['onnxruntime-web']) fail('onnxruntime-web is not a peer dependency');
-if (manifest.dependencies?.['onnxruntime-web']) fail('onnxruntime-web is a dependency, not only a peer');
-
-if (manifest.exports['./model']) fail('the package has a ./model entry');
+if (Object.keys(manifest.exports).join() !== '.') fail(`the package has entries besides its root: ${Object.keys(manifest.exports).join(', ')}`);
+const deps = { ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
+const runtimes = Object.keys(deps).filter((name) => name.startsWith('onnxruntime'));
+if (runtimes.length) fail(`the package depends on ${runtimes.join(', ')}`);
 const weights = files.filter((f) => /\.(ort|onnx|pt)$/.test(f));
 if (weights.length) fail(`the package holds a model: ${weights.join(', ')}`);
-console.log('✅ the package holds no model and no ./model entry');
+const dir = require('node:path').dirname(manifestFile);
+const ortCode = files
+  .filter((f) => f.endsWith('.js'))
+  .filter((f) => fs.readFileSync(require('node:path').join(dir, '..', f), 'utf8').includes('onnxruntime'));
+if (ortCode.length) fail(`the package imports an ONNX runtime: ${ortCode.join(', ')}`);
+console.log('✅ the package holds no model, no ONNX runtime code and no entry besides its root');
 JS
 
-# Installed alone, without its peer: the root entry must load with no
-# onnxruntime-web present.
+# Installed alone, the root entry loads.
 clean="$work/clean"
 mkdir "$clean"
 echo '{"private": true}' > "$clean/package.json"
-pnpm --dir "$clean" add --config.auto-install-peers=false --prefer-offline "$tarball" >/dev/null
-if (cd "$clean/node_modules/@rails49/detector" && node -e "require.resolve('onnxruntime-web')" 2>/dev/null); then
-  echo "❌ onnxruntime-web resolves beside the package; the root-entry check would prove nothing" >&2
-  exit 1
-fi
+pnpm --dir "$clean" add --prefer-offline "$tarball" >/dev/null
 (cd "$clean" && node --input-type=module -e "const d = await import('@rails49/detector'); if (typeof d.carWidthPx !== 'function') process.exit(1);")
-echo "✅ the root entry loads without onnxruntime-web"
+echo "✅ the root entry loads"

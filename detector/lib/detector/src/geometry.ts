@@ -1,21 +1,10 @@
 import { STANDARD_GAUGE, STANDARD_WIDTH } from './generated.ts';
 import type { CarLabel, Point } from '@rails49/r49';
-import type { Detection, Frame } from './types.ts';
+import type { Frame } from './types.ts';
 
 /**
- * Car boxes, from both ends: an authored span becomes a training label
- * (`spanToPolygon`), and a detected pose becomes drawable corners
- * (`boxCorners`). They are the same rectangle construction run in opposite
- * directions, so they share one internal core — a chord plus a half-width
- * normal — and one winding rule.
- *
- * This lives in the detector package rather than in `dataset` because both
- * consumers of the width constant are on this side of the line: L1 replaces a
- * predicted width with `carWidthPx`, and the UI's archive diagnostics draw
- * ground truth beside detections in the same frame. Leaving it in `dataset`
- * would put the constant that biases boxes toward `occupied` in two packages
- * with nothing checking that they agree — and `dataset/src/yolo_rules.ts` imports
- * `node:crypto` at module top, so the browser could not have reached it.
+ * Car boxes: an authored span becomes a training label (`spanToPolygon`), a
+ * chord plus a half-width normal, wound around the perimeter.
  */
 
 /** Pixel width of a car, from the resolution it was photographed at.
@@ -69,9 +58,6 @@ function offsetCorners(p0: Point, p1: Point, unit: Point, widthPx: number): Poin
  * into a quad, which training re-fits to the tightest enclosing rotated rect;
  * the caller is told how many corners moved so it is never silent.
  *
- * Normalizing and clamping are the *exporter's* concerns and stay here rather
- * than in the shared core: a detection drawn over a video is neither.
- *
  * @throws If the chord has zero length. Two coincident points name no
  *         orientation, so there is no box to derive — a malformed label, not a
  *         degenerate case to paper over with a default.
@@ -112,29 +98,4 @@ export function spanCorners(label: Pick<CarLabel, 'id' | 'p0' | 'p1'>, widthPx: 
   }
 
   return offsetCorners(label.p0, label.p1, { x: dx / length, y: dy / length }, widthPx);
-}
-
-/**
- * A detection's four corners, in the frame the detection is reported in and in
- * the same winding as `spanToPolygon`.
- *
- * Exported although it is derivable from the `Detection` fields, because
- * "derivable" is exactly how the width constant came to exist in two packages:
- * both the live view and the diagnostics need corners to draw, and a second
- * hand-rolled corner formula is a second winding rule to get wrong. Uses the
- * detection's **raw** width — L1's normalization is L1's, and a drawn box
- * should be what the model said.
- */
-export function boxCorners(detection: Detection): readonly Point[] {
-  const ux = Math.cos(detection.angle);
-  const uy = Math.sin(detection.angle);
-  const hx = (ux * detection.length) / 2;
-  const hy = (uy * detection.length) / 2;
-
-  return offsetCorners(
-    { x: detection.centre.x - hx, y: detection.centre.y - hy },
-    { x: detection.centre.x + hx, y: detection.centre.y + hy },
-    { x: ux, y: uy },
-    detection.width
-  );
 }

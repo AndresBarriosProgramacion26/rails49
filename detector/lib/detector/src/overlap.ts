@@ -1,12 +1,8 @@
 /**
  * How much two oriented boxes share.
  *
- * Its own module, importing nothing: this is plane geometry over convex
- * quadrilaterals, and both callers want it for different reasons — the decode
- * suppresses duplicates with it (rails49/occupancy#107), and the UI's archive diagnostics
- * match predictions to labels with it. It moved down here from
- * occupancy's `ui/src/diagnostics.ts` when the second caller appeared, which is the bar
- * this package's interface note sets for promoting anything.
+ * Plane geometry over convex quadrilaterals. The export tests with it whether
+ * a car reaches into a tile.
  */
 
 import type { Point } from '@rails49/r49';
@@ -26,14 +22,13 @@ export function polygonArea(polygon: readonly Point[]): number {
  * Area shared by two **convex** polygons, by Sutherland–Hodgman clipping.
  *
  * Convexity is what makes this correct, and it is not an assumption to relax:
- * every input here is a rectangle by construction — `boxCorners` and the UI's
- * `carCorners` both walk a perimeter rather than pairing ends, so neither can
- * produce the bowtie that would break it.
+ * every input here is a rectangle by construction. `spanCorners` walks a
+ * perimeter rather than pairing ends, so it cannot produce the bowtie that
+ * would break it.
  *
- * Winding is **normalized before clipping rather than assumed**. The two corner
- * builders derive their normals from spans that may run in opposite directions,
- * so a shared winding cannot be relied on — and a mismatched pair clips to
- * nothing, which reads as two boxes that do not overlap at all.
+ * Winding is normalized before clipping rather than assumed. A span may run in
+ * either direction, so a shared winding cannot be relied on, and a mismatched
+ * pair clips to nothing, which reads as two boxes that do not overlap at all.
  */
 export function convexIntersectionArea(a: readonly Point[], b: readonly Point[]): number {
   let output = counterClockwise(a);
@@ -61,14 +56,6 @@ export function convexIntersectionArea(a: readonly Point[], b: readonly Point[])
   }
 
   return output.length < 3 ? 0 : polygonArea(output);
-}
-
-/** Intersection over union of two convex polygons. */
-export function polygonIoU(a: readonly Point[], b: readonly Point[]): number {
-  const intersection = convexIntersectionArea(a, b);
-  if (intersection === 0) return 0;
-  const union = polygonArea(a) + polygonArea(b) - intersection;
-  return union <= 0 ? 0 : intersection / union;
 }
 
 /** Positive when `p` is left of the directed edge `a → b`. */
