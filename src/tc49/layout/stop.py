@@ -29,3 +29,12 @@ def target(block: float, train: float) -> float:
     ÷ 2, which puts the train's middle at the block's (GLOSSARY.md, **Stop
     position**)."""
     return (block + train) / 2.0
+
+
+def from_clear(train: float, ran: float, cleared: float) -> float:
+    """How far past the entry sensor the front of a train `train` long is
+    at the entry sensor's `clear` that stands in a centered stop (#1688),
+    the count saying `ran` now and `cleared` at the first report of that
+    `clear`: `train` + `ran` − `cleared`. The sensor is taken as a point, so
+    the tail was at it at that report, and the front `train` past it."""
+    return train + ran - cleared

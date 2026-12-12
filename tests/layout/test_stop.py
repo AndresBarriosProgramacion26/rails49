@@ -8,7 +8,7 @@ per second are 26.042 and 78.125 mm/s².
 
 import pytest
 
-from tc49.layout.stop import meeting, slowing, target
+from tc49.layout.stop import from_clear, meeting, slowing, target
 
 C = 17.361
 THIRTY = 52.083
@@ -59,3 +59,12 @@ def test_the_rate_that_stops_80_in_200_mm_is_28_km_h_per_second() -> None:
     """138.889² ÷ 400 = 48.23 mm/s², and 48.23 ÷ 1.7361 = 27.8 km/h per
     second."""
     assert meeting(EIGHTY, 0.0, 200.0) == pytest.approx(48.23, abs=0.01)
+
+
+# -- the entry sensor's clear (#1688) ------------------------------------------
+
+
+def test_a_200_mm_train_cleared_at_300_mm_that_ran_52_mm_since_is_252_mm_in() -> None:
+    """The count said 300 mm at the `clear`'s first report and 352 mm now:
+    200 + 52."""
+    assert from_clear(200.0, 352.0, 300.0) == 252.0
