@@ -249,15 +249,23 @@ export class EditSession {
   private _saved: SavedLayout | null;
   /** Whether a save of this session gave the archive a new id. */
   private _newArchive = false;
+  /** Whether a save keeps the id whatever changed, as on a corpus archive (#463). */
+  private readonly _keepId: boolean;
 
   /**
    * A session on `archive`. `saved` is false for a fresh archive the first
    * save creates on the service. `newArchive` is true for an archive a new
    * reference image just started (#461), so Setup says so from the start.
+   * `keepId` is true for a corpus archive, whose layout is corrected under
+   * the same id (#463).
    */
   constructor(
     archive: R49Archive,
-    { saved = true, newArchive = false }: { saved?: boolean; newArchive?: boolean } = {}
+    {
+      saved = true,
+      newArchive = false,
+      keepId = false,
+    }: { saved?: boolean; newArchive?: boolean; keepId?: boolean } = {}
   ) {
     this.archive = archive;
     this.history.attach(archive);
@@ -265,18 +273,20 @@ export class EditSession {
     this._rulerHeight = archive.getManifest().layout.calibration.reference_height_mm ?? 0;
     this._saved = saved ? savedLayout(archive.getManifest()) : null;
     this._newArchive = newArchive;
+    this._keepId = keepId;
   }
 
   /**
    * Readies the manifest for a save, and returns what goes. An archive id
    * names one layout, so where the layout changed since the last save and the
    * id is still the one that save sent, the manifest gets a new id first. It is
-   * not an edit, and undo does not take it back.
+   * not an edit, and undo does not take it back. A session with `keepId` never
+   * mints one.
    */
   prepareSave(): SavedLayout {
     const manifest = this.archive.getManifest();
     const now = savedLayout(manifest);
-    if (this._saved && now.id === this._saved.id && now.layout !== this._saved.layout) {
+    if (!this._keepId && this._saved && now.id === this._saved.id && now.layout !== this._saved.layout) {
       manifest.id = make_id();
       return { ...now, id: manifest.id };
     }

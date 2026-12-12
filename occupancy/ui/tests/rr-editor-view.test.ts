@@ -184,6 +184,18 @@ describe('rr-editor-view', () => {
       expect(el.shadowRoot!.querySelector('.complete-bar')).to.exist;
     });
 
+    it('offers adding from files and no capture in Label on a corpus archive (#463)', async () => {
+      const el = await render(archive, 'label');
+      el.capturable = false;
+      await el.updateComplete;
+      await bar(el)!.updateComplete;
+
+      expect(bar(el)!.capturable).toBe(false);
+      const buttons = [...bar(el)!.shadowRoot!.querySelectorAll('.add-btn')];
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].querySelector('sl-icon')!.getAttribute('name')).toBe('folder-plus');
+    });
+
     it('shows every image in Review, with no add and no completeness control', async () => {
       const el = await render(archive, 'review');
 

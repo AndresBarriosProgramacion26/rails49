@@ -1,13 +1,14 @@
-import fs from 'fs';
 import { Blob as NodeBlob } from 'node:buffer';
-import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
 import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
 import { archiveOf as fixtureArchive } from './archiveFixture.js';
-import { jsonBytes, serveArchive, textOf, type StandIn } from './serviceStandIn.js';
+import { jsonBytes, serveArchive, textOf, type CorpusOptions, type StandIn } from './serviceStandIn.js';
+import { CLASSIFIER_TAG, COMMIT, DETECTOR_TAG, MAIN_COMMIT, corpusOptions } from './corpusFixture.js';
+import type { RRCorpusList } from '../src/rr-corpus-list.js';
+import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
 import { NEW_ARCHIVE_MESSAGE } from '../src/editSession.js';
 import type { EditHistory } from '../src/history.js';
@@ -58,10 +59,10 @@ describe('rr-app', () => {
     expect(el).to.be.instanceOf(RRApp);
   });
 
-  it("holds Setup, Label, Review and Live in the rail's view group (#448, #458)", async () => {
+  it("holds Setup, Label and Live in the rail's view group before any findings file is served (#448, #458, #463)", async () => {
     const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
     const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
-    expect(views.map(view => view.label)).toEqual(['Setup', 'Label', 'Review', 'Live']);
+    expect(views.map(view => view.label)).toEqual(['Setup', 'Label', 'Live']);
   });
 
   it('keeps a toast inside the app, so removing the app removes it (#376)', async () => {
@@ -95,113 +96,6 @@ describe('rr-app', () => {
       'exclamation-triangle',
       Infinity
     );
-  });
-
-  describe("the rail's Review group (#439, #440)", () => {
-    const examples = path.resolve(__dirname, '../../docs/findings');
-    const example = (name: string) => fs.readFileSync(path.join(examples, name), 'utf8');
-
-    /**
-     * Presses the command `id` and picks a file holding `text`, or one whose
-     * read fails with the error given: the click on the file input is
-     * intercepted, and the file put on it.
-     */
-    async function pick(el: RRApp, id: string, text: string | Error) {
-      const inputs: HTMLInputElement[] = [];
-      const click = vi
-        .spyOn(HTMLInputElement.prototype, 'click')
-        .mockImplementation(function (this: HTMLInputElement) {
-          inputs.push(this);
-        });
-      pressCommand(el.renderRoot.querySelector<LookCommand>(`#${id}`)!);
-      click.mockRestore();
-      // jsdom's `File` may lack `text`, which is how the app reads it.
-      const file = new File([], 'findings.json', { type: 'application/json' });
-      Object.defineProperty(file, 'text', {
-        value: async () => {
-          if (text instanceof Error) throw text;
-          return text;
-        },
-      });
-      Object.defineProperty(inputs[0], 'files', { value: [file], configurable: true });
-      inputs[0].dispatchEvent(new Event('change'));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      await el.updateComplete;
-    }
-
-    async function mountedEditor() {
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as any)._viewMode = 'review';
-      (el as any)._open(archive);
-      await el.updateComplete;
-      return { el, editor: () => el.renderRoot.querySelector('rr-editor-view')! };
-    }
-
-    it('passes the predictions file and the scored-positions file picked down to the editor', async () => {
-      const { el, editor } = await mountedEditor();
-
-      await pick(el, 'findings-open', example('predictions.json'));
-      await pick(el, 'scored-positions-open', example('scored-positions.json'));
-
-      expect(editor().findingsFiles.predictions?.confidenceThreshold).toBe(0.25);
-      expect(editor().findingsFiles.scoredPositions?.threshold).toBe(0.42);
-      expect(editor().findingsRefusal).toBeNull();
-    });
-
-    it("closes a refused file's model with the reader's error, and keeps the other's", async () => {
-      const { el, editor } = await mountedEditor();
-      await pick(el, 'findings-open', example('predictions.json'));
-      await pick(el, 'scored-positions-open', example('scored-positions.json'));
-
-      await pick(el, 'scored-positions-open', example('predictions.json'));
-
-      expect(editor().findingsFiles.predictions).not.toBeNull();
-      expect(editor().findingsFiles.scoredPositions).toBeNull();
-      expect(editor().findingsRefusal).toBe(
-        'The scored-positions file was not opened: the scored-positions file states format ' +
-          '"predictions-1", but the editor reads format "scored-positions-2"'
-      );
-    });
-
-    it('picks the file with an input that is in the document', async () => {
-      const { el } = await mountedEditor();
-      const clicked: HTMLInputElement[] = [];
-      const click = vi
-        .spyOn(HTMLInputElement.prototype, 'click')
-        .mockImplementation(function (this: HTMLInputElement) {
-          clicked.push(this);
-        });
-
-      pressCommand(el.renderRoot.querySelector<LookCommand>('#findings-open')!);
-      click.mockRestore();
-
-      expect(clicked).toHaveLength(1);
-      expect(clicked[0].isConnected).toBe(true);
-    });
-
-    it('gives a file that cannot be read as a refusal', async () => {
-      const { el, editor } = await mountedEditor();
-
-      await pick(el, 'findings-open', new Error('The file could not be read'));
-
-      expect(editor().findingsFiles.predictions).toBeNull();
-      expect(editor().findingsRefusal).toBe(
-        'The predictions file was not opened: The file could not be read'
-      );
-    });
-
-    it('closes the files on a switch to another view', async () => {
-      const { el, editor } = await mountedEditor();
-      await pick(el, 'findings-open', example('predictions.json'));
-      const rail = el.shadowRoot!.querySelector('look-rail')!;
-
-      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'live' } }));
-      await el.updateComplete;
-      rail.dispatchEvent(new CustomEvent('look-view', { detail: { name: 'review' } }));
-      await el.updateComplete;
-
-      expect(editor().findingsFiles).toEqual({ predictions: null, scoredPositions: null });
-    });
   });
 
   describe('toasts show their message as text (#264)', () => {
@@ -510,6 +404,12 @@ describe('rr-app', () => {
       servedImages = [];
     });
 
+    /** The copy of the corpus the service keeps, or none (#463). */
+    let corpus: CorpusOptions | undefined;
+    beforeEach(() => {
+      corpus = undefined;
+    });
+
     /** Every request the page made, as `<METHOD> <path>`, in order. */
     let seen: string[];
     /** The service's archive routes, as `LIVE.md` gives them. */
@@ -545,7 +445,7 @@ describe('rr-app', () => {
       railroad?: string
     ) {
       seen = [];
-      standIn = serveArchive(files, railroad === undefined ? {} : { railroad });
+      standIn = serveArchive(files, { ...(railroad === undefined ? {} : { railroad }), corpus });
       standInFetch = globalThis.fetch;
       vi.stubGlobal(
         'fetch',
@@ -557,7 +457,11 @@ describe('rr-app', () => {
           if (canned instanceof Error) throw canned;
           if (canned) return canned;
           if (String(url).includes('/latest')) return await latest();
-          if (String(url).includes('/archive') || String(url).endsWith('/live/reference')) {
+          if (
+            String(url).includes('/archive') ||
+            String(url).includes('/live/corpus/') ||
+            String(url).endsWith('/live/reference')
+          ) {
             return await standInFetch(url, init);
           }
           return new Promise<Response>(() => {});
@@ -1382,6 +1286,168 @@ describe('rr-app', () => {
         expect(session(el)!.archive.getManifest().layout.scale).toBe('HO');
         expect(session(el)!.history.isDirty).toBe(true);
         expect(newArchiveLine(el)).toBeNull();
+      });
+    });
+
+    describe('Review of the copy of the corpus (#463)', () => {
+      beforeEach(() => {
+        corpus = corpusOptions();
+      });
+
+      const views = (el: RRApp) =>
+        [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')].map(view => view.label);
+      const list = (el: RRApp) => el.renderRoot.querySelector<RRCorpusList>('rr-corpus-list');
+      const listRows = (el: RRApp) =>
+        [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].map(row => [
+          row.querySelector('.name')!.textContent!.trim(),
+          row.querySelector('.count')!.textContent!.trim(),
+        ]);
+      const corpusManifestOf = (path: string) =>
+        JSON.parse(textOf(standIn.corpus()!.archives.get(path)!.get('manifest.json')!)) as ManifestData;
+
+      async function switchTo(el: RRApp, view: string) {
+        pressCommand(el.renderRoot.querySelector<LookView>(`look-view[name="${view}"]`)!);
+        await el.updateComplete;
+      }
+
+      /** The page on the box's archive, in Review, once the corpus list is counted. */
+      async function inReview() {
+        writable();
+        const mount = await mounted();
+        await vi.waitFor(() => expect(views(mount.el)).toContain('Review'));
+        await switchTo(mount.el, 'review');
+        await vi.waitFor(() => expect(list(mount.el)!.rows).not.toBeNull());
+        await mount.el.updateComplete;
+        await list(mount.el)!.updateComplete;
+        return mount;
+      }
+
+      /** Picks the corpus archive at `path` from the list, and waits for it to open. */
+      async function pick(el: RRApp, path: string) {
+        const row = [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(
+          r => r.title === path
+        )!;
+        row.click();
+        await vi.waitFor(() => expect(session(el)!.archive.getManifest().id).toBe(path.split('/')[1].replace('.r49', '')));
+        await el.updateComplete;
+      }
+
+      it('has Review in the rail where the service serves findings files', async () => {
+        writable();
+        const { el } = await mounted();
+
+        await vi.waitFor(() => expect(views(el)).toEqual(['Setup', 'Label', 'Review', 'Live']));
+      });
+
+      it('has no Review where the service serves no findings file', async () => {
+        corpus = undefined;
+        writable();
+        const { el } = await mounted();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await el.updateComplete;
+
+        expect(seen).toContain('GET /live/corpus/predictions.json');
+        expect(seen).toContain('GET /live/corpus/scored-positions.json');
+        expect(views(el)).toEqual(['Setup', 'Label', 'Live']);
+      });
+
+      it('lists each corpus archive with its count of findings, most first', async () => {
+        const { el } = await inReview();
+
+        expect(listRows(el)).toEqual([
+          ["Bob's Shed", '3'],
+          ["Alice's Yard", '1'],
+          ["Carol's Loop", '0'],
+        ]);
+      });
+
+      it('shows the model tag of each file, and offers no button or input that opens a findings file', async () => {
+        const { el } = await inReview();
+
+        expect(list(el)!.modelTags).toEqual({ predictions: DETECTOR_TAG, scoredPositions: CLASSIFIER_TAG });
+        expect(command(el, 'findings-open')).toBeNull();
+        expect(command(el, 'scored-positions-open')).toBeNull();
+        expect(el.renderRoot.querySelector('input[type="file"]')).toBeNull();
+      });
+
+      it('opens the archive picked with its queue, and says which archive is open', async () => {
+        const { el } = await inReview();
+
+        await pick(el, 'bob/shed.r49');
+        const queue = editor(el).shadowRoot!.querySelector<RRFindingsQueue>('rr-findings-queue')!;
+
+        expect(files(el)!.folder).toBe('corpus/bob/shed.r49');
+        expect(queue.total).toBe(3);
+        expect(queue.position).toBe(1);
+        expect(el.renderRoot.querySelector('look-reading')!.textContent).toBe('corpus bob/shed.r49');
+        expect(list(el)!.open).toBe('bob/shed.r49');
+      });
+
+      it('has no Live and no capture while a corpus archive is open', async () => {
+        const { el } = await inReview();
+
+        await pick(el, 'bob/shed.r49');
+        expect(views(el)).toEqual(['Setup', 'Label', 'Review']);
+        await switchTo(el, 'label');
+
+        expect(editor(el).capturable).toBe(false);
+        expect(command(el, 'reference-take')).toBeNull();
+      });
+
+      it("saves a track edit under the same id to that archive's face", async () => {
+        const { el } = await inReview();
+        await pick(el, 'bob/shed.r49');
+        const s = session(el)!;
+        await s.history.record('delete track', { kind: 'layout' }, () => {
+          s.archive.getManifest().layout.tracks = [];
+        });
+
+        await save(el);
+
+        expect(corpusManifestOf('bob/shed.r49').id).toBe('shed');
+        expect(corpusManifestOf('bob/shed.r49').layout.tracks).toEqual([]);
+        expect(standIn.writes()).toContain('PUT /live/corpus/bob/shed.r49/manifest.json');
+        expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
+      });
+
+      it("goes back to the box's archive, and the rail has Live again", async () => {
+        const { el } = await inReview();
+        await pick(el, 'bob/shed.r49');
+
+        pressCommand(command(el, 'corpus-back')!);
+        await vi.waitFor(() => expect(session(el)!.archive.getManifest().id).toBe('archive'));
+        await el.updateComplete;
+
+        expect(files(el)!.folder).toBe('archive');
+        expect(views(el)).toEqual(['Setup', 'Label', 'Review', 'Live']);
+        expect(command(el, 'corpus-back')).toBeNull();
+        expect(el.renderRoot.querySelector('look-reading')!.textContent).toBe('occupancy service');
+      });
+
+      it('shows the commit the copy is at, and the new one once it is brought to main', async () => {
+        const { el } = await inReview();
+        expect(list(el)!.commit).toBe(COMMIT);
+
+        list(el)!.shadowRoot!.querySelector<HTMLElement>('.main')!.click();
+        await vi.waitFor(() => expect(list(el)!.commit).toBe(MAIN_COMMIT));
+
+        expect(seen).toContain('POST /live/corpus/main');
+        expect(list(el)!.unsent).toBeNull();
+      });
+
+      it('lists the files the service names when it will not bring the copy to main', async () => {
+        const { el } = await inReview();
+        await pick(el, 'alice/yard.r49');
+        const s = session(el)!;
+        await s.history.record('mark incomplete', { kind: 'image', filename: 'images/a.jpg' }, () => {
+          s.archive.getImages().find(image => image.filename === 'images/a.jpg')!.labeled_complete = false;
+        });
+
+        list(el)!.shadowRoot!.querySelector<HTMLElement>('.main')!.click();
+        await vi.waitFor(() => expect(list(el)!.unsent).not.toBeNull());
+
+        expect(list(el)!.unsent).toEqual(['alice/yard.r49/images/a.jpg.json']);
+        expect(list(el)!.commit).toBe(COMMIT);
       });
     });
 

@@ -107,6 +107,16 @@ describe('rr-thumbnail-bar', () => {
       expect(el.shadowRoot!.querySelectorAll('.add-btn')).to.have.length(0);
       expect(el.shadowRoot!.querySelectorAll('.delete-btn')).to.have.length(2);
     });
+
+    it('offers the file button alone when not capturable (#463)', async () => {
+      const el = await fixture<RRThumbnailBar>(html`
+        <rr-thumbnail-bar .images=${images} .capturable=${false}></rr-thumbnail-bar>
+      `);
+      const buttons = [...el.shadowRoot!.querySelectorAll('.add-btn')];
+
+      expect(buttons).to.have.length(1);
+      expect(buttons[0].querySelector('sl-icon')!.getAttribute('name')).to.equal('folder-plus');
+    });
   });
 
   // Scanning a set for which images are done is the workflow (`SPEC.md`

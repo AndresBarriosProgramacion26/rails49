@@ -55,6 +55,7 @@ you are touching:
 | `liveContract.ts`, `occupancyService.ts`, `serviceArchive.ts`, `/live` | An occupancy service is found at `/live` |
 | `occupancy.ts`, `SensorState` | L1 is the service's |
 | `diagnostics.ts` | `diagnostics.ts` matches the model's boxes to the labels |
+| `serviceCorpus.ts`, `rr-corpus-list`, a corpus archive, Review's list | Review lists the box's copy of the corpus |
 | `findingsQueue.ts`, `rr-findings-queue`, a findings file in the editor | The editor steps through a findings file |
 | a pane's colours, `matte.ts`, `tests/theme.test.ts` | The panes follow the theme |
 | the band, the rail, a `look-dialog`, `lookTheme` | The chrome is `@rails49/look`'s |

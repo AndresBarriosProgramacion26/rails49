@@ -68,6 +68,7 @@ async function session({
   tool,
   rows = true,
   view = viewOf(tool),
+  keepId = false,
 }: {
   images?: readonly string[];
   calibrated?: boolean;
@@ -76,9 +77,11 @@ async function session({
   rows?: boolean;
   /** The view the session edits in: by default the one that offers `tool`, and Setup with no tool. */
   view?: EditView;
+  /** Whether the session is on a corpus archive, whose saves keep the id (#463). */
+  keepId?: boolean;
 } = {}): Promise<EditSession> {
   const archive = await archiveOf({ manifest: manifest(images[0] ?? 'ref.jpg', calibrated, rows), images });
-  const s = new EditSession(archive);
+  const s = new EditSession(archive, { keepId });
   s.setView(view);
   if (tool) s.selectTool(tool);
   return s;
@@ -2285,6 +2288,15 @@ describe('EditSession', () => {
       s.layoutSaved(sent);
 
       expect(sent.id).toBe('archive');
+      expect(s.newArchive).toBe(false);
+    });
+
+    it('stays after a track edit on a corpus archive (#463)', async () => {
+      const s = await session({ tool: 'track', keepId: true });
+      await s.delete(s.rightClick({ x: 500, y: 100 }, SCALE)!);
+      expect(s.tracks).toHaveLength(ROWS.length - 1);
+
+      expect(await savedId(s)).toBe('archive');
       expect(s.newArchive).toBe(false);
     });
 

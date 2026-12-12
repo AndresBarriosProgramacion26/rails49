@@ -3,6 +3,7 @@
  * `LIVE.md` states (#331). It is the only file here that names a path, a part,
  * a field, a method or a header of the contract. `occupancyService.ts` runs the
  * loop over it, `serviceArchive.ts` opens and saves the archive over it (#333),
+ * `serviceCorpus.ts` reads the box's copy of the corpus over it (#463),
  * `serviceAlign.ts` aligns a frame over it (#410), `rr-live-view` resets the
  * service delays and sets the detector's interval over it, and `rr-app` runs
  * {@link findService}.
@@ -271,8 +272,22 @@ export function manifestUrl(base: string = LIVE_BASE): string {
   return archiveFileUrl(base, MANIFEST_NAME);
 }
 
+/** The folder under `<base>/` the service's own archive is served from. */
+export const BOX_ARCHIVE = 'archive';
+
+/** The folder under `<base>/` a corpus archive at `path`, `<handle>/<slug>.r49`, is served from (#463). */
+export function corpusArchiveFolder(path: string): string {
+  return `corpus/${path}`;
+}
+
+/** A path with each segment percent-encoded and its separators kept. */
+function encodePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
 /**
- * Where one file of the service's archive lives (#333).
+ * Where one file of an archive lives (#333): of the service's own archive, or
+ * of the archive in `folder` (#463). `name` `''` is the archive's list of files.
  *
  * Each path segment is percent-encoded, so an image whose name carries a space
  * or a `#` addresses the file it names rather than a different one. A name
@@ -281,9 +296,108 @@ export function manifestUrl(base: string = LIVE_BASE): string {
  *
  * `serviceArchive.ts` reads and writes the archive's files here.
  */
-export function archiveFileUrl(base: string, name: string): string {
-  const path = name.split('/').map(encodeURIComponent).join('/');
-  return `${base}/archive/${path}`;
+export function archiveFileUrl(base: string, name: string, folder: string = BOX_ARCHIVE): string {
+  return `${base}/${encodePath(folder)}/${encodePath(name)}`;
+}
+
+/** The `error` of a 404 under `<base>/corpus/` from a service with no copy of the corpus (#463). */
+export const NO_CORPUS = 'corpus/none';
+
+/** One archive of the box's copy of the corpus, as `GET <base>/corpus/` names it. */
+export interface CorpusArchive {
+  /** Its folder under the copy's `archives/`, `<handle>/<slug>.r49`. */
+  readonly path: string;
+  /** Its manifest's `id`. */
+  readonly id: string;
+  /** Its railroad's name, or `null` where the manifest has none. */
+  readonly name: string | null;
+}
+
+/** The box's copy of the corpus: the commit it is at, and its archives in order of path. */
+export interface Corpus {
+  readonly commit: string;
+  readonly archives: readonly CorpusArchive[];
+}
+
+/**
+ * `GET <base>/corpus/` (#463): the box's copy of the corpus, or `null` where
+ * the service has none.
+ *
+ * @throws on any other answer that is not a 2xx, and on a network failure.
+ */
+export async function readCorpus(base: string = LIVE_BASE): Promise<Corpus | null> {
+  const answer = await fetch(`${base}/corpus/`);
+  if (answer.status === 404) return null;
+  if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to the copy of the corpus`);
+  const data = (await answer.json()) as { commit: string; archives: CorpusArchive[] };
+  return {
+    commit: data.commit,
+    archives: data.archives.map(({ path, id, name }) => ({ path, id, name })),
+  };
+}
+
+/** The two findings files a service with a copy of the corpus serves (#463). */
+export type FindingsFileName = 'predictions.json' | 'scored-positions.json';
+
+/** A findings file as the service served it: its text, and the model tag of the release it came from. */
+export interface ServedFindingsFile {
+  readonly text: string;
+  readonly modelTag: string | null;
+}
+
+/**
+ * `GET <base>/corpus/<name>` (#463): the findings file of the newest model tag,
+ * or `null` where the service serves none, as with a 404 `findings/none`, any
+ * other answer that is not a 2xx, or a network failure.
+ */
+export async function readFindingsFile(
+  name: FindingsFileName,
+  base: string = LIVE_BASE
+): Promise<ServedFindingsFile | null> {
+  try {
+    const answer = await fetch(`${base}/corpus/${name}`);
+    if (!answer.ok) return null;
+    return { text: await answer.text(), modelTag: answer.headers.get('Model-Tag') };
+  } catch {
+    return null;
+  }
+}
+
+/** What `POST <base>/corpus/main` did (#463). */
+export type CorpusMain =
+  /** The copy is at `main`, at `commit`. */
+  | { readonly kind: 'moved'; readonly commit: string }
+  /** The copy holds changes `main` does not: `files`, paths under `archives/`. The copy is unchanged. */
+  | { readonly kind: 'unsent'; readonly files: readonly string[] }
+  /** Any other refusal or failure, in words the caller shows as they are. */
+  | { readonly kind: 'failed'; readonly message: string };
+
+/**
+ * `POST <base>/corpus/main` (#463): the service brings its copy of the corpus
+ * to the remote's `main`. A network failure is a `failed`.
+ */
+export async function postCorpusMain(base: string = LIVE_BASE): Promise<CorpusMain> {
+  const what = 'The occupancy service did not bring its copy of the corpus to main';
+  let answer: Response;
+  try {
+    answer = await fetch(`${base}/corpus/main`, { method: 'POST' });
+  } catch (err) {
+    return { kind: 'failed', message: `${what}: ${errorText(err)}` };
+  }
+  let data: unknown = null;
+  try {
+    data = await answer.json();
+  } catch {
+    // A body that is not JSON names nothing.
+  }
+  const record = isRecord(data) ? data : {};
+  if (answer.ok && typeof record.commit === 'string') return { kind: 'moved', commit: record.commit };
+  if (answer.status === 409 && Array.isArray(record.files)) {
+    return { kind: 'unsent', files: record.files.filter((file): file is string => typeof file === 'string') };
+  }
+  const error = typeof record.error === 'string' ? record.error : String(answer.status);
+  const reason = typeof record.reason === 'string' ? ` (${record.reason})` : '';
+  return { kind: 'failed', message: `${what}: ${error}${reason}` };
 }
 
 /** Where a new reference image is sent: `POST <base>/reference` (#461). */

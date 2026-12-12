@@ -11,8 +11,8 @@ import { GATE_REASON } from '../src/tools.js';
 
 /**
  * The rail, as `rr-app` declares it on look's elements: the views, then
- * History and Tools while the editor is shown, and Review in the Review view. How the rail draws is
- * look's; these assert what this app puts on it and what a press does.
+ * History and Tools while the editor is shown. How the rail draws is look's;
+ * these assert what this app puts on it and what a press does.
  */
 
 let archive: R49Archive;
@@ -50,8 +50,21 @@ async function settle(el: RRApp) {
   }
 }
 
-async function mount(open: R49Archive | null = archive, view: ViewMode = 'setup') {
+/**
+ * Findings files served, so the rail has Review (#463). What they hold is
+ * `rr-app.test.ts`'s.
+ */
+const SERVED = {
+  served: true,
+  files: { predictions: null, scoredPositions: null },
+  modelTags: { predictions: null, scoredPositions: null },
+  refusal: null,
+};
+
+async function mount(open: R49Archive | null = archive, view: ViewMode = 'setup', findings = true) {
   const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+  if (findings) (el as any)._findings = SERVED;
+  await el.updateComplete;
   if (view !== 'setup') await switchTo(el, view);
   if (open) (el as any)._open(open);
   await settle(el);
@@ -82,6 +95,12 @@ describe('the views', () => {
     const el = await mount(null);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
     expect(labels).toEqual(['Setup', 'Label', 'Review', 'Live']);
+  });
+
+  it('offers no Review with no findings file served (#463)', async () => {
+    const el = await mount(null, 'setup', false);
+    const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
+    expect(labels).toEqual(['Setup', 'Label', 'Live']);
   });
 
   it('marks the current view, on exactly one, and opens on Setup', async () => {
@@ -115,15 +134,16 @@ describe('the views', () => {
     expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe('Live');
   });
 
-  it('shows Review in the Review view alone, and only the views outside the editor', async () => {
+  it('shows History and Tools in the views that show the editor, and only the views outside it', async () => {
     const el = await mount();
     expect(groups(el)).toEqual(['History', 'Tools']);
 
     await switchTo(el, 'label');
     expect(groups(el)).toEqual(['History', 'Tools']);
 
+    // No group opens a findings file (#463).
     await switchTo(el, 'review');
-    expect(groups(el)).toEqual(['History', 'Tools', 'Review']);
+    expect(groups(el)).toEqual(['History', 'Tools']);
 
     await switchTo(el, 'live');
     expect(groups(el)).toEqual([]);

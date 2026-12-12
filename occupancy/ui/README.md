@@ -46,7 +46,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
 │   ├── look-band               ← UI name, layout name and scale, where a save goes, settings gear
-│   └── look-rail               ← the four views; in the editor, History and Tools, and Review in Review
+│   └── look-rail               ← the views; in the editor, History and Tools, and Corpus on a corpus archive
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
@@ -62,6 +62,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
 │   └── rr-findings-queue       ← the open findings files' current finding, the step, the check and its reason (#439, #441, #462)
+├── rr-corpus-list              ← Review: the box's copy of the corpus, its archives and their counts of findings (#463)
 ├── rr-live-view                ← live mode; shows the service's frames, L0 and L1, over a frame and a result source
 │   ├── rr-stats-bar            ← the service delay overlay
 │   ├── rr-viewer               ← SAME component, the service's frame as its img
@@ -199,6 +200,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#460]: https://github.com/rails49/occupancy/issues/460
 > [#461]: https://github.com/rails49/occupancy/issues/461
 > [#462]: https://github.com/rails49/occupancy/issues/462
+> [#463]: https://github.com/rails49/occupancy/issues/463
 
 ## State and data flow
 
@@ -216,8 +218,9 @@ rr-app ─────────── rr-editor-view ────────
 ```
 
 * **`rr-app` owns:** the session, the view mode, the band and the rail, the save to the service,
-  the findings files open beside the archive, at most one of each model, with the last refusal
-  ([#439], [#440]), and the occupancy service it found on this origin ([#331], [#333],
+  the findings files the service serves, with their model tags and the last refusal, the box's
+  copy of the corpus and the corpus archive open ([#463], `serviceCorpus.ts`), and the occupancy
+  service it found on this origin ([#331], [#333],
   `liveContract.ts` § `findService`). The check runs once at page start. Where there is no service
   the page says so and offers nothing else; where there is one, the service is handed to
   `rr-live-view` as both of its sources **and** the archive it serves is opened and bound.
@@ -259,14 +262,18 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 Application shell. Owns the editing session and routes between the views.
 
 **Internal state** (no public properties): `_session`, `_viewMode` (`'setup' | 'label' | 'review' | 'live'`),
-`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_camera`, `_cameraReady`, `_findingsFiles`,
-`_findingsRefusal`. Starts with no session and no files; both arrive from the occupancy service
+`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_camera`, `_cameraReady`, `_findings`
+(the findings files the service serves, `ServedFindings`), `_corpus`, `_corpusRows`, `_corpusOpen` (the
+path of the corpus archive open, or `null`), `_unsent`, `_bringing`. Starts with no session and no files; both arrive from the occupancy service
 this origin serves ([#333], [#381]). Where it serves none, `_noService` is set and the page renders
 the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
 `rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`,
-`rr-reference-confirm`.
+`rr-reference-confirm`, `rr-corpus-open`, `rr-corpus-main`.
+
+In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
+copy of the corpus).
 
 The rail has no File group, and no command or key opens, saves or downloads an archive file
 ([#381]). The editor's camera button adds the service's next frame (`serviceCamera.ts`), and edits
@@ -352,7 +359,8 @@ draw it; the app styles none of it, and `look-check` in `bin/test.sh` holds it t
 opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
 The rail's first group is the four views — Setup, Label, Review and Live — each one click away and
-the current one marked ([#87], [#458]). The page opens on Setup. A `look-view` event switches, and
+the current one marked ([#87], [#458]). Review is there only where the service serves a findings
+file, and Live only while the box's own archive is open ([#463]). The page opens on Setup. A `look-view` event switches, and
 hands Setup, Label or Review to the session (`EditSession.setView`). Live shows the views alone;
 Setup, Label and Review show `rr-editor-view` and add these command groups (`docs/UI.md` § The four
 views):
@@ -361,8 +369,8 @@ views):
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
-| Reference | `#reference-take` | In Setup only, once the archive is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
-| Review | `#findings-open`, `#scored-positions-open` | In the Review view only. Pick a predictions file ([#439]) or a scored-positions file ([#440]), read it in place of the one of its model, and pass the files to `rr-editor-view` as `findingsFiles`. The picker is the hidden `#findings-input` in `rr-app`'s template. A file that cannot be read, or that the reader refuses, closes the one of its model, and the error goes down as `findingsRefusal` until the next file. A switch to another view closes both. Only while a manifest is loaded. Absent on a read-only service |
+| Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
+| Corpus | `#corpus-back` | While a corpus archive is open ([#463]). Saves it and opens the box's own archive again |
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
 separating "the stack is empty" from "the undo landed on an image you are not looking at", and
@@ -467,6 +475,7 @@ completeness by landing a few pixels off. See `SPEC.md` § Labeling completeness
 | `cameraDisabled` | `boolean` | Disables the camera button, with `aria-disabled`; a press sends nothing |
 | `readOnly` | `boolean` | No add or delete, for a service that does not accept changes |
 | `addable` | `boolean` | Default `true`; `false` drops the camera and file buttons, for the Review view ([#458]) |
+| `capturable` | `boolean` | Default `true`; `false` drops the camera button alone, for a corpus archive ([#463]) |
 
 **Emits:** `rr-image-select` `{ index }`, `rr-image-delete` `{ index }`, `rr-image-add`
 `{ source: 'camera' | 'file' }`. The `'file'` button opens one
@@ -1118,6 +1127,7 @@ a `.new-archive` line once a save gave the archive a new id, or a new reference 
 |---|---|---|
 | `session` | `EditSession \| null` | The archive being edited, created by `rr-app` |
 | `cameraReady` | `boolean` | Whether the service's answer carries a frame; the camera button is disabled without one |
+| `capturable` | `boolean` | Default `true`; `false` drops the camera button, for a corpus archive ([#463]) |
 | `readOnly` | `boolean` | Editing off: no click, point drag, right-click, completeness toggle, add or delete, and a sentence saying the service does not accept changes. Zoom and pan stay |
 | `emptyMessage` | `string \| null` | What to say with no session, in place of the editor's own sentence ([#382]) |
 | `findingsFiles` | `FindingsFiles` | The predictions file and the scored-positions file open, each or both `null` ([#439], [#440]); see **Findings** below |
@@ -1288,14 +1298,14 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
   goes to `rr-thumbnail-bar` as `complete`, so the state is readable per image without selecting it.
 * **It loads no model.** It passes the viewer a `null` `sensorStates`, and no `detections` but the
   current finding's box.
-* **Findings** ([#439], [#440], `findingsQueue.ts`). `rr-app` passes the open files down as
-  `findingsFiles`, and keeps them when the session changes. On every update outside a drag the
+* **Findings** ([#439], [#440], `findingsQueue.ts`). `rr-app` passes the files the service serves
+  down as `findingsFiles` in Review, and keeps them when the session changes. On every update outside a drag the
   classifier findings with a label under them changed since the last update are struck (`strike`),
   the queue is made against the labels as they are now and placed on the image on screen, and an
   `rr-findings-queue` bar between the viewer and the completeness bar shows the current finding.
   Struck findings and the place are forgotten when the session changes, and struck findings when
-  another scored-positions file arrives. A file that arrives without a refusal selects the first
-  finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
+  another scored-positions file arrives. A file that arrives without a refusal, and a new session
+  with the files kept ([#463]), select the first finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
   the next image when the finding is on another one. Whenever the current finding changes, the zoom
   is set to `queuedFindingBounds` of it. The viewer gets a detector finding's box in its kind's
   colour and a missed label in the miss colour, or a classifier finding's `stretch`, and the
@@ -1582,6 +1592,27 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 
 ---
 
+### `rr-corpus-list`
+
+Review's list of the box's copy of the corpus ([#463]): the commit the copy is at, the model tag of
+each findings file, every archive with its count of findings in the order given, and the button
+that asks for the copy to be brought to `main`. After a refusal it lists the files not yet sent.
+What a pick and the button do is `rr-app`'s.
+
+| Property | Type | Description |
+|---|---|---|
+| `commit` | `string \| null` | The commit the copy is at, shown as its first seven characters |
+| `rows` | `readonly CorpusRow[] \| null` | Each archive with its `findings`, or `null` for one that did not load (`not read`). `null` while they are counted |
+| `modelTags` | `FindingsModelTags` | `{ predictions, scoredPositions }`, each a model tag or `null` for a file not served |
+| `open` | `string \| null` | The path of the corpus archive open, marked with `aria-current` |
+| `unsent` | `readonly string[] \| null` | The files the service named when it would not bring the copy to `main` |
+| `busy` | `boolean` | Turns the button off while the copy is being brought to `main` |
+
+**Emits:** `rr-corpus-open` (`{ path }`) when an archive is picked; `rr-corpus-main` (no detail) from
+the button.
+
+---
+
 ### `rr-findings-queue`
 
 The editor's bar for the open findings files ([#439], [#440]): each file's r49 commit and its count
@@ -1700,7 +1731,11 @@ a field, a method or a header of it.
 | `LIVE_BASE` | `'/live'`, on the page's own origin. One constant, not a setting |
 | `LIVE_VERSION`, `LATEST_TIMEOUT_MS` | The one contract version this reads, and how long a `latest` may take |
 | `manifestUrl`, `latestUrl`, `eventsUrl` | The three paths. `latestUrl(base, after)` sends the previous `frame_id` back **unchanged** |
-| `MANIFEST_NAME`, `SENSORS_NAME`, `archiveFileUrl(base, name)` | One file of the service's archive, each path segment percent-encoded ([#333]) |
+| `MANIFEST_NAME`, `SENSORS_NAME`, `archiveFileUrl(base, name, folder?)` | One file of the service's archive, or of the archive in `folder`, each path segment percent-encoded ([#333], [#463]) |
+| `BOX_ARCHIVE`, `corpusArchiveFolder(path)` | The folder of the box's own archive, `archive`, and of a corpus archive, `corpus/<path>` ([#463]) |
+| `readCorpus(base?)`, `NO_CORPUS`, `Corpus`, `CorpusArchive` | `GET <base>/corpus/`: the commit the box's copy of the corpus is at and its archives, or `null` with no copy ([#463]) |
+| `readFindingsFile(name, base?)`, `FindingsFileName`, `ServedFindingsFile` | `GET <base>/corpus/predictions.json` or `scored-positions.json`: the text and its `Model-Tag`, or `null` where none is served ([#463]) |
+| `postCorpusMain(base?)`, `CorpusMain` | `POST <base>/corpus/main`: `moved` with the commit, `unsent` with the files a 409 names, or `failed` ([#463]) |
 | `referenceUrl(base?)` | Where a new reference image is sent: `<base>/reference` ([#461]) |
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
@@ -1796,7 +1831,7 @@ The archive on an occupancy service, read and saved through the routes of its `L
 
 | Export | Description |
 |---|---|
-| `ServiceFiles` | `@rails49/r49`'s `ArchiveFiles` over the contract's requests: `base`, `etag` (the version the next write holds, `null` for read-only or not yet created) and `creating` ([#382]) |
+| `ServiceFiles` | `@rails49/r49`'s `ArchiveFiles` over the contract's requests: `base`, `etag` (the version the next write holds, `null` for read-only or not yet created), `creating` ([#382]) and `folder`, `archive` for the box's own archive or `corpus/<path>` for a corpus archive ([#463]) |
 | `saveToService(archive)` | One save: `archive.save()` through the archive's `ServiceFiles`. Resolves `ServiceWrite`; a network failure rejects |
 | `postReference(files, manifest, image)` | `POST <base>/reference` ([#461]): the parts `manifest` and `image`, with `If-Match`. Resolves `ServiceWrite`, and on success `files` holds the new `ETag`; a network failure rejects |
 | `ServiceWrite` | `{ kind: 'wrote' }`, `{ kind: 'refused', message }` or `{ kind: 'stale' }` |
@@ -1806,7 +1841,7 @@ reads the files through a `ServiceFiles`, `getImage` reads an image as it is nee
 writes only the files that changed: added images, changed label files, `sensors.json`, the manifest
 if it changed, then the removals. What is left here is how this page reaches a service.
 
-* **`list` is `GET <base>/archive/`, `read` a `GET` of one file, `write` a `PUT` and `remove` a
+* **`list` is `GET <base>/<folder>/`, `read` a `GET` of one file, `write` a `PUT` and `remove` a
   `DELETE`**, with each path segment percent-encoded and `If-Match` holding the version.
 * **The manifest's answer replaces the version held**, so the writes after it and the next save
   hold the new one.
@@ -1817,6 +1852,20 @@ if it changed, then the removals. What is left here is how this page reaches a s
 * **With no archive (`creating`)**, every write is held until the manifest's. Then the reference
   image goes, then the manifest, each with `If-None-Match: *`, then the rest with the `ETag` the
   manifest's answer gave. A refused create keeps what it held for the next save.
+
+---
+
+### `serviceCorpus.ts`
+
+The box's copy of the corpus, read through the service's `<base>/corpus/` routes ([#463]). No DOM.
+
+| Export | Description |
+|---|---|
+| `readCorpus(base?)` | `Corpus` (`{ commit, archives }`, each archive `{ path, id, name }`), or `null` where the service has no copy |
+| `loadFindings(base?)` | `ServedFindings`: `served` (either file served), `files` (`FindingsFiles`), `modelTags` and `refusal`, the reader's error for a file left out |
+| `countFindings(base, archives, files)` | `CorpusRow[]`: each archive with the count its queue holds, most first, then by path; `null`, last, for an archive that will not load. Reads each archive's manifest and label files, and no image |
+| `openCorpusArchive(base, path)` | `{ archive, files }`: the manifest's `ETag`, then the archive through its own `ServiceFiles` |
+| `bringToMain(base?)` | `POST <base>/corpus/main`: `{ kind: 'moved', commit }`, `{ kind: 'unsent', files }` on a 409, or `{ kind: 'failed', message }` |
 
 ---
 

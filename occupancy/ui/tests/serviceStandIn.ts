@@ -2,7 +2,10 @@
  * A stand-in for an occupancy service's archive routes, as occupancy-service's
  * `LIVE.md` gives them for version 5: the list `GET <base>/archive/`, each file
  * under it, saving with `If-Match`, creating with `If-None-Match: *`, and
- * `POST <base>/reference`, a new reference image.
+ * `POST <base>/reference`, a new reference image. Given a copy of the corpus,
+ * it serves that too: `GET <base>/corpus/`, each archive's face under
+ * `<base>/corpus/<path>/`, the two findings files, `GET <base>/corpus/changes`
+ * and `POST <base>/corpus/main` (#463).
  *
  * It holds the archive's files in a map and answers `fetch` from it, with the
  * status codes and headers `LIVE.md` names. Every request is recorded, so a
@@ -16,7 +19,10 @@ import { R49Archive, memoryFiles, type ManifestData } from '@rails49/r49';
 /** One request the stand-in answered. */
 export interface SeenRequest {
   readonly method: string;
-  /** The path under `<base>/archive/`, decoded, or the whole path for any other URL. */
+  /**
+   * The path under `<base>/archive/`, decoded, or the whole path, decoded, for
+   * any other URL. A query is left out.
+   */
   readonly path: string;
   readonly headers: Record<string, string>;
   readonly body: Uint8Array | null;
@@ -71,6 +77,48 @@ function sameLayout(a: ManifestData, b: ManifestData): boolean {
   return key(a) === key(b);
 }
 
+/** An archive's files, by path. */
+export type ArchiveFiles = Map<string, Uint8Array>;
+
+/** A findings file the service serves, with the model tag it names. */
+export interface ServedFindings {
+  readonly modelTag: string;
+  readonly text: string;
+}
+
+/** The copy of the corpus a stand-in serves. */
+export interface CorpusOptions {
+  /** The commit the copy is at. */
+  readonly commit: string;
+  /** The copy's archives at {@link commit}, by path under `archives/`. */
+  readonly archives: Map<string, ArchiveFiles>;
+  /** The findings files served. One left out answers `findings/none`. */
+  readonly findings?: {
+    readonly 'predictions.json'?: ServedFindings;
+    readonly 'scored-positions.json'?: ServedFindings;
+  };
+  /** The remote's `main`, which `POST <base>/corpus/main` brings the copy to. Its commit by default. */
+  readonly main?: { readonly commit: string; readonly archives: Map<string, ArchiveFiles> };
+}
+
+/** The copy of the corpus as a stand-in holds it now. */
+export interface CorpusCopy {
+  readonly commit: string;
+  readonly archives: Map<string, ArchiveFiles>;
+}
+
+/** A deep copy of some archives. */
+function copyArchives(archives: Map<string, ArchiveFiles>): Map<string, ArchiveFiles> {
+  return new Map([...archives].map(([path, files]) => [path, new Map(files)]));
+}
+
+/** Every file of some archives, by its path under `archives/`. */
+function flatten(archives: Map<string, ArchiveFiles>): Map<string, Uint8Array> {
+  return new Map(
+    [...archives].flatMap(([path, files]) => [...files].map(([name, bytes]) => [`${path}/${name}`, bytes] as const))
+  );
+}
+
 export interface StandIn {
   /** The archive's files, by path. Empty with no archive. */
   readonly files: Map<string, Uint8Array>;
@@ -82,36 +130,49 @@ export interface StandIn {
   etag(): string;
   /** Answers the next request `override` returns a response for with that response. */
   override(override: Override): void;
+  /** The copy of the corpus, or null with none. */
+  corpus(): CorpusCopy | null;
 }
 
 /**
  * Serves `files` as the archive at `base`, or no archive when `files` is
  * undefined, through a stubbed global `fetch`. With no archive, `railroad` is
- * the name the 404 carries.
+ * the name the 404 carries. With `corpus`, it serves that copy of the corpus.
  */
 export function serveArchive(
   files?: Map<string, Uint8Array>,
-  { base = '/live', railroad = 'Riverton' }: { base?: string; railroad?: string } = {}
+  {
+    base = '/live',
+    railroad = 'Riverton',
+    corpus,
+  }: { base?: string; railroad?: string; corpus?: CorpusOptions } = {}
 ): StandIn {
   let archive = files ?? null;
+  /** The copy of the corpus, and its files at the commit it is at. */
+  let copy: CorpusCopy | null = corpus ? { commit: corpus.commit, archives: copyArchives(corpus.archives) } : null;
+  let atCommit = corpus ? flatten(corpus.archives) : new Map<string, Uint8Array>();
+  const main = corpus?.main ?? (corpus && { commit: corpus.commit, archives: corpus.archives });
+  const corpusPrefix = `${base}/corpus/`;
   /** The reference image saved with `If-None-Match: *`, before its manifest. */
   let pending: { name: string; bytes: Uint8Array } | null = null;
   const seen: SeenRequest[] = [];
   const overrides: Override[] = [];
   const prefix = `${base}/archive/`;
 
-  const etag = () => `"${sha256(archive!.get('manifest.json')!)}"`;
-  const manifest = () => JSON.parse(textOf(archive!.get('manifest.json')!)) as ManifestData;
+  const etagOf = (files: ArchiveFiles) => `"${sha256(files.get('manifest.json')!)}"`;
+  const manifestOf = (files: ArchiveFiles) => JSON.parse(textOf(files.get('manifest.json')!)) as ManifestData;
+  const etag = () => etagOf(archive!);
+  const manifest = () => manifestOf(archive!);
 
-  /** The rule `@rails49/r49` refuses `bytes` under as `name`, or null. */
-  async function refusal(name: string, bytes: Uint8Array): Promise<string | null> {
+  /** The rule `@rails49/r49` refuses `bytes` under as `name` in `files`, or null. */
+  async function refusal(name: string, bytes: Uint8Array, files: ArchiveFiles = archive!): Promise<string | null> {
     if (!name.endsWith('.json')) return null;
     try {
       const probe =
         name === 'manifest.json'
           ? new Map([[name, bytes]])
           : new Map([
-              ['manifest.json', archive!.get('manifest.json')!],
+              ['manifest.json', files.get('manifest.json')!],
               [name, bytes],
             ]);
       await R49Archive.load(memoryFiles(probe));
@@ -142,58 +203,135 @@ export function serveArchive(
       return empty(headers['If-Match'] ? 412 : 428);
     }
 
+    if (method === 'POST' && path === `${base}/reference`) {
+      const refused = writeRefusal(headers, archive);
+      return refused ?? (await newReference(request.form));
+    }
+    return await face(request, archive, true);
+  }
+
+  /** Why a write to `files` is refused before its route, or null. */
+  function writeRefusal(headers: Record<string, string>, files: ArchiveFiles): Response | null {
+    if (headers['If-None-Match'] === '*') return empty(412);
+    if (!headers['If-Match']) return empty(428);
+    if (headers['If-Match'] !== etagOf(files)) return empty(412);
+    return null;
+  }
+
+  /**
+   * The face of an archive held in `files`: the list, each file, and saving.
+   * `layout/same-id` holds for the box's own archive alone (`box`).
+   */
+  async function face(request: SeenRequest, files: ArchiveFiles, box: boolean): Promise<Response> {
+    const { method, path, headers } = request;
+    const body = request.body ?? new Uint8Array();
     if (method === 'GET') {
       if (path === '') {
-        const listed = [...archive.keys()].sort().map(name => ({
+        const listed = [...files.keys()].sort().map(name => ({
           path: name,
-          size: archive!.get(name)!.length,
-          sha256: sha256(archive!.get(name)!),
+          size: files.get(name)!.length,
+          sha256: sha256(files.get(name)!),
         }));
         return json(200, { files: listed }, { 'cache-control': 'no-store' });
       }
-      const bytes = archive.get(path);
+      const bytes = files.get(path);
       if (!bytes) return empty(404);
       const type = path.endsWith('.json') ? 'application/json' : 'image/jpeg';
       return new Response(bytes as unknown as BodyInit, {
-        headers: { 'content-type': type, ...(path === 'manifest.json' ? { etag: etag() } : {}) },
+        headers: { 'content-type': type, ...(path === 'manifest.json' ? { etag: etagOf(files) } : {}) },
       });
     }
 
-    if (headers['If-None-Match'] === '*') return empty(412);
-    if (!headers['If-Match']) return empty(428);
-    if (headers['If-Match'] !== etag()) return empty(412);
+    const refused = writeRefusal(headers, files);
+    if (refused) return refused;
 
-    if (method === 'POST' && path === `${base}/reference`) return await newReference(request.form);
-
-    const reference = manifest().reference;
+    const current = manifestOf(files);
+    const reference = current.reference;
     if (method === 'DELETE') {
       if (path === 'manifest.json' || path === reference) return empty(409);
-      if (!archive.delete(path)) return empty(404);
+      if (!files.delete(path)) return empty(404);
       return empty(204);
     }
 
     if (path === 'manifest.json') {
-      const rule = await refusal(path, body);
+      const rule = await refusal(path, body, files);
       if (rule) return json(422, { error: rule });
       const next = JSON.parse(textOf(body)) as ManifestData;
-      if (!archive.has(next.reference)) return json(422, { error: 'images/missing' });
-      if (next.id === manifest().id && !sameLayout(next, manifest())) {
+      if (!files.has(next.reference)) return json(422, { error: 'images/missing' });
+      if (box && next.id === current.id && !sameLayout(next, current)) {
         return json(422, { error: 'layout/same-id' });
       }
-      archive.set(path, body);
-      return empty(204, { etag: etag() });
+      files.set(path, body);
+      return empty(204, { etag: etagOf(files) });
     }
     const atRoot = !path.includes('/');
     if (atRoot && path !== reference && path !== `${reference}.json` && path !== 'sensors.json') {
       return empty(409);
     }
-    if (path === reference && sha256(archive.get(path)!) !== sha256(body)) {
+    if (box && path === reference && sha256(files.get(path)!) !== sha256(body)) {
       return json(422, { error: 'layout/same-id' });
     }
-    const rule = await refusal(path, body);
+    const rule = await refusal(path, body, files);
     if (rule) return json(422, { error: rule });
-    archive.set(path, body);
+    files.set(path, body);
     return empty(204);
+  }
+
+  /**
+   * A request under `<base>/corpus/`, `rest` the path after it, decoded, and
+   * `query` the URL's search.
+   */
+  async function corpusAnswer(request: SeenRequest, rest: string, query: string): Promise<Response> {
+    const { method } = request;
+    if (rest === 'predictions.json' || rest === 'scored-positions.json') {
+      const served = copy && corpus?.findings?.[rest];
+      if (method !== 'GET' || !served) return json(404, { error: 'findings/none' });
+      return new Response(served.text, {
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'Model-Tag': served.modelTag },
+      });
+    }
+    if (copy === null) return json(404, { error: 'corpus/none' });
+    if (method === 'GET' && rest === '') {
+      const archives = [...copy.archives.keys()].sort().map(path => {
+        const data = manifestOf(copy!.archives.get(path)!);
+        return { path, id: data.id, name: data.layout.name ?? null };
+      });
+      return json(200, { commit: copy.commit, archives }, { 'cache-control': 'no-store' });
+    }
+    if (method === 'GET' && rest === 'changes') {
+      return json(200, { commit: copy.commit, ...changes() }, { 'cache-control': 'no-store' });
+    }
+    if (method === 'POST' && rest === 'main') {
+      const { changed, deleted } = changes();
+      const mainFiles = flatten(main!.archives);
+      const unsent = [
+        ...changed.filter(path => {
+          const bytes = mainFiles.get(path);
+          return !bytes || sha256(bytes) !== sha256(flatten(copy!.archives).get(path)!);
+        }),
+        ...deleted.filter(path => mainFiles.has(path)),
+      ].sort();
+      if (unsent.length > 0 && query !== '?discard') return json(409, { error: 'corpus/unsent', files: unsent });
+      copy = { commit: main!.commit, archives: copyArchives(main!.archives) };
+      atCommit = mainFiles;
+      return json(200, { commit: copy.commit }, { 'cache-control': 'no-store' });
+    }
+    const path = [...copy.archives.keys()].find(key => rest === `${key}/` || rest.startsWith(`${key}/`));
+    if (!path) return empty(404);
+    return await face({ ...request, path: rest.slice(path.length + 1) }, copy.archives.get(path)!, false);
+  }
+
+  /** The files of the copy added or changed, and removed, since its commit. */
+  function changes(): { changed: string[]; deleted: string[] } {
+    const now = flatten(copy!.archives);
+    const changed = [...now].filter(([path, bytes]) => {
+      const before = atCommit.get(path);
+      return !before || sha256(before) !== sha256(bytes);
+    });
+    return {
+      changed: changed.map(([path]) => path).sort(),
+      deleted: [...atCommit.keys()].filter(path => !now.has(path)).sort(),
+    };
   }
 
   /**
@@ -239,12 +377,12 @@ export function serveArchive(
   }
 
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const pathname = new URL(String(url), window.location.href).pathname;
+    const parsed = new URL(String(url), window.location.href);
+    const pathname = parsed.pathname;
     const raw = init?.body;
     const form = raw != null && typeof (raw as FormData).getAll === 'function' ? (raw as FormData) : null;
-    const path = pathname.startsWith(prefix)
-      ? pathname.slice(prefix.length).split('/').map(decodeURIComponent).join('/')
-      : pathname;
+    const decoded = pathname.split('/').map(decodeURIComponent).join('/');
+    const path = pathname.startsWith(prefix) ? decoded.slice(prefix.length) : decoded;
     const request: SeenRequest = {
       method: init?.method ?? 'GET',
       path,
@@ -265,6 +403,9 @@ export function serveArchive(
         return canned;
       }
     }
+    if (pathname.startsWith(corpusPrefix)) {
+      return await corpusAnswer(request, decoded.slice(corpusPrefix.length), parsed.search);
+    }
     if (!pathname.startsWith(prefix) && pathname !== prefix.slice(0, -1) && pathname !== `${base}/reference`) {
       throw new TypeError(`Failed to fetch: the stand-in serves no ${pathname}`);
     }
@@ -280,5 +421,6 @@ export function serveArchive(
     writes: () => seen.filter(r => r.method !== 'GET').map(r => `${r.method} ${r.path}`),
     etag,
     override: override => overrides.push(override),
+    corpus: () => copy,
   };
 }

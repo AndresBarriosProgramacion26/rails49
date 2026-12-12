@@ -190,6 +190,25 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queueOf(el)).to.be.null;
   });
 
+  it("goes to a replaced archive's first finding with the files kept (#463)", async () => {
+    const el = await mount();
+    await open(el, predictionsFile());
+    await stepOn(el);
+    await stepOn(el);
+    expect(el.session!.image?.filename).to.equal('a.jpg');
+
+    // Another archive, whose first image, 0.jpg, has no finding.
+    const next = await archiveOfImages(['0.jpg', 'images/b.jpg', 'images/c.jpg']);
+    vi.spyOn(next, 'getImage').mockResolvedValue(new Uint8Array());
+
+    el.session = review(next);
+    await flush();
+    await el.updateComplete;
+
+    expect(el.session.image?.filename).to.equal('images/b.jpg');
+    expect(queueOf(el)!.position).to.equal(1);
+  });
+
   it("goes to the first finding's image, zoomed to it, with its box drawn", async () => {
     const el = await mount();
 
@@ -427,25 +446,6 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       expect(queueOf(el)!.total).to.equal(1);
       expect(queueOf(el)!.finding?.score).to.equal(0.8);
     });
-  });
-
-  it("starts a replaced archive's queue from its first image", async () => {
-    const el = await mount();
-    await open(el, predictionsFile());
-    await stepOn(el);
-    await stepOn(el);
-    expect(el.session!.image?.filename).to.equal('a.jpg');
-
-    // Another archive, whose first image, 0.jpg, has no finding.
-    const replaced = await archiveOfImages(['0.jpg', 'images/b.jpg', 'images/c.jpg']);
-    vi.spyOn(replaced, 'getImage').mockResolvedValue(new Uint8Array());
-    el.session = review(replaced);
-    await el.updateComplete;
-    expect(el.session.image?.filename).to.equal('0.jpg');
-
-    await stepOn(el);
-
-    expect(el.session.image?.filename).to.equal('images/b.jpg');
   });
 
   describe('the label is right (#441)', () => {

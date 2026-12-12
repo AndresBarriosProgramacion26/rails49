@@ -8,6 +8,16 @@ import { missingLayoutMetadata } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
 import { revealTarget, type HistoryEntry } from './history.js';
 import { ServiceFiles, postReference, saveToService } from './serviceArchive.js';
+import {
+  bringToMain,
+  countFindings,
+  loadFindings,
+  openCorpusArchive,
+  readCorpus,
+  type Corpus,
+  type CorpusRow,
+  type ServedFindings,
+} from './serviceCorpus.js';
 // Shared with the editor and the findings queue, which bind keys to `window`
 // too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
@@ -22,8 +32,9 @@ import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
 import { alignFrame } from './serviceAlign.js';
 import './rr-editor-view.js';
 import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
-import { readPredictions, readScoredPositions } from './findingsFiles.js';
 import type { FindingsFiles } from './findingsQueue.js';
+import './rr-corpus-list.js';
+import type { CorpusOpenDetail } from './rr-corpus-list.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-settings-dialog.js';
@@ -40,6 +51,8 @@ setBasePath('/shoelace');
 /**
  * The rail's views, each one click away (#87), with the current one marked
  * (#458). Setup, Label and Review show the editor; Live shows the live view.
+ * Review is there only where the service serves a findings file, and Live
+ * only while the box's own archive is open (#463).
  */
 const VIEW_MODES = [
   { mode: 'setup', icon: 'sliders', label: 'Setup' },
@@ -108,6 +121,9 @@ async function freshArchive(
 /** No findings file open. */
 const NO_FINDINGS_FILES: FindingsFiles = { predictions: null, scoredPositions: null };
 
+/** What the page says when it cannot leave an archive whose edits did not save (#463). */
+const UNSAVED_MESSAGE = 'The edits on this archive are not saved yet, so no other archive was opened.';
+
 /**
  * Top-level application shell: look's band and rail around the current view.
  *
@@ -119,6 +135,12 @@ const NO_FINDINGS_FILES: FindingsFiles = { predictions: null, scoredPositions: n
  * fresh one, which the first save creates there (#382); with no railroad
  * loaded the page says so and offers nothing. Where no service answers at
  * `/live`, the page says {@link NO_SERVICE_MESSAGE} and offers nothing else.
+ *
+ * Where the service serves a findings file, the page loads both and offers
+ * Review, which lists the box's copy of the corpus with each archive's count
+ * of findings and opens the one picked (#463). While a corpus archive is open
+ * there is no Live and no capture, a layout save keeps its id, and one command
+ * goes back to the box's own archive.
  */
 @customElement('rr-app')
 export class RRApp extends LitElement {
@@ -130,16 +152,20 @@ export class RRApp extends LitElement {
   @query('rr-reference-dialog') private _referenceDialog!: RRReferenceDialog;
 
   /**
-   * The findings files open beside the archive, at most one of each model
-   * (#439, #440), for the Review view. Kept when the archive is replaced, and
-   * closed on a switch to another view.
+   * The findings files the service serves, loaded at page start, or `null`
+   * before then (#463). The editor gets them in Review.
    */
-  @state() private _findingsFiles: FindingsFiles = NO_FINDINGS_FILES;
-  /** Why the last findings file was refused, or `null`. */
-  @state() private _findingsRefusal: string | null = null;
-  @query('#findings-input') private _findingsInput!: HTMLInputElement;
-  /** The model whose file the picker is open for. */
-  private _findingsModel: keyof FindingsFiles = 'predictions';
+  @state() private _findings: ServedFindings | null = null;
+  /** The box's copy of the corpus, read on each switch to Review, or `null`. */
+  @state() private _corpus: Corpus | null = null;
+  /** Its archives with their counts of findings, most first, or `null` while they are counted. */
+  @state() private _corpusRows: CorpusRow[] | null = null;
+  /** The path in the corpus of the corpus archive open, or `null` for the box's own archive. */
+  @state() private _corpusOpen: string | null = null;
+  /** The files the service named when it would not bring the copy to `main`, or `null`. */
+  @state() private _unsent: string[] | null = null;
+  /** Whether the copy is being brought to `main`. */
+  @state() private _bringing = false;
 
   /**
    * The files of the archive on the occupancy service this session reads and
@@ -289,12 +315,22 @@ export class RRApp extends LitElement {
     const service = occupancyService();
     this._service = { frames: service, results: service };
     this._camera = serviceCamera();
+    void loadFindings().then(findings => (this._findings = findings));
+    await this._openBox(found);
+  }
 
+  /**
+   * The box's own archive, as `found` says the service has it: opened, or a
+   * fresh one, or the sentence for no railroad loaded.
+   */
+  private async _openBox(found: Exclude<Awaited<ReturnType<typeof findService>>, null>) {
     if (found.kind === 'no-archive') {
       await this._startFresh(found.railroad ?? '');
       return;
     }
     if (found.kind === 'no-railroad') {
+      this._session = null;
+      this._files = null;
       this._emptyMessage = NO_RAILROAD_MESSAGE;
       return;
     }
@@ -304,6 +340,95 @@ export class RRApp extends LitElement {
     this._open(archive);
     this._files = files;
     this._notify('Opened the archive on the occupancy service', 'success', 'file-earmark-check');
+  }
+
+  /**
+   * Reads the box's copy of the corpus again, then counts each archive's
+   * findings (#463). A copy that will not read is logged and left as it was.
+   */
+  private async _refreshCorpus() {
+    let corpus: Corpus | null;
+    try {
+      corpus = await readCorpus();
+    } catch (err) {
+      console.error('Failed to read the copy of the corpus', err);
+      return;
+    }
+    this._corpus = corpus;
+    this._corpusRows = null;
+    if (corpus === null) return;
+    this._corpusRows = await countFindings(LIVE_BASE, corpus.archives, this._findings?.files ?? NO_FINDINGS_FILES);
+  }
+
+  /**
+   * Saves the archive open, and answers whether it may be left: false, with a
+   * toast, where an edit did not reach the service.
+   */
+  private async _leave(): Promise<boolean> {
+    await this._saveNow();
+    if (this._reloading) return false;
+    if (!this._session?.history.isDirty) return true;
+    this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
+    return false;
+  }
+
+  /**
+   * Opens the corpus archive at `path` (#463), once the archive open is
+   * saved. Its saves go to its own face, and keep its id.
+   */
+  private async _openCorpus(path: string) {
+    if (!(await this._leave())) return;
+    try {
+      const { archive, files } = await openCorpusArchive(LIVE_BASE, path);
+      this._open(archive, { keepId: true });
+      this._files = files;
+      this._corpusOpen = path;
+      this._emptyMessage = null;
+    } catch (err) {
+      console.error(`Failed to open ${path} from the copy of the corpus`, err);
+      this._notify(`Load failed: ${String(err)}`, 'danger', 'exclamation-octagon');
+    }
+  }
+
+  /** Back to the box's own archive from a corpus archive (#463), once that is saved. */
+  private async _backToBox() {
+    if (!(await this._leave())) return;
+    const found = await findService();
+    if (found === null) {
+      this._notify('The occupancy service did not answer, so its archive was not opened.', 'danger', 'exclamation-octagon');
+      return;
+    }
+    this._corpusOpen = null;
+    await this._openBox(found);
+  }
+
+  /**
+   * Asks the service to bring its copy of the corpus to `main` (#463), once
+   * the archive open is saved. Review then shows the new commit, or lists the
+   * files the service names as not yet sent. A corpus archive open is read
+   * again, since `main` may have changed its files.
+   */
+  private async _bringToMain() {
+    if (this._bringing) return;
+    this._bringing = true;
+    try {
+      if (!(await this._leave())) return;
+      const outcome = await bringToMain();
+      if (outcome.kind === 'unsent') {
+        this._unsent = [...outcome.files];
+        return;
+      }
+      if (outcome.kind === 'failed') {
+        this._notify(outcome.message, 'danger', 'exclamation-diamond', Infinity);
+        return;
+      }
+      this._unsent = null;
+      if (this._corpus) this._corpus = { ...this._corpus, commit: outcome.commit };
+      if (this._corpusOpen) await this._openCorpus(this._corpusOpen);
+      await this._refreshCorpus();
+    } finally {
+      this._bringing = false;
+    }
   }
 
   /**
@@ -367,10 +492,11 @@ export class RRApp extends LitElement {
 
   /**
    * Watch the service's camera while its button is on screen: on a writable
-   * service page, in Label (#381, #458).
+   * service page, in Label, with the box's own archive open (#381, #458, #463).
    */
   protected updated() {
-    const want = this._camera !== null && this._writable && this._viewMode === 'label';
+    const want =
+      this._camera !== null && this._writable && this._viewMode === 'label' && this._corpusOpen === null;
     if (want === this._watching) return;
     this._watching = want;
     if (want) this._camera!.watch(() => (this._cameraReady = this._camera!.ready));
@@ -504,12 +630,19 @@ export class RRApp extends LitElement {
     await this._session?.redo();
   }
 
-  /** Starts editing `archive`, dropping the previous session and its history. */
+  /**
+   * Starts editing `archive`, dropping the previous session and its history.
+   * `keepId` is for a corpus archive (#463).
+   */
   private _open(
     archive: R49Archive,
-    { saved = true, newArchive = false }: { saved?: boolean; newArchive?: boolean } = {}
+    {
+      saved = true,
+      newArchive = false,
+      keepId = false,
+    }: { saved?: boolean; newArchive?: boolean; keepId?: boolean } = {}
   ) {
-    const session = new EditSession(archive, { saved, newArchive });
+    const session = new EditSession(archive, { saved, newArchive, keepId });
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._seenPosition = session.history.position;
@@ -540,7 +673,8 @@ export class RRApp extends LitElement {
    * and later saves go file by file.
    *
    * A save that changes the layout goes under a new id, which the session
-   * mints (`EditSession.prepareSave`), and Setup then says so (#460).
+   * mints (`EditSession.prepareSave`), and Setup then says so (#460). On a
+   * corpus archive it keeps the id (#463).
    */
   private async _save() {
     const session = this._session;
@@ -678,52 +812,23 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * A view switch, which on a service page saves at once (#381), and closes
-   * the findings files. A view that shows the editor is the session's too
-   * (#458).
+   * A view switch, which on a service page saves at once (#381). A view that
+   * shows the editor is the session's too (#458). A switch to Review reads
+   * the copy of the corpus again once the save is done (#463).
    */
   private _onViewChange(e: CustomEvent<LookViewDetail>) {
     this._viewMode = e.detail.name as ViewMode;
     if (this._viewMode !== 'live') this._session?.setView(this._viewMode);
-    this._findingsFiles = NO_FINDINGS_FILES;
-    this._findingsRefusal = null;
-    void this._saveNow();
+    const saved = this._saveNow();
+    if (this._viewMode === 'review') void saved.then(() => this._refreshCorpus());
   }
 
-  /**
-   * Opens a findings file of `model`'s from a file picker (#439, #440), in
-   * place of the one open. A file the reader refuses closes the one open and
-   * gives the error. The picker is the file input in this element's template.
-   */
-  private _openFindingsFile(model: keyof FindingsFiles) {
-    this._findingsModel = model;
-    // Emptied, so that picking the same file again is a change.
-    this._findingsInput.value = '';
-    this._findingsInput.click();
-  }
-
-  /**
-   * The file picked for {@link _findingsModel}. A file that cannot be read is
-   * refused like one the reader refuses.
-   */
-  private async _onFindingsPick() {
-    const file = this._findingsInput.files?.[0];
-    if (!file) return;
-    const model = this._findingsModel;
-    const files = this._findingsFiles;
-    try {
-      const text = await file.text();
-      this._findingsFiles =
-        model === 'predictions'
-          ? { ...files, predictions: readPredictions(text) }
-          : { ...files, scoredPositions: readScoredPositions(text) };
-      this._findingsRefusal = null;
-    } catch (err) {
-      this._findingsFiles = { ...files, [model]: null };
-      const name = model === 'predictions' ? 'predictions' : 'scored-positions';
-      const reason = err instanceof Error ? err.message : String(err);
-      this._findingsRefusal = `The ${name} file was not opened: ${reason}`;
-    }
+  /** The rail's views: Review only with a findings file served, Live only on the box's own archive (#463). */
+  private get _views() {
+    return VIEW_MODES.filter(
+      ({ mode }) =>
+        (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._corpusOpen === null)
+    );
   }
 
   /**
@@ -839,14 +944,15 @@ export class RRApp extends LitElement {
    * With no archive open there is no `look-about`: it would repeat the UI
    * name. The scale is what the layout's geometry means (#52). The
    * `look-reading` names the occupancy service where the archive takes writes
-   * (#333). A read-only service stays quiet.
+   * (#333), or the corpus archive open (#463). A read-only service stays quiet.
    */
   private _renderBand(layout: Layout | null) {
+    const where = this._corpusOpen === null ? 'occupancy service' : `corpus ${this._corpusOpen}`;
     return html`<look-band ui="occupancy">
       ${layout
         ? html`<look-about name=${layout.name ?? ''} detail=${layout.scale}></look-about>`
         : nothing}
-      ${this._writable ? html`<look-reading>occupancy service</look-reading>` : nothing}
+      ${this._writable ? html`<look-reading>${where}</look-reading>` : nothing}
       <look-gear @look-press=${() => this._settingsDialog.show()}></look-gear>
     </look-band>`;
   }
@@ -854,7 +960,7 @@ export class RRApp extends LitElement {
   /** The rail: the views, then the editor's commands while it is shown. */
   private _renderRail() {
     return html`<look-rail @look-view=${this._onViewChange}>
-      ${VIEW_MODES.map(
+      ${this._views.map(
         ({ mode, icon, label }) => html`<look-view
           name=${mode}
           icon=${icon}
@@ -867,9 +973,10 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * History and, while a manifest is loaded, the tools the view offers and, in
-   * the Review view, Review (#458). A read-only service has none of them
-   * (#381).
+   * History and, while a manifest is loaded, the tools the view offers, and in
+   * Setup on the box's own archive the reference image's command. A read-only
+   * service has none of them (#381). With a corpus archive open, the command
+   * that goes back to the box's archive (#463).
    *
    * **While DPT is unresolved the labeling tools are disabled and the reason
    * is their tooltip** — car width is derived from DPT rather than stored
@@ -898,10 +1005,24 @@ export class RRApp extends LitElement {
               ></look-command>`;
             })}
           </look-group>
-          ${this._viewMode === 'setup' && this._files?.etag ? this._renderReference() : nothing}
-          ${this._viewMode === 'review' ? this._renderReview() : nothing}`
+          ${this._viewMode === 'setup' && this._files?.etag && this._corpusOpen === null
+            ? this._renderReference()
+            : nothing}`
         : nothing}
+      ${this._corpusOpen === null ? nothing : this._renderCorpusBack()}
     `;
+  }
+
+  /** The command that goes back to the box's own archive from a corpus archive (#463). */
+  private _renderCorpusBack() {
+    return html`<look-group label="Corpus">
+      <look-command
+        id="corpus-back"
+        icon="box-arrow-left"
+        label="Back to the Box's Archive"
+        @look-press=${() => void this._backToBox()}
+      ></look-command>
+    </look-group>`;
   }
 
   /** Setup's command that takes a new reference image (#461). */
@@ -912,24 +1033,6 @@ export class RRApp extends LitElement {
         icon="camera"
         label="New Reference Image"
         @look-press=${() => void this._askReference()}
-      ></look-command>
-    </look-group>`;
-  }
-
-  /** The two buttons that open findings files (#439, #440). */
-  private _renderReview() {
-    return html`<look-group label="Review">
-      <look-command
-        id="findings-open"
-        icon="list-check"
-        label="Open Predictions File"
-        @look-press=${() => this._openFindingsFile('predictions')}
-      ></look-command>
-      <look-command
-        id="scored-positions-open"
-        icon="graph-up"
-        label="Open Scored-Positions File"
-        @look-press=${() => this._openFindingsFile('scoredPositions')}
       ></look-command>
     </look-group>`;
   }
@@ -958,6 +1061,20 @@ export class RRApp extends LitElement {
     `;
   }
 
+  /** Review's list of the box's copy of the corpus (#463). */
+  private _renderCorpus() {
+    return html`<rr-corpus-list
+      .commit=${this._corpus?.commit ?? null}
+      .rows=${this._corpusRows}
+      .modelTags=${this._findings?.modelTags ?? { predictions: null, scoredPositions: null }}
+      .open=${this._corpusOpen}
+      .unsent=${this._unsent}
+      .busy=${this._bringing}
+      @rr-corpus-open=${(e: CustomEvent<CorpusOpenDetail>) => void this._openCorpus(e.detail.path)}
+      @rr-corpus-main=${() => void this._bringToMain()}
+    ></rr-corpus-list>`;
+  }
+
   render() {
     // Null until a manifest has actually been read (#52).
     let manifest: ManifestData | null = null;
@@ -975,6 +1092,7 @@ export class RRApp extends LitElement {
       </look-shell>`;
     }
 
+    const review = this._viewMode === 'review';
     return html`
       <look-shell>
         ${this._renderBand(layout)} ${this._renderRail()}
@@ -984,13 +1102,15 @@ export class RRApp extends LitElement {
                 <rr-editor-view
                   .session=${this._session}
                   .cameraReady=${this._cameraReady}
+                  .capturable=${this._corpusOpen === null}
                   .readOnly=${this._readOnly}
                   .emptyMessage=${this._emptyMessage}
-                  .findingsFiles=${this._findingsFiles}
-                  .findingsRefusal=${this._findingsRefusal}
+                  .findingsFiles=${review ? (this._findings?.files ?? NO_FINDINGS_FILES) : NO_FINDINGS_FILES}
+                  .findingsRefusal=${review ? (this._findings?.refusal ?? null) : null}
                   @rr-notify=${this._onNotify}
                   @rr-frame-capture=${this._onFrameCapture}
-                ></rr-editor-view>`
+                ></rr-editor-view>
+                ${review ? this._renderCorpus() : nothing}`
             // The live view is torn down when it leaves, which closes its
             // connection to the service.
             : html`<rr-live-view
@@ -1002,13 +1122,6 @@ export class RRApp extends LitElement {
 
       <!-- The placeholder layout is for the dialog to render against, not an
            answer any archive gave. -->
-      <input
-        id="findings-input"
-        type="file"
-        accept=".json,application/json"
-        hidden
-        @change=${this._onFindingsPick}
-      />
       <rr-reference-dialog @rr-reference-confirm=${() => void this._takeReference()}></rr-reference-dialog>
       <rr-settings-dialog
         .layout=${layout ?? { name: '', scale: 'N', calibration: { points: [] } }}

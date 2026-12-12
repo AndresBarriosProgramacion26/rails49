@@ -3,6 +3,7 @@ import {
   LIVE_BASE,
   LiveError,
   archiveFileUrl,
+  corpusArchiveFolder,
   eventsUrl,
   findService,
   latestUrl,
@@ -93,6 +94,13 @@ describe('the archive on a service (#333)', () => {
     // A relative path keeps its separators: the segments are encoded, not the
     // slashes between them.
     expect(archiveFileUrl('/live', 'raw/a b.jpg')).toBe('/live/archive/raw/a%20b.jpg');
+  });
+
+  it('names a file of a corpus archive under its folder (#463)', () => {
+    expect(archiveFileUrl('/live', 'images/a b.jpg', corpusArchiveFolder('alice/my yard.r49'))).toBe(
+      '/live/corpus/alice/my%20yard.r49/images/a%20b.jpg'
+    );
+    expect(archiveFileUrl('/live', '', corpusArchiveFolder('alice/yard.r49'))).toBe('/live/corpus/alice/yard.r49/');
   });
 
   it('reads the ETag an answer carries, and none where it carries none', () => {

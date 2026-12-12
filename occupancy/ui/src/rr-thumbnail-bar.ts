@@ -22,10 +22,11 @@ import { matteTokens } from './matte.js';
  * disabled while the service sends no frame (`cameraDisabled`). The file button
  * adds images from files. `readOnly` drops the add and delete
  * controls, for a service that does not accept changes. `addable` false drops
- * the two add buttons alone, for the Review view (#458).
+ * the two add buttons alone, for the Review view (#458). `capturable` false
+ * drops the camera button alone, for a corpus archive (#463).
  *
  * **Properties:** `images`, `complete`, `selectedIndex`, `cameraDisabled`,
- * `readOnly`, `addable`.
+ * `readOnly`, `addable`, `capturable`.
  *
  * @fires rr-image-select - When a thumbnail is clicked. Detail: { index: number }
  * @fires rr-image-delete - When the delete button on a thumbnail is clicked. Detail: { index: number }
@@ -51,6 +52,8 @@ export class RRThumbnailBar extends LitElement {
   @property({ attribute: false }) readOnly = false;
   /** Whether to offer the camera and file buttons. */
   @property({ attribute: false }) addable = true;
+  /** Whether to offer the camera button. */
+  @property({ attribute: false }) capturable = true;
 
   static styles = [
     lookTheme,
@@ -234,15 +237,17 @@ export class RRThumbnailBar extends LitElement {
 
   private _renderAdd() {
     return html`
-      <sl-tooltip content="Capture from Camera">
-        <div
-          class="add-btn"
-          aria-disabled=${this.cameraDisabled ? 'true' : 'false'}
-          @click=${() => this._onAdd('camera')}
-        >
-          <sl-icon name="camera"></sl-icon>
-        </div>
-      </sl-tooltip>
+      ${this.capturable
+        ? html`<sl-tooltip content="Capture from Camera">
+            <div
+              class="add-btn"
+              aria-disabled=${this.cameraDisabled ? 'true' : 'false'}
+              @click=${() => this._onAdd('camera')}
+            >
+              <sl-icon name="camera"></sl-icon>
+            </div>
+          </sl-tooltip>`
+        : ''}
 
       <sl-tooltip content="Add Images from Files">
         <div class="add-btn" @click=${() => this._onAdd('file')}>

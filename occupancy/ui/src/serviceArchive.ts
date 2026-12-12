@@ -4,13 +4,14 @@
  * The format is `@rails49/r49`'s (org ADR-0022): `R49Archive.load` reads the
  * files, and `R49Archive.save` writes only the files whose content changed.
  * What lives here is {@link ServiceFiles}, the `ArchiveFiles` those two go
- * through: the service's list route, one request per file, `If-Match` on each
+ * through, for the service's own archive or a corpus archive (#463): the list route, one request per file, `If-Match` on each
  * write, and the create of occupancy-service's `LIVE.md` where the service has
  * no archive. {@link postReference} sends a new reference image.
  */
 
 import type { ArchiveFiles, ManifestData, R49Archive } from '@rails49/r49';
 import {
+  BOX_ARCHIVE,
   MANIFEST_NAME,
   SAVE_REFUSED,
   SAVE_STALE,
@@ -53,7 +54,9 @@ class ServiceRefusal extends Error {
 }
 
 /**
- * The files of the archive an occupancy service serves at `<base>/archive/`.
+ * The files of an archive an occupancy service serves: its own at
+ * `<base>/archive/`, or a corpus archive at `<base>/corpus/<path>/` (#463),
+ * `folder` naming which.
  *
  * `list` is the service's list route, `read` a `GET` of one file, `write` a
  * `PUT` and `remove` a `DELETE`, each write with the manifest's `ETag` in
@@ -73,23 +76,35 @@ export class ServiceFiles implements ArchiveFiles {
   etag: string | null;
   /** Whether the service has no archive yet, so the next save creates it (#382). */
   creating: boolean;
+  /** The folder under `base` the archive is served from, as `liveContract.ts` names it. */
+  readonly folder: string;
   /** The writes held until the create's manifest, in the order they came. */
   private readonly held = new Map<string, Uint8Array>();
 
   /**
-   * The archive at `base`, read at the version `etag`. `null` with
+   * The archive in `folder` at `base`, read at the version `etag`. `null` with
    * `creating` false is a service that serves its archive read-only.
    */
-  constructor(base: string, etag: string | null, { creating = false }: { creating?: boolean } = {}) {
+  constructor(
+    base: string,
+    etag: string | null,
+    { creating = false, folder = BOX_ARCHIVE }: { creating?: boolean; folder?: string } = {}
+  ) {
     this.base = base;
     this.etag = etag;
     this.creating = creating;
+    this.folder = folder;
+  }
+
+  /** Where the file `name` lives. */
+  private url(name: string): string {
+    return archiveFileUrl(this.base, name, this.folder);
   }
 
   /** Every file the service lists. */
   async list(): Promise<string[]> {
     if (this.creating) return [...this.held.keys()];
-    const answer = await fetch(`${this.base}/archive/`);
+    const answer = await fetch(this.url(''));
     if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to the list of files`);
     const { files } = (await answer.json()) as { files: { path: string }[] };
     return files.map(file => file.path);
@@ -98,7 +113,7 @@ export class ServiceFiles implements ArchiveFiles {
   /** The bytes of one file, or null where the service has none. */
   async read(name: string): Promise<Uint8Array | null> {
     if (this.creating) return this.held.get(name) ?? null;
-    const answer = await fetch(archiveFileUrl(this.base, name));
+    const answer = await fetch(this.url(name));
     if (answer.status === 404) return null;
     if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to ${name}`);
     return new Uint8Array(await answer.arrayBuffer());
@@ -129,7 +144,7 @@ export class ServiceFiles implements ArchiveFiles {
       return;
     }
     try {
-      const gone = await fetch(archiveFileUrl(this.base, name), {
+      const gone = await fetch(this.url(name), {
         method: 'DELETE',
         headers: { 'If-Match': this.etag! },
       });
@@ -158,7 +173,7 @@ export class ServiceFiles implements ArchiveFiles {
 
   /** A `PUT` of one file with `headers`, taking the new `ETag` from the manifest's answer. */
   private async put(name: string, bytes: Uint8Array, headers: Record<string, string>): Promise<void> {
-    const answer = await fetch(archiveFileUrl(this.base, name), {
+    const answer = await fetch(this.url(name), {
       method: 'PUT',
       headers: { ...headers, 'Content-Type': contentType(name) },
       body: bytes as unknown as BodyInit,

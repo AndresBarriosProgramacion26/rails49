@@ -359,7 +359,8 @@ function unreadNotice(filenames: readonly string[]): string {
  * highlight after an undo, and blob URLs — and re-renders
  * whenever the session changes. See ADR 0017.
  *
- * Takes `session`, `cameraReady`, `readOnly` and `emptyMessage`, the
+ * Takes `session`, `cameraReady`, `capturable` (false drops the camera button,
+ * for a corpus archive, #463), `readOnly` and `emptyMessage`, the
  * sentence shown with no archive in place of its own (#382). Takes
  * `findingsFiles` and `findingsRefusal`, and steps through the files' findings
  * (#439, #440, `findingsQueue.ts`). Emits `rr-notify` (`NotifyDetail`) when a
@@ -398,6 +399,8 @@ export class RREditorView extends LitElement {
   @property({ attribute: false }) cameraReady = false;
   /** Whether editing is off, for a service that does not accept changes (#381). */
   @property({ attribute: false }) readOnly = false;
+  /** Whether Label offers the camera button: not on a corpus archive (#463). */
+  @property({ attribute: false }) capturable = true;
   /** What to say with no archive, in place of the editor's own sentence, or `null` (#382). */
   @property({ attribute: false }) emptyMessage: string | null = null;
   /**
@@ -689,6 +692,10 @@ export class RREditorView extends LitElement {
     }
     if (changedProperties.has('findingsFiles')) {
       this._findingsFilesChanged(changedProperties.get('findingsFiles') as FindingsFiles | undefined);
+    } else if (changedProperties.has('session')) {
+      // Another archive with the files kept, as when Review opens a corpus
+      // archive (#463), goes to its first finding as a file just opened does.
+      this._findingsFilesChanged(this.findingsFiles);
     }
     if (!this.session?.chain) this._cursor = null;
     this._settleQueue();
@@ -1888,6 +1895,7 @@ export class RREditorView extends LitElement {
                   .complete=${images.map(img => img.labeled_complete)}
                   .selectedIndex=${this.session.imageIndex}
                   .cameraDisabled=${!this.cameraReady}
+                  .capturable=${this.capturable}
                   .readOnly=${this.readOnly}
                   .addable=${view === 'label'}
                   @rr-image-select=${this._onImageSelect}
