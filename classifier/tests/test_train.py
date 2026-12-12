@@ -54,7 +54,7 @@ def write_cache(
         (cache / "dpt8" / archive).mkdir(parents=True)
         for i in range(4):
             pixels = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
-            Image.fromarray(pixels).save(cache / "dpt8" / archive / f"{i}.png")
+            Image.fromarray(pixels).save(cache / "dpt8" / archive / f"{i}.jpg.png")
             for label, region, track, along_g, x, ahead, end_g, car_class in (
                 ("occupied", "inside", 1, 4, 100, 0, "0.96", "stock.loco.steam"),
                 ("clear", "end", 0, 7, 220, 3, "3.04" if archive == "a" else "", "stock"),

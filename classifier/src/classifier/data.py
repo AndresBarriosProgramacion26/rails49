@@ -120,6 +120,12 @@ def folds(
     return fold
 
 
+def cached_image(directory: Path, archive: str, image: str) -> Path:
+    """The cache file of ``image``, a path in ``archive``, in the cache at one DPT:
+    ``<archive>/<image>.png``."""
+    return directory / archive / f"{image}.png"
+
+
 def load_images(cache: Path, index: Index) -> dict[tuple[str, str], npt.NDArray[np.uint8]]:
     """The cached image of each archive and image filename in ``index``, as
     height × width × RGB."""
@@ -128,6 +134,6 @@ def load_images(cache: Path, index: Index) -> dict[tuple[str, str], npt.NDArray[
     for archive, image in sorted(
         set(zip(index.archive.tolist(), index.image.tolist(), strict=True))
     ):
-        with Image.open(directory / archive / f"{Path(image).stem}.png") as f:
+        with Image.open(cached_image(directory, archive, image)) as f:
             images[(archive, image)] = np.asarray(f.convert("RGB"))
     return images

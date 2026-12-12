@@ -72,7 +72,7 @@ def write_cache(cache: Path, index: Index, images: dict[tuple[str, str], np.ndar
     for (archive, image), frame in images.items():
         directory = cache / f"dpt{index.dpt:g}" / archive
         directory.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(frame).save(directory / f"{Path(image).stem}.png")
+        Image.fromarray(frame).save(directory / f"{image}.png")
     (cache / "references.json").write_text(json.dumps(REFERENCES))
 
 

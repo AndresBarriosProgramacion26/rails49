@@ -44,8 +44,10 @@ Writes, under the output directory:
 
 A car end farther than ``OFF_TRACK_G`` from every track in a labeled-complete image
 stops the export, which lists each one by archive, image position and filename.
-- ``dpt<d>/<archive>/<image stem>.png``: each labeled-complete image resampled
-  to DPT ``d``. A cached image of the size that DPT gives is not resampled again.
+- ``dpt<d>/<archive>/<image>.png``: each labeled-complete image resampled to DPT
+  ``d``, named by its path in the archive: ``images/a.jpg`` is cached as
+  ``images/a.jpg.png``. A cached image of the size that DPT gives is not
+  resampled again.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ from PIL import Image
 from r49 import placements
 
 from .corpus import R49_REMOTE, fetch
-from .data import HELD_OUT, folds
+from .data import HELD_OUT, cached_image, folds
 from .positions import OFF_TRACK_G, LeftOut, label_positions, off_track_ends
 
 COLUMNS = [
@@ -158,7 +160,8 @@ def export(
                     occupied += p.label == "occupied"
                     clear += p.label == "clear"
                 for target in dpts:
-                    _cache(archive, image.filename, dpt, target, out / f"dpt{target:g}" / name)
+                    path = cached_image(out / f"dpt{target:g}", name, image.filename)
+                    _cache(archive, image.filename, dpt, target, path)
             counts[name] = {
                 "images": len(images),
                 "not_labeled_complete": len(images) - len(done),
@@ -207,8 +210,7 @@ def _reference_hash(name: str, archive: r49.R49Archive) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _cache(archive: r49.R49Archive, filename: str, dpt: float, target: float, into: Path) -> None:
-    path = into / f"{Path(filename).stem}.png"
+def _cache(archive: r49.R49Archive, filename: str, dpt: float, target: float, path: Path) -> None:
     resolution = archive.manifest.camera.resolution
     size = (round(resolution.width * target / dpt), round(resolution.height * target / dpt))
     if path.exists():
@@ -220,7 +222,7 @@ def _cache(archive: r49.R49Archive, filename: str, dpt: float, target: float, in
         raise SystemExit(f"{filename} is missing from the archive")
     with Image.open(io.BytesIO(data)) as image:
         resampled = image.convert("RGB").resize(size, Image.Resampling.LANCZOS, reducing_gap=3)
-    into.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     resampled.save(path)
 
 

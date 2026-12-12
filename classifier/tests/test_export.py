@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from classifier.data import load_images, read_index
 from classifier.export import export
 
 # N scale, 2 px per mm: one gauge (1435 mm / 160) is 17.9375 px.
@@ -121,9 +122,9 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path):
         }
     }
 
-    with Image.open(out / "dpt8.96875" / "a" / "done.png") as cached:
+    with Image.open(out / "dpt8.96875" / "a" / "images" / "done.jpg.png") as cached:
         assert cached.size == (200, 100)
-    assert not (out / "dpt8.96875" / "a" / "open.png").exists()
+    assert not (out / "dpt8.96875" / "a" / "images" / "open.jpg.png").exists()
 
 
 def test_the_counts_give_the_clear_positions_left_out_beside_a_car_on_another_track(
@@ -153,7 +154,7 @@ def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path
     write_archive(archive, px_per_mm=4)  # DPT doubles
     export([archive], out, [DPT / 2])
 
-    with Image.open(out / "dpt8.96875" / "a" / "done.png") as cached:
+    with Image.open(out / "dpt8.96875" / "a" / "images" / "done.jpg.png") as cached:
         assert cached.size == (100, 50)
 
 
@@ -204,7 +205,23 @@ def test_an_image_with_no_label_file_gives_no_position_and_is_not_counted(tmp_pa
     assert images == {"images/done.jpg"}
     counts = json.loads((out / "counts.json").read_text())["a"]
     assert (counts["images"], counts["not_labeled_complete"]) == (2, 1)
-    assert not (out / "dpt8.96875" / "a" / "bare.png").exists()
+    assert not (out / "dpt8.96875" / "a" / "images" / "bare.jpg.png").exists()
+
+
+def test_two_images_with_one_stem_at_different_paths_are_cached_apart(tmp_path: Path):
+    archive = tmp_path / "layout.r49"
+    write_archive(archive, reference_labeled=True)
+    white = io.BytesIO()
+    Image.new("RGB", (400, 200), "white").save(white, "JPEG")
+    (archive / "images" / "ref.jpg").write_bytes(white.getvalue())
+    shutil.copy(archive / "ref.jpg.json", archive / "images" / "ref.jpg.json")
+    out = tmp_path / "out"
+
+    export([archive], out, [DPT / 2])
+
+    images = load_images(out, read_index(out / "index.csv", DPT / 2))
+    assert images[("a", "ref.jpg")].mean() == pytest.approx(128, abs=4)
+    assert images[("a", "images/ref.jpg")].mean() == pytest.approx(255, abs=4)
 
 
 def test_a_reference_image_two_archives_share_gives_its_positions_once(tmp_path: Path):
