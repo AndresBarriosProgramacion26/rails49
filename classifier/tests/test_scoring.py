@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from classifier.scoring import false_clear, threshold
+from classifier.data import Index
+from classifier.scoring import false_clear, report, threshold
 
 
 def test_confidence_intervals_resample_whole_placements():
@@ -26,3 +27,36 @@ def test_the_threshold_leaves_at_most_the_allowed_share_of_occupied_positions_be
     t = threshold(score, occupied, 0.001)
 
     assert np.sum(occupied_scores < t) == 2
+
+
+def test_the_report_gives_the_rates_of_the_regions_inside_end_and_elsewhere():
+    # One occupied position inside a train, one near its end, and two clear elsewhere.
+    region = np.array(["inside", "end", "elsewhere", "elsewhere"])
+    occupied = np.array([True, True, False, False])
+    n = len(region)
+    index = Index(
+        dpt=8.0,
+        archive=np.full(n, "a"),
+        image=np.full(n, "0.jpg"),
+        x=np.zeros(n),
+        y=np.zeros(n),
+        heading=np.zeros(n),
+        occupied=occupied,
+        region=region,
+        center_g=np.ones(n),
+        placement=np.arange(n),
+        ahead_g=np.full(n, np.nan),
+        behind_g=np.full(n, np.nan),
+        fold=np.zeros(n, dtype=np.int64),
+        track=np.zeros(n, dtype=np.int64),
+        along_g=np.arange(n),
+        archive_dpt=np.full(n, 8.0),
+    )
+
+    rates = report(np.where(occupied, 1.0, 0.0), index, 0.5, np.random.default_rng(0))["region"]
+
+    assert {r: (v["false_clear"]["n"], v["false_occupied"]["n"]) for r, v in rates.items()} == {
+        "inside": (1, 0),
+        "end": (1, 0),
+        "elsewhere": (0, 2),
+    }

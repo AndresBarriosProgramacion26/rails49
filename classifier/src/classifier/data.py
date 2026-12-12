@@ -12,7 +12,8 @@ import numpy as np
 import numpy.typing as npt
 from PIL import Image
 
-REGIONS = ("inside", "end", "beside", "elsewhere")
+REGIONS = ("inside", "end", "elsewhere")
+"""The regions of ``positions.Region``."""
 FOLDS = 3
 HELD_OUT = -1
 """The fold of a held-out image."""

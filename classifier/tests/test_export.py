@@ -14,7 +14,12 @@ DPT = 17.9375
 
 
 def write_archive(
-    path: Path, px_per_mm: float = 2, p1_y: float = 100, folder: bool = False, id: str = "a"
+    path: Path,
+    px_per_mm: float = 2,
+    p1_y: float = 100,
+    folder: bool = False,
+    id: str = "a",
+    second_track_y: float | None = None,
 ) -> None:
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
@@ -25,6 +30,7 @@ def write_archive(
         "p1": {"x": 300, "y": p1_y},
         "provenance": "human",
     }
+    track_ys = [100] if second_track_y is None else [100, second_track_y]
     manifest = {
         "version": 4,
         "id": id,
@@ -37,12 +43,8 @@ def write_archive(
                 ]
             },
             "tracks": [
-                {
-                    "nodes": [
-                        {"x": 0, "y": 100, "heading": 0},
-                        {"x": 400, "y": 100, "heading": 0},
-                    ]
-                }
+                {"nodes": [{"x": 0, "y": y, "heading": 0}, {"x": 400, "y": y, "heading": 0}]}
+                for y in track_ys
             ],
         },
         "camera": {"resolution": {"width": 400, "height": 200}},
@@ -108,12 +110,31 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path, 
             "band": 1,
             "outside": 0,
             "near_track": 0,
+            "beside": 0,
         }
     }
 
     with Image.open(out / "dpt8.96875" / "a" / "done.png") as cached:
         assert cached.size == (200, 100)
     assert not (out / "dpt8.96875" / "a" / "open.png").exists()
+
+
+def test_the_counts_give_the_clear_positions_left_out_beside_a_car_on_another_track(
+    tmp_path: Path,
+):
+    archive = tmp_path / "layout.r49"
+    write_archive(archive, second_track_y=150)  # 50 px is 2.79 G from the car's track
+    out = tmp_path / "out"
+
+    export([archive], out, [DPT / 2])
+
+    # The car spans 5.6 to 16.7 G: on the second track, 5 to 17 G are within 3 G of it.
+    with (out / "index.csv").open() as f:
+        on_second = [int(r["along_g"]) for r in csv.DictReader(f) if r["track"] == "1"]
+    assert on_second == [0, 1, 2, 3, 4, 18, 19, 20, 21, 22]
+    # The car's track keeps its 22 positions, 7 of them clear; the second keeps 10 of 23.
+    counts = json.loads((out / "counts.json").read_text())["a"]
+    assert (counts["beside"], counts["clear"], counts["positions"]) == (13, 7 + 10, 22 + 10)
 
 
 def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path: Path):

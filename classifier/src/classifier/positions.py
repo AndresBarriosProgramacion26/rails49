@@ -17,9 +17,8 @@ import numpy.typing as npt
 from r49 import CarLabel, Track, point_at, segment
 
 Label = Literal["occupied", "clear"]
-Region = Literal["inside", "end", "beside", "elsewhere"]
-"""Inside a train, within ``END_G`` of a train end, clear within ``BESIDE_G`` of a car on
-another track, or clear elsewhere."""
+Region = Literal["inside", "end", "elsewhere"]
+"""Inside a train, within ``END_G`` of a train end, or clear elsewhere."""
 
 OCCUPIED_G = 2.0
 """A position is occupied when a car on its track comes within this many gauges."""
@@ -38,7 +37,8 @@ OFF_TRACK_G = 0.3
 END_G = 3.0
 """A position this close to a train end, along its track, is in the region ``end``."""
 BESIDE_G = 3.0
-"""A clear position this close to a car on another track is in the region ``beside``."""
+"""A clear position this close to a car on another track is left out. An occupied
+position is kept, whatever stands on another track."""
 
 _STEP_PX = 1.0
 """Spacing of the polyline points along a track's curve."""
@@ -78,6 +78,8 @@ class LeftOut:
     near_track: int = 0
     """Within ``NEAR_TRACK_ALONG_G``, along their track, of where another track comes within
     ``NEAR_TRACK_G``."""
+    beside: int = 0
+    """Clear, within ``BESIDE_G`` of a car on another track."""
 
 
 def label_positions(
@@ -120,13 +122,14 @@ def label_positions(
                 left_out.band += 1
                 continue
             label: Label = "occupied" if gap <= OCCUPIED_G else "clear"
+            if label == "clear" and any(_to_span((x, y), car) <= BESIDE_G * dpt for car in beside):
+                left_out.beside += 1
+                continue
             region: Region = "elsewhere"
             if any(abs(s - end) <= END_G * dpt for end in train_ends):
                 region = "end"
             elif label == "occupied":
                 region = "inside"
-            elif any(_to_span((x, y), car) <= BESIDE_G * dpt for car in beside):
-                region = "beside"
             spans_ahead = [max(min(s0, s1) - s, 0.0) for s0, s1 in on_track if max(s0, s1) >= s]
             spans_behind = [max(s - max(s0, s1), 0.0) for s0, s1 in on_track if min(s0, s1) <= s]
             positions.append(

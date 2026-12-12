@@ -74,27 +74,69 @@ def test_positions_within_1_5_g_of_another_track_are_left_out():
     assert left_out.near_track == 10 + 6
 
 
-def test_regions_inside_a_train_near_its_ends_beside_an_occupied_track_and_elsewhere():
-    a = straight(0, 150, 390, 150)
-    b = straight(250, 178, 390, 178)
-    # Two cars on A share an end, so they form one train from x 107 to 193.
-    # One car stands on B, 2.8 G beside A, from x 300 to 340.
-    cars = [
-        car("1", 107, 150, 150, 150),
-        car("2", 150, 150, 193, 150),
-        car("3", 300, 178, 340, 178),
-    ]
+def test_regions_inside_a_train_near_its_ends_and_elsewhere():
+    # Two cars share an end, so they form one train from x 107 to 193.
+    cars = [car("1", 107, 150, 150, 150), car("2", 150, 150, 193, 150)]
 
-    positions, _ = label_positions([a, b], cars, G, SIZE)
+    positions, _ = label_positions([straight(0, 150, 390, 150)], cars, G, SIZE)
 
-    on_a = {round(p.x): p.region for p in positions if p.y == pytest.approx(150)}
+    regions = {round(p.x): p.region for p in positions}
     expected = {x: "elsewhere" for x in range(0, 391, 10)}
     # x 80 and 220 are clear, 2.7 G from the train, and within 3 G of its ends.
     expected |= {x: "end" for x in [*range(80, 131, 10), *range(170, 221, 10)]}
     expected |= {x: "inside" for x in range(140, 161, 10)}
-    # x 290 and 350 are 2.97 G from the car on B.
-    expected |= {x: "beside" for x in range(290, 351, 10)}
-    assert on_a == expected
+    assert regions == expected
+
+
+def test_a_clear_position_within_3_g_of_a_car_on_another_track_is_left_out():
+    a = straight(0, 150, 390, 150)
+    b = straight(250, 178, 390, 178)
+    # The car stands on B, 2.8 G beside A, from x 300 to 340.
+    positions, left_out = label_positions([a, b], [car("1", 300, 178, 340, 178)], G, SIZE)
+
+    on_a = {round(p.x) for p in positions if p.y == pytest.approx(150)}
+    # x 290 and 350 are 2.97 G from the car.
+    assert not on_a & set(range(290, 351, 10))
+    assert left_out.beside == 7
+
+
+def test_a_clear_position_more_than_3_g_from_a_car_on_another_track_is_kept():
+    a = straight(0, 150, 390, 150)
+    b = straight(250, 178, 390, 178)
+    # The car stands on B, 2.8 G beside A, from x 300 to 340.
+    positions, _ = label_positions([a, b], [car("1", 300, 178, 340, 178)], G, SIZE)
+
+    regions = {round(p.x): p.region for p in positions if p.y == pytest.approx(150)}
+    # x 280 and 360 are 3.44 G from the car.
+    assert regions[280] == regions[360] == "elsewhere"
+
+
+def test_a_clear_position_near_a_train_end_and_within_3_g_of_a_car_on_another_track_is_left_out():
+    a = straight(0, 150, 390, 150)
+    b = straight(250, 178, 390, 178)
+    # The car on A stands from x 207 to 263. The car on B stands 2.8 G beside A, from x 300
+    # to 340.
+    cars = [car("1", 207, 150, 263, 150), car("2", 300, 178, 340, 178)]
+
+    positions, _ = label_positions([a, b], cars, G, SIZE)
+
+    regions = {round(p.x): p.region for p in positions if p.y == pytest.approx(150)}
+    # x 180 and 290 are clear, 2.7 G from the car on A. x 290 is 2.97 G from the car on B.
+    assert regions[180] == "end"
+    assert 290 not in regions
+
+
+def test_an_occupied_position_within_3_g_of_a_car_on_another_track_is_kept():
+    a = straight(0, 150, 390, 150)
+    b = straight(250, 178, 390, 178)
+    # Each track holds a car from x 300 to 340, and the tracks are 2.8 G apart.
+    cars = [car("1", 300, 150, 340, 150), car("2", 300, 178, 340, 178)]
+
+    positions, left_out = label_positions([a, b], cars, G, SIZE)
+
+    labels = {(round(p.x), round(p.y)): p.label for p in positions}
+    assert all(labels[(x, y)] == "occupied" for x in range(300, 341, 10) for y in (150, 178))
+    assert left_out.beside == 0
 
 
 def test_positions_outside_the_image_are_left_out():

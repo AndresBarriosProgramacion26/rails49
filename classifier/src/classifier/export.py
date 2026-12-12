@@ -13,6 +13,9 @@ the export, which names its images.
 Writes, under the output directory:
 
 - ``index.csv``: one row per labeled position of each labeled-complete image.
+  A position is left out when it is outside the image, in the band between
+  occupied and clear, near another track, or clear within ``BESIDE_G`` of a
+  car on another track (``positions.LeftOut``).
   ``archive`` is the manifest's ``id``. ``track`` is the track's index in the
   layout's ``tracks`` and ``along_g`` the whole gauges along it from its first
   node. ``x`` and ``y`` are in the archive's image pixels, ``heading`` in
@@ -20,8 +23,10 @@ Writes, under the output directory:
   at DPT ``d`` is at ``x · d / dpt``. ``ahead_g`` and ``behind_g`` are
   ``Position``'s: the distance along the track, in gauges, to the nearest car
   span on it, with and against ``heading``; blank when no span lies that way.
+  ``region`` is ``inside``, ``end`` or ``elsewhere`` (``positions.Region``).
   ``fold`` is the image's fold, 0 to 2, or ``held-out`` (``data.folds``).
-- ``counts.json``: per archive, the positions written and those left out, by reason.
+- ``counts.json``: per archive, the positions written and those left out, by
+  reason: ``band``, ``outside``, ``near_track`` and ``beside``.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
 A car end farther than ``OFF_TRACK_G`` from every track in a labeled-complete image
@@ -109,6 +114,7 @@ def export(
                 left_out.outside += out_of_image.outside
                 left_out.band += out_of_image.band
                 left_out.near_track += out_of_image.near_track
+                left_out.beside += out_of_image.beside
                 for p in positions:
                     writer.writerow(
                         [
@@ -142,6 +148,7 @@ def export(
                 "band": left_out.band,
                 "outside": left_out.outside,
                 "near_track": left_out.near_track,
+                "beside": left_out.beside,
             }
     (out / "counts.json").write_text(json.dumps(counts, indent=2) + "\n")
     if commit is None:

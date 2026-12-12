@@ -3,6 +3,12 @@
 The cache's index gives each position its fold, or marks it held out
 (``export``). Held-out positions train no model and set no threshold.
 
+A batch draws ``Setup.per_region`` positions from each of the regions
+``inside``, ``end`` and ``elsewhere`` (``positions.Region``). The export
+leaves out a clear position within ``BESIDE_G`` of a car on another track, so
+no model trains on one, and a sensor in such a place is scored with no
+training behind it.
+
 For each input size and fold, a model trains on the other two folds for
 ``Setup.steps`` steps, keeps its last weights and scores its own fold. The
 out-of-fold scores of all folds together set the threshold: the highest that
