@@ -316,14 +316,12 @@ that block is named for a person while the others run
 
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
-with the whole block for a next grant to arrive in. A train `layout` drives is
-braked hard from the far sensor's first `occupied` report, and a train a
-throttle holds is stopped at once on that report. The
-arrival is when that reading has stood for the confirm time. A train `layout`
-drives that was braked for a reading that did not stand gets its speed back once
-the sensor has read `clear` for the clear hold. A train a throttle holds gets
-nothing back: one that was running stands until its throttle sends `0`, and the
-person then drives on
+with the whole block for a next grant to arrive in. The arrival is when that
+reading has stood for the confirm time. A train `layout` drives is stopped at
+once at the arrival, and a reading that does not stand changes nothing about
+its move. A train a throttle holds is stopped at once on the far sensor's
+first `occupied` report. It gets nothing back: one that was running stands
+until its throttle sends `0`, and the person then drives on
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
 [rails49/.github#90](https://github.com/rails49/.github/issues/90)). With the
 far sensor `unknown`
@@ -347,8 +345,8 @@ while the train is in the block, the train goes to the passing speed.
 The train speeds up at its locomotives' acceleration and full-power speed and
 slows at their deceleration. It brakes harder only to reach creep speed in time
 or to stop at the block's centre. Stopping at a far sensor, it slows to **creep
-speed** a few centimetres before the sensor, brakes hard from the sensor's first
-`occupied` report, and rests about a centimetre past it. In a `centered` block a
+speed** a few centimetres before the sensor and is stopped at the arrival. In a
+`centered` block a
 train whose request ends there, shorter than the block, rests with its middle at
 the middle of the block, from timing. A train as long as the block or longer
 stops at the far sensor. So does a train whose route goes on, in every block,
@@ -364,7 +362,7 @@ further move, the far sensor stops it at once.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been
-braked to its `0.0`, then acts on it with no wait: nothing reports that a train has stopped.
+written its `0.0`, then acts on it with no wait: nothing reports that a train has stopped.
 A train a throttle holds is not held, the person reversing it with the lever.
 
 A person driving looks out of the window. An automated driver needs the aspect

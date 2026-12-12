@@ -37,7 +37,7 @@ _Avoid_: stop mode, stopping point
 
 **Creep speed**:
 The low speed a train stopping at a far sensor runs at for the last few
-centimetres before it, so it comes to rest about a centimetre past it.
+centimetres before it, up to its arrival there.
 _Avoid_: crawl speed, shunting speed
 
 **Creep point**:
@@ -47,14 +47,14 @@ _Avoid_: slow point
 
 **Far stop**:
 A stop with the train's front just past the block's far sensor: the train
-slows to creep speed by the creep point and brakes at the final braking rate
-from the sensor's first `occupied` report.
+slows to creep speed by the creep point and is written `0.0` at its arrival
+at the sensor.
 _Avoid_: signal stop
 
 **Final braking rate**:
-The fixed rate at which the speed of a train `layout` drives falls to rest
-from a far sensor's first `occupied` report, the same at every scale and no
-setting
+The highest rate at which a train `layout` drives slows short of its far
+sensor, to creep speed or to the target of a centered stop, the same at every
+scale and no setting
 ([layout/README.md](docs/layout/README.md#the-traction-write)).
 _Avoid_: emergency braking, stopping rate
 
@@ -452,8 +452,8 @@ _Avoid_: direction, direction switch
 The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
 to their full-power speed and more slowly above it, and slows down at their
-deceleration. A stop control makes on its own is at once, or at the far
-sensor from creep speed. A train brakes harder than its deceleration only to
+deceleration. A stop control makes on its own is at once, bar the braking to
+a centered stop's target. A train brakes harder than its deceleration only to
 reach creep speed in time or to stop at the block's centre. Decoders run with none of their own.
 _Avoid_: inertia, ramp
 

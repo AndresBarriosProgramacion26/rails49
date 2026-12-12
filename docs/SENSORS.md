@@ -94,8 +94,9 @@ How common detectors meet these rules:
 ## Where a sensor sits
 
 A train stopped at a sensor rests past it, by what it runs during the
-sensor's report delay and, where `layout` drives it, during its braking at
-the final braking rate, whose run [layout/README.md](layout/README.md#the-traction-write) gives. So each
+sensor's report delay and, where `layout` drives it, during the confirm time
+before its arrival, at creep speed in a far stop
+([layout/README.md](layout/README.md#the-traction-write)). So each
 sensor sits at least that far in from where the block ends, and the block's
 length is measured between its two sensor points.
 
