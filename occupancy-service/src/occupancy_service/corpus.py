@@ -1,6 +1,7 @@
 """The box's copy of the corpus: a clone of r49 in a folder of its own, outside control's store.
 LIVE.md owns what its routes answer."""
 
+import hashlib
 import logging
 import subprocess
 import threading
@@ -24,6 +25,29 @@ class CorpusArchive:
     path: str
     id: str
     name: str | None
+
+
+@dataclass(frozen=True)
+class Checked:
+    """A checked point of an image of an archive, with its reason, or None where it has none."""
+
+    image: str
+    x: float
+    y: float
+    reason: str | None
+
+
+@dataclass(frozen=True)
+class ArchiveStatistics:
+    """What the editor's statistics table needs of an archive of the copy: its path under
+    ``archives/``, the DPT ``rails49-r49`` fits for its calibration, or None where the calibration
+    gives none, the SHA-256 of its reference image, or None with no such file, and the checked
+    points of its images in order of path."""
+
+    path: str
+    dpt: float | None
+    reference_sha256: str | None
+    checked: list[Checked]
 
 
 class Corpus:
@@ -57,6 +81,30 @@ class Corpus:
             manifest = r49.parse_manifest(manifest_file.read_bytes())
             path = manifest_file.parent.relative_to(root).as_posix()
             found.append(CorpusArchive(path, manifest.id, manifest.layout.name))
+        return found
+
+    def statistics(self) -> list[ArchiveStatistics]:
+        """Every archive under ``archives/``, in order of path, with what the statistics table
+        needs of it."""
+        found = []
+        root = self.folder / _ARCHIVES
+        for manifest_file in sorted(root.glob(f"*/*.r49/{MANIFEST}")):
+            folder = manifest_file.parent
+            archive = r49.load(folder)
+            reference = archive.image(archive.manifest.reference)
+            checked = [
+                Checked(image.filename, point.x, point.y, point.reason)
+                for image in archive.images
+                for point in image.checked
+            ]
+            found.append(
+                ArchiveStatistics(
+                    folder.relative_to(root).as_posix(),
+                    r49.calibration_fit(archive.manifest).dpt,
+                    None if reference is None else hashlib.sha256(reference).hexdigest(),
+                    checked,
+                )
+            )
         return found
 
     def archive(self, path: str) -> tuple[Path, ArchiveWriter] | None:

@@ -70,6 +70,7 @@ _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
 _REFERENCE = f"{_BASE}/reference"
 _CORPUS = f"{_BASE}/corpus/"
+_CORPUS_STATISTICS = f"{_CORPUS}statistics"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
@@ -242,6 +243,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._archive_file(folder, self.live.writer, name)
             elif path == _CORPUS:
                 self._corpus()
+            elif path == _CORPUS_STATISTICS:
+                self._corpus_statistics()
             elif (found := self._corpus_archive(path)) is not None:
                 folder, writer, name = found
                 if name:
@@ -374,6 +377,21 @@ class _Handler(BaseHTTPRequestHandler):
                 "archives": [dataclasses.asdict(archive) for archive in corpus.archives()],
             }
         except (r49.R49Error, OSError, subprocess.CalledProcessError):
+            _log.exception("reading the copy of the corpus failed")
+            self.send_error(500)
+            return
+        self._reply(_json(answer), "application/json", no_store=True)
+
+    def _corpus_statistics(self) -> None:
+        """What the editor's statistics table needs of every archive of the box's copy of the
+        corpus."""
+        corpus = self.live.corpus
+        if corpus is None or not corpus.ready():
+            self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
+            return
+        try:
+            answer = {"archives": [dataclasses.asdict(archive) for archive in corpus.statistics()]}
+        except (r49.R49Error, OSError):
             _log.exception("reading the copy of the corpus failed")
             self.send_error(500)
             return

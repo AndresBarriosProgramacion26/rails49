@@ -383,6 +383,21 @@ A service may keep a copy of the corpus: a clone of [r49](https://github.com/rai
 
 With no copy it answers 404 with `{"error": "corpus/none"}`. A service has no copy when it was given no folder for one, while it is cloning, and after a clone that failed.
 
+### `GET <base>/corpus/statistics`
+
+What the editor's statistics table needs of every archive of the copy, so that it opens no archive. It answers 200, `no-store`:
+
+```json
+{"archives": [{"path": "alice/yard.r49", "dpt": 16.49, "reference_sha256": "<64 hex digits>", "checked": [{"image": "images/a.jpg", "x": 412.0, "y": 233.5, "reason": "car end"}]}]}
+```
+
+- `archives` holds every archive under the copy's `archives/`, in order of `path`, as `<base>/corpus/` names them.
+- `dpt` is the DPT `rails49-r49` fits for the archive's calibration, or `null` where the calibration gives none, as with no reference points.
+- `reference_sha256` is the SHA-256 of the reference image's bytes, in lowercase hex, or `null` when the archive holds no such file. Archives that share a reference image share it.
+- `checked` holds the checked points of every image, in order of the image's path and then as its label file lists them. `image` is the image's path in the archive, `x` and `y` the point, and `reason` its reason, or `null` where it has none.
+
+The answer reads the copy as it is, so a label file saved through a corpus archive is in the next answer. With no copy it answers 404 with `{"error": "corpus/none"}`.
+
 ### A corpus archive
 
 Each archive of the copy has the face the service's own archive has, at `<base>/corpus/<path>/` in place of `<base>/archive/`:

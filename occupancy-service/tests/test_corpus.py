@@ -208,3 +208,75 @@ def test_a_folder_with_files_and_no_clone_leaves_no_copy_and_says_why(
     wait_for(lambda: "holds files and no clone" in caplog.text, 30)
     assert not corpus.ready()
     assert files_in(folder) == {"stray.txt"}
+
+
+def statistics(service: Service) -> dict[str, Any]:
+    status, answer = get_json(service, "/live/corpus/statistics")
+    assert status == 200
+    return {archive.pop("path"): archive for archive in answer["archives"]}
+
+
+def test_archives_that_share_a_reference_image_give_the_same_hash_and_a_third_another(
+    service: Service, copy: Corpus
+) -> None:
+    again = copy.folder / "archives" / "alice/yard-b.r49"
+    write_archive(again, None, id="yard-2")
+    (again / "first.png").write_bytes(b"yard-1 reference")
+    hashes = {path: archive["reference_sha256"] for path, archive in statistics(service).items()}
+    assert hashes == {
+        "alice/yard-b.r49": hashlib.sha256(b"yard-1 reference").hexdigest(),
+        YARD: hashlib.sha256(b"yard-1 reference").hexdigest(),
+        SHED: hashlib.sha256(b"shed-1 reference").hexdigest(),
+    }
+
+
+def test_an_archives_dpt_is_the_one_its_calibration_fits_and_none_with_no_calibration(
+    service: Service, copy: Corpus
+) -> None:
+    bare = copy.folder / "archives" / "carol/bare.r49"
+    bare.parent.mkdir()
+    write_archive(bare, None, id="bare-1", calibration={})
+    (bare / "first.png").write_bytes(b"bare reference")
+    dpts = {path: archive["dpt"] for path, archive in statistics(service).items()}
+    # 100 pixels to 100 mm at HO, whose gauge is 1435 / 87 mm.
+    assert dpts == {
+        YARD: pytest.approx(1435 / 87),
+        SHED: pytest.approx(1435 / 87),
+        "carol/bare.r49": None,
+    }
+
+
+def test_checked_points_with_and_without_a_reason_are_given_under_their_images_path(
+    service: Service, copy: Corpus
+) -> None:
+    labels = {
+        "labeled_complete": True,
+        "checked": [{"x": 10, "y": 20, "reason": "car end"}, {"x": 30.5, "y": 40}],
+    }
+    folder = copy.folder / "archives" / SHED
+    (folder / "first.png.json").write_text(json.dumps({"checked": [{"x": 1, "y": 2}]}))
+    (folder / "images/photo.jpg.json").write_text(json.dumps(labels))
+    answer = statistics(service)
+    assert answer[SHED]["checked"] == [
+        {"image": "first.png", "x": 1, "y": 2, "reason": None},
+        {"image": "images/photo.jpg", "x": 10, "y": 20, "reason": "car end"},
+        {"image": "images/photo.jpg", "x": 30.5, "y": 40, "reason": None},
+    ]
+    assert answer[YARD]["checked"] == []
+
+
+def test_a_checked_point_saved_on_a_corpus_archive_is_in_the_next_answer(
+    service: Service,
+) -> None:
+    labels = {"labeled_complete": True, "checked": [{"x": 5, "y": 6, "reason": "scenery"}]}
+    path = f"/live/corpus/{YARD}/images/photo.jpg.json"
+    body = json.dumps(labels).encode()
+    assert service.send("PUT", path, body, If_Match=corpus_etag(service, YARD))[0] == 204
+    assert statistics(service)[YARD]["checked"] == [
+        {"image": "images/photo.jpg", "x": 5, "y": 6, "reason": "scenery"}
+    ]
+
+
+def test_with_no_copy_the_statistics_are_404_with_its_error(box: Path) -> None:
+    with serving(box, None) as service:
+        assert get_json(service, "/live/corpus/statistics") == (404, {"error": "corpus/none"})
