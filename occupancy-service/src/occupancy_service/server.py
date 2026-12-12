@@ -395,8 +395,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply(_json(answer), "application/json", no_store=True)
 
     def _corpus_statistics(self) -> None:
-        """What the editor's statistics table needs of every archive of the box's copy of the
-        corpus."""
+        """Every archive of the box's copy of the corpus with its statistics."""
         corpus = self.live.corpus
         if corpus is None or not corpus.ready():
             self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
