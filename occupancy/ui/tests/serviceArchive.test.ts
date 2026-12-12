@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MANIFEST_VERSION, R49Archive, type CarLabel, type ManifestData } from '@rails49/r49';
-import { ServiceFiles, saveToService } from '../src/serviceArchive.js';
+import { ServiceFiles, postReference, saveToService } from '../src/serviceArchive.js';
 import { jsonBytes, serveArchive, textOf, type StandIn } from './serviceStandIn.js';
 
 /**
@@ -314,5 +314,44 @@ describe('creating an archive on a service with none', () => {
       'PUT manifest.json',
     ]);
     expect(service.files.has('capture_1.jpg')).toBe(true);
+  });
+});
+
+describe('a new reference image (#461)', () => {
+  /** The manifest of a new reference image: a new id, and `reference` naming it. */
+  const renewed = (): ManifestData => ({ ...MANIFEST, id: 'archive-2', reference: 'capture_9.jpg' });
+
+  it('sends one POST of the manifest and the image, and the service keeps only them and the sensors', async () => {
+    const service = serveArchive(archiveFiles());
+    const { files } = await open(service);
+
+    expect(await postReference(files, renewed(), bytesFor(9))).toEqual({ kind: 'wrote' });
+
+    expect(service.writes()).toEqual(['POST /live/reference']);
+    expect(service.seen.at(-1)!.headers['If-Match']).not.toBeUndefined();
+    expect([...service.files.keys()].sort()).toEqual(['capture_9.jpg', 'manifest.json', 'sensors.json']);
+    expect(service.files.get('capture_9.jpg')).toEqual(bytesFor(9));
+    expect(JSON.parse(textOf(service.files.get('manifest.json')!))).toEqual(renewed());
+    expect(files.etag).toBe(service.etag());
+  });
+
+  it('quotes layout/same-id for a manifest that keeps the id, and changes nothing', async () => {
+    const service = serveArchive(archiveFiles());
+    const { files } = await open(service);
+    const before = new Map(service.files);
+
+    expect(await postReference(files, { ...renewed(), id: MANIFEST.id }, bytesFor(9))).toEqual({
+      kind: 'refused',
+      message: 'The occupancy service refused the new reference image: layout/same-id',
+    });
+    expect(service.files).toEqual(before);
+  });
+
+  it('reports a 412 as stale', async () => {
+    const service = serveArchive(archiveFiles());
+    const files = new ServiceFiles(BASE, '"old"');
+
+    expect(await postReference(files, renewed(), bytesFor(9))).toEqual({ kind: 'stale' });
+    expect(service.files.has('images/a.jpg')).toBe(true);
   });
 });

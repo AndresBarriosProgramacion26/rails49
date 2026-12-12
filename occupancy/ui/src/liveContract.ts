@@ -286,6 +286,11 @@ export function archiveFileUrl(base: string, name: string): string {
   return `${base}/archive/${path}`;
 }
 
+/** Where a new reference image is sent: `POST <base>/reference` (#461). */
+export function referenceUrl(base: string = LIVE_BASE): string {
+  return `${base}/reference`;
+}
+
 /** The `ETag` an answer carries, or `null` where it carries none. */
 export function readEtag(response: Response): string | null {
   return response.headers.get('ETag');

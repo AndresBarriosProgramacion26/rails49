@@ -1,7 +1,7 @@
 /**
  * A frame from the occupancy service, put into the reference image's pose by
  * the service's `POST <base>/align` before Freeze or the camera button adds it
- * (#410). With nothing to measure against, as in an archive with no first
+ * (#410). With nothing to measure against, as in an archive with no reference
  * image, the service answers the frame unchanged. Paths and fields are
  * `liveContract.ts`'s.
  */
@@ -27,7 +27,7 @@ async function refusalMessage(response: Response): Promise<string> {
   const { error, reason } = await alignRefusal(response);
   if (error === ALIGN_DRIFT && reason !== null) {
     return (
-      'The occupancy service could not line the frame up with the first image ' +
+      'The occupancy service could not line the frame up with the reference image ' +
       `(${reason}), so it was not added.`
     );
   }

@@ -48,6 +48,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── look-band               ← UI name, layout name and scale, where a save goes, settings gear
 │   └── look-rail               ← the four views; in the editor, History and Tools, and Review in Review
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
+├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
 │   ├── rr-viewer               ← SHARED: media + SVG overlay; reports pointer gestures
 │   │   ├── calibrationMarker.ts ← module, not an element: the labelled crosshair
@@ -196,6 +197,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#456]: https://github.com/rails49/occupancy/issues/456
 > [#458]: https://github.com/rails49/occupancy/issues/458
 > [#460]: https://github.com/rails49/occupancy/issues/460
+> [#461]: https://github.com/rails49/occupancy/issues/461
 > [#462]: https://github.com/rails49/occupancy/issues/462
 
 ## State and data flow
@@ -263,7 +265,8 @@ this origin serves ([#333], [#381]). Where it serves none, `_noService` is set a
 the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
-`rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`.
+`rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`,
+`rr-reference-confirm`.
 
 The rail has no File group, and no command or key opens, saves or downloads an archive file
 ([#381]). The editor's camera button adds the service's next frame (`serviceCamera.ts`), and edits
@@ -358,6 +361,7 @@ views):
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
+| Reference | `#reference-take` | In Setup only, once the archive is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
 | Review | `#findings-open`, `#scored-positions-open` | In the Review view only. Pick a predictions file ([#439]) or a scored-positions file ([#440]), read it in place of the one of its model, and pass the files to `rr-editor-view` as `findingsFiles`. The picker is the hidden `#findings-input` in `rr-app`'s template. A file that cannot be read, or that the reader refuses, closes the one of its model, and the error goes down as `findingsRefusal` until the next file. A switch to another view closes both. Only while a manifest is loaded. Absent on a read-only service |
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
@@ -1039,6 +1043,17 @@ i.e. when the opening animation finishes, and the caller is waiting only for the
 
 ---
 
+### `rr-reference-dialog`
+
+Asks before Setup takes a new reference image ([#461]): says how many images on the box are in the
+old pose and are deleted with it, in the `.count` line.
+
+**Properties:** none. **Methods:** `show(count)`, `hide()`.
+
+**Emits:** `rr-reference-confirm` (no detail) on confirm. Cancel emits nothing.
+
+---
+
 ### `rr-context-menu`
 
 The right-click menu: a short list of verbs acting on one object. It is why the editor needs no
@@ -1096,7 +1111,8 @@ undo, and blob URLs, and re-renders on every change the session reports.
 What it shows follows the session's view ([#458]): in Setup the reference image with no thumbnail
 bar and no completeness control; in Label the thumbnail bar with its camera and file buttons, and
 the completeness control; in Review the thumbnail bar with `addable` false, and the findings queue. Setup shows
-a `.new-archive` line once a save gave the archive a new id (`EditSession.newArchive`, [#460]).
+a `.new-archive` line once a save gave the archive a new id, or a new reference image started it
+(`EditSession.newArchive`, [#460], [#461]).
 
 | Property | Type | Description |
 |---|---|---|
@@ -1685,6 +1701,7 @@ a field, a method or a header of it.
 | `LIVE_VERSION`, `LATEST_TIMEOUT_MS` | The one contract version this reads, and how long a `latest` may take |
 | `manifestUrl`, `latestUrl`, `eventsUrl` | The three paths. `latestUrl(base, after)` sends the previous `frame_id` back **unchanged** |
 | `MANIFEST_NAME`, `SENSORS_NAME`, `archiveFileUrl(base, name)` | One file of the service's archive, each path segment percent-encoded ([#333]) |
+| `referenceUrl(base?)` | Where a new reference image is sent: `<base>/reference` ([#461]) |
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
 | `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
@@ -1781,6 +1798,7 @@ The archive on an occupancy service, read and saved through the routes of its `L
 |---|---|
 | `ServiceFiles` | `@rails49/r49`'s `ArchiveFiles` over the contract's requests: `base`, `etag` (the version the next write holds, `null` for read-only or not yet created) and `creating` ([#382]) |
 | `saveToService(archive)` | One save: `archive.save()` through the archive's `ServiceFiles`. Resolves `ServiceWrite`; a network failure rejects |
+| `postReference(files, manifest, image)` | `POST <base>/reference` ([#461]): the parts `manifest` and `image`, with `If-Match`. Resolves `ServiceWrite`, and on success `files` holds the new `ETag`; a network failure rejects |
 | `ServiceWrite` | `{ kind: 'wrote' }`, `{ kind: 'refused', message }` or `{ kind: 'stale' }` |
 
 **The archive and the save are the format's, not this package's** (org ADR-0022). `R49Archive.load`

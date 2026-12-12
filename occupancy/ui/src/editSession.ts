@@ -252,14 +252,19 @@ export class EditSession {
 
   /**
    * A session on `archive`. `saved` is false for a fresh archive the first
-   * save creates on the service.
+   * save creates on the service. `newArchive` is true for an archive a new
+   * reference image just started (#461), so Setup says so from the start.
    */
-  constructor(archive: R49Archive, { saved = true }: { saved?: boolean } = {}) {
+  constructor(
+    archive: R49Archive,
+    { saved = true, newArchive = false }: { saved?: boolean; newArchive?: boolean } = {}
+  ) {
     this.archive = archive;
     this.history.attach(archive);
     this._filename = archive.getImages()[0]?.filename ?? null;
     this._rulerHeight = archive.getManifest().layout.calibration.reference_height_mm ?? 0;
     this._saved = saved ? savedLayout(archive.getManifest()) : null;
+    this._newArchive = newArchive;
   }
 
   /**

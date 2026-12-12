@@ -7,7 +7,7 @@ import { lookTheme, type LookViewDetail } from '@rails49/look';
 import { missingLayoutMetadata } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
 import { revealTarget, type HistoryEntry } from './history.js';
-import { ServiceFiles, saveToService } from './serviceArchive.js';
+import { ServiceFiles, postReference, saveToService } from './serviceArchive.js';
 // Shared with the editor and the findings queue, which bind keys to `window`
 // too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
@@ -28,6 +28,8 @@ import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-settings-dialog.js';
 import type { RRSettingsDialog } from './rr-settings-dialog.js';
+import './rr-reference-dialog.js';
+import type { RRReferenceDialog } from './rr-reference-dialog.js';
 import { setBasePath } from '@shoelace-style/shoelace/dist/utilities/base-path.js';
 import '@shoelace-style/shoelace/dist/components/alert/alert.js';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
@@ -125,6 +127,7 @@ export class RRApp extends LitElement {
   @state() private _viewMode: ViewMode = 'setup';
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
+  @query('rr-reference-dialog') private _referenceDialog!: RRReferenceDialog;
 
   /**
    * The findings files open beside the archive, at most one of each model
@@ -502,8 +505,11 @@ export class RRApp extends LitElement {
   }
 
   /** Starts editing `archive`, dropping the previous session and its history. */
-  private _open(archive: R49Archive, { saved = true }: { saved?: boolean } = {}) {
-    const session = new EditSession(archive, { saved });
+  private _open(
+    archive: R49Archive,
+    { saved = true, newArchive = false }: { saved?: boolean; newArchive?: boolean } = {}
+  ) {
+    const session = new EditSession(archive, { saved, newArchive });
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._seenPosition = session.history.position;
@@ -720,6 +726,75 @@ export class RRApp extends LitElement {
     }
   }
 
+  /**
+   * Setup's New Reference Image (#461). Edits not yet saved go first, so that
+   * the sensors and the layout the new image keeps are the ones on screen. The
+   * dialog then names how many images under `images/` the service deletes, and
+   * asks. A save that did not land asks nothing: its toast says why.
+   */
+  private async _askReference() {
+    const session = this._session;
+    if (!session || this._freezing) return;
+    await this._saveNow();
+    if (session.history.isDirty || this._reloading) return;
+    const count = session.archive.getImages().filter(image => image.filename.startsWith('images/')).length;
+    await this._referenceDialog.show(count);
+  }
+
+  /**
+   * The confirm (#461): the camera's next picture goes to the service as the
+   * new reference image, with the layout as it is under a new id. Once the
+   * service takes it, the page opens the archive again: the new image alone,
+   * and Setup says that images from now on go to a new archive. A refusal
+   * changes nothing and says why; a 412 reloads, as a save's does.
+   */
+  private async _takeReference() {
+    const session = this._session;
+    const files = this._files;
+    const camera = this._camera;
+    if (!session || !files || !camera || this._freezing) return;
+    this._freezing = true;
+    try {
+      const frame = await camera.next();
+      this._cameraReady = camera.ready;
+      const bytes = frame && new Uint8Array(await frame.bytes.arrayBuffer());
+      const size = bytes && (await imageSize(bytes));
+      if (!bytes || !size) {
+        this._notify(
+          "No picture from the occupancy service's camera, so the reference image was not changed.",
+          'warning',
+          'exclamation-triangle',
+          Infinity
+        );
+        return;
+      }
+      const old = session.archive.getManifest();
+      const manifest: ManifestData = {
+        ...structuredClone(old),
+        id: make_id(),
+        camera: { ...old.camera, resolution: size },
+        reference: captureFilename(),
+      };
+      const outcome = await postReference(files, manifest, bytes);
+      if (outcome.kind === 'stale') {
+        this._stale(STALE_MESSAGE);
+        return;
+      }
+      if (outcome.kind === 'refused') {
+        this._notify(outcome.message, 'danger', 'exclamation-diamond', Infinity);
+        return;
+      }
+      const archive = await this._loadServiceArchive(files);
+      if (archive === null) return;
+      this._open(archive, { newArchive: true });
+    } catch (err) {
+      console.error('Failed to take a new reference image', err);
+      this._notify(`New reference image failed: ${String(err)}`, 'danger', 'exclamation-diamond');
+    } finally {
+      this._freezing = false;
+    }
+  }
+
   /** The settings dialog's edits. A read-only service takes none and says so (#381). */
   private async _onLayoutChange(e: CustomEvent<{ layout: LayoutSettings }>) {
     if (this._refuseReadOnly()) return;
@@ -823,9 +898,22 @@ export class RRApp extends LitElement {
               ></look-command>`;
             })}
           </look-group>
+          ${this._viewMode === 'setup' && this._files?.etag ? this._renderReference() : nothing}
           ${this._viewMode === 'review' ? this._renderReview() : nothing}`
         : nothing}
     `;
+  }
+
+  /** Setup's command that takes a new reference image (#461). */
+  private _renderReference() {
+    return html`<look-group label="Reference">
+      <look-command
+        id="reference-take"
+        icon="camera"
+        label="New Reference Image"
+        @look-press=${() => void this._askReference()}
+      ></look-command>
+    </look-group>`;
   }
 
   /** The two buttons that open findings files (#439, #440). */
@@ -921,6 +1009,7 @@ export class RRApp extends LitElement {
         hidden
         @change=${this._onFindingsPick}
       />
+      <rr-reference-dialog @rr-reference-confirm=${() => void this._takeReference()}></rr-reference-dialog>
       <rr-settings-dialog
         .layout=${layout ?? { name: '', scale: 'N', calibration: { points: [] } }}
         .requiredMissing=${missingLayoutMetadata(manifest)}

@@ -45,7 +45,7 @@ describe('alignFrame', () => {
     expect(await alignFrame(frame())).toEqual({
       kind: 'refused',
       message:
-        'The occupancy service could not line the frame up with the first image ' +
+        'The occupancy service could not line the frame up with the reference image ' +
         '(alignment error past the drift tolerance), so it was not added.',
     });
   });

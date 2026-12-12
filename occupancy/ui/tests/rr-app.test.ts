@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { Blob as NodeBlob } from 'node:buffer';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
@@ -14,7 +15,7 @@ import type { ServiceFiles } from '../src/serviceArchive.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 import { jpeg } from './jpegFixture.js';
-import type { LookCommand, LookView } from '@rails49/look';
+import type { LookCommand, LookDialog, LookView } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
 import {
   AUTOSAVE_MS,
@@ -556,7 +557,9 @@ describe('rr-app', () => {
           if (canned instanceof Error) throw canned;
           if (canned) return canned;
           if (String(url).includes('/latest')) return await latest();
-          if (String(url).includes('/archive')) return await standInFetch(url, init);
+          if (String(url).includes('/archive') || String(url).endsWith('/live/reference')) {
+            return await standInFetch(url, init);
+          }
           return new Promise<Response>(() => {});
         })
       );
@@ -742,7 +745,7 @@ describe('rr-app', () => {
       for (const id of ['file-new', 'file-open', 'file-save', 'file-download']) {
         expect(command(el, id), id).toBeNull();
       }
-      expect(groups(el)).toEqual(['History', 'Tools']);
+      expect(groups(el)).toEqual(['History', 'Tools', 'Reference']);
       expect(editor(el).readOnly).toBe(false);
     });
 
@@ -1382,6 +1385,125 @@ describe('rr-app', () => {
       });
     });
 
+    describe('a new reference image (#461)', () => {
+      /** The camera's picture, a Node `Blob`, since jsdom's has no `arrayBuffer`. */
+      const PICTURE = new Uint8Array([9, 9, 9]);
+      beforeEach(() => {
+        // jsdom has no decoder; this stands for the size of the camera's pictures.
+        vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
+      });
+
+      /** Mounted on a writable archive with three images under `images/`, and a camera with a picture. */
+      async function opened() {
+        servedImages = ['images/a.jpg', 'images/b.jpg', 'images/c.jpg'];
+        writable();
+        const mount = await mounted();
+        (mount.el as unknown as { _camera: unknown })._camera = {
+          ready: true,
+          watch() {},
+          stop() {},
+          next: async () => ({ id: 'f-1', bytes: new NodeBlob([PICTURE]) }),
+        };
+        return mount;
+      }
+
+      const dialog = (el: RRApp) => el.shadowRoot!.querySelector('rr-reference-dialog')!;
+      const count = (el: RRApp) => dialog(el).shadowRoot!.querySelector('.count')?.textContent ?? '';
+      const posts = () => standIn.seen.filter(request => request.method === 'POST');
+      const newArchiveLine = (el: RRApp) =>
+        el.renderRoot.querySelector('rr-editor-view')!.shadowRoot!.querySelector('.new-archive');
+      const current = (el: RRApp) =>
+        (el as unknown as { _session: { image?: { filename: string }; archive: R49Archive } })._session;
+
+      /** Presses Setup's command and waits for the dialog to ask. */
+      async function ask(el: RRApp) {
+        pressCommand(el.renderRoot.querySelector<LookCommand>('#reference-take')!);
+        await vi.waitFor(() =>
+          expect(dialog(el).shadowRoot!.querySelector<LookDialog>('look-dialog')!.open).toBe(true)
+        );
+      }
+
+      async function answer(el: RRApp, button: 'confirm' | 'cancel') {
+        dialog(el).shadowRoot!.querySelector<HTMLElement>(`#reference-${button}`)!.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await el.updateComplete;
+      }
+
+      it('is a command in Setup, and not in Label', async () => {
+        const { el } = await opened();
+        expect(el.renderRoot.querySelector('#reference-take')).not.toBeNull();
+
+        (el as unknown as { _viewMode: string })._viewMode = 'label';
+        await el.updateComplete;
+        expect(el.renderRoot.querySelector('#reference-take')).toBeNull();
+      });
+
+      it('names the three images under images/ before it sends anything', async () => {
+        const { el } = await opened();
+
+        await ask(el);
+
+        expect(count(el)).toContain('3 images on the box are in the old pose');
+        expect(posts()).toEqual([]);
+      });
+
+      it('sends nothing on cancel', async () => {
+        const { el } = await opened();
+        await ask(el);
+
+        await answer(el, 'cancel');
+
+        expect(posts()).toEqual([]);
+        expect(standIn.files.has('images/a.jpg')).toBe(true);
+      });
+
+      it('on confirm sends one request with the picture and a manifest under a new id, then shows the new image alone', async () => {
+        const { el } = await opened();
+        await ask(el);
+
+        await answer(el, 'confirm');
+        await vi.waitFor(() => expect(current(el)!.image?.filename).not.toBe('ref.jpg'));
+        await el.updateComplete;
+
+        expect(posts()).toHaveLength(1);
+        expect([...posts()[0].form!.keys()].sort()).toEqual(['image', 'manifest']);
+        const sent = JSON.parse(textOf(standIn.files.get('manifest.json')!)) as ManifestData;
+        expect(sent.id).not.toBe('archive');
+        expect(sent.layout).toEqual(served.layout);
+        expect(standIn.files.get(sent.reference)).toEqual(PICTURE);
+        expect(current(el)!.image?.filename).toBe(sent.reference);
+        expect(current(el)!.archive.getImages().map(image => image.filename)).toEqual([sent.reference]);
+        expect(newArchiveLine(el)?.textContent).toBe(NEW_ARCHIVE_MESSAGE);
+      });
+
+      it('stays on the old reference image and says why when the service refuses', async () => {
+        const { el, notify } = await opened();
+        standIn.override(request =>
+          request.method === 'POST'
+            ? new Response(JSON.stringify({ error: 'manifest/schema' }), {
+                status: 422,
+                headers: { 'content-type': 'application/json' },
+              })
+            : undefined
+        );
+        await ask(el);
+
+        await answer(el, 'confirm');
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            'The occupancy service refused the new reference image: manifest/schema',
+            'danger',
+            'exclamation-diamond',
+            Infinity
+          )
+        );
+
+        expect(current(el)!.image?.filename).toBe('ref.jpg');
+        expect(standIn.files.has('ref.jpg')).toBe(true);
+        expect(newArchiveLine(el)).toBeNull();
+      });
+    });
+
     describe('Freeze adds the frame on screen (#334)', () => {
       // The multipart bodies are real bytes, so the frame travels the whole
       // way: `readLatest`, the source, the live view's button, this component's
@@ -1498,7 +1620,7 @@ describe('rr-app', () => {
 
       /** The toast a refused align shows. */
       const ALIGN_REFUSAL =
-        'The occupancy service could not line the frame up with the first image ' +
+        'The occupancy service could not line the frame up with the reference image ' +
         '(too few usable blocks), so it was not added.';
 
       // The stand-in's align answers the frame unchanged (#410).

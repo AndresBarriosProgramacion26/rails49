@@ -1,7 +1,8 @@
 /**
  * A stand-in for an occupancy service's archive routes, as occupancy-service's
  * `LIVE.md` gives them for version 5: the list `GET <base>/archive/`, each file
- * under it, saving with `If-Match`, and creating with `If-None-Match: *`.
+ * under it, saving with `If-Match`, creating with `If-None-Match: *`, and
+ * `POST <base>/reference`, a new reference image.
  *
  * It holds the archive's files in a map and answers `fetch` from it, with the
  * status codes and headers `LIVE.md` names. Every request is recorded, so a
@@ -19,6 +20,8 @@ export interface SeenRequest {
   readonly path: string;
   readonly headers: Record<string, string>;
   readonly body: Uint8Array | null;
+  /** The body where it was a `FormData`, as `POST <base>/reference` takes it. */
+  readonly form: FormData | null;
 }
 
 /** A canned answer for one request, in place of what the stand-in would say. */
@@ -49,6 +52,16 @@ function json(status: number, value: unknown, headers: Record<string, string> = 
 
 function empty(status: number, headers: Record<string, string> = {}): Response {
   return new Response(null, { status, headers });
+}
+
+/** The bytes of a jsdom `Blob`, which has no `arrayBuffer`. */
+function blobBytes(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
 }
 
 /** Whether two manifests name the same layout, as `layout/same-id` compares them. */
@@ -150,6 +163,8 @@ export function serveArchive(
     if (!headers['If-Match']) return empty(428);
     if (headers['If-Match'] !== etag()) return empty(412);
 
+    if (method === 'POST' && path === `${base}/reference`) return await newReference(request.form);
+
     const reference = manifest().reference;
     if (method === 'DELETE') {
       if (path === 'manifest.json' || path === reference) return empty(409);
@@ -181,6 +196,35 @@ export function serveArchive(
     return empty(204);
   }
 
+  /**
+   * `POST <base>/reference`: the image goes at the root under the name the
+   * manifest's `reference` gives, the manifest in place, and the old reference
+   * image, its label file and everything under `images/` go. `sensors.json`
+   * stays. A refusal changes nothing.
+   */
+  async function newReference(form: FormData | null): Promise<Response> {
+    const parts = form ? [...form.keys()].sort() : [];
+    if (JSON.stringify(parts) !== JSON.stringify(['image', 'manifest'])) {
+      return json(422, { error: 'body/multipart' });
+    }
+    const body = await blobBytes(new Blob([form!.get('manifest')!]));
+    const image = await blobBytes(form!.get('image') as Blob);
+    const rule = await refusal('manifest.json', body);
+    if (rule) return json(422, { error: rule });
+    const next = JSON.parse(textOf(body)) as ManifestData;
+    if (next.reference.split('/').some(segment => segment.startsWith('.'))) {
+      return json(422, { error: 'images/missing' });
+    }
+    if (next.id === manifest().id) return json(422, { error: 'layout/same-id' });
+    const old = manifest().reference;
+    for (const name of [...archive!.keys()]) {
+      if (name === old || name === `${old}.json` || name.startsWith('images/')) archive!.delete(name);
+    }
+    archive!.set(next.reference, image);
+    archive!.set('manifest.json', body);
+    return empty(204, { etag: etag() });
+  }
+
   /** Why a create's manifest is refused, or null. */
   async function refusalOfNew(body: Uint8Array): Promise<string | null> {
     let data: ManifestData;
@@ -196,10 +240,11 @@ export function serveArchive(
 
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const pathname = new URL(String(url), window.location.href).pathname;
+    const raw = init?.body;
+    const form = raw != null && typeof (raw as FormData).getAll === 'function' ? (raw as FormData) : null;
     const path = pathname.startsWith(prefix)
       ? pathname.slice(prefix.length).split('/').map(decodeURIComponent).join('/')
       : pathname;
-    const raw = init?.body;
     const request: SeenRequest = {
       method: init?.method ?? 'GET',
       path,
@@ -207,9 +252,10 @@ export function serveArchive(
       // `instanceof` fails across jsdom's and Node's realms.
       body: ArrayBuffer.isView(raw)
         ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
-        : raw == null
+        : raw == null || form
           ? null
           : encoder.encode(String(raw)),
+      form,
     };
     seen.push(request);
     for (const [i, override] of overrides.entries()) {
@@ -219,7 +265,7 @@ export function serveArchive(
         return canned;
       }
     }
-    if (!pathname.startsWith(prefix) && pathname !== prefix.slice(0, -1)) {
+    if (!pathname.startsWith(prefix) && pathname !== prefix.slice(0, -1) && pathname !== `${base}/reference`) {
       throw new TypeError(`Failed to fetch: the stand-in serves no ${pathname}`);
     }
     return await answer(request);

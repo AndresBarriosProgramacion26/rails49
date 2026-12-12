@@ -2288,6 +2288,14 @@ describe('EditSession', () => {
       expect(s.newArchive).toBe(false);
     });
 
+    it('is new from the start on an archive a new reference image started (#461)', async () => {
+      const archive = await archiveOf({ manifest: manifest('frame1.jpg', false), images: ['frame1.jpg'] });
+      const s = new EditSession(archive, { newArchive: true });
+
+      expect(s.newArchive).toBe(true);
+      expect(await savedId(s)).toBe('archive');
+    });
+
     it('tells the listeners when the archive is new', async () => {
       const s = await session();
       await s.editLayout({ scale: 'HO' });

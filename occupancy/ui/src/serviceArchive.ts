@@ -6,16 +6,17 @@
  * What lives here is {@link ServiceFiles}, the `ArchiveFiles` those two go
  * through: the service's list route, one request per file, `If-Match` on each
  * write, and the create of occupancy-service's `LIVE.md` where the service has
- * no archive.
+ * no archive. {@link postReference} sends a new reference image.
  */
 
-import type { ArchiveFiles, R49Archive } from '@rails49/r49';
+import type { ArchiveFiles, ManifestData, R49Archive } from '@rails49/r49';
 import {
   MANIFEST_NAME,
   SAVE_REFUSED,
   SAVE_STALE,
   archiveFileUrl,
   readEtag,
+  referenceUrl,
   saveRefusalRule,
 } from './liveContract.js';
 
@@ -188,13 +189,41 @@ export async function saveToService(archive: R49Archive): Promise<ServiceWrite> 
   return { kind: 'wrote' };
 }
 
-/** A refusal, in the words the toast shows. */
-async function refusalMessage(response: Response): Promise<string> {
+/**
+ * `POST <base>/reference` (#461): `image` becomes the reference image of the
+ * archive `files` reads, under the name `manifest.reference` gives, with
+ * `manifest`, which carries a new id. The service deletes the old reference
+ * image and every image under `images/`, and keeps `sensors.json`. On success
+ * `files` holds the new manifest's `ETag`.
+ *
+ * @throws on a network failure. A refusal, and a 412 as `stale`, come back as a value.
+ */
+export async function postReference(
+  files: ServiceFiles,
+  manifest: ManifestData,
+  image: Uint8Array
+): Promise<ServiceWrite> {
+  const form = new FormData();
+  form.append('manifest', new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+  form.append('image', new Blob([image as BlobPart], { type: contentType(manifest.reference) }), manifest.reference);
+  const answer = await fetch(referenceUrl(files.base), {
+    method: 'POST',
+    headers: { 'If-Match': files.etag! },
+    body: form,
+  });
+  if (answer.status === SAVE_STALE) return { kind: 'stale' };
+  if (!answer.ok) return { kind: 'refused', message: await refusalMessage(answer, 'the new reference image') };
+  files.etag = readEtag(answer) ?? files.etag;
+  return { kind: 'wrote' };
+}
+
+/** A refusal of `what`, in the words the toast shows. */
+async function refusalMessage(response: Response, what = 'the save'): Promise<string> {
   if (response.status === SAVE_REFUSED) {
     const rule = await saveRefusalRule(response);
     return rule === null
-      ? `The occupancy service refused the save (${SAVE_REFUSED}).`
-      : `The occupancy service refused the save: ${rule}`;
+      ? `The occupancy service refused ${what} (${SAVE_REFUSED}).`
+      : `The occupancy service refused ${what}: ${rule}`;
   }
-  return `The occupancy service answered ${response.status} to the save.`;
+  return `The occupancy service answered ${response.status} to ${what}.`;
 }
