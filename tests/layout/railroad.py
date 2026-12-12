@@ -683,10 +683,8 @@ def covered(
     return run
 
 
-ARRIVAL_S = CONFIRM_TIME_S + STEP_S
-"""How long after a far sensor's `occupied` report the arrival has been: the
-confirm time, and one step more, since a sum of steps on the run clock can
-fall short of it by a rounding."""
+ARRIVAL_S = CONFIRM_TIME_S + STEP_S  # steps on the run clock can sum short
+"""How long after a far sensor's `occupied` report the arrival has been."""
 
 
 def arrives(

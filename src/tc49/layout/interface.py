@@ -2792,7 +2792,7 @@ class LayoutInterface:
         only the trains with a move outstanding that no throttle holds.
 
         **To `manual`**, nothing is written. A train this app is driving
-        finishes its move, its far sensor stopping it as it would have, and
+        finishes its move, the arrival at its far sensor stopping it, and
         its next grant is nobody's until a throttle takes it: stopping it
         between two blocks would strand it where no sensor says it stopped.
 
@@ -4043,15 +4043,15 @@ class LayoutInterface:
         if crossing is None:
             return
         held = crossing.train in self._taken
+        if held:
+            occupied = self._reads_occupied(crossing.far)
+        else:
+            occupied = self._level.get(crossing.far) == OCCUPIED
         if (
             crossing.standing
             or not crossing.outstanding
             or not (crossing.driving or held)
-            or not (
-                self._reads_occupied(crossing.far)
-                if held
-                else self._level.get(crossing.far) == OCCUPIED
-            )
+            or not occupied
         ):
             return
         if held and self._asked(crossing.train):

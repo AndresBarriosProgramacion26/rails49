@@ -368,38 +368,50 @@ def test_a_train_a_throttle_holds_is_stopped_from_the_far_sensors_first_report()
 # -- the head coming in --------------------------------------------------------
 
 
-def test_a_head_coming_in_while_a_far_count_runs_is_not_stopped() -> None:
-    """The entry report asks the stopping speed and nothing else: 0.75 km/h
-    off 80 in its turn, which is half a step."""
-    rig = Rig(stopping_speed=30)
-    rig.at_maximum()
-    reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.1)
+def until(rig: Rig, row: tuple[str, str]) -> None:
+    """Time passing a step at a time until `state/settled/sensor` says `row`,
+    within a second."""
+    for _step in range(10):
+        if row in rig.said:
+            return
+        rig.runs(0.1)
+    assert row in rig.said
 
+
+def head_in_with_the_far_count_running(rig: Rig) -> None:
+    """`express` at 80 km/h, its entry report, and `b.B`'s `occupied` report
+    0.1 s later, inside the entry's confirm time: the entry level stands, and
+    the head is in, while the far count runs."""
+    rig.at_maximum()
     rig.enters()
     rig.runs(0.1)
+    reads(rig.bus, "b.B", "occupied")
+    until(rig, ("b.A", "occupied"))
 
-    assert rig.kmh() == [79.25, 77.75]
+
+def test_a_head_coming_in_while_a_far_count_runs_is_not_stopped() -> None:
+    rig = Rig(stopping_speed=30)
+
+    head_in_with_the_far_count_running(rig)
+
+    assert ("b.B", "occupied") not in rig.said
+    assert 0.0 not in rig.said
 
 
 def test_where_that_count_stands_the_train_is_stopped_and_its_move_ends() -> None:
     rig = Rig(stopping_speed=30)
-    rig.at_maximum()
-    reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.1)
-    rig.enters()
-    rig.runs(0.1)
-    rig.said.clear()
+    head_in_with_the_far_count_running(rig)
 
-    while ("b.B", "occupied") not in rig.said and len(rig.said) < 3:
-        rig.runs(0.1)
+    until(rig, ("b.B", "occupied"))
     assert rig.said[-2:] == [("b.B", "occupied"), 0.0]
     assert rig.written[-1] == (rig.clock.now, 0.0)
 
+    # The move has ended: the sensor reading `clear` and `occupied` again
+    # gives nothing back and stops nothing more.
     reads(rig.bus, "b.B", "clear")
-    rig.runs(1.0)
+    rig.runs(1.2)
     reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.3)
+    rig.runs(0.4)
     assert rig.kmh()[-1:] == [0.0]
     assert rig.kmh().count(0.0) == 1
 
@@ -410,10 +422,10 @@ def test_where_the_sensor_goes_clear_first_the_train_runs_on() -> None:
     quiet, reporting = Rig(stopping_speed=30), Rig(stopping_speed=30)
     for rig in (quiet, reporting):
         rig.at_maximum()
+        rig.enters()
+        rig.runs(0.1)
     reads(reporting.bus, "b.B", "occupied")
     for rig in (quiet, reporting):
-        rig.runs(0.1)
-        rig.enters()
         rig.runs(0.1)
     reads(reporting.bus, "b.B", "clear")
     for rig in (quiet, reporting):
@@ -444,13 +456,14 @@ def test_a_head_coming_in_while_the_far_level_is_occupied_is_stopped_at_once() -
 
 
 def test_a_move_acted_on_while_the_far_count_runs_gives_the_train_its_speed() -> None:
+    """Its first step, 0.5 km/h, in the turn of the move."""
     rig = Rig(stopping_speed=30)
     reads(rig.bus, "a.B", "occupied")
     reads(rig.bus, "b.B", "occupied")
 
     rig.moves("b")
 
-    assert rig.speed > 0.0
+    assert rig.speed == 0.5
 
 
 # -- short blocks --------------------------------------------------------------
