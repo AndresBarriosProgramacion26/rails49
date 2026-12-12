@@ -199,8 +199,8 @@ class Corpus:
         for entry in filter(
             None, self._git("ls-tree", "-r", "-z", main, _ARCHIVES, strip=False).split("\0")
         ):
-            about, path = entry.split("\t", 1)
-            held[path.removeprefix(f"{_ARCHIVES}/")] = about.split()[2]
+            mode_type_blob, path = entry.split("\t", 1)
+            held[path.removeprefix(f"{_ARCHIVES}/")] = mode_type_blob.split()[2]
         paths = [f"{_ARCHIVES}/{path}" for path in changes.changed]
         blobs = self._git("hash-object", "--", *paths).split() if paths else []
         unsent = [
@@ -226,7 +226,7 @@ class Corpus:
         with self._lock:
             if path not in self._writers:
                 self._writers[path] = ArchiveWriter(
-                    lambda: folder, lambda: None, fixed=False, lock=self._saving
+                    lambda: folder, lambda: None, refuse_same_id_change=False, lock=self._saving
                 )
             return folder, self._writers[path]
 

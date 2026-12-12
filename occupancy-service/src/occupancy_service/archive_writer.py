@@ -55,8 +55,9 @@ class ArchiveWriter:
     file in place. One raised by ``reload`` comes after the rename: the new manifest stays on disk,
     and the save still answers 500.
 
-    With ``fixed``, as on the box's archive, a save that changes what the id names under the same
-    id is refused. Without it, as on an archive of the box's copy of the corpus, it is accepted.
+    With ``refuse_same_id_change``, as on the box's archive, a save that changes what the id names
+    under the same id is refused. Without it, as on an archive of the box's copy of the corpus, it
+    is accepted.
     ``lock`` is the one lock, which writers can share; each writer has its own by default.
     """
 
@@ -64,12 +65,12 @@ class ArchiveWriter:
         self,
         archive: Callable[[], str | os.PathLike[str] | None],
         reload: Callable[[], None],
-        fixed: bool = True,
+        refuse_same_id_change: bool = True,
         lock: threading.Lock | None = None,
     ) -> None:
         self._archive = archive
         self._reload = reload
-        self._fixed = fixed
+        self._refuse_same_id_change = refuse_same_id_change
         self._lock = lock or threading.Lock()
 
     def offered(self) -> bool:
@@ -91,9 +92,9 @@ class ArchiveWriter:
         """Store ``body`` at ``name``, replacing a file already there: an image, a label file or
         the sensors file. At the archive's root only the reference image, its label file and the
         sensors file go, and every other image under ``images/``. A label file or a sensors file
-        is refused with 422 and its rule when ``rails49-r49`` refuses it. Where the layout is
-        ``fixed``, a reference image with other bytes than the one there is refused with 422, as
-        its id names it. A sensors file reloads."""
+        is refused with 422 and its rule when ``rails49-r49`` refuses it. With
+        ``refuse_same_id_change``, a reference image with other bytes than the one there is refused
+        with 422, as its id names it. A sensors file reloads."""
         folder = self._folder()
         target = folder / name
         try:
@@ -104,7 +105,7 @@ class ArchiveWriter:
                     if "/" not in name and name not in (SENSORS, reference, f"{reference}.json"):
                         raise Refused(409)
                     if (
-                        self._fixed
+                        self._refuse_same_id_change
                         and name == reference
                         and target.exists()
                         and temp.read_bytes() != target.read_bytes()
@@ -119,9 +120,9 @@ class ArchiveWriter:
             raise Refused(409) from None  # A folder is at the name, or a file on the way to it.
 
     def put_manifest(self, if_match: str, body: bytes) -> str:
-        """Put ``body`` in place as the manifest, and reload. The new manifest's ETag. Where the
-        layout is ``fixed``, a manifest that changes what the id names under the same id is refused
-        with 422. One with a new id stays in the same folder."""
+        """Put ``body`` in place as the manifest, and reload. The new manifest's ETag. With
+        ``refuse_same_id_change``, a manifest that changes what the id names under the same id is
+        refused with 422. One with a new id stays in the same folder."""
         try:
             manifest = r49.parse_manifest(body)
         except r49.R49Error as error:
@@ -134,7 +135,7 @@ class ArchiveWriter:
             if manifest.reference not in current.entries():
                 raise Refused(422, _IMAGE_MISSING)
             if (
-                self._fixed
+                self._refuse_same_id_change
                 and manifest.id == current.manifest.id
                 and _what_an_id_names(manifest) != _what_an_id_names(current.manifest)
             ):

@@ -265,8 +265,8 @@ def _fetch(base: str, seconds: float, every: float) -> tuple[bytes, bytes, list[
 def _load(folder: Path) -> tuple[bytes, bytes, list[bytes]]:
     frames = [path.read_bytes() for path in sorted(folder.glob("frame-*.jpg"))]
     sensors = folder / "sensors.json"
-    listed = sensors.read_bytes() if sensors.is_file() else _NO_SENSORS
-    return (folder / "manifest.json").read_bytes(), listed, frames
+    sensors_file = sensors.read_bytes() if sensors.is_file() else _NO_SENSORS
+    return (folder / "manifest.json").read_bytes(), sensors_file, frames
 
 
 def _save(folder: Path, manifest: bytes, sensors: bytes, frames: Sequence[bytes]) -> None:
