@@ -1,13 +1,12 @@
-"""Creating an archive where there is none, over real HTTP, on the real L1 loop."""
+"""Creating an archive where there is none, by saving its files, over real HTTP, on the real L1
+loop."""
 
 import http.client
-import io
 import json
 import os
 import socket
 import threading
-import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,14 +18,14 @@ from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 
-CREATE = "/live/archive.r49"
 CREATED = {
     "layout.r49",
     "layout.r49/manifest.json",
-    "layout.r49/sensors.json",
     "layout.r49/first.png",
 }
 MANIFEST = "/live/archive/manifest.json"
+REFERENCE = "/live/archive/first.png"
+SENSORS = "/live/archive/sensors.json"
 ONE_SENSOR = {"s1": (160.0, 120.0)}
 
 
@@ -52,8 +51,17 @@ class Service:
         finally:
             connection.close()
 
-    def create(self, body: bytes, **headers: str) -> tuple[int, http.client.HTTPMessage, bytes]:
-        return self.send("PUT", CREATE, body, **{"If_None_Match": "*", **headers})
+    def put_new(
+        self, path: str, body: bytes, **headers: str
+    ) -> tuple[int, http.client.HTTPMessage, bytes]:
+        """A ``PUT`` with ``If-None-Match: *``."""
+        return self.send("PUT", path, body, **{"If_None_Match": "*", **headers})
+
+    def create(self, manifest: bytes, **headers: str) -> tuple[int, http.client.HTTPMessage, bytes]:
+        """Save the reference image, then ``manifest``. The manifest's answer."""
+        status = self.put_new(REFERENCE, b"reference", **headers)[0]
+        assert status == 204, status
+        return self.put_new(MANIFEST, manifest, **headers)
 
 
 @contextmanager
@@ -74,17 +82,13 @@ def serving(folder: Path, name: str, opened: str | None = None) -> Iterator[Serv
             server.stop()
 
 
-def zipped(tmp_path: Path, files: dict[str, bytes] | None = None, **replaced: object) -> bytes:
-    """A ``.r49`` zip of a one-sensor archive with its reference image, with ``files`` added."""
-    folder = write_archive(tmp_path / "source", ONE_SENSOR, **replaced)
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        archive.write(folder / "manifest.json", "manifest.json")
-        archive.write(folder / "sensors.json", "sensors.json")
-        archive.writestr("first.png", b"reference")
-        for name, body in (files or {}).items():
-            archive.writestr(name, body)
-    return out.getvalue()
+def manifest(tmp_path: Path, **replaced: object) -> bytes:
+    """The manifest of a one-sensor archive whose reference image is ``first.png``."""
+    return (write_archive(tmp_path / "source", None, **replaced) / "manifest.json").read_bytes()
+
+
+def sensors(tmp_path: Path) -> bytes:
+    return (write_archive(tmp_path / "source", ONE_SENSOR) / "sensors.json").read_bytes()
 
 
 def files_in(folder: Path) -> set[str]:
@@ -99,40 +103,42 @@ def folder(tmp_path: Path) -> Path:
     return archives
 
 
-def test_a_create_puts_the_archive_in_place_and_the_loop_uses_it(
+def test_a_reference_image_and_a_manifest_make_an_archive_the_loop_uses(
     tmp_path: Path, folder: Path
 ) -> None:
-    body = zipped(tmp_path, {"images/photo.jpg": b"photo"})
     with serving(folder, "layout.r49") as service:
-        status, headers, _ = service.create(body)
+        status, headers, _ = service.create(manifest(tmp_path))
         assert status == 204
-        assert files_in(folder) == CREATED | {"layout.r49/images", "layout.r49/images/photo.jpg"}
+        assert files_in(folder) == CREATED
+        assert (folder / "layout.r49" / "first.png").read_bytes() == b"reference"
         assert headers["ETag"] == service.send("GET", MANIFEST)[1]["ETag"]
+        assert service.loop.archive == folder / "layout.r49"
+        put = service.send("PUT", SENSORS, sensors(tmp_path), If_Match=headers["ETag"])
+        assert put[0] == 204
         service.source.show()
         wait_for(lambda: set(service.loop.latest().l1) == {"s1"})
 
 
-def test_a_create_into_a_railroad_with_no_archive_uses_its_name(
+def test_with_only_the_reference_image_saved_there_is_no_archive_and_a_second_create_works(
     tmp_path: Path, folder: Path
 ) -> None:
-    with serving(folder, "{railroad}.r49") as service:
-        service.railroad[0] = "Riverton"
-        assert service.create(zipped(tmp_path))[0] == 204
-        assert service.loop.archive == folder / "Riverton.r49"
-        assert (folder / "Riverton.r49" / "manifest.json").is_file()
-
-
-def test_with_no_railroad_loaded_a_create_is_409(tmp_path: Path, folder: Path) -> None:
-    with serving(folder, "{railroad}.r49") as service:
-        assert service.create(zipped(tmp_path))[0] == 409
-        assert files_in(folder) == set()
-
-
-def test_a_second_create_is_412_and_leaves_the_first(tmp_path: Path, folder: Path) -> None:
     with serving(folder, "layout.r49") as service:
-        assert service.create(zipped(tmp_path))[0] == 204
+        assert service.put_new("/live/archive/old.png", b"old")[0] == 204
+        status, _, body = service.send("GET", MANIFEST)
+        assert (status, json.loads(body)) == (404, {"error": "archive/none"})
+        assert service.loop.archive is None
+        assert service.create(manifest(tmp_path))[0] == 204
+        assert files_in(folder) == CREATED
+
+
+def test_with_an_archive_a_manifest_saved_as_new_is_412_and_changes_nothing(
+    tmp_path: Path, folder: Path
+) -> None:
+    with serving(folder, "layout.r49") as service:
+        assert service.create(manifest(tmp_path))[0] == 204
         before = (folder / "layout.r49" / "manifest.json").read_bytes()
-        assert service.create(zipped(tmp_path, layout_name="other"))[0] == 412
+        assert service.put_new(MANIFEST, manifest(tmp_path, id="other"))[0] == 412
+        assert service.put_new(REFERENCE, b"other")[0] == 412
         assert (folder / "layout.r49" / "manifest.json").read_bytes() == before
         assert files_in(folder) == CREATED
 
@@ -140,18 +146,70 @@ def test_a_second_create_is_412_and_leaves_the_first(tmp_path: Path, folder: Pat
 def test_a_create_where_an_archive_was_opened_is_412(tmp_path: Path, folder: Path) -> None:
     write_archive(folder / "layout.r49", ONE_SENSOR)
     with serving(folder, "layout.r49", opened="layout.r49") as service:
-        assert service.create(zipped(tmp_path))[0] == 412
+        assert service.put_new(MANIFEST, manifest(tmp_path))[0] == 412
+
+
+def test_the_zip_route_is_gone(folder: Path) -> None:
+    with serving(folder, "layout.r49") as service:
+        assert service.put_new("/live/archive.r49", b"PK")[0] == 404
+
+
+@pytest.mark.parametrize("reference", ["photo.jpg", ".hidden.png"])
+def test_a_manifest_that_names_an_image_not_saved_is_422_and_makes_no_archive(
+    tmp_path: Path, folder: Path, reference: str
+) -> None:
+    with serving(folder, "layout.r49") as service:
+        assert service.put_new(REFERENCE, b"reference")[0] == 204
+        status, headers, answer = service.put_new(MANIFEST, manifest(tmp_path, reference=reference))
+        assert (status, json.loads(answer)) == (422, {"error": "images/missing"})
+        assert headers["Content-Type"] == "application/json"
+        assert service.loop.archive is None
+        assert not (folder / "layout.r49").exists()
+
+
+def test_a_manifest_with_no_image_saved_is_422(tmp_path: Path, folder: Path) -> None:
+    with serving(folder, "layout.r49") as service:
+        status, _, answer = service.put_new(MANIFEST, manifest(tmp_path))
+        assert (status, json.loads(answer)) == (422, {"error": "images/missing"})
+        assert files_in(folder) == set()
+
+
+def test_a_create_into_a_railroad_with_no_archive_uses_its_name(
+    tmp_path: Path, folder: Path
+) -> None:
+    with serving(folder, "{railroad}.r49") as service:
+        service.railroad[0] = "Riverton"
+        assert service.create(manifest(tmp_path))[0] == 204
+        assert service.loop.archive == folder / "Riverton.r49"
+        assert (folder / "Riverton.r49" / "manifest.json").is_file()
+
+
+def test_with_no_railroad_loaded_a_create_is_409(tmp_path: Path, folder: Path) -> None:
+    with serving(folder, "{railroad}.r49") as service:
+        assert service.put_new(REFERENCE, b"reference")[0] == 409
+        assert service.put_new(MANIFEST, manifest(tmp_path))[0] == 409
+        assert files_in(folder) == set()
+
+
+@pytest.mark.parametrize("name", ["images/photo.jpg", "first.png.json", "sensors.json"])
+def test_a_create_takes_no_file_but_the_reference_image_and_the_manifest(
+    folder: Path, name: str
+) -> None:
+    with serving(folder, "layout.r49") as service:
+        assert service.put_new(f"/live/archive/{name}", b"{}")[0] == 409
+        assert files_in(folder) == set()
 
 
 def test_of_two_creates_at_once_one_succeeds(tmp_path: Path, folder: Path) -> None:
-    body = zipped(tmp_path)
+    body = manifest(tmp_path)
     with serving(folder, "layout.r49") as service:
+        assert service.put_new(REFERENCE, b"reference")[0] == 204
         barrier = threading.Barrier(2)
         statuses: list[int] = []
 
         def create() -> None:
             barrier.wait()
-            statuses.append(service.create(body)[0])
+            statuses.append(service.put_new(MANIFEST, body)[0])
 
         threads = [threading.Thread(target=create) for _ in range(2)]
         for thread in threads:
@@ -162,11 +220,14 @@ def test_of_two_creates_at_once_one_succeeds(tmp_path: Path, folder: Path) -> No
         assert files_in(folder) == CREATED
 
 
-def test_a_create_with_no_if_none_match_star_is_428(tmp_path: Path, folder: Path) -> None:
+def test_with_no_archive_a_save_with_no_if_none_match_star_is_428(
+    tmp_path: Path, folder: Path
+) -> None:
     with serving(folder, "layout.r49") as service:
-        assert service.send("PUT", CREATE, zipped(tmp_path))[0] == 428
+        assert service.send("PUT", MANIFEST, manifest(tmp_path))[0] == 428
         for other in ('"x"', "W/*", "*, *"):
-            assert service.send("PUT", CREATE, zipped(tmp_path), If_None_Match=other)[0] == 428
+            assert service.send("PUT", MANIFEST, b"{}", If_None_Match=other)[0] == 428
+        assert service.send("PUT", MANIFEST, b"{}", If_Match='"x"')[0] == 412
         assert files_in(folder) == set()
 
 
@@ -174,12 +235,10 @@ def test_a_create_with_no_if_none_match_star_is_428(tmp_path: Path, folder: Path
     ("origin", "status"),
     [("http://elsewhere.example:8000", 403), ("null", 403), ("http://localhost:5173", 204)],
 )
-def test_the_origin_rule_holds_for_a_create(
-    tmp_path: Path, folder: Path, origin: str, status: int
-) -> None:
+def test_the_origin_rule_holds_for_a_create(folder: Path, origin: str, status: int) -> None:
     with serving(folder, "layout.r49") as service:
         headers = {"Host": "layout.example:8000", "Origin": origin}
-        assert service.create(zipped(tmp_path), **headers)[0] == status
+        assert service.put_new(REFERENCE, b"reference", **headers)[0] == status
 
 
 @pytest.mark.parametrize(("exists", "status"), [(False, b"411"), (True, b"412")])
@@ -189,7 +248,7 @@ def test_a_create_with_no_content_length_is_411_after_the_412(
     if exists:
         write_archive(folder / "layout.r49", ONE_SENSOR)
     before = files_in(folder)
-    head = f"PUT {CREATE} HTTP/1.1\r\nHost: test\r\nIf-None-Match: *\r\n"
+    head = f"PUT {MANIFEST} HTTP/1.1\r\nHost: test\r\nIf-None-Match: *\r\n"
     head += "Transfer-Encoding: chunked\r\n\r\n"
     with serving(folder, "layout.r49") as service:
         with socket.create_connection(("127.0.0.1", service.server.port), timeout=10) as sock:
@@ -210,17 +269,17 @@ def read_only(folder: Path) -> Iterator[Path]:
     folder.chmod(0o755)  # So that pytest can clean it up.
 
 
-def test_with_a_folder_that_cannot_be_written_a_create_is_405(
-    tmp_path: Path, read_only: Path
-) -> None:
+def test_with_a_folder_that_cannot_be_written_a_create_is_405(read_only: Path) -> None:
     with serving(read_only, "layout.r49") as service:
-        status, headers, _ = service.create(zipped(tmp_path), Origin="http://elsewhere.example")
+        status, headers, _ = service.put_new(
+            REFERENCE, b"reference", Origin="http://elsewhere.example"
+        )
         assert (status, headers["Allow"]) == (405, "GET")
 
 
 def test_with_no_folder_a_create_is_405(tmp_path: Path) -> None:
     with serving(tmp_path / "absent", "layout.r49") as service:
-        assert service.create(zipped(tmp_path))[0] == 405
+        assert service.put_new(REFERENCE, b"reference")[0] == 405
 
 
 def test_a_service_given_no_archive_path_offers_no_create(tmp_path: Path) -> None:
@@ -229,87 +288,64 @@ def test_a_service_given_no_archive_path_offers_no_create(tmp_path: Path) -> Non
         server.start()
         try:
             service = Service(server, loop, FakeSource(), tmp_path)
-            assert service.create(zipped(tmp_path))[0] == 405
+            assert service.put_new(REFERENCE, b"reference")[0] == 405
         finally:
             server.stop()
 
 
-def no_manifest(tmp_path: Path) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        archive.writestr("other.json", b"{}")
-    return out.getvalue()
-
-
 @pytest.mark.parametrize(
-    ("body", "rule"),
-    [
-        (lambda _: b"not a zip", "archive/not-zip"),
-        (lambda _: b"", "archive/empty"),
-        (no_manifest, "archive/no-manifest"),
-        (lambda tmp: zipped(tmp, version=4), "manifest/version"),
-        (lambda tmp: zipped(tmp, surprise=1), "manifest/unknown-key"),
-        (lambda tmp: zipped(tmp, reference="photo.jpg"), "images/missing"),
-        (lambda tmp: zipped(tmp, {".hidden.jpg": b"x"}, reference=".hidden.jpg"), "images/missing"),
-    ],
+    ("replaced", "rule"),
+    [({"version": 4}, "manifest/version"), ({"surprise": 1}, "manifest/unknown-key")],
 )
-def test_a_refused_zip_is_422_with_its_rule_and_leaves_nothing(
-    tmp_path: Path, folder: Path, body: Callable[[Path], bytes], rule: str
+def test_a_refused_manifest_is_422_with_its_rule_and_makes_no_archive(
+    tmp_path: Path, folder: Path, replaced: dict[str, object], rule: str
 ) -> None:
     with serving(folder, "layout.r49") as service:
-        status, headers, answer = service.create(body(tmp_path))
+        assert service.put_new(REFERENCE, b"reference")[0] == 204
+        status, _, answer = service.put_new(MANIFEST, manifest(tmp_path, **replaced))
         assert (status, json.loads(answer)) == (422, {"error": rule})
-        assert headers["Content-Type"] == "application/json"
-        assert files_in(folder) == set()
+        assert not (folder / "layout.r49").exists()
         assert service.loop.archive is None
 
 
-def test_the_checks_come_in_their_order(tmp_path: Path, folder: Path) -> None:
+def test_the_checks_come_in_their_order(folder: Path) -> None:
     with serving(folder, "{railroad}.r49") as service:
         foreign = "http://elsewhere.example"
-        assert service.send("PUT", CREATE, b"x", Origin=foreign)[0] == 403
-        assert service.send("PUT", CREATE, b"x")[0] == 428
-        assert service.create(b"x")[0] == 409
+        assert service.put_new(MANIFEST, b"x", Origin=foreign)[0] == 403
+        assert service.send("PUT", MANIFEST, b"x")[0] == 428
+        assert service.put_new(MANIFEST, b"x")[0] == 409
         service.railroad[0] = "Riverton"
+        assert service.put_new("/live/archive/.hidden.png", b"x")[0] == 404
         write_archive(folder / "Riverton.r49", ONE_SENSOR)
-        assert service.create(b"x")[0] == 412
-
-
-def test_a_zip_entry_that_would_leave_the_folder_is_not_unpacked(
-    tmp_path: Path, folder: Path
-) -> None:
-    body = zipped(tmp_path, {"../outside.jpg": b"x", ".git/config": b"x", "ok.jpg": b"x"})
-    with serving(folder, "layout.r49") as service:
-        assert service.create(body)[0] == 204
-    assert files_in(folder.parent) >= {"archives/layout.r49/ok.jpg"}
-    assert not (folder / "outside.jpg").exists()
-    assert not (folder / "layout.r49" / ".git").exists()
+        assert service.put_new(MANIFEST, b"x")[0] == 412
 
 
 @pytest.mark.parametrize("target", ["fsync", "rename"])
-def test_a_failed_create_is_500_and_leaves_nothing(
+def test_a_failed_create_is_500_and_makes_no_archive(
     tmp_path: Path, folder: Path, monkeypatch: pytest.MonkeyPatch, target: str
 ) -> None:
     def fail(*_: object) -> None:
         raise OSError("no space left")
 
     with serving(folder, "layout.r49") as service:
+        assert service.put_new(REFERENCE, b"reference")[0] == 204
         with monkeypatch.context() as patch:
             patch.setattr(os, target, fail)
-            assert service.create(zipped(tmp_path))[0] == 500
-        assert files_in(folder) == set()
+            assert service.put_new(MANIFEST, manifest(tmp_path))[0] == 500
+        assert not (folder / "layout.r49").exists()
         assert service.loop.archive is None
 
 
 def test_a_body_cut_short_creates_nothing(tmp_path: Path, folder: Path) -> None:
     with serving(folder, "layout.r49") as service:
+        assert service.put_new(REFERENCE, b"reference")[0] == 204
         connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
-        connection.putrequest("PUT", CREATE)
+        connection.putrequest("PUT", MANIFEST)
         connection.putheader("If-None-Match", "*")
         connection.putheader("Content-Length", "100000")
-        connection.endheaders(zipped(tmp_path)[:50])
+        connection.endheaders(manifest(tmp_path)[:50])
         connection.close()
-        wait_for(lambda: service.create(zipped(tmp_path))[0] == 204)
+        wait_for(lambda: service.put_new(MANIFEST, manifest(tmp_path))[0] == 204)
     assert files_in(folder) == CREATED
 
 
@@ -326,7 +362,7 @@ def test_the_checker_with_save_passes_with_no_archive_and_creates_nothing(
 def test_the_checker_with_save_passes_on_a_created_archive(tmp_path: Path, folder: Path) -> None:
     with serving(folder, "{railroad}.r49") as service:
         service.railroad[0] = "Riverton"
-        assert service.create(zipped(tmp_path))[0] == 204
+        assert service.create(manifest(tmp_path))[0] == 204
         frame = service.source.show()
         wait_for(lambda: service.loop.latest().frame == frame)
         assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=5, save=True) == []

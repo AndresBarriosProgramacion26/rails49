@@ -64,7 +64,6 @@ _BASE = "/live"
 _LATEST = f"{_BASE}/latest"
 _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
-_CREATE = f"{_BASE}/archive.r49"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
@@ -231,9 +230,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:
         path = self.path.partition("?")[0]
-        if path == _CREATE:
-            self._create()
-        elif path == _CAMERA_DELAY and self.live.camera_delays is not None:
+        if path == _CAMERA_DELAY and self.live.camera_delays is not None:
             self._put_camera_delay(self.live.camera_delays)
         elif path == _DETECT_EVERY:
             self._put_detect_every()
@@ -393,23 +390,30 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _write(self, route: Callable[[str, str], None]) -> None:
         """Make the checks of every write, in the order LIVE.md lists them, and then ``route``,
-        which takes the file's name and the ``If-Match`` value."""
+        which takes the file's name and the ``If-Match`` value. A ``PUT`` with
+        ``If-None-Match: *`` creates the archive instead."""
         self._unread = _body_length(self.headers)
         path = self.path.partition("?")[0]
+        creator = self.live.creator if self.live.loop.archive is None else None
         try:
             try:
                 if not path.startswith(_ARCHIVE):
                     raise Refused(404)
-                if not self.live.writer.offered():
+                if not (self.live.writer.offered() or (creator is not None and creator.offered())):
                     self._refuse(405, allow="GET")
                     return
                 if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
                     raise Refused(403)
+                name = unquote(path.removeprefix(_ARCHIVE))
+                if self.command == "PUT" and self.headers.get("If-None-Match") == "*":
+                    if creator is None:
+                        raise Refused(412)
+                    self._create(creator, name)
+                    return
                 if_match = self.headers.get("If-Match")
                 if if_match is None:
                     raise Refused(428)
                 self.live.writer.check_copy(if_match)
-                name = unquote(path.removeprefix(_ARCHIVE))
                 if not can_name(name):
                     raise Refused(404)
                 route(name, if_match)
@@ -421,29 +425,17 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
-    def _create(self) -> None:
-        """Make the checks of a create, in the order LIVE.md lists them, and then create."""
-        self._unread = _body_length(self.headers)
-        creator = self.live.creator
-        try:
-            try:
-                if creator is None or not creator.offered():
-                    self._refuse(405, allow="GET")
-                    return
-                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
-                    raise Refused(403)
-                if self.headers.get("If-None-Match") != "*":
-                    raise Refused(428)
-                creator.check_absent()
-                self._need_length()
-                self._no_content(creator.create(self._body()))
-            except Refused as refused:
-                self._refuse(refused.status, refused.rule)
-            except (r49.R49Error, OSError):
-                _log.exception("creating the archive failed")
-                self._refuse(500)
-        except OSError:
-            self.close_connection = True  # The client has gone, or is not reading.
+    def _create(self, creator: ArchiveCreator, name: str) -> None:
+        """Save the reference image or the manifest of an archive that does not exist yet."""
+        creator.check_absent()
+        if not can_name(name):
+            raise Refused(404)
+        self._need_length()
+        if name == _MANIFEST:
+            self._no_content(creator.put_manifest(b"".join(self._body())))
+        else:
+            creator.put_reference(name, self._body())
+            self._no_content()
 
     def _align(self) -> None:
         """Make the checks of an align, in the order LIVE.md lists them, and answer the frame in

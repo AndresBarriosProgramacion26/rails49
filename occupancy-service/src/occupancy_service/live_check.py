@@ -27,7 +27,7 @@ _PATCH_PART = re.compile(r"patch-\d+")
 _SLOWEST = 10  # The most results `delays` lists in `slowest`.
 _FOREIGN_ORIGIN = "http://live-check.invalid"
 _ABSENT_FILE = "live-check-absent.jpg"
-_NOT_A_ZIP = b"live-check: not a zip"
+_NOT_A_MANIFEST = b"live-check: not a manifest"
 
 
 @dataclass(frozen=True)
@@ -64,8 +64,8 @@ class _Broken(Exception):
 def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failure]:
     """Every rule the implementation at ``base_url`` breaks. Empty when it conforms.
 
-    Only with ``save`` does this write: ``manifest.json``, with the bytes it holds, and
-    ``archive.r49``, with a body that is no zip.
+    Only with ``save`` does this write: ``manifest.json``, with the bytes it holds, and with a
+    body that is no manifest.
     """
     base = base_url.rstrip("/")
     manifest, failures = _read_manifest(f"{base}/archive/manifest.json", timeout)
@@ -101,10 +101,10 @@ def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failur
             failures.append(Failure("patches/after", "patches=1 stops working alongside after"))
     failures.extend(_events_failures(f"{base}/events", sensors, timeout))
     if save:
-        if not isinstance(manifest, _NoArchive):
+        if isinstance(manifest, _NoArchive):
+            failures.extend(_create_failures(f"{base}/archive/manifest.json", manifest, timeout))
+        else:
             failures.extend(_save_failures(f"{base}/archive", timeout))
-        no_archive = manifest if isinstance(manifest, _NoArchive) else None
-        failures.extend(_create_failures(f"{base}/archive.r49", no_archive, timeout))
     return list(dict.fromkeys(failures))
 
 
@@ -366,6 +366,8 @@ def _offered_failures(url: str, etag: str, manifest: bytes, timeout: float) -> l
     refused("save/if-match-stale", stale, 412, "a save with another If-Match")
     foreign = _send("PUT", url, timeout, manifest, {"If-Match": etag, "Origin": _FOREIGN_ORIGIN})[0]
     refused("save/origin", foreign, 403, "a save with a foreign Origin")
+    create = _send("PUT", url, timeout, _NOT_A_MANIFEST, {"If-None-Match": "*"})[0]
+    refused("create/exists", create, 412, "a create over the archive it read")
 
     status, headers, body = _send("PUT", url, timeout, b"{}", {"If-Match": etag})
     refused("save/manifest-refused", status, 422, "a save of a manifest with no version")
@@ -383,12 +385,13 @@ def _offered_failures(url: str, etag: str, manifest: bytes, timeout: float) -> l
     return failures
 
 
-def _create_failures(url: str, no_archive: _NoArchive | None, timeout: float) -> list[Failure]:
-    """What is wrong with creating an archive, with a body no service may take. Over an archive
-    the last create is refused with 412; with none, with 422, or 409 when the answer has
+def _create_failures(url: str, no_archive: _NoArchive, timeout: float) -> list[Failure]:
+    """What is wrong with creating an archive where there is none, by saving a manifest no service
+    may take with ``If-None-Match: *``. It is refused with 422, or 409 when the answer has
     ``"railroad": null``."""
+    create = {"If-None-Match": "*"}
     try:
-        status, headers, _ = _send("PUT", url, timeout, _NOT_A_ZIP)
+        status, headers, _ = _send("PUT", url, timeout, _NOT_A_MANIFEST)
         if status == 405:
             if headers.get("Allow") == "GET":
                 return []
@@ -399,15 +402,12 @@ def _create_failures(url: str, no_archive: _NoArchive | None, timeout: float) ->
             if status != want:
                 failures.append(Failure(rule, f"{how} answered {status}, not {want}"))
 
-        refused("create/if-none-match-missing", status, 428, "a create with no If-None-Match")
-        create = {"If-None-Match": "*"}
-        foreign = _send("PUT", url, timeout, _NOT_A_ZIP, create | {"Origin": _FOREIGN_ORIGIN})
+        refused("create/if-none-match-missing", status, 428, "a save with no If-None-Match")
+        foreign = _send("PUT", url, timeout, _NOT_A_MANIFEST, create | {"Origin": _FOREIGN_ORIGIN})
         refused("create/origin", foreign[0], 403, "a create with a foreign Origin")
-        status, _, body = _send("PUT", url, timeout, _NOT_A_ZIP, create)
-        if no_archive is None:
-            refused("create/exists", status, 412, "a create over the archive it read")
-        elif not (status == 409 and no_archive.names_railroad and no_archive.railroad is None):
-            refused("create/refused", status, 422, "a create of a body that is no zip")
+        status, _, body = _send("PUT", url, timeout, _NOT_A_MANIFEST, create)
+        if not (status == 409 and no_archive.names_railroad and no_archive.railroad is None):
+            refused("create/refused", status, 422, "a create of a body that is no manifest")
             if status == 422 and not _has_error_field(body):
                 failures.append(Failure("create/refused", "a 422 has no JSON error field"))
         return failures

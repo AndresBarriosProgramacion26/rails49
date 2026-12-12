@@ -1,12 +1,10 @@
 """Write to an archive that is a folder. ``rails49-r49`` only reads (org ADR-0022)."""
 
 import hashlib
-import io
 import os
 import secrets
 import shutil
 import threading
-import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -20,8 +18,6 @@ MANIFEST = "manifest.json"
 SENSORS = "sensors.json"
 _SAME_ID = "layout/same-id"
 _IMAGE_MISSING = "images/missing"
-_NOT_ZIP = "archive/not-zip"
-_EMPTY = "archive/empty"
 
 
 class Refused(Exception):
@@ -179,12 +175,13 @@ class ArchiveCreator:
     """Creates the archive at ``pattern``, with the name ``railroad()`` gives in place of any
     ``{railroad}``, and calls ``opened`` with its path once it is in place.
 
-    The zip is unpacked into a dot-named folder beside the archive's path, each file flushed to
-    disk, checked as ``rails49-r49`` loads a folder, and renamed to that path. An ``OSError`` or
-    ``R49Error`` raised before the rename leaves neither behind. One raised by ``opened`` comes
-    after it: the archive stays on disk, and the create still answers 500. One lock covers the
-    look for an archive at the path and the rename, so that of two creates only the first
-    succeeds.
+    A page saves the reference image, then the manifest. The image goes into a dot-named folder
+    beside the archive's path, which each such save starts afresh. The manifest goes into it
+    once it names the image there, and the folder is renamed to the archive's path. Until then
+    there is no archive. An ``OSError`` or ``R49Error`` raised before the rename leaves no
+    archive. One raised by ``opened`` comes after it: the archive stays on disk, and the save
+    still answers 500. One lock covers the look for an archive at the path and each change to
+    the folder, so that of two creates only the first succeeds.
     """
 
     def __init__(
@@ -210,28 +207,43 @@ class ArchiveCreator:
             raise Refused(412)
         return target
 
-    def create(self, body: Iterable[bytes]) -> str:
-        """Put the zip ``body`` in place as the archive, and open it. Its manifest's ETag."""
+    def put_reference(self, name: str, body: Iterable[bytes]) -> None:
+        """Start the archive afresh with ``body`` as its reference image, at the root as ``name``.
+        Any other name is refused with 409."""
+        if "/" in name or name in (MANIFEST, SENSORS) or name.endswith(".json"):
+            raise Refused(409)
         target = self.check_absent()
-        unpacked = target.parent / f".{secrets.token_hex(8)}.new"
-        try:
-            with temp_beside(target, body) as zipped:
-                _unpack(zipped, unpacked)
-                try:
-                    mismatches = r49.load(unpacked).image_mismatches()
-                except r49.R49Error as error:
-                    raise Refused(422, error.rule) from None
-            if any(mismatch.rule == _IMAGE_MISSING for mismatch in mismatches):
-                raise Refused(422, _IMAGE_MISSING)
+        with temp_beside(target, body) as temp:
             with self._lock:
-                self.check_absent()
-                unpacked.rename(target)
-        finally:
-            shutil.rmtree(unpacked, ignore_errors=True)
-        etag = etag_of((target / MANIFEST).read_bytes())
+                staged = _staged(self.check_absent())
+                shutil.rmtree(staged, ignore_errors=True)
+                staged.mkdir()
+                os.replace(temp, staged / name)
+
+    def put_manifest(self, body: bytes) -> str:
+        """Put ``body`` in place as the manifest, rename the archive to its path, and open it. The
+        manifest's ETag. Refused with 422 and ``images/missing`` when its reference image was not
+        saved."""
+        try:
+            manifest = r49.parse_manifest(body)
+        except r49.R49Error as error:
+            raise Refused(422, error.rule) from None
+        with self._lock:
+            target = self.check_absent()
+            staged = _staged(target)
+            if not can_name(manifest.reference) or not (staged / manifest.reference).is_file():
+                raise Refused(422, _IMAGE_MISSING)
+            with temp_beside(staged / MANIFEST, [body]) as temp:
+                os.replace(temp, staged / MANIFEST)
+            try:
+                r49.load(staged)
+            except r49.R49Error as error:
+                (staged / MANIFEST).unlink()
+                raise Refused(422, error.rule) from None
+            staged.rename(target)
         if self._target() == target:  # Unless another railroad was loaded meanwhile.
             self._opened(target)
-        return etag
+        return etag_of(body)
 
     def _target(self) -> Path | None:
         if PLACEHOLDER not in self._pattern:
@@ -253,6 +265,11 @@ def _what_an_id_names(manifest: r49.Manifest) -> object:
     )
 
 
+def _staged(target: Path) -> Path:
+    """The dot-named folder an archive at ``target`` is put together in."""
+    return target.parent / f".{target.name}.new"
+
+
 def _check_json(name: str, body: bytes) -> None:
     """Refuse a sensors file or a label file that ``rails49-r49`` refuses, with 422 and its rule."""
     try:
@@ -262,24 +279,3 @@ def _check_json(name: str, body: bytes) -> None:
             r49.parse_label_file(body, name)
     except r49.R49Error as error:
         raise Refused(422, error.rule) from None
-
-
-def _unpack(zipped: Path, folder: Path) -> None:
-    """Write each file of the zip at ``zipped`` that a folder can hold into ``folder``, made here.
-    Refused with 422 and ``archive/empty`` or ``archive/not-zip`` for a body that is no zip."""
-    body = zipped.read_bytes()
-    if not body:
-        raise Refused(422, _EMPTY)
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(body))
-    except zipfile.BadZipFile:
-        raise Refused(422, _NOT_ZIP) from None
-    folder.mkdir()
-    for name in archive.namelist():
-        if can_name(name) and not name.endswith("/"):
-            body = archive.read(name)
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
-            with (folder / name).open("xb") as out:
-                out.write(body)
-                out.flush()
-                os.fsync(out.fileno())

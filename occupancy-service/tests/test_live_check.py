@@ -867,7 +867,8 @@ def test_save_refuses_a_create_not_offered_with_no_allow() -> None:
 
 
 def test_save_refuses_a_create_that_skips_if_none_match() -> None:
-    stub = Stub(offers_saving=True, offers_create=True, checks_if_none_match=False)
+    stub = no_archive("Riverton")
+    stub.offers_create, stub.checks_if_none_match = True, False
     assert save_rules(stub) == ["create/if-none-match-missing"]
 
 
@@ -882,9 +883,9 @@ def test_save_refuses_a_create_over_an_archive_it_read() -> None:
     assert save_rules(stub) == ["create/exists"]
 
 
-def test_save_refuses_a_create_that_takes_a_body_that_is_no_zip() -> None:
+def test_save_refuses_a_create_that_takes_a_body_that_is_no_manifest() -> None:
     stub = no_archive("Riverton")
-    stub.offers_create, stub.checks_zip = True, False
+    stub.offers_create, stub.checks_created_manifest = True, False
     assert save_rules(stub) == ["create/refused"]
 
 

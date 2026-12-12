@@ -118,7 +118,7 @@ class Stub:
     create_allow: str | None = "GET"
     checks_if_none_match: bool = True
     checks_exists: bool = True
-    checks_zip: bool = True
+    checks_created_manifest: bool = True
     no_railroad_409: bool = False
     creates: list[bytes] = field(default_factory=list)
     flip_answers: list[float | None] = field(default_factory=list)
@@ -198,7 +198,9 @@ def serving(stub: Stub) -> Iterator[str]:
 
         def do_PUT(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            if self.path == "/base/archive.r49":
+            if self.path == "/base/archive/manifest.json" and (
+                stub.manifest_status != 200 or self.headers.get("If-None-Match") == "*"
+            ):
                 self.create(body)
                 return
             if self.path == "/base/camera-delay":
@@ -227,7 +229,16 @@ def serving(stub: Stub) -> Iterator[str]:
                 self.end_headers()
 
         def create(self, body: bytes) -> None:
-            if not stub.offers_create:
+            """A manifest saved with no archive, or with ``If-None-Match: *`` over one."""
+            if stub.manifest_status == 200:
+                if not stub.offers_saving:
+                    self.not_offered()
+                elif stub.checks_exists:
+                    self.status(412)
+                else:
+                    stub.creates.append(body)
+                    self.status(204)
+            elif not stub.offers_create:
                 self.send_response(405)
                 if stub.create_allow is not None:
                     self.send_header("Allow", stub.create_allow)
@@ -239,14 +250,8 @@ def serving(stub: Stub) -> Iterator[str]:
                 self.status(428)
             elif stub.no_railroad_409:
                 self.status(409)
-            elif stub.checks_exists and stub.manifest_status == 200:
-                self.status(412)
-            elif stub.checks_zip and not body.startswith(b"PK"):
-                answer = b"{}" if stub.no_error_field else b'{"error": "archive/not-zip"}'
-                self.send_response(422)
-                self.send_header("Content-Length", str(len(answer)))
-                self.end_headers()
-                self.wfile.write(answer)
+            elif stub.checks_created_manifest and self.refuse_manifest(body):
+                pass
             else:
                 stub.creates.append(body)
                 self.status(204)

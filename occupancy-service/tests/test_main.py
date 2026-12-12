@@ -1,7 +1,6 @@
 """``python -m occupancy_service`` as a real child process, with a fake ``ffmpeg`` on the ``PATH``
 and a real ``mosquitto`` where a broker is named."""
 
-import io
 import json
 import os
 import re
@@ -13,7 +12,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -742,17 +740,19 @@ def test_the_loaded_railroads_archive_is_opened_and_one_with_none_leaves_none(
 
 def test_a_create_at_the_archives_path_is_opened(tmp_path: Path, camera: FakeFfmpeg) -> None:
     source = write_archive(tmp_path / "source", SENSORS)
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as zipped:
-        zipped.write(source / "manifest.json", "manifest.json")
-        zipped.write(source / "sensors.json", "sensors.json")
-        zipped.writestr("first.png", b"reference")
     (tmp_path / "archives").mkdir()
     with started(tmp_path, camera, tmp_path / "archives" / "layout.r49") as service:
-        request = urllib.request.Request(
-            f"{service.base}/archive.r49", out.getvalue(), {"If-None-Match": "*"}, method="PUT"
-        )
-        with urllib.request.urlopen(request, timeout=5) as answer:
-            assert answer.status == 204
+
+        def put(name: str, body: bytes, headers: dict[str, str]) -> str | None:
+            url = f"{service.base}/archive/{name}"
+            request = urllib.request.Request(url, body, headers, method="PUT")
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                assert answer.status == 204
+                return answer.headers["ETag"]
+
+        put("first.png", b"reference", {"If-None-Match": "*"})
+        etag = put("manifest.json", (source / "manifest.json").read_bytes(), {"If-None-Match": "*"})
+        assert etag is not None
+        put("sensors.json", (source / "sensors.json").read_bytes(), {"If-Match": etag})
         assert manifest_answer(service)[0] == 200
         wait_for(lambda: set(service.latest()["l1"]) == set(SENSORS), 30)
