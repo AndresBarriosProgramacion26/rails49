@@ -80,13 +80,15 @@ A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx
 
 ### The Python runtime
 
-`rails49-detector` (`lib/detector-py`, imported as `detector`) is the runtime for the occupancy service. It has no Torch. `Detector(model_path, engine="onnxruntime", device=None)` loads a model, `detect(frame, dpt)` takes a frame (height × width × RGB, 8 bits) and its DPT and returns L0 in that frame's pixels, and `car_width_px(dpt)` returns the car width. Each detection has the fields above, under those names, with `centre` as `x` and `y`.
+`rails49-detector` (`lib/detector-py`, imported as `detector`) is the runtime for the occupancy service. It has no Torch. `Detector(model_path, engine="onnxruntime", device=None, threads=None)` loads a model, `detect(frame, dpt)` takes a frame (height × width × RGB, 8 bits) and its DPT and returns L0 in that frame's pixels, and `car_width_px(dpt)` returns the car width. Each detection has the fields above, under those names, with `centre` as `x` and `y`.
 
 It follows `@rails49/detector`: the input layout, tiles padded on the right and bottom with level 114, values scaled to `0…1`, one model run per tile, a strict `>` on the threshold, the long axis as `length`, and duplicate removal across all tiles at once, class-agnostic and ordered by confidence. The two share the cases in `conformance/`.
 
 Reducing goes through `pyvips` with Lanczos3 and gap 2, then sharp's centre crop, and is within 2 per channel of sharp. Enlarging goes through the same call and only has to be deterministic, because training never enlarges.
 
 It refuses a model whose JSON file does not state its format, a model whose input is not the canvas square, an output that is not `[1, n, 7]`, a class index outside the list, a frame of another shape or type, and a DPT that is not positive. `engine` is `"onnxruntime"` or, with the `openvino` extra, `"openvino"`. `device` is an OpenVINO device name, `"CPU"` when not given; onnxruntime refuses one. Only the chosen engine is imported. OpenVINO runs at f32 on every device, so that the two engines agree.
+
+`threads` is the most threads a `detect` call uses, for the model and for the resample. OpenVINO compiles the model with `INFERENCE_NUM_THREADS` set to it, onnxruntime takes it as the session's intra-op thread count, and libvips's thread pool is held to it. That pool is one per process, so the count holds for every `Detector` in the process and for any other use of libvips there. With no count, each keeps its own default. A count below 1 is refused.
 
 Whether a model is good enough to release stays a person's call ([ADR 0007](docs/adr/0007-no-automated-model-gate.md)).
 

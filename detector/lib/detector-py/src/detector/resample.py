@@ -5,7 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pyvips
 
+# pyvips 3.2.0's stubs leave this out of the package root.
+from pyvips.voperation import concurrency_set
+
 from detector.tiles import Size
+
+
+def limit_threads(count: int) -> None:
+    """Hold libvips's thread pool to `count` threads. The pool is one per process."""
+    concurrency_set(count)
 
 
 def resample(frame: np.ndarray, size: Size) -> np.ndarray:

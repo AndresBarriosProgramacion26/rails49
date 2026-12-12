@@ -18,13 +18,14 @@ class Session(Protocol):
         ...
 
 
-def open_session(model: Path, engine: str, device: str | None) -> Session:
+def open_session(model: Path, engine: str, device: str | None, threads: int | None) -> Session:
     """Load `model` on `engine`.
 
     Args:
         model: The ONNX file.
         engine: `"onnxruntime"` or `"openvino"`.
         device: An OpenVINO device name, `"CPU"` when None. onnxruntime takes none.
+        threads: The most threads a model run uses, the engine's default when None.
 
     Raises:
         ValueError: If the engine is neither, or onnxruntime is given a device.
@@ -32,17 +33,23 @@ def open_session(model: Path, engine: str, device: str | None) -> Session:
     if engine == "onnxruntime":
         if device is not None:
             raise ValueError(f"the onnxruntime engine takes no device; got {device!r}")
-        return _OnnxRuntimeSession(model)
+        return _OnnxRuntimeSession(model, threads)
     if engine == "openvino":
-        return _OpenVinoSession(model, device or "CPU")
+        return _OpenVinoSession(model, device or "CPU", threads)
     raise ValueError(f"engine must be 'onnxruntime' or 'openvino'; got {engine!r}")
 
 
 class _OnnxRuntimeSession:
-    def __init__(self, model: Path) -> None:
+    def __init__(self, model: Path, threads: int | None) -> None:
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])
+        options = None
+        if threads is not None:
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = threads
+        self._session = ort.InferenceSession(
+            str(model), sess_options=options, providers=["CPUExecutionProvider"]
+        )
         graph_input = self._session.get_inputs()[0]
         self._input_name = graph_input.name
         self._output_name = self._session.get_outputs()[0].name
@@ -54,7 +61,7 @@ class _OnnxRuntimeSession:
 
 
 class _OpenVinoSession:
-    def __init__(self, model: Path, device: str) -> None:
+    def __init__(self, model: Path, device: str, threads: int | None) -> None:
         import openvino as ov
 
         core = ov.Core()
@@ -62,7 +69,10 @@ class _OpenVinoSession:
         partial = graph.input(0).get_partial_shape()
         self.input_shape = tuple(dim.get_length() if dim.is_static else str(dim) for dim in partial)
         # OpenVINO's default is f16 on some devices.
-        self._compiled = core.compile_model(graph, device, {"INFERENCE_PRECISION_HINT": "f32"})
+        config: dict[str, object] = {"INFERENCE_PRECISION_HINT": "f32"}
+        if threads is not None:
+            config["INFERENCE_NUM_THREADS"] = threads
+        self._compiled = core.compile_model(graph, device, config)
 
     def run(self, tensor: np.ndarray) -> np.ndarray:
         return np.asarray(self._compiled(tensor)[0])

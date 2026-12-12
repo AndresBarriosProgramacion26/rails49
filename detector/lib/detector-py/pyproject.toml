@@ -5,7 +5,7 @@ description = "The rails49 occupancy detector's runtime in Python: frame to L0, 
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.12"
-dependencies = ["numpy>=2.3", "onnxruntime>=1.25.1", "pyvips[binary]>=3.0"]
+dependencies = ["numpy>=2.3", "onnxruntime>=1.25.1", "pyvips[binary]>=3.2"]
 
 [project.optional-dependencies]
 openvino = ["openvino>=2025.0"]

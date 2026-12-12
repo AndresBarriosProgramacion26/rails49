@@ -3,10 +3,12 @@
 import json
 import subprocess
 import sys
+from typing import Any
 
 import numpy as np
 import pytest
 from graphs import CANVAS, CAR, fixed_output, write_model
+from pyvips.voperation import concurrency_get, concurrency_set
 
 from detector import Detector
 from detector.config import FORMAT
@@ -153,6 +155,46 @@ def test_an_unknown_engine_is_refused(model):
 def test_onnxruntime_refuses_a_device(model):
     with pytest.raises(ValueError, match="device"):
         Detector(model, device="CPU")
+
+
+def engine_session(detector: Detector) -> Any:
+    return detector._session
+
+
+def test_onnxruntime_takes_the_thread_count(model):
+    session = engine_session(Detector(model, threads=2))._session
+    assert session.get_session_options().intra_op_num_threads == 2
+
+
+# OpenVINO's default is the machine's core count, which may be 1 or 2.
+@pytest.mark.parametrize("threads", [1, 2])
+def test_openvino_takes_the_thread_count(model, threads):
+    compiled = engine_session(Detector(model, engine="openvino", threads=threads))._compiled
+    assert compiled.get_property("INFERENCE_NUM_THREADS") == threads
+
+
+@pytest.fixture
+def vips_pool_of_3():
+    before = concurrency_get()
+    concurrency_set(3)
+    yield
+    concurrency_set(before)
+
+
+def test_libvips_holds_to_the_thread_count(model, vips_pool_of_3):
+    Detector(model, threads=2)
+    assert concurrency_get() == 2
+
+
+def test_no_thread_count_leaves_the_libvips_pool_as_it_is(model, vips_pool_of_3):
+    Detector(model)
+    assert concurrency_get() == 3
+
+
+@pytest.mark.parametrize("threads", [0, -1])
+def test_a_thread_count_below_1_is_refused(model, threads):
+    with pytest.raises(ValueError, match="threads"):
+        Detector(model, threads=threads)
 
 
 def test_a_model_with_no_json_file_is_refused(model):

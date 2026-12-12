@@ -10,7 +10,7 @@ from detector.config import ModelConfig
 from detector.decode import Detection, decode_detections
 from detector.engine import open_session
 from detector.preprocess import tile_input
-from detector.resample import resample
+from detector.resample import limit_threads, resample
 from detector.tiles import Size, input_layout
 
 
@@ -27,6 +27,7 @@ class Detector:
         model_path: str | Path,
         engine: str = "onnxruntime",
         device: str | None = None,
+        threads: int | None = None,
     ) -> None:
         """Load a model.
 
@@ -34,14 +35,21 @@ class Detector:
             model_path: The ONNX file.
             engine: `"onnxruntime"`, or `"openvino"` with the `openvino` extra.
             device: An OpenVINO device name, `"CPU"` when None. onnxruntime takes none.
+            threads: The most threads a `detect` call uses, for the model and for
+                the libvips resample. None leaves each at its own default. libvips
+                has one thread pool per process, so the count holds for every
+                `Detector` in the process and for any other use of libvips there.
 
         Raises:
-            ValueError: If the engine or device is refused, or the model's input
-                is not `[1, 3, canvas, canvas]`.
+            ValueError: If the engine or device is refused, `threads` is below 1,
+                or the model's input is not `[1, 3, canvas, canvas]`.
         """
+        if threads is not None and threads < 1:
+            raise ValueError(f"threads must be at least 1; got {threads}")
+
         model = Path(model_path)
         self._config = ModelConfig.load(model.with_suffix(".json"))
-        self._session = open_session(model, engine, device)
+        self._session = open_session(model, engine, device, threads)
 
         expected = (1, 3, self._config.canvas, self._config.canvas)
         if self._session.input_shape != expected:
@@ -49,6 +57,9 @@ class Detector:
                 f"{model.name} takes {list(self._session.input_shape)}, but the canvas in its "
                 f"JSON file needs {list(expected)}"
             )
+
+        if threads is not None:
+            limit_threads(threads)
 
     def detect(self, frame: np.ndarray, dpt: float) -> list[Detection]:
         """Every car the model finds in `frame` (L0), in that frame's pixels.

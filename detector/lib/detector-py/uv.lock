@@ -576,7 +576,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "onnxruntime", specifier = ">=1.25.1" },
     { name = "openvino", marker = "extra == 'openvino'", specifier = ">=2025.0" },
-    { name = "pyvips", extras = ["binary"], specifier = ">=3.0" },
+    { name = "pyvips", extras = ["binary"], specifier = ">=3.2" },
 ]
 provides-extras = ["openvino"]
 

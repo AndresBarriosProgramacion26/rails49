@@ -32,6 +32,15 @@ The engine is onnxruntime by default. For OpenVINO, install
 Detector("detector.onnx", engine="openvino", device="GPU")
 ```
 
+`threads` is the most threads a `detect` call uses, for the model and for the
+libvips resample. libvips has one thread pool per process, so the count holds
+for every `Detector` in the process and for any other use of libvips there.
+With no count, each library keeps its own default.
+
+```python
+Detector("detector.onnx", engine="openvino", threads=2)
+```
+
 `SPEC.md` in the repository has the requirements.
 
 ## License
