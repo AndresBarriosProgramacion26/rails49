@@ -2266,9 +2266,11 @@ whose stop position is `centered`, by a train the roster names and that is
 shorter than the block:
 that move ends when the entry sensor has settled `occupied` and then
 `clear`, the reading the dispatcher ends its request at, and `layout` stops
-the train with its middle near the block's middle, short of the far sensor
-([#1663](https://github.com/rails49/control/issues/1663),
+the train with its middle near the block's middle, short of the far sensor,
+counting where it is from the speeds it wrote and correcting that count at
+the `clear` ([#1663](https://github.com/rails49/control/issues/1663),
 [#1681](https://github.com/rails49/control/issues/1681),
+[#1688](https://github.com/rails49/control/issues/1688),
 [layout/README.md](layout/README.md#arrival)).
 
 **`link` is where a broken link becomes observable.** A participant that knows

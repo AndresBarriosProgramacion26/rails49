@@ -348,14 +348,16 @@ or to stop at the block's centre. Stopping at a far sensor, it slows to **creep
 speed** a few centimetres before the sensor and is stopped at the arrival. In a
 `centered` block a
 train whose request ends there, shorter than the block, rests with its middle at
-the middle of the block, from timing. A train as long as the block or longer
-stops at the far sensor. So does a train whose route goes on, in every block,
-whatever the block's stop position: it waits for its way out at the far signal.
+the middle of the block, from timing and the entry sensor's `clear`. A train as
+long as the block or longer stops at the far sensor. So does a train whose route
+goes on, in every block, whatever the block's stop position: it waits for its
+way out at the far signal.
 The dispatcher says with each move whether the request ends in the block it
 enters.
 Where a train is inside a block is counted from the speeds written since the
-entry sensor's report. No sensor is added, and the far sensor stops the train in
-every case.
+entry sensor's report. In a `centered` block the count is corrected where the
+entry sensor's `clear` says the tail has passed it. No sensor is added, and the
+far sensor stops the train in every case.
 
 A train a throttle holds is shown its speed limit and is not held to it. With no
 further move, the far sensor stops it at once.

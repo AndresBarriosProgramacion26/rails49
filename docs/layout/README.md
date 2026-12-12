@@ -440,8 +440,9 @@ adds only a few millimetres to where it rests.
   `occupied` report in order since the move was acted on, this app counts how
   far the front has run past that sensor: each speed held for the train, as
   mm/s on the track at the installation's scale, times how long it stood, on
-  the run clock, summed from 0 at that report. No sensor adds to the count and
-  nothing of it is on the bus. A train with no such report has no count and
+  the run clock, summed from 0 at that report. In a far stop no sensor adds to
+  the count; a centered stop corrects it at the entry sensor's `clear`
+  (below). Nothing of it is on the bus. A train with no such report has no count and
   does not creep: the arrival stops it.
 - **The far stop.** It applies to a train this app drives whose front is
   short of the far sensor of the block its move enters while that sensor's
@@ -477,7 +478,8 @@ then has. Creep speed and creep point are constants in the code,
 
 **A centered stop**
 ([#1663](https://github.com/rails49/control/issues/1663),
-[#1681](https://github.com/rails49/control/issues/1681); GLOSSARY.md,
+[#1681](https://github.com/rails49/control/issues/1681),
+[#1688](https://github.com/rails49/control/issues/1688); GLOSSARY.md,
 **Stop position**). In a block whose stop position is `centered`, a train
 whose request ends there, shorter than the block, comes to rest with its
 middle near the block's middle.
@@ -490,6 +492,14 @@ position is `far` take the far stop.
 
 - **The target** is the front at (block length + train length) ÷ 2 past the
   entry sensor, by the count above.
+- **The entry sensor's `clear`.** At the `clear` that stands with the head
+  in, the arrival of the move, the count is corrected, whoever drives the
+  train. The sensor is taken as a point: at the first report of that `clear`
+  the tail was at it, so the front was the train's length past it. The count
+  becomes the train's length plus what the train ran, by the count, since
+  that report, and runs on from there. A `clear` that does not stand, an
+  `occupied` report coming inside its clear hold, corrects nothing. Nothing
+  of the correction is on the bus.
 - From the entry report the train runs at the stopping speed. At each step,
   where the distance it needs to stop from the speed last written at its
   deceleration, `v`² ÷ (2 × deceleration) with speeds in mm/s, reaches the
@@ -497,6 +507,14 @@ position is `far` take the far stop.
 - It slows at its deceleration. Where that would pass the target, it slows at
   the rate that just stops it there, `v`² ÷ (2 × the distance left), never
   above the final braking rate. The rate is set once, where it is asked 0.
+- In the turn of the correction, a train not yet braking for its target is
+  looked at as at any step. One braking for it ends that braking and goes on
+  from the speed it has: where it has reached the point where it stops for
+  the corrected target it is asked 0 at the rate above for the distance
+  left, the final braking rate past the target; short of that point it is
+  asked its speed limit, the stopping speed, and asked 0 again where it
+  reaches the point. A train at rest is written nothing and stays where it
+  stands.
 - It ends with `0.0`. A move back out by the end it came in at waits for that
   `0.0`.
 - The far signal leaving `stop`, and a move onward acted on, before the train
@@ -511,8 +529,11 @@ In N with a deceleration of 15 km/h per second and a stopping speed of 30, a
 is asked 0 at about 548 mm and rests near 600 mm. A 100 mm train entering a
 300 mm block at 80 km/h has its target at 200 mm and would need 370 mm at its
 deceleration, so it slows from the entry report at about 28 km/h per second
-and rests near 200 mm. The arrival of such a move is the whole train in
-(*Arrival* below).
+and rests near 200 mm. Where the 200 mm train's entry sensor reads `clear`
+with the count at 300 mm, and that `clear` stands, the count is set back by
+100 mm and the train rests with its front near 600 mm in, where without the
+correction it would rest near 500 mm. The arrival of such a move is the
+whole train in (*Arrival* below).
 
 **Which way** is three facts composed:
 
@@ -630,7 +651,7 @@ first of:
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
 | The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
-| The entry sensor settles clear with `head_in`, in a move with `last` true into a `centered` block by a train shorter than it | the arrival; nothing is written, and the crossing stays |
+| The entry sensor settles clear with `head_in`, in a move with `last` true into a `centered` block by a train shorter than it | the arrival; the count is corrected, no stop is written, and the crossing stays |
 
 **A move that ends its train's request, into a `centered` block by a shorter
 train, arrives with the whole train in**
@@ -646,8 +667,9 @@ waits for its way out at the far signal.
 
 - From this arrival the arrival allowance no longer times the move, and the
   train leaves `state/overdue`.
-- Nothing is written to the train at this arrival, whoever drives it. A train
-  this app drives brakes on to its target (*A centered stop* above).
+- No stop is written to the train at this arrival, whoever drives it. Its
+  count is corrected from the entry sensor's `clear`, and a train this app
+  drives runs on to the corrected target (*A centered stop* above).
 - A move held for the arrival is put back through the rules once the train's
   `0.0` is written. A move back out by the end the train came in at, received
   while the train still runs to its target, waits for that `0.0` too.
