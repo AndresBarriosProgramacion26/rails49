@@ -35,6 +35,7 @@ from tests.layout.railroad import (
     ASPECTS,
     NEVER_SILENT_S,
     OVERDUE,
+    SETTLED_SENSOR,
     WANTED_TRACTION,
     align,
     covered,
@@ -106,6 +107,7 @@ class Rig:
         deceleration: float = 15,
         **fields: float | str,
     ) -> None:
+        self.train = train
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
         self.app = LayoutInterface(
@@ -172,11 +174,26 @@ class Rig:
         reads(self.bus, "b.A", "occupied")
 
     def whole_in(self) -> None:
-        """`b.A` reading `clear` after its `occupied` has stood, and that
-        `clear` standing too: the whole train is in."""
-        self.runs(0.5)
+        """`b.A` reading `clear` where the writes add up to the train's
+        length, after its `occupied` has stood, and that `clear` standing
+        too: the whole train is in, where the count says it is, so the
+        correction at that `clear` (#1688) moves the count by less than a
+        step's run."""
+        self.clears(self.train)
+        self.stands()
+
+    def clears(self, mm: float) -> None:
+        """`b.A` reporting `clear` at the first turn the writes since
+        `enters` add up to `mm` or more."""
+        while covered(self.written, self.clock.now) < mm:
+            self.runs(0.1)
         reads(self.bus, "b.A", "clear")
-        self.runs(1.0)
+
+    def stands(self) -> None:
+        """Time passing until `b.A`'s `clear` has stood: the last turn run
+        is the one of the correction (#1688)."""
+        while self.bus.last_values[f"{SETTLED_SENSOR}/b.A"]["occupancy"] != "clear":
+            self.runs(0.1)
 
     def runs(self, seconds: float) -> None:
         runs(self.bus, self.app, self.clock, seconds)
@@ -506,6 +523,160 @@ def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_stops_
 
     rig.runs(1.0)
     assert rig.kmh() == [0.0]
+
+
+# -- the entry sensor's clear (#1688) ------------------------------------------
+#
+# At the `clear` that stands the count becomes the train's length, 200 mm,
+# plus what it ran since that `clear`'s first report. A `clear` reported where
+# the writes add up to `x` puts the count back by `x` − 200, so the train
+# stops where the writes add up to its target plus that.
+
+
+def test_a_clear_at_300_mm_that_stands_stops_it_with_the_writes_at_700_mm() -> None:
+    """The count goes back by 100 mm: 600 + 100. It stops from the stopping
+    speed at its deceleration, as in `stopping`."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.clears(300.0)
+    rig.stands()
+    rig.runs(30.0)
+    kmh = rig.kmh()
+    stop = steps(kmh[kmh.index(30.0) :])
+
+    assert kmh[-1] == 0.0
+    assert 675.0 <= rig.stopped_at() <= 725.0
+    assert stop[0] == 0.75
+    assert stop[1:-1] == pytest.approx([1.5] * len(stop[1:-1]))
+    assert 0.0 < stop[-1] <= 1.5
+
+
+def test_a_clear_at_150_mm_that_stands_stops_it_with_the_writes_at_550_mm() -> None:
+    """The count goes on by 50 mm: 600 − 50."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.clears(150.0)
+    rig.stands()
+    rig.runs(30.0)
+
+    assert rig.kmh()[-1] == 0.0
+    assert 525.0 <= rig.stopped_at() <= 575.0
+
+
+def test_a_clear_that_stands_as_it_brakes_has_it_run_on_to_the_corrected_target() -> (
+    None
+):
+    """A 500 mm block: the target is 350 mm. From 80 km/h, 138.889 mm/s,
+    it needs 370 mm at its deceleration, so it brakes from the entry report
+    at 138.889² ÷ 700 = 27.56 mm/s². At 270 mm it runs at about 65 mm/s, and
+    a second later it has run about 51 mm more and runs at about 37 mm/s. The
+    count is then about 200 + 51 = 251 mm, 99 mm short of the target, more
+    than the 26 mm it needs to stop: the braking ends, it is asked 30 km/h,
+    and it is asked 0 again near the corrected target, the writes at 350 +
+    70 = 420 mm."""
+    rig = Rig(500, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.clears(270.0)
+    rig.stands()
+    standing = len(rig.written)
+    rig.runs(30.0)
+    # From the write before the turn it stands: the braking until then.
+    after = [speed for _at, speed in rig.written[standing - 2 :]]
+
+    assert any(later > before for before, later in pairwise(after))
+    assert rig.kmh().count(0.0) == 1
+    assert rig.kmh()[-1] == 0.0
+    assert 395.0 <= rig.stopped_at() <= 445.0
+
+
+def test_a_clear_that_stands_past_the_corrected_target_brakes_at_45_km_h_per_second() -> (
+    None
+):
+    """A 300 mm block: the target is 250 mm. From 80 km/h it brakes from the
+    entry report at 138.889² ÷ 500 = 38.58 mm/s², 22.2 km/h per second. At
+    170 mm it runs at about 77 mm/s, and a second later the count is about
+    200 + 58 = 258 mm, past the target: from that turn it slows at the final
+    braking rate, 4.5 km/h a step, the last taking what is left above 0."""
+    rig = Rig(300, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.clears(170.0)
+    rig.stands()
+    standing = len(rig.written)
+    rig.runs(10.0)
+    # From the write before the turn it stands: that turn's step is the first.
+    after = steps([speed for _at, speed in rig.written[standing - 2 :]])
+
+    assert rig.speed == 0.0
+    assert after[:-1] == pytest.approx([4.5] * (len(after) - 1))
+    assert 0.0 < after[-1] <= 4.5
+
+
+def test_a_clear_that_stands_after_its_0_writes_nothing_and_ends_the_move() -> None:
+    """A move back out is acted on at once: nothing holds it."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.runs(30.0)
+    assert rig.speed == 0.0
+    rig.written.clear()
+
+    reads(rig.bus, "b.A", "clear")
+    rig.stands()
+    assert rig.written == []
+
+    rig.backs()
+    assert rig.app.position[TRAIN] == "a"
+
+
+def test_a_clear_that_does_not_stand_corrects_nothing() -> None:
+    """`b.A` reports `clear` at 300 mm and `occupied` half a second later:
+    the train stops at the count's 600 mm."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.clears(300.0)
+    rig.runs(0.5)
+    reads(rig.bus, "b.A", "occupied")
+    rig.runs(30.0)
+
+    assert rig.kmh()[-1] == 0.0
+    assert 575.0 <= rig.stopped_at() <= 625.0
+
+
+def test_a_move_whose_request_goes_on_slows_to_creep_speed_where_it_did() -> None:
+    """`last` false: the far stop, whose count the `clear` at 300 mm does not
+    touch. The creep point is 970 mm in, and slowing from 30 to 10 km/h at
+    15 km/h per second takes 46.3 mm, so it is asked creep speed at 923.7
+    mm, up to a step's run, 5.2 mm, early."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum(last=False)
+    rig.enters()
+    rig.clears(300.0)
+    rig.stands()
+    rig.runs(30.0)
+    at_thirty = rig.kmh().index(30.0)
+    slows = next(at for at, speed in rig.written[at_thirty + 1 :] if speed < 30.0)
+
+    assert 918.0 <= covered(rig.written, slows) <= 924.0
+
+
+def test_a_held_train_is_written_nothing_at_the_correction() -> None:
+    rig = Rig(stopping_speed=30)
+    takes(rig.bus, TRAIN)
+    reads(rig.bus, "a.B", "occupied")
+    rig.moves("b")
+    turns(rig.bus, TRAIN, 30)
+    rig.runs(5.0)
+    rig.enters()
+    rig.clears(300.0)
+    rig.stands()
+    rig.runs(1.0)
+
+    assert rig.kmh() == []
 
 
 # -- the far stop --------------------------------------------------------------

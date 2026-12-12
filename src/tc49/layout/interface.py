@@ -183,9 +183,9 @@ request, so that the request ends with that move (`Command.last`). Where
 `last` is true, `Layout.stop_position` gives the block `centered` and the
 roster names the train, shorter than the block, the move is over when
 the entry sensor has read `occupied` and then `clear`, each having stood
-(`Facts.whole_in`, `_arrived_centered`). Nothing is written then, whoever
-drives the train: one this app drives brakes on to its target (*A centered
-stop*, below). The arrival allowance no longer times the move, the train
+(`Facts.whole_in`, `_arrived_centered`). No stop is written then, whoever
+drives the train: one this app drives runs on to its target, its count
+corrected (*A centered stop*, below). The arrival allowance no longer times the move, the train
 leaves `state/overdue`, and the moves held for the arrival are put back
 through the rules once its `0.0` is written. The far sensor still stops the
 train: where it reaches that sensor with no further move, one this app
@@ -322,8 +322,9 @@ change of limit, a speed given back and a lever's speed are reached that way
 entry sensor's first `occupied` report in order since the move was acted on,
 this app counts how far the front of a train has run past that sensor: each
 speed held for it, in mm/s on the track at the installation's scale, times
-how long it stood, on the run clock, starting at 0 (`_Crossing.ran`). No
-sensor adds to it. A train this app drives whose front is short of the far
+how long it stood, on the run clock, starting at 0 (`_Crossing.ran`). In a
+far stop no sensor adds to it; a centered stop corrects it at the entry
+sensor's `clear` (below). A train this app drives whose front is short of the far
 sensor of the block its move enters, that sensor's signal showing `stop`, is
 in a far stop (`_to_creep_point`). With `C` the creep speed, `CREEP_SPEED_KMH`
 (10), and the creep point `CREEP_DISTANCE_MM` (30 mm) before the far sensor,
@@ -350,7 +351,22 @@ one step's run, and is then asked 0 (`_asked_for_target`). It slows at its
 deceleration, or at the rate that just stops it at the target where that is
 higher, never above `FINAL_BRAKING_KMH_S`; the rate is set once, there
 (`_step_to_target`). It ends with `0.0`, and a move back out by the end it came in at
-waits for that `0.0` as for a braking's. The far signal leaving `stop` and a
+waits for that `0.0` as for a braking's.
+At the entry sensor's `clear` that stands with the head in, the arrival of
+the move, the count is corrected, whoever drives the train (#1688). The
+sensor is taken as a point: at the first report of that `clear` the tail was
+at it and the front the train's length (the roster's) past it. The count
+becomes the train's length plus what the train ran, by the count, since that
+report, and runs on from there (`stop.from_clear`, `_Crossing.cleared`,
+`_arrived_centered`). A `clear` that does not stand corrects nothing. In that
+turn a train not yet braking for its target is looked at as at any step. One
+braking for it ends that braking and goes on from the speed it has: asked 0
+at the rate above where it has reached the point where it stops for the
+corrected target, at the final braking rate past the target, and asked its
+speed limit, the block's stopping speed, short of that point, to be asked 0
+again where it reaches it (`_to_corrected_target`). A train at rest is
+written nothing.
+The far signal leaving `stop` and a
 move onward acted on, before the train stands, send it to the passing speed
 from the speed it has; the far sensor stops it at the arrival as above, and
 a train a throttle holds is written nothing.
@@ -440,7 +456,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from tc49.layout.set_transits import SetTransits
-from tc49.layout.stop import meeting, slowing, target
+from tc49.layout.stop import from_clear, meeting, slowing, target
 from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Handler, Payload
@@ -756,7 +772,16 @@ class _Crossing(Seen):
     (`_Run`), and None until that sensor's first `occupied` report in order
     since the move was acted on, where it starts at 0 (`_entered`, #1662).
     It is brought up to date at each change of the speed held for the train
-    (`_count`). No sensor adds to it.
+    (`_count`). In a centered stop the entry sensor's `clear` that stands
+    with the head in corrects it (`cleared`, `_arrived_centered`, #1688);
+    no other sensor adds to it.
+
+    `cleared` is the count (`ran`) at the entry sensor's last `clear` report
+    that started a clear hold, where the move ends in a centered stop and has
+    a count (`_cleared`, #1688), and None before. A `clear` that stands was
+    counted from such a report, so it reads its own first report here; an
+    `occupied` report inside the clear hold ends that hold, and the next
+    `clear` report replaces what was kept.
 
     `centered` is whether the move ends in a centered stop (#1663, #1681):
     its `move` says the train's request ends in the block it enters
@@ -787,6 +812,7 @@ class _Crossing(Seen):
     far_said: bool = False
     far_since_entry: bool = False
     ran: _Run | None = None
+    cleared: float | None = None
     centered: bool = False
 
     @property
@@ -3870,6 +3896,9 @@ class LayoutInterface:
         sensor of a crossing whose train a throttle holds, stops the train in
         this turn (`_stand`). For a train this app drives it writes nothing:
         the arrival, when it has stood, stops the train (`_read_crossing`).
+        A `clear` report that starts a clear hold for the entry sensor of a
+        crossing whose move ends in a centered stop keeps the count on the
+        crossing (`_cleared`, #1688).
 
         The address is the block end the detector watches, the report's
         `addr`, and a reading for an end no block here has is never listed: it
@@ -3911,8 +3940,27 @@ class LayoutInterface:
         count = self._counts.get(end)
         if count is None or count.level != level:
             self._counts[end] = _Count(level, now)
+            if level != OCCUPIED:
+                self._cleared(end)
         if in_order:
             self._stand(end)
+
+    def _cleared(self, end: str) -> None:
+        """A `clear` report from `end` that starts a clear hold, where `end`
+        is the entry sensor of a crossing whose move ends in a centered stop
+        and has a count: the count at this report kept on the crossing
+        (`_Crossing.cleared`, #1688)."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if (
+            crossing is None
+            or end != crossing.entry
+            or not crossing.centered
+            or crossing.ran is None
+        ):
+            return
+        ran = crossing.ran.to(self._clock.now, self._installation.scale)
+        self._crossing[block] = replace(crossing, cleared=ran)
 
     def _stand(self, end: str) -> None:
         """An `occupied` report in order from `end` whose count runs, where it
@@ -4502,18 +4550,57 @@ class LayoutInterface:
         a train shorter than it, over with the whole train in
         (`_Crossing.centered`, #1663, #1681): the entry sensor has read
         `occupied` and then `clear`, each having stood. The arrival allowance
-        no longer times it and the train leaves `state/overdue`. Nothing is
+        no longer times it and the train leaves `state/overdue`. No stop is
         written, whoever drives the train: one
-        this app drives brakes on to its target (`_to_target`), and its far
+        this app drives runs on to its target (`_to_target`), and its far
         sensor still stops it, at once where a throttle holds it (`_stand`)
         and once its `occupied` has stood otherwise (`_read_crossing`). The
         crossing stays, so the next
         move out by the far sensor reads that sensor's report as this train
         (`_short_of_exit`). What a held move does next is `_put_back`'s: here
         where the train stands, and at the `0.0` that ends its braking for
-        its target where it still runs (`_take_step`)."""
-        self._crossing[block] = replace(crossing, outstanding=False)
+        its target where it still runs (`_take_step`).
+
+        Here the count is corrected, whoever drives the train (#1688). The
+        tail was at the entry sensor at the first report of this `clear`, so
+        the count becomes the train's length plus what it ran, by the count,
+        since that report (`stop.from_clear`, `_Crossing.cleared`). It runs on
+        from there, and a train this app drives is asked again for its
+        target (`_to_corrected_target`)."""
+        ran = crossing.ran
+        if ran is not None and crossing.cleared is not None:
+            now = self._clock.now
+            length = self._roster.trains[crossing.train].length
+            mm = ran.to(now, self._installation.scale)
+            ran = _Run(from_clear(length, mm, crossing.cleared), ran.kmh, now)
+        self._crossing[block] = replace(crossing, outstanding=False, ran=ran)
         self._overdue.pop(crossing.train, None)
+        self._to_corrected_target(crossing.train)
+
+    def _to_corrected_target(self, train: str) -> None:
+        """A train in a centered stop (`_to_target`) asked again in the turn
+        its count is corrected (`_arrived_centered`, #1688). One not yet
+        braking for its target is looked at as at any step
+        (`_step_to_target`). One braking for it ends that braking and goes on
+        from the speed it has: where it has reached the point where it stops
+        for the corrected target it is asked 0 at the rate `_slows` gives,
+        and short of that point it is asked its speed limit (`_limit`), to be
+        asked 0 again where it reaches the point. A train at rest, or one a
+        throttle holds, is written nothing."""
+        to_go = self._to_target(train)
+        held = self._momentum.get(train)
+        flight = self._stopping(train)
+        if to_go is None or held is None or flight is None:
+            return
+        if held.braking is None:
+            self._step_to_target(train)
+            return
+        down = self._slows(train, to_go, 0.0)
+        if down is not None:
+            self._brake_for_target(train, down)
+            return
+        limit = self._limit(train)
+        self._ask(train, limit if flight[1].head_first else -limit)
 
     def _put_back(self, train: str) -> None:
         """The moves held for this train's arrival back through the rules,
