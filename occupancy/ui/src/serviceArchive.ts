@@ -135,24 +135,23 @@ export class ServiceFiles implements ArchiveFiles {
   }
 
   /**
-   * One file off the service. A failed `DELETE` is logged and resolves, so the
-   * save stands and the file stays as an orphan, which does no harm.
+   * One file off the service. A 404 means the file is already gone, which
+   * is fine.
+   *
+   * @throws {ServiceRefusal} on any other answer that is not a 2xx, as
+   *         {@link write} does.
    */
   async remove(name: string): Promise<void> {
     if (this.creating) {
       this.held.delete(name);
       return;
     }
-    try {
-      const gone = await fetch(this.url(name), {
-        method: 'DELETE',
-        headers: { 'If-Match': this.etag! },
-      });
-      if (!gone.ok) {
-        console.error(`The occupancy service answered ${gone.status} deleting ${name}; it stays there as an orphan.`);
-      }
-    } catch (err) {
-      console.error(`Failed to delete ${name} from the occupancy service`, err);
+    const answer = await fetch(this.url(name), {
+      method: 'DELETE',
+      headers: { 'If-Match': this.etag! },
+    });
+    if (!answer.ok && answer.status !== 404) {
+      throw new ServiceRefusal(await refusalMessage(answer), answer.status === SAVE_STALE);
     }
   }
 

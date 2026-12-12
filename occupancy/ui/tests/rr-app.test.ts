@@ -1209,22 +1209,24 @@ describe('rr-app', () => {
         expect(session(el)!.history.isDirty).toBe(true);
       });
 
-      // A delete that did not land is a stray file on the service rather than
-      // a save that did not happen.
-      it('marks the archive saved when a DELETE fails', async () => {
+      it('keeps the archive unsaved when a DELETE fails', async () => {
         servedImages = ['images/img_1.jpg'];
-        serve(undefined, key => (key.startsWith('DELETE') ? new Response(null, { status: 405 }) : undefined));
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { el } = await mounted();
+        serve(undefined, key => (key.startsWith('DELETE') ? new Response(null, { status: 500 }) : undefined));
+        const { el, notify } = await mounted();
         await (
           el as unknown as { _session: { deleteImage(name: string): Promise<void> } }
         )._session.deleteImage('images/img_1.jpg');
-        expect(session(el)!.history.isDirty).toBe(true);
 
         await save(el);
 
         expect(seen).toContain('DELETE /live/archive/images/img_1.jpg');
-        expect(session(el)!.history.isDirty).toBe(false);
+        expect(session(el)!.history.isDirty).toBe(true);
+        expect(notify).toHaveBeenCalledWith(
+          'The occupancy service answered 500 to the save.',
+          'danger',
+          'exclamation-diamond',
+          Infinity
+        );
       });
     });
 

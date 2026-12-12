@@ -229,8 +229,9 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   changed label file, then `sensors.json`, then the manifest if it changed, then removes each deleted
   image and its label file. `ServiceFiles` supplies only the verbs: `PUT` and `DELETE` under
   `<base>/archive/` with each segment percent-encoded, `If-Match` on every request, the `ETag` out of
-  the manifest's answer carried into the requests after it, and a **failed `DELETE` logged rather
-  than fatal**: the file stays on the service as a stray file. A captured or picked image goes under
+  the manifest's answer carried into the requests after it. A `DELETE` is answered as a `PUT` is:
+  a 412 is a stale copy, and any other failure fails the save and leaves the edit unsaved. A 404 on
+  a `DELETE` means the file is already gone, and the save goes on. A captured or picked image goes under
   `images/`. The reference image is the only image at the root, and the editor refuses to delete it.
 * **The first save creates the archive** (#382). Until it lands, `ServiceFiles` holds every file the
   archive writes. When the manifest arrives it sends the reference image and then the manifest, each

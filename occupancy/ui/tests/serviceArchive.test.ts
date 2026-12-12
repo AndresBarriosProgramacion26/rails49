@@ -202,16 +202,38 @@ describe('saving an archive to a service', () => {
     });
   });
 
-  it('stands when a DELETE fails, and leaves the file as an orphan', async () => {
+  it('reports a 412 on a DELETE as stale', async () => {
     const service = serveArchive(archiveFiles());
     const { archive } = await open(service);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    service.override(request => (request.method === 'DELETE' ? new Response(null, { status: 500 }) : undefined));
+    service.override(request => (request.method === 'DELETE' ? new Response(null, { status: 412 }) : undefined));
+
+    archive.removeImage('images/a.jpg');
+
+    expect(await saveToService(archive)).toEqual({ kind: 'stale' });
+  });
+
+  it('stands when a DELETE finds the file already gone', async () => {
+    const service = serveArchive(archiveFiles());
+    const { archive } = await open(service);
+    service.override(request => (request.method === 'DELETE' ? new Response(null, { status: 404 }) : undefined));
 
     archive.removeImage('images/a.jpg');
 
     expect(await saveToService(archive)).toEqual({ kind: 'wrote' });
     expect(service.writes()).toEqual(['DELETE images/a.jpg', 'DELETE images/a.jpg.json']);
+  });
+
+  it('reports any other failed DELETE as a refusal', async () => {
+    const service = serveArchive(archiveFiles());
+    const { archive } = await open(service);
+    service.override(request => (request.method === 'DELETE' ? new Response(null, { status: 500 }) : undefined));
+
+    archive.setSensors([]);
+
+    expect(await saveToService(archive)).toEqual({
+      kind: 'refused',
+      message: 'The occupancy service answered 500 to the save.',
+    });
   });
 
   it('rejects on a network failure', async () => {
