@@ -46,8 +46,9 @@ describes. A model is published only from a run whose directory holds
 as local paths records no commit, and a model from it is not published.
 
 A classifier model tag holds `classifier.onnx`, `classifier.json` and the run's
-`scored-positions.json`. The occupancy service fetches `scored-positions.json`
-from the newest model tag for label review. Its format is `scored-positions-2`,
+`scored-positions.json`, as
+[`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
+lists. The format of `scored-positions.json` is `scored-positions-2`,
 which rails49/occupancy's
 [`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files)
 defines.
