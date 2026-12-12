@@ -33,7 +33,7 @@ All custom elements use the `rr-` prefix (**r**ail**r**oad).
 |---|---|---|
 | Lit custom element | `rr-<name>.ts` | `rr-viewer.ts` |
 | SVG template module | `<name>.ts` | `carMarker.ts` |
-| Utility / service | `<name>.ts` | `capture.ts` |
+| Utility / service | `<name>.ts` | `geometry.ts` |
 | Test file | `<name>.test.ts` in `tests/` | `tests/marker.test.ts` |
 
 Non-element modules use plain camelCase filenames with no prefix.
@@ -153,7 +153,6 @@ rr-app                          ← shell: owns the editing session and the view
 > [#260]: https://github.com/rails49/occupancy/issues/260
 > [#262]: https://github.com/rails49/occupancy/issues/262
 > [#265]: https://github.com/rails49/occupancy/issues/265
-> [#273]: https://github.com/rails49/occupancy/issues/273
 > [#274]: https://github.com/rails49/occupancy/issues/274
 > [#284]: https://github.com/rails49/occupancy/issues/284
 > [#286]: https://github.com/rails49/occupancy/issues/286
@@ -1965,22 +1964,6 @@ the right reading of a held-down Cmd+Z walking back over one car.
 
 ---
 
-### `capture.ts`
-
-Camera helpers, shared by both views.
-
-| Export | Description |
-|---|---|
-| `DEFAULT_CAMERA_CONSTRAINTS` | 1920×1080 ideal, rear-facing, no audio. The live view's stream, and what a capture **opens** before it raises the track |
-| `getCameraStream(constraints?)` | `getUserMedia` wrapper; returns a `MediaStream` |
-| `captureFromCamera()` | Opens the camera, **raises the track to the largest frame it says it can deliver** ([#273]), grabs that frame as one JPEG `Uint8Array`, and always stops the tracks — with a 5 s timeout |
-
-The live view's stream stays at 1080p. A capture asks for the largest frame with one `exact`
-request; where that fails, the capture is the stream as opened. When the raise happens and which
-size is grabbed: `capture.ts`'s docstrings ([#273]).
-
----
-
 ### `imageAdd.ts`
 
 The three steps every image add takes — prepare, judge, record — shared by the ways in ([#255],
@@ -2064,7 +2047,7 @@ TypeScript source.
 
 `tests/setup.ts` supplies what jsdom lacks globally — `ResizeObserver`, `Element.animate`,
 `matchMedia`, `URL.createObjectURL` — and individual test files stub the rest (`PointerEvent`, SVG
-geometry, `getUserMedia`).
+geometry).
 
 Two patterns are in use:
 
@@ -2100,8 +2083,3 @@ it('renders <img> when src is set', async () => {
 **jsdom does not lay out or paint.** `getBoundingClientRect()` returns zeros and SVG geometry methods
 are absent, so `rr-viewer`'s tests stub `createSVGPoint`/`getScreenCTM` per test. Assert DOM
 structure, attributes, and emitted events — visual appearance cannot be verified here.
-
-`capture.ts`'s tests fake all three things jsdom has none of — `getUserMedia`, the `<video>` the
-frame is read from and the `<canvas>` it is drawn into — so what they cover is which size the track
-is asked for, when it is asked, and the size the frame is grabbed at ([#273]). That a 4K frame then
-actually arrives is the browser's, and is checked by hand.

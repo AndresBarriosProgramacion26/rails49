@@ -99,7 +99,7 @@ What `rr-app` declares on look's elements, and how a look release reaches this r
   in `static styles` (`rr-viewer`'s zoom transform writes three numbers as `--zoom-*`). Shoelace part
   overrides are custom properties too (`style="--width: 500px"`).
 * Compose from small elements. Non-element modules use plain camelCase filenames (`carMarker.ts`,
-  `capture.ts`).
+  `geometry.ts`).
 * Document each component with a short purpose comment and its interface (properties in, events out).
   Update `README.md`'s table for that component in the same change.
 * Support current Chrome, Safari, and Firefox. Do not constrain features to accommodate other browsers.
