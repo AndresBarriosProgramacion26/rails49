@@ -24,8 +24,9 @@ It writes the commit to `yolo/r49-commit`, and `train.py` copies that into the
 run.
 
 `--in <dir>` exports a local directory instead, such as archives not yet in r49.
-It is scanned recursively for `.r49` folders. A dataset built that way records no commit, and `train.py` says so.
-`train.py` reads the held-out list from `<dir>/held-out.txt`.
+It is scanned recursively for `.r49` folders. A dataset built that way records
+no commit, and `train.py` says so. `train.py` reads the held-out list from
+`<dir>/held-out.txt`.
 `--out` defaults to `yolo`, is gitignored, and is **replaced
 wholesale** on every run (it refuses to delete a directory that holds no
 `tiles.json`, so a mistyped `--out` cannot eat your home directory).
@@ -80,12 +81,14 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   still exports: its labels are normalized against `camera.resolution`.
 
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
-manifest, the archive's images with their labels and an image decoder in, and per image the resampled size,
-the tiles with their label lines, and warnings, or the reasons it is fatal. Nothing in it touches the
-filesystem or `sharp`, and it is where the tests point; `src/yolo_export.ts`
-only walks directories, decodes, writes what it is handed and reports, and
-names every fatal image of an archive before writing any of it. The car box itself is not there: `carWidthPx` and `spanToPolygon`
-are `@rails49/detector`'s, so that the width constant has one home.
+manifest, the archive's images with their labels and an image decoder in, and
+per image the resampled size, the tiles with their label lines, and warnings,
+or the reasons it is fatal. Nothing in it touches the filesystem or `sharp`,
+and it is where the tests point; `src/yolo_export.ts` only walks directories,
+decodes, writes what it is handed and reports, and names every fatal image of
+an archive before writing any of it. The car box itself is not there:
+`carWidthPx` and `spanToPolygon` are `@rails49/detector`'s, so that the width
+constant has one home.
 
 ## Directory Structure
 

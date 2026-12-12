@@ -39,7 +39,8 @@ const USAGE = `Usage: pnpm --filter dataset run export:yolo -- [--r49 <commit> |
   --r49  The rails49/r49 commit whose archives/ to export, fetched from GitHub
          into ./r49/<commit>/ (gitignored) unless already there.
          Default: the tip of r49's main.
-  --in   Directory of .r49 archives, scanned recursively, instead of r49. The export then records no commit.
+  --in   Directory of .r49 archives, scanned recursively, instead of r49.
+         The export then records no commit.
   --out  Dataset root to write. Default: ./yolo — gitignored, and replaced
          wholesale on every run.
   --dpt  DPT to resample every image to. Default: detector.dpt (${DETECTOR_DPT}).

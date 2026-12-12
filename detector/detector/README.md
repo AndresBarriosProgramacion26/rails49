@@ -71,9 +71,10 @@ figures.json the figures of the new model and the newest model tag
 `predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
 `docs/SYSTEM.md` § Findings files), for the editor's label review. It names
 each image by its path in its archive, such as `images/IMG_2866.jpg`. A model
-is published with its run's `predictions.json` on its model tag, beside
-`detector.onnx` and `detector.json`, and the occupancy service fetches it from
-there. `predictions.py` says how the boxes are made.
+tag carries it
+([`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)),
+and the occupancy service fetches it from there. `predictions.py` says how the
+boxes are made.
 
 ## The figures
 

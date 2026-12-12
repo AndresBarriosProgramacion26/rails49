@@ -30,9 +30,8 @@ export function carWidthPx(dpt: number): number {
  * should be reintroduced: an angle would have to be unwrapped somewhere, and
  * the corner form has no branch to get wrong.
  *
- * @param unit Unit vector along `p0 → p1`. Passed in rather than derived so
- *             that the one caller with a degenerate case to report (a
- *             zero-length authored span) can say so in its own words.
+ * @param unit Unit vector along `p0 → p1`, which `spanCorners` computes after
+ *             it refuses a zero-length span.
  */
 function offsetCorners(p0: Point, p1: Point, unit: Point, widthPx: number): Point[] {
   const half = widthPx / 2;

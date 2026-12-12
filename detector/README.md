@@ -70,10 +70,10 @@ PyPI needs a trusted publisher for `rails49-detector` before the first publish:
 repository `rails49/detector`, workflow `release.yml`, environment `release`.
 
 A release `vX.Y.Z` carries code only. A model is published as a model tag,
-apart from it, as [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
-describes. Its two model files are `detector.onnx`, FP32, and `detector.json`,
-as `detector/export_onnx.py` writes them. The tag also carries the run's
-`predictions.json`, which the occupancy service fetches for label review. That doc also states that a person, not a gate, decides a model is
+apart from it, with `detector.onnx`, `detector.json` and the run's
+`predictions.json`, as
+[`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
+describes. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).
 
 ## Contributing

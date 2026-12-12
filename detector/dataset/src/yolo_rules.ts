@@ -70,7 +70,7 @@ export interface TilePlan {
 /** What the export does with one image of an archive. */
 export type ImagePlan =
   | {
-      /** Not labeled complete, which an image with no label file is not: left out whole. */
+      /** Not labeled complete, such as an image with no label file: left out whole. */
       readonly kind: 'skipped';
       readonly filename: string;
     }
