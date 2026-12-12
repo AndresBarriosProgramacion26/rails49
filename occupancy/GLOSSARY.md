@@ -22,7 +22,7 @@ Camera-based track occupancy detection for model railroads: photographs of a lay
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Box's copy of the corpus**:
-A clone of the corpus repository that a box's occupancy service keeps for review, outside control's store, and serves beside the box's own archive. The Review view lists its archives with their findings, and a fix saved to one of them stays in the copy until a submit sends it. The service brings the copy to `main` when asked, and refuses while it holds a change `main` does not. See [docs/UI.md § Review lists the box's copy of the corpus](docs/UI.md#review-lists-the-boxs-copy-of-the-corpus-463).
+A clone of the corpus repository that a box's occupancy service keeps for review and serves beside the box's own archive. See [docs/UI.md § Review lists the box's copy of the corpus](docs/UI.md#review-lists-the-boxs-copy-of-the-corpus-463).
 _Avoid_: local corpus, corpus clone
 
 **Corpus rule**:
@@ -72,10 +72,10 @@ One of the six archives kept to exercise the code. See [docs/SYSTEM.md](docs/SYS
 ### Drift
 
 **Pose**:
-The camera position the images of an archive share. See [ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md).
+The camera position a reference image was taken from. Archives that share a reference image are one pose. See [docs/UI.md § Review shows the statistics table](docs/UI.md#review-shows-the-statistics-table-464).
 
 **Reference image**:
-r49's word: the image at an archive's root that its layout is drawn on, which the manifest names. See rails49/r49's [GLOSSARY](https://github.com/rails49/r49/blob/main/GLOSSARY.md). Drift is measured against its pose ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md)).
+`r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Drift**:
 How far the camera has moved from the pose, measured in pixels of the reference image. See [SPEC § Image Alignment](SPEC.md#image-alignment).
