@@ -442,8 +442,8 @@ adds only a few millimetres to where it rests.
   mm/s on the track at the installation's scale, times how long it stood, on
   the run clock, summed from 0 at that report. In a far stop no sensor adds to
   the count; a centered stop corrects it at the entry sensor's `clear`
-  (below). Nothing of it is on the bus. A train with no such report has no count and
-  does not creep: the arrival stops it.
+  (below). Nothing of it is on the bus. A train with no such report has no
+  count and does not creep: the arrival stops it.
 - **The far stop.** It applies to a train this app drives whose front is
   short of the far sensor of the block its move enters while that sensor's
   signal shows `stop`. A train whose route goes on — its `move` says `last`
@@ -498,8 +498,10 @@ position is `far` take the far stop.
   the tail was at it, so the front was the train's length past it. The count
   becomes the train's length plus what the train ran, by the count, since
   that report, and runs on from there. A `clear` that does not stand, an
-  `occupied` report coming inside its clear hold, corrects nothing. Nothing
-  of the correction is on the bus.
+  `occupied` report coming inside its clear hold, corrects nothing. Nor does
+  one whose sensor did not read `occupied` until its first report, as on a
+  return from `unknown`: the count stays as it is. Nothing of the correction
+  is on the bus.
 - From the entry report the train runs at the stopping speed. At each step,
   where the distance it needs to stop from the speed last written at its
   deceleration, `v`² ÷ (2 × deceleration) with speeds in mm/s, reaches the
@@ -531,9 +533,8 @@ is asked 0 at about 548 mm and rests near 600 mm. A 100 mm train entering a
 deceleration, so it slows from the entry report at about 28 km/h per second
 and rests near 200 mm. Where the 200 mm train's entry sensor reads `clear`
 with the count at 300 mm, and that `clear` stands, the count is set back by
-100 mm and the train rests with its front near 600 mm in, where without the
-correction it would rest near 500 mm. The arrival of such a move is the
-whole train in (*Arrival* below).
+100 mm and the train rests with its front near 600 mm in. The arrival of such
+a move is the whole train in (*Arrival* below).
 
 **Which way** is three facts composed:
 
