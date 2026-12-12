@@ -71,8 +71,9 @@ RUN curl -fsSLo ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSIO
 FROM ubuntu:24.04
 
 ARG TARGETARCH
+# git clones and keeps the box's copy of the corpus.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
+    ca-certificates git \
     $(if [ "$TARGETARCH" = amd64 ]; then echo intel-opencl-icd ocl-icd-libopencl1; fi) \
     && rm -rf /var/lib/apt/lists/*
 

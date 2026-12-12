@@ -10,12 +10,14 @@ import math
 import signal
 import sys
 import time
+from pathlib import Path
 from typing import Any, get_args
 
 from classifier.runtime import Engine
 
 from occupancy_service import models
 from occupancy_service.capture import Capture, CaptureSettings
+from occupancy_service.corpus import REMOTE, Corpus
 from occupancy_service.engine_choice import AUTO
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.power import PowerGate, PowerSettings
@@ -72,6 +74,11 @@ def _threads(text: str) -> int:
     if not text.isdecimal() or int(text) == 0:
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number above 0")
     return int(text)
+
+
+def _folder(text: str) -> Path | None:
+    """A folder, or none for an empty value, as compose passes an unset setting."""
+    return Path(text) if text else None
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -135,6 +142,15 @@ def _parser() -> argparse.ArgumentParser:
         "--power-topic",
         help="control's track power row on the broker: scoring pauses while it reads off",
     )
+    parser.add_argument(
+        "--corpus",
+        type=_folder,
+        metavar="FOLDER",
+        help="the folder of the box's copy of the corpus, cloned there when it is empty",
+    )
+    parser.add_argument(
+        "--corpus-remote", default=REMOTE, metavar="URL", help="the repository the copy clones"
+    )
     return parser
 
 
@@ -167,7 +183,7 @@ def _l1_settings(args: argparse.Namespace) -> L1Settings:
 
 def _built(
     args: argparse.Namespace,
-) -> tuple[Capture, L1Loop, Publisher, RailroadFollower | None, LiveServer]:
+) -> tuple[Capture, L1Loop, Publisher, RailroadFollower | None, LiveServer, Corpus | None]:
     """Every part, with none started, so a refusal leaves no ``ffmpeg`` and no thread behind. The
     ``LiveServer`` comes last because making it binds the port. With ``{railroad}`` in the path,
     the loop starts with no archive, and the follower opens one."""
@@ -195,6 +211,7 @@ def _built(
         if source is None
         else RailroadFollower(RailroadSettings(args.archive, source, host, port), loop)
     )
+    corpus = None if args.corpus is None else Corpus(args.corpus, args.corpus_remote)
     processor = read_processor()
     settings = ServerSettings(**_given(address=args.address, port=args.port))
     try:
@@ -208,17 +225,18 @@ def _built(
             processor,
             folder_beside(args.archive),
             folder_beside(args.archive, FRAMES),
+            corpus,
         )
     except (OSError, UnicodeError) as error:  # A host name too long for IDNA is a UnicodeError.
         raise _Refused(
             f"cannot bind {settings.address}:{settings.port}: {_one_line(error)}"
         ) from error
-    return capture, loop, publisher, railroad, server
+    return capture, loop, publisher, railroad, server, corpus
 
 
 def _serve(args: argparse.Namespace) -> None:
     """Runs the parts until a signal raises ``KeyboardInterrupt``."""
-    capture, loop, publisher, railroad, server = _built(args)
+    capture, loop, publisher, railroad, server, corpus = _built(args)
     gate = (
         None
         if args.power_topic is None
@@ -232,6 +250,8 @@ def _serve(args: argparse.Namespace) -> None:
         if railroad is not None:
             railroad.start()
         publisher.start()
+        if corpus is not None:
+            corpus.start()
         server.start()
         _log.info("serving %s on port %d", args.archive, server.port)
         while True:

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_corpus import SHED, YARD, bare_r49
 from fake_ffmpeg import HANG, FakeFfmpeg, exits, formats, install, stream
 from fake_l1 import HEIGHT, WIDTH, jpeg, wait_for, write_archive
 from rails49_testing.broker import Broker, mosquitto, no_broker
@@ -756,3 +757,47 @@ def test_a_create_at_the_archives_path_is_opened(tmp_path: Path, camera: FakeFfm
         put("sensors.json", (source / "sensors.json").read_bytes(), {"If-Match": etag})
         assert manifest_answer(service)[0] == 200
         wait_for(lambda: set(service.latest()["l1"]) == set(SENSORS), 30)
+
+
+def corpus_answer(service: Service) -> tuple[int, dict[str, Any]]:
+    try:
+        with urllib.request.urlopen(f"{service.base}/corpus/", timeout=5) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def test_with_an_empty_corpus_folder_the_copy_is_cloned_and_served_and_a_second_start_keeps_it(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+) -> None:
+    remote, commit = bare_r49(tmp_path)
+    folder = tmp_path / "corpus"
+    folder.mkdir()
+    flags = ("--corpus", str(folder), "--corpus-remote", str(remote))
+    with started(tmp_path, camera, archive, None, *flags) as service:
+        wait_for(lambda: corpus_answer(service)[0] == 200, 30)
+        assert corpus_answer(service)[1] == {
+            "commit": commit,
+            "archives": [
+                {"path": YARD, "id": "yard-1", "name": "Alice's Yard"},
+                {"path": SHED, "id": "shed-1", "name": "Bob's Shed"},
+            ],
+        }
+    assert (folder / ".git").is_dir()
+    changed = folder / "archives" / YARD / "images" / "photo.jpg.json"
+    changed.write_text('{"labeled_complete": false}')
+    with started(tmp_path, camera, archive, None, *flags) as service:
+        wait_for(lambda: corpus_answer(service)[0] == 200, 30)
+        url = f"{service.base}/corpus/{YARD}/images/photo.jpg.json"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            assert response.read() == b'{"labeled_complete": false}'
+
+
+@pytest.mark.parametrize("flags", [(), ("--corpus=",)])  # An empty one is compose's unset setting.
+def test_with_no_corpus_folder_there_is_no_copy(
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path, flags: tuple[str, ...]
+) -> None:
+    with started(tmp_path, camera, archive, None, *flags) as service:
+        assert corpus_answer(service) == (404, {"error": "corpus/none"})
+        wait_for(lambda: service.latest().get("frame_id"), 30)
+        assert manifest_answer(service)[0] == 200

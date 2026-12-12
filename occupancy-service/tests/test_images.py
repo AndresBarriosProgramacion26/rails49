@@ -76,6 +76,13 @@ def test_the_service_image_carries_the_detectors_license_and_source() -> None:
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+def test_the_service_image_holds_git() -> None:
+    assert SERVICE is not None
+    found = run("run", "--rm", "--entrypoint", "git", SERVICE, "--version")
+    assert found.startswith("git version ")
+
+
+@pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_carries_ffmpegs_license_and_source() -> None:
     assert SERVICE is not None
     doc = "/usr/share/doc/ffmpeg"

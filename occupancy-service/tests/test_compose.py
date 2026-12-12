@@ -262,3 +262,21 @@ def test_a_missing_camera_names_both_forms() -> None:
     done = config({k: v for k, v in SETTINGS.items() if k != "OCCUPANCY_CAMERA"})
     assert "/dev/v4l/by-id/" in done.stderr
     assert "stream URL" in done.stderr
+
+
+def test_the_corpus_folder_is_bound_read_write_and_passed_to_the_service() -> None:
+    done = config({**SETTINGS, "OCCUPANCY_CORPUS": "/srv/corpus"})
+    assert done.returncode == 0, done.stderr
+    service = json.loads(done.stdout)["services"]["service"]
+    corpus = [v for v in service["volumes"] if v["source"] == "/srv/corpus"]
+    assert len(corpus) == 1
+    assert corpus[0]["type"] == "bind"
+    assert corpus[0]["target"] == "/corpus"
+    assert not corpus[0].get("read_only")
+    assert "--corpus=/corpus" in service["command"]
+
+
+def test_with_no_corpus_folder_the_service_is_given_none(project: dict[str, Any]) -> None:
+    service = project["services"]["service"]
+    assert "--corpus=" in service["command"]
+    assert not [v for v in service["volumes"] if v["type"] == "bind" and v["target"] == "/corpus"]

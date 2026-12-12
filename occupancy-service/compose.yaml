@@ -32,6 +32,9 @@ services:
         target: /archives
         bind:
           create_host_path: false
+      # The box's copy of the corpus, outside control's store. With no
+      # OCCUPANCY_CORPUS, an empty volume stands in and the service keeps no copy.
+      - ${OCCUPANCY_CORPUS:-no-corpus}:/corpus
     command:
       - --archive=/archives/{railroad}.r49
       - --camera=${OCCUPANCY_CAMERA:?set the camera, a path under /dev/v4l/by-id/ or an MJPEG stream URL, in /etc/rails49/occupancy.env}
@@ -44,6 +47,7 @@ services:
       # The detector runs when the image holds its model (deploy/service.Dockerfile).
       - --detector-threads=${OCCUPANCY_DETECTOR_THREADS:-2}
       - --detect-every=${OCCUPANCY_DETECT_EVERY:-10}
+      - --corpus=${OCCUPANCY_CORPUS:+/corpus}
     labels:
       - traefik.enable=true
       - traefik.docker.network=rails49
@@ -78,6 +82,9 @@ services:
       - traefik.http.services.occupancy.loadbalancer.server.port=80
     networks:
       - rails49
+
+volumes:
+  no-corpus:
 
 networks:
   rails49:
