@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 import shutil
@@ -216,3 +217,5 @@ def test_a_reference_image_two_archives_share_gives_its_positions_once(tmp_path:
     assert sum(r["image"] == "ref.jpg" for r in rows) == 22
     counts = json.loads((out / "counts.json").read_text())
     assert (counts["a"]["images"], counts["b"]["images"]) == (3, 2)
+    reference = hashlib.sha256((tmp_path / "one.r49" / "ref.jpg").read_bytes()).hexdigest()
+    assert json.loads((out / "references.json").read_text()) == {"a": reference, "b": reference}

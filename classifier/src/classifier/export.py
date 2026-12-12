@@ -34,6 +34,8 @@ Writes, under the output directory:
 - ``counts.json``: per archive, the images with a label file, those of them not
   labeled complete, the positions written and those left out, by reason:
   ``band``, ``outside``, ``near_track`` and ``beside``.
+- ``references.json``: per archive, the SHA-256 of its reference image's bytes,
+  in hex. Archives with the same hash are one pose.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
 
 A car end farther than ``OFF_TRACK_G`` from every track in a labeled-complete image
@@ -46,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 from collections.abc import Collection, Sequence
@@ -160,6 +163,8 @@ def export(
                 "beside": left_out.beside,
             }
     (out / "counts.json").write_text(json.dumps(counts, indent=2) + "\n")
+    references = {name: _reference_hash(name, archive) for name, archive in loaded}
+    (out / "references.json").write_text(json.dumps(references, indent=2) + "\n")
     if commit is None:
         (out / "r49-commit").unlink(missing_ok=True)
     else:
@@ -185,6 +190,13 @@ def _dpt(name: str, archive: r49.R49Archive) -> float:
     if dpt is None:
         raise SystemExit(f"{name}: the calibration fit gives no DPT")
     return dpt
+
+
+def _reference_hash(name: str, archive: r49.R49Archive) -> str:
+    data = archive.image(archive.manifest.reference)
+    if data is None:
+        raise SystemExit(f"{name}: the reference image is missing from the archive")
+    return hashlib.sha256(data).hexdigest()
 
 
 def _cache(archive: r49.R49Archive, filename: str, dpt: float, target: float, into: Path) -> None:
