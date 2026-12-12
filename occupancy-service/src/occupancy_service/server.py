@@ -3,6 +3,7 @@ beside it. LIVE.md owns what each route of the contract answers, and the README'
 calibration and Stored results sections what those three answer."""
 
 import dataclasses
+import hashlib
 import io
 import json
 import logging
@@ -219,6 +220,8 @@ class _Handler(BaseHTTPRequestHandler):
                 and self.live.benches is not None
             ):
                 self._setup(self.live.camera_delays, self.live.benches)
+            elif path == _ARCHIVE:
+                self._archive_list()
             elif path.startswith(_ARCHIVE):
                 self._archive_file(unquote(path.removeprefix(_ARCHIVE)))
             else:
@@ -335,6 +338,26 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             subscription.close()
 
+    def _archive_list(self) -> None:
+        """Every file of the archive, in order of path, with its size and the SHA-256 of its
+        bytes. A file being written has a dot name until it is renamed, and is not listed."""
+        archive = self.live.loop.archive
+        if archive is None:
+            self._no_archive()
+            return
+        try:
+            folder = Path(archive)
+            files = []
+            for name in r49.load(folder).entries():
+                with (folder / name).open("rb") as file:
+                    digest = hashlib.file_digest(file, "sha256").hexdigest()
+                    files.append({"path": name, "size": file.tell(), "sha256": digest})
+        except (r49.R49Error, OSError):
+            _log.exception("listing the archive failed")
+            self.send_error(500)
+            return
+        self._reply(_json({"files": files}), "application/json", no_store=True)
+
     def _archive_file(self, name: str) -> None:
         # This is a direct request: the server refuses every dot path, as a folder ignores them.
         if any(segment.startswith(".") for segment in name.split("/")):
@@ -342,14 +365,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         archive = self.live.loop.archive
         if archive is None:
-            if name != _MANIFEST:
+            if name == _MANIFEST:
+                self._no_archive()
+            else:
                 self.send_error(404)
-                return
-            answer: dict[str, str | None] = {"error": _NO_ARCHIVE}
-            if self.live.path_names_railroad:
-                answer["railroad"] = None if self.live.railroad is None else self.live.railroad()
-            body = _json(answer)
-            self._reply(body, "application/json", no_store=True, status=404)
             return
         try:
             body = r49.load(archive).image(name)
@@ -365,6 +384,12 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
             self._reply(body, content_type)
+
+    def _no_archive(self) -> None:
+        answer: dict[str, str | None] = {"error": _NO_ARCHIVE}
+        if self.live.path_names_railroad:
+            answer["railroad"] = None if self.live.railroad is None else self.live.railroad()
+        self._reply(_json(answer), "application/json", no_store=True, status=404)
 
     def _write(self, route: Callable[[str, str], None]) -> None:
         """Make the checks of every write, in the order LIVE.md lists them, and then ``route``,

@@ -341,9 +341,24 @@ data: {"sensor": "C3.B", "state": "unknown", "reason": "no frames"}
 
 Serves the archive, a folder of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) version 5: `<base>/archive/manifest.json`, and each other file at `<base>/archive/<path>`, its path from the archive's root. The sensors are in `<base>/archive/sensors.json`, and an archive with no sensors file has no sensors. `manifest.json` has the content type `application/json`.
 
+### The list of files
+
+A version 5 manifest lists no images. `GET <base>/archive/` lists every file of the archive instead, as JSON:
+
+```json
+{"files": [{"path": "images/a.jpg", "size": 3145728, "sha256": "<64 hex digits>"}]}
+```
+
+- `files` holds every file of the archive, in order of `path`: the manifest, the sensors file, the reference image, every image and every label file. A path with a segment that starts with a dot is not listed.
+- `path` is the file's path from the archive's root, as `<base>/archive/<path>` serves it. `size` is its length in bytes, and `sha256` the SHA-256 of its bytes, in lowercase hex.
+- A file the service is still writing is not listed.
+- The answer is not stored: it has `Cache-Control: no-store`.
+
+A request with no `Origin` lists, reads and [deletes](#saving) under the same checks as any other.
+
 ### No archive
 
-A service may run with no archive. Then `GET <base>/archive/manifest.json` answers 404 with a JSON body:
+A service may run with no archive. Then `GET <base>/archive/manifest.json` and `GET <base>/archive/` answer 404 with a JSON body:
 
 ```json
 {"error": "archive/none", "railroad": "Riverton"}

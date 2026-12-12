@@ -1,6 +1,7 @@
 """The server over real HTTP, on the real L1 loop with a fake capture source and scorer."""
 
 import email.parser
+import hashlib
 import http.client
 import io
 import json
@@ -268,11 +269,34 @@ def test_the_manifest_is_json_and_not_stored(served_archive: Path) -> None:
         assert manifest.headers["Cache-Control"] == "no-store"
 
 
+def test_the_list_holds_each_file_with_its_size_and_sha256_in_order_of_path(
+    served_archive: Path,
+) -> None:
+    (served_archive / "nested" / ".a1b2.tmp").write_bytes(b"still being written")
+    with live(served_archive) as service:
+        response = service.get("/live/archive/")
+        assert response.status == 200
+        assert response.headers.get_content_type() == "application/json"
+        assert response.headers["Cache-Control"] == "no-store"
+        files = json.loads(response.read())["files"]
+
+    def listed(name: str) -> dict[str, Any]:
+        body = (served_archive / name).read_bytes()
+        return {"path": name, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+
+    names = ["manifest.json", "nested/photo 2.jpg", "photo.jpg", "sensors.json"]
+    assert files == [listed(name) for name in names]
+    assert files[2] == {
+        "path": "photo.jpg",
+        "size": 11,
+        "sha256": "2a6927613ddc903379f3e02145f22074ccf048c7753cfa1ed8ee26c746682997",
+    }
+
+
 @pytest.mark.parametrize(
     "path",
     [
         "/live/archive/not-there.jpg",
-        "/live/archive/",
         "/live/archive/nested",
         "/live/archive/../x",
         "/live/archive/../outside.txt",
@@ -1858,6 +1882,10 @@ def test_with_no_archive_the_manifest_is_404_with_the_railroad_and_frames_are_se
         assert response.headers.get_content_type() == "application/json"
         assert json.loads(response.read()) == {"error": "archive/none", "railroad": "Riverton"}
         assert service.get("/live/archive/first.png").status == 404
+        listing = service.get("/live/archive/")
+        assert listing.status == 404
+        assert listing.headers.get_content_type() == "application/json"
+        assert json.loads(listing.read()) == {"error": "archive/none", "railroad": "Riverton"}
 
         frame = service.source.show(jpeg(WIDTH * 2, HEIGHT * 2))
         wait_until_served(service, frame)
@@ -1886,6 +1914,8 @@ def test_with_no_archive_and_a_path_without_the_railroad_the_answer_names_none(
         response = service.get("/live/archive/manifest.json")
         assert response.status == 404
         assert json.loads(response.read()) == {"error": "archive/none"}
+        listing = service.get("/live/archive/")
+        assert (listing.status, json.loads(listing.read())) == (404, {"error": "archive/none"})
 
 
 def test_the_archive_served_is_the_one_the_loop_opened(tmp_path: Path) -> None:

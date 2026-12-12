@@ -140,6 +140,38 @@ def test_a_pages_sequence_leaves_a_folder_with_no_image_mismatches(service: Serv
     assert [image.labeled_complete for image in archive.images] == [False, True]
 
 
+def listed(service: Service) -> dict[str, tuple[int, str]]:
+    """The list route's answer, by path. A request from ``send`` carries no ``Origin``."""
+    status, _, body = service.send("GET", "/live/archive/")
+    assert status == 200
+    return {f["path"]: (f["size"], f["sha256"]) for f in json.loads(body)["files"]}
+
+
+def test_after_a_save_the_list_holds_the_image_and_its_label_file_and_after_a_delete_neither(
+    service: Service,
+) -> None:
+    new = "/live/archive/images/new.jpg"
+    labels = json.dumps({"labeled_complete": True}).encode()
+    assert service.send("PUT", new, b"new", If_Match=service.etag())[0] == 204
+    assert service.send("PUT", f"{new}.json", labels, If_Match=service.etag())[0] == 204
+    files = listed(service)
+    assert files["images/new.jpg"] == (3, hashlib.sha256(b"new").hexdigest())
+    assert files["images/new.jpg.json"] == (len(labels), hashlib.sha256(labels).hexdigest())
+
+    assert service.send("DELETE", f"{new}.json", If_Match=service.etag())[0] == 204
+    assert service.send("DELETE", new, If_Match=service.etag())[0] == 204
+    assert set(listed(service)) == FIXTURE_FILES
+
+
+def test_with_no_origin_a_client_lists_reads_and_deletes_an_image(service: Service) -> None:
+    files = listed(service)
+    assert files["images/photo.jpg"] == (11, hashlib.sha256(b"photo bytes").hexdigest())
+    status, _, body = service.send("GET", "/live/archive/images/photo.jpg")
+    assert (status, body) == (200, b"photo bytes")
+    assert service.send("DELETE", PHOTO, If_Match=service.etag())[0] == 204
+    assert "images/photo.jpg" not in listed(service)
+
+
 def test_an_image_already_there_is_replaced(service: Service) -> None:
     assert service.send("PUT", PHOTO, b"again", If_Match=service.etag())[0] == 204
     assert (service.folder / "images/photo.jpg").read_bytes() == b"again"
