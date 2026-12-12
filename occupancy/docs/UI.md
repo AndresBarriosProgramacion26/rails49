@@ -949,8 +949,9 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   on the archive open and says so.
 * While a corpus archive is open, Setup and Label work on it and saves go to its face. The band's
   `look-reading` names it, `corpus <path>`. The rail has no Live and no Reference group, Label has
-  no capture (`rr-editor-view`'s `capturable`), and a layout save keeps the id (`EditSession`'s
-  `keepId`): the corpus allows a layout corrected under the same id. The rail's Corpus group has
+  no capture (`rr-editor-view`'s `capturable`), and a layout save keeps the id: the corpus allows a
+  layout corrected under the same id. Setup offers no sensor tool, so no `sensors.json` is saved:
+  an archive in the corpus has no sensors file. Both follow `EditSession`'s `corpus`. The rail's Corpus group has
   `#corpus-back`, which saves and opens the box's own archive again, and the rail has Live again.
 * The list's button asks the service to bring the copy to `main` (`POST <base>/corpus/main`), once
   the archive open is saved. On success the list shows the new commit, a corpus archive open is

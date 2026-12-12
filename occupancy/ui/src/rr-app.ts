@@ -441,7 +441,7 @@ export class RRApp extends LitElement {
     if (!(await this._leave())) return;
     try {
       const { archive, files } = await openCorpusArchive(LIVE_BASE, path);
-      this._open(archive, { keepId: true });
+      this._open(archive, { corpus: true });
       this._files = files;
       this._corpusOpen = path;
       this._emptyMessage = null;
@@ -693,17 +693,17 @@ export class RRApp extends LitElement {
 
   /**
    * Starts editing `archive`, dropping the previous session and its history.
-   * `keepId` is for a corpus archive (#463).
+   * `corpus` is for a corpus archive (#463).
    */
   private _open(
     archive: R49Archive,
     {
       saved = true,
       newArchive = false,
-      keepId = false,
-    }: { saved?: boolean; newArchive?: boolean; keepId?: boolean } = {}
+      corpus = false,
+    }: { saved?: boolean; newArchive?: boolean; corpus?: boolean } = {}
   ) {
-    const session = new EditSession(archive, { saved, newArchive, keepId });
+    const session = new EditSession(archive, { saved, newArchive, corpus });
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._seenPosition = session.history.position;
