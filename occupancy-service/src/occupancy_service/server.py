@@ -17,7 +17,9 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email import policy
 from email.message import Message
+from email.parser import BytesParser
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -64,6 +66,7 @@ _BASE = "/live"
 _LATEST = f"{_BASE}/latest"
 _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
+_REFERENCE = f"{_BASE}/reference"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
@@ -81,6 +84,7 @@ _NO_ARCHIVE = "archive/none"
 _NOT_JPEG = "frame/jpeg"
 _WRONG_SIZE = "frame/size"
 _NOT_JSON = "body/json"
+_NOT_MULTIPART = "body/multipart"
 _NOT_SECONDS = "seconds/number"
 _NO_DETECTOR = "detector/none"
 _DRIFT = "drift"
@@ -250,6 +254,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._row(self.live.frames)
         elif path == _DELAYS_RESET:
             self._reset_delays()
+        elif path == _REFERENCE:
+            self._new_reference()
         else:
             self._unread = _body_length(self.headers)
             self._refuse(404)
@@ -421,6 +427,37 @@ class _Handler(BaseHTTPRequestHandler):
                 self._refuse(refused.status, refused.rule)
             except (r49.R49Error, OSError):
                 _log.exception("%s %r failed", self.command, path)
+                self._refuse(500)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
+    def _new_reference(self) -> None:
+        """Make the checks of a new reference image, in the order LIVE.md lists them, and then put
+        it in place with its manifest."""
+        self._unread = _body_length(self.headers)
+        writer = self.live.writer
+        try:
+            try:
+                if not writer.offered():
+                    self._refuse(405, allow="GET")
+                    return
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                if_match = self.headers.get("If-Match")
+                if if_match is None:
+                    raise Refused(428)
+                writer.check_copy(if_match)
+                self._need_length()
+                parts = _form_parts(self.headers.get("Content-Type", ""), b"".join(self._body()))
+                if set(parts) != {"manifest", "image"}:
+                    raise Refused(422, _NOT_MULTIPART)
+                self._no_content(
+                    writer.replace_reference(if_match, parts["manifest"], parts["image"])
+                )
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+            except (r49.R49Error, OSError):
+                _log.exception("replacing the reference image failed")
                 self._refuse(500)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
@@ -678,6 +715,23 @@ def _body_length(headers: Message) -> int | None:
     if "Transfer-Encoding" in headers or not (length.isascii() and length.isdigit()):
         return None
     return int(length)
+
+
+def _form_parts(content_type: str, body: bytes) -> dict[str, bytes]:
+    """The parts of a ``multipart/form-data`` body, by name. Empty for any other body."""
+    if not content_type.startswith("multipart/form-data"):
+        return {}
+    head = f"Content-Type: {content_type}\r\n\r\n".encode()
+    message = BytesParser(policy=policy.HTTP).parsebytes(head + body)
+    if not message.is_multipart():
+        return {}
+    parts = {}
+    for part in message.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        payload = part.get_payload(decode=True)
+        if isinstance(name, str) and isinstance(payload, bytes):
+            parts[name] = payload
+    return parts
 
 
 def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) -> dict[str, Any]:

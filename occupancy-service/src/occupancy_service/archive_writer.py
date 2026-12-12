@@ -132,6 +132,54 @@ class ArchiveWriter:
             self._reload()
         return etag_of(body)
 
+    def replace_reference(self, if_match: str, body: bytes, image: bytes) -> str:
+        """Put ``image`` in place as the reference image that the manifest ``body`` names, with
+        ``body`` as the manifest, delete the old reference image, its label file and everything
+        under ``images/``, and reload. The new manifest's ETag. A manifest that keeps the id is
+        refused with 422.
+
+        The files that go are first renamed into a dot-named folder in the archive, which a reader
+        ignores. The new manifest's rename is the step that makes the change. A failure before it
+        puts every file back, and the folder is deleted after it."""
+        try:
+            manifest = r49.parse_manifest(body)
+        except r49.R49Error as error:
+            raise Refused(422, error.rule) from None
+        if not can_name(manifest.reference):
+            raise Refused(422, _IMAGE_MISSING)  # A reader ignores a dot name.
+        folder = self._folder()
+        with self._lock:
+            self.check_copy(if_match)
+            current = r49.load(folder).manifest
+            if manifest.id == current.id:
+                raise Refused(422, _SAME_ID)
+            aside = folder / f".{secrets.token_hex(8)}.old"
+            aside.mkdir()
+            moved: list[str] = []
+            placed = False
+            try:
+                with (
+                    temp_beside(folder / manifest.reference, [image]) as new_image,
+                    temp_beside(folder / MANIFEST, [body]) as new_manifest,
+                ):
+                    for name in (current.reference, f"{current.reference}.json", "images"):
+                        if os.path.lexists(folder / name):
+                            os.rename(folder / name, aside / name)
+                            moved.append(name)
+                    os.replace(new_image, folder / manifest.reference)
+                    placed = True
+                    os.replace(new_manifest, folder / MANIFEST)
+            except BaseException:
+                if placed:
+                    (folder / manifest.reference).unlink()
+                for name in moved:
+                    os.rename(aside / name, folder / name)
+                aside.rmdir()
+                raise
+            shutil.rmtree(aside, ignore_errors=True)
+            self._reload()
+        return etag_of(body)
+
     def delete(self, if_match: str, name: str) -> None:
         """Remove the file at ``name``, which is neither the manifest nor the reference image. A
         sensors file's removal reloads."""

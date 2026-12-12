@@ -20,6 +20,7 @@ Nothing here is a safety interlock.
 | `GET <base>/events` | yes | Every [L1 change](GLOSSARY.md#l1-change) |
 | `<base>/archive/` | yes | The archive |
 | `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive, and [creating one](#creating-an-archive) where there is none |
+| `POST <base>/reference` | no | [A new reference image](#a-new-reference-image) in place of the old one |
 | `POST <base>/align` | no | A frame [in the reference image's pose](#post-basealign) |
 | `POST <base>/row` | no | The [scores of a row of points](#post-baserow) along a track past a sensor |
 | `POST <base>/delays/reset` | no | [Starts a new period](#post-basedelaysreset) of service delays |
@@ -504,6 +505,31 @@ An archive's `id` names one reference image with its calibration, tracks, scale 
 - The next frame scored uses the new manifest, or the new or deleted `sensors.json`. A sensor that stays gets no `unknown` from the save.
 - `events` clients are closed at the first result under the new manifest or sensors file. A reader treats a connect as the full list of sensors.
 - The service does not watch the folder. A hand edit takes effect at restart, and a page holding the earlier copy is refused.
+
+### A new reference image
+
+When the camera or the rails moved, the images on the box are in the old pose and fit no layout drawn on a new image. `POST <base>/reference` replaces the reference image and deletes them, in one request. A service offers it where it offers saving. A page asks the person to confirm before it sends it, since the images it deletes are not kept.
+
+The body is `multipart/form-data`, as a browser's `FormData` sends it, with two parts and no other:
+
+- `manifest`: the new manifest, with a new `id` and with `reference` naming the new image.
+- `image`: the new reference image's bytes. Its `filename` is not read: the image is stored at the root under the name `reference` gives.
+
+The service puts the image and the manifest in place, deletes the old reference image, its label file and everything under `images/`, and reloads. `sensors.json` stays. The [drift check](#drift) measures against the new image from the next reading. The new image has no label file.
+
+Checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 405 | The service does not offer saving. The answer has `Allow: GET`. |
+| 403 | The `Origin` is foreign, as for [every write](#every-write). |
+| 428 | There is no `If-Match`. |
+| 412 | `If-Match` is anything but the current manifest's `ETag`. |
+| 411 | There is no `Content-Length`. |
+| 422 | The body is not `multipart/form-data` with the parts `manifest` and `image` and no other: `{"error": "body/multipart"}`. |
+| 422 | The manifest is refused, with the rule in a JSON `error` field: a rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) that `parse_manifest` applies, `images/missing` for a `reference` with a segment that starts with a dot, or `layout/same-id` for a manifest that keeps the archive's `id`. |
+
+204 carries the new manifest's `ETag`. A refused or failed request leaves every file as it was. A crash during the request may leave a folder with a dot name in the archive, which a reader ignores, holding the files that were to go.
 
 ### Creating an archive
 

@@ -203,12 +203,15 @@ The alignment error is in pixels of the reference image and DPT is in `camera.re
 | `POST /live/align` | [The frame in the body in the reference image's pose](LIVE.md#post-basealign). Each request builds a drift check with the [drift settings](#drift) and no sensors, on its own thread. The frame is warped with Pillow's bilinear perspective transform and encoded at JPEG quality 95. The drift check's own reading is left as it is. |
 | `POST /live/row` | [The scores of a row of points along a track past a sensor](LIVE.md#post-baserow), on the newest frame, which is [saved](#scoring-a-row). |
 | `POST /live/delays/reset` | [Starts a new period](LIVE.md#post-basedelaysreset) of `delays`. The period is kept in memory only, so a restart starts one too. |
+| `POST /live/reference` | [A new reference image](LIVE.md#a-new-reference-image) in place of the old one. The body is parsed with Python's `email` package. |
 | `PUT /live/detect-every` | [Sets the detector's interval](LIVE.md#put-basedetect-every) in place of `detect_every` until the service stops. |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
 | `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |
 
 `PUT` and `DELETE` under `/live/archive/` [save back to a folder archive](LIVE.md#saving). `occupancy_service.archive_writer` does the writing, because `rails49-r49` only reads: each file goes to a dot-named temp file in its folder, is flushed to disk, then renamed. A saved manifest, and a saved or deleted `sensors.json`, reloads the `L1Loop`. A label file and `sensors.json` are parsed with `rails49-r49` before they go in place. A `PUT` with `If-None-Match: *` [creates the archive](LIVE.md#creating-an-archive) at `--archive`'s path, the loaded railroad's name in place of `{railroad}`, where nothing is: `ArchiveCreator` puts the reference image in a fresh dot-named folder beside that path, adds the manifest once it names that image, loads the folder with `rails49-r49`, and renames it to the path. The `L1Loop` then opens it. `occupancy_service.origin` holds a copy of `is_own_page` from `control`, with the code unchanged, and a change there is copied here by hand.
+
+`POST /live/reference` is written by `ArchiveWriter.replace_reference`. It writes the new image and manifest to dot-named temp files, renames the old reference image, its label file and `images/` into a dot-named folder in the archive, then renames the image and the manifest into place. A failure before the manifest's rename moves everything back. After it, the dot-named folder is deleted and the `L1Loop` reloads.
 
 `latest`, `events` and `manifest.json` are `no-store`. `frame_id` holds a token for this run of the service, and readers treat it as opaque.
 

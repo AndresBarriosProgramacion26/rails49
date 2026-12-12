@@ -14,8 +14,9 @@ from typing import Any
 
 import pytest
 import r49
-from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
+from fake_l1 import FakeScorer, FakeSource, picture, running, wait_for, write_archive
 
+from occupancy_service.drift import Alignment, DriftReading
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
@@ -75,10 +76,12 @@ class Service:
 
 
 @contextmanager
-def serving(archive: Path, scores: dict[str, float] | None = None) -> Iterator[Service]:
+def serving(
+    archive: Path, scores: dict[str, float] | None = None, **settings: Any
+) -> Iterator[Service]:
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
-    with running(L1Loop(L1Settings(archive), source, scorer)) as loop:
+    with running(L1Loop(L1Settings(archive, **settings), source, scorer)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)
         server.start()
         try:
@@ -697,3 +700,165 @@ def test_with_no_archive_a_write_is_405(tmp_path: Path) -> None:
             status, headers, _ = service.send(method, path, b"x" if method == "PUT" else None)
             assert status == 405
             assert headers["Allow"] == "GET"
+
+
+REFERENCE = "/live/reference"
+
+
+def multipart(manifest: bytes, image: bytes) -> tuple[bytes, str]:
+    """A body as a browser's ``FormData`` sends it, with a ``manifest`` part and an ``image`` part,
+    and its ``Content-Type``."""
+    boundary = "----r49-test-boundary"
+    parts = [
+        ('name="manifest"', "application/json", manifest),
+        ('name="image"; filename="blob"', "image/png", image),
+    ]
+    body = b"".join(
+        f"--{boundary}\r\nContent-Disposition: form-data; {disposition}\r\n"
+        f"Content-Type: {content_type}\r\n\r\n".encode() + content + b"\r\n"
+        for disposition, content_type, content in parts
+    )
+    return body + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+
+
+def new_reference(
+    service: Service, manifest: dict[str, Any], image: bytes, **headers: str
+) -> tuple[int, http.client.HTTPMessage, bytes]:
+    body, content_type = multipart(json.dumps(manifest).encode(), image)
+    headers = {"If_Match": service.etag(), "Content_Type": content_type, **headers}
+    return service.send("POST", REFERENCE, body, **headers)
+
+
+def with_new_reference(service: Service, name: str = "new.png") -> dict[str, Any]:
+    return service.manifest() | {"id": "archive-2", "reference": name}
+
+
+def test_a_new_reference_image_replaces_the_old_and_empties_images(service: Service) -> None:
+    (service.folder / "first.png.json").write_text(json.dumps({"labels": []}))
+    (service.folder / "images" / "photo.jpg.json").write_text(json.dumps({"labels": []}))
+    sensors = (service.folder / "sensors.json").read_bytes()
+    manifest = with_new_reference(service)
+
+    status, headers, _ = new_reference(service, manifest, b"new reference")
+
+    assert status == 204
+    assert headers["ETag"] == service.etag()
+    assert files_in(service.folder) == {"manifest.json", "sensors.json", "new.png"}
+    assert (service.folder / "new.png").read_bytes() == b"new reference"
+    assert service.manifest() == manifest
+    assert (service.folder / "sensors.json").read_bytes() == sensors
+    assert set(listed(service)) == {"manifest.json", "sensors.json", "new.png"}
+    assert service.served().archive_id == "archive-2"
+
+
+def test_the_next_drift_check_measures_against_the_new_reference_image(tmp_path: Path) -> None:
+    folder = write_archive(tmp_path / "archive", ONE_SENSOR)
+    (folder / "first.png").write_bytes(picture())
+    # The test picture holds 8 blocks, fewer than the check needs by default.
+    with serving(folder, drift_every=0.01, drift_min_blocks=4) as service:
+        service.source.show(picture())
+        new = with_new_reference(service)
+        assert new_reference(service, new, picture(dx=20))[0] == 204
+
+        def moved() -> Alignment | None:
+            drift = service.loop.latest().drift
+            if isinstance(drift, DriftReading) and isinstance(drift.fit, Alignment):
+                return drift.fit if drift.fit.px > 10 else None
+            return None
+
+        assert wait_for(moved).homography[2] == pytest.approx(20, abs=0.5)
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {name: (folder / name).read_bytes() for name in files_in(folder)}
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ({"id": "archive-1"}, "layout/same-id"),
+        ({"version": 4}, "manifest/version"),
+        ({"reference": "images/new.png"}, "manifest/filename"),
+        ({"reference": ".hidden.png"}, "images/missing"),
+    ],
+)
+def test_a_new_reference_image_whose_manifest_is_refused_leaves_every_file(
+    service: Service, change: dict[str, Any], rule: str
+) -> None:
+    before = contents(service.folder)
+    status, _, body = new_reference(service, with_new_reference(service) | change, b"new")
+    assert (status, json.loads(body)) == (422, {"error": rule})
+    assert contents(service.folder) == before
+
+
+def test_a_new_reference_image_with_a_stale_if_match_is_412_and_leaves_every_file(
+    service: Service,
+) -> None:
+    before = contents(service.folder)
+    status = new_reference(service, with_new_reference(service), b"new", If_Match='"stale"')[0]
+    assert status == 412
+    assert contents(service.folder) == before
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"If_Match": None},
+        {"Origin": "http://elsewhere.example:8000"},
+        {"Content_Type": "image/png"},
+    ],
+    ids=["no If-Match", "foreign Origin", "not multipart"],
+)
+def test_a_new_reference_image_that_is_refused_before_its_manifest_leaves_every_file(
+    service: Service, headers: dict[str, str | None]
+) -> None:
+    before = contents(service.folder)
+    body, content_type = multipart(json.dumps(with_new_reference(service)).encode(), b"new")
+    sent = {"If_Match": service.etag(), "Content_Type": content_type, **headers}
+    status = service.send(
+        "POST", REFERENCE, body, **{key: value for key, value in sent.items() if value is not None}
+    )[0]
+    assert status in (403, 422, 428)
+    assert contents(service.folder) == before
+
+
+def test_a_new_reference_image_under_the_old_name_replaces_it_and_its_label_file(
+    service: Service,
+) -> None:
+    (service.folder / "first.png.json").write_text(json.dumps({"labels": []}))
+    assert new_reference(service, with_new_reference(service, "first.png"), b"new")[0] == 204
+    assert files_in(service.folder) == {"manifest.json", "sensors.json", "first.png"}
+    assert (service.folder / "first.png").read_bytes() == b"new"
+
+
+@pytest.mark.parametrize(
+    "fails", [1, 3, 4, 5], ids=["first move aside", "last move aside", "image", "manifest"]
+)
+def test_a_failed_new_reference_image_puts_every_file_back(
+    service: Service, monkeypatch: pytest.MonkeyPatch, fails: int
+) -> None:
+    """The ``fails``-th rename fails. The first three move the old reference image, its label file
+    and ``images/`` aside, the fourth puts the new image in place and the fifth the manifest."""
+    (service.folder / "first.png.json").write_text(json.dumps({"labels": []}))
+    before = contents(service.folder)
+    calls = {"count": 0}
+    rename, replace = os.rename, os.replace
+
+    def counted(real: Any) -> Any:
+        def call(*args: Any) -> None:
+            calls["count"] += 1
+            if calls["count"] == fails:
+                raise OSError("no space left")
+            real(*args)
+
+        return call
+
+    manifest, etag = with_new_reference(service), service.etag()
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "rename", counted(rename))
+        patch.setattr(os, "replace", counted(replace))
+        status = new_reference(service, manifest, b"new", If_Match=etag)[0]
+
+    assert status == 500
+    assert contents(service.folder) == before
+    assert service.etag() == etag
