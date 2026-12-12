@@ -1,7 +1,10 @@
-"""A train this app drives is braked to rest from its far sensor's first
-`occupied` report and stands until that reading has stood for the confirm time, which is
-the arrival, or the sensor has read `clear` for the clear hold, which gives it
-its speed back (rails49/.github#88).
+"""A train stands for its far sensor until that sensor has read `clear` for
+the clear hold, which gives a train this app drives its speed back
+(rails49/.github#88). A train this app drives stands so where its head came
+in while that sensor's `occupied` had stood (#1492); a train a throttle holds
+from the sensor's first `occupied` report (#1689). A far sensor's `occupied`
+count that runs gives a train this app drives no stop: where it stands with
+the head in, that is the arrival (#1687).
 
 Run on the line of `test_arrival.py`: a train crossing into `x` comes in at
 `x.A`, the entry sensor, and stops at `x.B`, the far sensor. The confirm time
@@ -32,7 +35,6 @@ from tests.layout.test_arrival import (
     STARTED,
     Rig,
     between_sensors,
-    braked,
     crossing,
     given,
     onward,
@@ -47,9 +49,7 @@ def passes(rig: Rig, seconds: float) -> None:
 SLOW_KMH = 5
 SLOW = 0.02
 """The maximum speed of `standing`'s train, in scale km/h, and what that
-writes once reached. It is the train's limit wherever it runs, and its
-braking from there ends 0.1 s after the far sensor's report, well inside the
-confirm time."""
+writes once reached. It is the train's limit wherever it runs."""
 
 
 def slow() -> Roster:
@@ -60,20 +60,20 @@ def slow() -> Roster:
 
 
 def standing() -> Rig:
-    """A train run into `x` at 5 km/h and braked to rest by its far sensor's
-    first `occupied` report, the braking taken out. The reading has not yet
-    stood, so the train stands for it. Its head is in first: a far sensor's
-    report before that is not the train (#1492). The clock is at zero at the
-    report."""
+    """A train run into `x` at 5 km/h and stopped as its head came in, its
+    far sensor's `occupied` having stood before: that reading is not the
+    train, and will not report it (`_blocked`, #1492). The entry sensor's
+    `occupied` has stood since, and the train stands for its far sensor. The
+    clock is at zero after the stop."""
     rig = Rig(roster=slow())
     rig.crosses()
     rig.runs(1.0)
-    rig.read(ENTRY)
+    rig.read(FAR)
     rig.takes_out()
+    reads(rig.bus, ENTRY, "occupied")
+    assert rig.takes_out() == stopped()
+    rig.settle()
     rig.clock.now = 0.0
-    reads(rig.bus, FAR, "occupied")
-    rig.runs(0.1)
-    assert rig.takes_out() == braked(SLOW)
     return rig
 
 
@@ -104,10 +104,13 @@ def test_a_switch_to_automatic_gives_a_standing_train_no_speed() -> None:
     assert rig.wrote() == []
 
 
-def test_a_sensor_coming_back_gives_a_standing_train_no_speed() -> None:
+def test_a_sensor_coming_back_gives_a_train_its_speed_with_the_far_count_running() -> (
+    None
+):
     """Both sensors listed, so the train is stopped for that. The entry sensor
-    then reads occupied, which gives such a train its speed, but its far
-    sensor has reported `occupied` since: it stands until the arrival."""
+    then reads occupied, which gives such a train its speed, though its far
+    sensor has reported `occupied` since. That `occupied` standing with the
+    head in is the arrival, which stops it."""
     rig = crossing()
     rig.unknown(ENTRY, FAR)
     assert rig.takes_out() == stopped()
@@ -116,9 +119,10 @@ def test_a_sensor_coming_back_gives_a_standing_train_no_speed() -> None:
     passes(rig, 0.1)
     reads(rig.bus, FAR, "occupied")
     passes(rig, 0.2)
+    assert rig.takes_out() == given(STARTED)
 
-    assert rig.app.position["single"] == "x"
-    assert all(speed == 0.0 for _addr, speed in rig.wrote())
+    passes(rig, 0.1)
+    assert rig.wrote() == stopped()
 
 
 # -- the clear that stands -----------------------------------------------------
@@ -201,33 +205,19 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_too() -> None:
 # -- a count already running ------------------------------------------------------
 
 
-def test_a_move_acted_on_while_the_far_count_runs_gives_no_speed() -> None:
+def test_a_move_acted_on_while_the_far_count_runs_gives_the_train_its_speed() -> None:
     rig = Rig()
     reads(rig.bus, FAR, "occupied")
 
     rig.crosses()
 
-    assert rig.wrote() == []
-    assert rig.app.position["single"] == "x"
-
-
-def test_that_train_starts_when_the_clear_has_stood() -> None:
-    rig = Rig()
-    reads(rig.bus, FAR, "occupied")
-    rig.crosses()
-
-    reads(rig.bus, FAR, "clear")
-    passes(rig, 0.95)
-    assert rig.wrote() == []
-
-    passes(rig, 0.05)
     assert rig.wrote() == given(STARTED)
-    assert rig.reaches() == given()
+    assert rig.app.position["single"] == "x"
 
 
 def test_that_move_does_not_end_when_the_occupied_has_stood() -> None:
     """The head is not in, so the reading is not the train's and ends nothing
-    (#1492): the `clear` that stands still gives the speed back."""
+    (#1492): the train runs on to its speed."""
     rig = Rig()
     settled = levels(rig.bus)
     reads(rig.bus, FAR, "occupied")
@@ -235,38 +225,35 @@ def test_that_move_does_not_end_when_the_occupied_has_stood() -> None:
 
     passes(rig, 0.3)
     assert settled == [(FAR, "occupied")]
-    assert rig.wrote() == []
-
-    rig.read(FAR, "clear")
-    assert rig.wrote() == given(STARTED)
+    assert ("3", 0.0) not in rig.wrote()
+    assert rig.reaches() == given()
 
 
-def test_a_train_taken_up_while_the_far_count_runs_is_given_no_speed() -> None:
+def test_a_train_taken_up_while_the_far_count_runs_is_given_its_speed() -> None:
     """In `manual` the first report wrote nothing, nobody driving the train.
-    The switch makes it this app's with the count running, so it stands."""
+    The switch makes it this app's with the count running, and gives it its
+    speed like any other."""
     rig = Rig(driving=MANUAL)
     rig.crosses()
     reads(rig.bus, FAR, "occupied")
 
     switches(rig.bus, AUTOMATIC)
-    assert rig.wrote() == []
 
-    reads(rig.bus, FAR, "clear")
-    passes(rig, 1.0)
     assert rig.wrote() == given(STARTED)
     assert rig.reaches() == given()
 
 
-def test_a_running_train_sent_on_while_the_next_far_count_runs_is_stopped() -> None:
+def test_a_running_train_sent_on_while_the_next_far_count_runs_is_not_stopped() -> None:
+    """Its head is not in `y`, so that count standing is no arrival
+    either."""
     rig = crossing()
     reads(rig.bus, "y.B", "occupied")
 
     onward(rig)
+    rig.arrives()
 
-    assert rig.wrote() == braked()[:1]
     assert rig.app.position["single"] == "y"
-    rig.brakes()
-    assert rig.wrote() == braked()
+    assert ("3", 0.0) not in rig.wrote()
 
 
 # -- a further move while it stands ---------------------------------------------
@@ -357,7 +344,7 @@ def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
     assert rig.reaches() == given(SLOW)
 
 
-def test_the_same_with_the_far_count_still_running_stands_again() -> None:
+def test_the_same_with_the_far_sensor_still_reading_occupied_stands_again() -> None:
     rig = standing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)

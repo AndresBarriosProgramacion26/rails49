@@ -14,7 +14,7 @@ import logging
 
 import pytest
 
-from tests.layout.railroad import braking, levels, reads, settle, speeds
+from tests.layout.railroad import levels, reads, settle, speeds
 from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
 
 DISPUTED = "tc49/dispatch/state/disputed"
@@ -93,12 +93,12 @@ def test_the_limit_is_asked_at_the_entry_sensors_first_report_and_kept() -> None
     assert settled == []
 
     # `layout` counts the head in from the entry sensor's first report, so
-    # the far sensor brakes the train to rest. The dispatcher heard no level
+    # the far sensor's arrival stops the train. The dispatcher heard no level
     # stand on the entry sensor, so by the order of the move's sensors the
     # far sensor's reading is not the train: it ends no move, and `b` is
     # disputed (#1492).
     railroad.read("b.B")
-    railroad.brakes()
+    railroad.arrives()
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     assert railroad.completed == []
     assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
@@ -108,8 +108,8 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The entry sensor unknown, so the far sensor's reading is the head in
-    (#1492). The front was never known to be in `b`, so the train is braked
-    from the speed it ran at past `a.B`."""
+    (#1492): it stands for the confirm time, and the arrival writes the
+    train `0.0`."""
     railroad = running_into_b()
     reads(railroad.bus, "b.A", "unknown", "a test")
     settle(railroad.bus, railroad.app, railroad.clock, after=0.3)
@@ -120,8 +120,8 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
         assert railroad.completed == []
         settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
 
-    railroad.brakes()
-    assert speeds(railroad.written) == [("3", GRANTED), *braking("3", GRANTED)]
+    railroad.arrives()
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
     assert caplog.messages == ["freight arrived at b.B with no reading from b.A"]
     assert len(railroad.completed) == 1
     assert railroad.moving() is False

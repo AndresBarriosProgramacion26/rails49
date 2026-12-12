@@ -161,25 +161,20 @@ A train a throttle holds is the person's and is never stopped for this
 **The arrival is at the far sensor** (#1169), bar a centered stop (below). A
 train with no further grant runs
 on through its block and stops at its far sensor, so it stands at its signal with
-its tail off the turnout behind. A train this app drives is braked to rest
-from that sensor's first `occupied` report, the sensor at the end it leaves
-the block by, whichever end it came in at. Its speed falls from the one last
-written at the final braking rate, `FINAL_BRAKING_KMH_S`, and ends with
-`0.0`; a train at 0 is written `0.0` at once (`_brake`, rails49/.github#90).
-Every block end brakes a train this way. A train a throttle holds is written
-`0.0` at once on that report, with no braking (`_stop`). The arrival is when
-the reading has stood for the confirm
-time, and a braking goes on past it. Where the reading does not stand, a train
-this app drives is given its speed back, from the speed it has, once the sensor
-has read `clear` for the clear hold, and until one or the other nothing gives
-it a speed (`_stand`, rails49/.github#88). A held train is given nothing back:
-the person drives on.
+its tail off the turnout behind. The far sensor is the sensor at the end the
+train leaves the block by, whichever end it came in at. The arrival is when
+that sensor's `occupied` reading, in order, has stood for the confirm time. A
+train this app drives is written `0.0` at the arrival, to every address, in
+the turn `state/settled/sensor` says the level (`_arrival`, #1687); the
+sensor's first report writes it nothing and changes nothing about its move,
+and a reading that does not stand is no arrival. A train a throttle holds is
+written `0.0` at once on the first report (`_stand`, `_stop`), stands, and is
+given nothing back: the person drives on (#1689).
 A further `move` carries it through with no
 stop (`_passed`), and one going back out by the end it came in at waits for the
-arrival, so it does not flip with its tail on the turnout, and for the `0.0`
-that ends a braking (`_reverses`). One received while the train stands for its
-far sensor, its braking over, is acted on at once. So is one onward while the
-train brakes, which is given its speed limit from the speed it has.
+arrival, so it does not flip with its tail on the turnout (`_reverses`). One
+received while the train stands for its far sensor is acted on at once, and so
+is one onward before the arrival.
 
 **A move that ends its train's request, into a `centered` block by a shorter
 train, arrives with the whole train in** (#1663, #1681). A `move` says in
@@ -194,8 +189,8 @@ stop*, below). The arrival allowance no longer times the move, the train
 leaves `state/overdue`, and the moves held for the arrival are put back
 through the rules once its `0.0` is written. The far sensor still stops the
 train: where it reaches that sensor with no further move, one this app
-drives is braked from the sensor's first report, and a held train driven on
-is written `0.0` at once on it. The train
+drives is written `0.0` once the sensor's `occupied` has stood, and a held
+train driven on is written `0.0` at once on its first report. The train
 stands with its front short of the far sensor, so its next move out by that
 end reads that sensor's report as this train (`_short_of`, `_short_of_exit`).
 Every other move arrives at the far sensor: one whose `last` is false, the
@@ -218,8 +213,12 @@ and the move stays outstanding. A train placed in X, or one stopped at X's far
 sensor, has its head past that sensor, so Y's entry sensor counts. Where the
 head comes in while Y's far sensor still reads `occupied`, the train is
 stopped at once with `0.0` (`_blocked`): that sensor will not read `occupied`
-again when the head reaches it. It then stands as for its far sensor's first
-report, and the clear hold gives a train this app drives its speed back.
+again when the head reaches it. For a train this app drives that is where the
+sensor's settled level is `occupied`, and for a held train where the last
+level it reported is `occupied`. The train then stands for its far
+sensor, and the clear hold gives a train this app drives its speed back. Where
+the head comes in while the far sensor's `occupied` count runs, a train this
+app drives runs on, and where that count stands it is the arrival.
 
 **A pass is timed** (`_timed`, rails49/.github#90). A train with one
 locomotive that runs through a block at one steady speed is said on
@@ -233,8 +232,8 @@ the train is on a move this app drives or whose train a throttle holds, the
 train has exactly one car of kind `locomotive` with an address, the entry
 sensor reported `occupied` first, and the speed written to that locomotive did
 not change between the two reports: no step under momentum, no lever change,
-no change to the limit at the entry report, no braking, no stop and no
-`state/power` reading `off`. The
+no change to the limit at the entry report, no stop and no `state/power`
+reading `off`. The
 far sensor is the end the train
 leaves the block by, whichever end it came in at. The block's length is the
 distance between its two sensors (GLOSSARY.md, **Block**).
@@ -260,7 +259,7 @@ momentum (below).
 
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
-block it enters are unknown, and brakes them to `0.0` at its far sensor.
+block it enters are unknown, and writes them `0.0` at the arrival.
 **How fast** is the train's speed limit where its front is, in scale km/h
 (GLOSSARY.md, **Speed limit**, `_limit`, #1659); a `move` states no speed.
 In block Y, from Y's entry sensor's first `occupied` report in order
@@ -271,8 +270,9 @@ end shows `caution` or `clear`, and Y's stopping speed where it shows `stop`
 (`STOPPING_SPEED_KMH` where Y gives none). Y's far end is the end the train
 leaves Y by. A block that gives no passing speed sets no limit. Past the far
 sensor, until the next block's entry sensor reports, the limit is the
-train's maximum speed. With no move out of Y the far sensor's report brakes
-the train instead, and a speed given back after it is Y's limit. A train
+train's maximum speed. With no move out of Y the far sensor's report changes
+no limit, and a speed given back to a train standing for that sensor is Y's
+limit. A train
 placed in a block, or standing where its last
 move ended, is in that block, and a move out of it finds it past the far
 sensor where the sensor it leaves by reads `occupied` then, and from that
@@ -290,11 +290,11 @@ order, up or down (`_entered`); at the far sensor's first `occupied` report
 in order where a further move carries the train on (`_left`); and at each
 `state/aspects` that changes the limit of a train running short of its far
 sensor (`_on_aspects`). A train that stands is started by a move, never by an
-aspect, and one braking for its far sensor is written nothing until a move
-onward is acted on (`_to_limit`). A held train is written nothing by any of
-this. A curve row takes effect on a train at the next speed asked of it
-while it stands or runs at the speed last asked, never at a step of a change
-or of a braking under way (`_ask`).
+aspect, and one braking for its target is written nothing until a move onward
+is acted on (`_to_limit`). A held train is written nothing by any of this. A
+curve row takes effect on a train at the next speed asked of it while it
+stands or runs at the speed last asked, never at a step of a change or of a
+braking under way (`_ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, the first step of a change half a step. Where the magnitude
@@ -314,9 +314,7 @@ speed at a row's first point, so every motor turns at once. A train with no
 such row steps up from 0 at its acceleration (#1563). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, a
 change of limit, a speed given back and a lever's speed are reached that way
-(`_ask`). **At the far sensor** the speed falls at the final braking rate,
-`FINAL_BRAKING_KMH_S`, the first step half a step, and its last step writes
-`0.0` (`_brake`).
+(`_ask`).
 **A stop at the far sensor** creeps the last centimetres (#1662). From the
 entry sensor's first `occupied` report in order since the move was acted on,
 this app counts how far the front of a train has run past that sensor: each
@@ -332,9 +330,8 @@ the creep point, less one step's run, and is then asked `C`
 (`stop.slowing`, `_creeping`). It slows at its deceleration, or at the rate
 that just reaches `C` at the creep point where that is higher
 (`stop.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
-the creep point. It runs at `C` to the far sensor, whose report brakes it as
-above: in N it rests about 11 mm past the sensor's point with the report
-0.5 s late. A train asked `C` or less is not raised to it, and one with no
+the creep point. It runs at `C` to the far sensor, and is written `0.0` at
+the arrival, as above. A train asked `C` or less is not raised to it, and one with no
 entry report has no count and no creep. The far signal leaving `stop` and a
 move onward end a far stop, and a train a throttle holds is written nothing.
 **A centered stop** puts a train whose request ends in a `centered` block,
@@ -352,8 +349,8 @@ higher, never above `FINAL_BRAKING_KMH_S`; the rate is set once, there
 (`_step_to_target`). It ends with `0.0`, and a move back out by the end it came in at
 waits for that `0.0` as for a braking's. The far signal leaving `stop` and a
 move onward acted on, before the train stands, send it to the passing speed
-from the speed it has; the far sensor's first `occupied` report brakes it as
-above, and a train a throttle holds is written nothing.
+from the speed it has; the far sensor stops it at the arrival as above, and
+a train a throttle holds is written nothing.
 Every other stop this app makes of
 its own is written at once and ends the change under way, a braking included:
 the arrival's, the one for both sensors unknown, the overdue stop,
@@ -380,16 +377,16 @@ decide is who writes the wheels: the throttle holding a train, in either mode
 and at any time, granted move or not (ADR-0081); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
 throttle holds in `manual`, which stands at its signal. A lever's speed
-reaches the wheels under momentum, its `0` included. From its first
-`occupied` report the far sensor brakes a train this app drives and writes a
-held train `0.0` at once. A held train whose lever asked a speed at that
-report stands until its throttle sends `0`: until then every nonzero frame
-from that throttle writes `0.0`. A train a throttle takes as it brakes for
-its far sensor brakes on, and a nonzero frame from its throttle writes
-nothing until its `0.0`. A `0` sent during the braking has the speed fall at
-the train's deceleration where that is the higher. A take, a release, a
-placement, a removal and `state/power` reading `off` end the wait for a `0`
-without one (#1421). A lever
+reaches the wheels under momentum, its `0` included. The far sensor's first
+`occupied` report writes a held train `0.0` at once; a train this app drives
+is written `0.0` at the arrival. A held train whose lever asked a speed at
+that report stands until its throttle sends `0`: until then every nonzero
+frame from that throttle writes `0.0`. A train a throttle takes as it brakes
+for the target of a centered stop brakes on, and a nonzero frame from its
+throttle writes nothing until its `0.0`. A `0` sent during that braking has
+the speed fall at the train's deceleration where that is the higher. A take,
+a release, a placement, a removal and `state/power` reading `off` end the
+wait for a `0` without one (#1421). A lever
 reversing a running train writes `0.0` until its throttle sends `0`
 (ADR-0084). A throttle this app has not heard for `THROTTLE_SILENCE_S` by
 default, an installation setting its own (`installation.yaml`, #1132), lets go
@@ -398,7 +395,7 @@ of its trains. A train let go of stops in
 that is at or below its limit, and is brought down to the limit where it is
 above, until the next limit asked of it; it is given its limit if it stands
 or is slowing to the lever's `0` (ADR-0083), or brakes on where it brakes for
-its far sensor, and with no move outstanding it is written `0.0`.
+its target, and with no move outstanding it is written `0.0`.
 
 **A train's functions.** A throttle switches one by the name the catalogue
 gives it, on `function_wanted`, and the press is the holding throttle's
@@ -600,9 +597,9 @@ STEP_S = 0.1
 due, in seconds of the run clock."""
 
 FINAL_BRAKING_KMH_S = 45.0
-"""The final braking rate, in scale km/h per second: how fast the speed of a
-train with no further move falls from its far sensor's first `occupied`
-report (`_brake`)."""
+"""The final braking rate, in scale km/h per second: the highest rate a train
+is slowed at short of its far sensor, to creep speed or to the target of a
+centered stop (`_slows`)."""
 
 CREEP_SPEED_KMH = 10.0
 """Creep speed, in scale km/h: what a train stopping at its far sensor runs
@@ -720,17 +717,15 @@ class _Crossing(Seen):
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
     holds, and moved by a take, a release in `automatic` and a change of
-    driving mode. The braking at the far sensor starts on the sensor's first
-    `occupied` report, where it is true or a throttle holds the train, since a
-    car nothing was sent for is a car nothing may be sent for.
+    driving mode. The far sensor stops the train where it is true or a
+    throttle holds the train, since a car nothing was sent for is a car
+    nothing may be sent for.
 
-    `standing` is whether the train stands for its far sensor: this app braked
-    it from that sensor's first `occupied` report, or gave it no speed with
-    that sensor's `occupied`
-    count running, or stopped it as the head came in with that sensor already
-    reading `occupied` (`_blocked`, #1492). It holds from the start of a
-    braking, the train still
-    running. While it holds, `_give` writes no speed,
+    `standing` is whether the train stands for its far sensor: this app
+    stopped it as the head came in with that sensor already reading
+    `occupied` (`_blocked`, #1492), or stopped a held train on that sensor's
+    first `occupied` report (`_stand`). While it holds, `_give` writes no
+    speed,
     whoever calls it. It ends at the arrival, the `occupied` having stood for
     the confirm time, and when the sensor has read `clear` for the clear hold,
     which gives the train its speed, bar one a throttle holds (`_stood_clear`).
@@ -852,11 +847,11 @@ class _Momentum:
     changing where `speed` and `asked` differ. A step from a `speed` of 0
     goes to the starting speed `curves` give (`_starting`).
 
-    `braking` is the far sensor the train brakes for, and None where it does
-    not brake: a braking asks 0 and ends with `0.0`. `down` is the final
-    braking rate during a braking, in scale km/h per second (`_brake`), the
-    rate that slows a train to creep speed by the creep point (`_creeping`),
-    and None where the speed
+    `braking` is the far sensor of the block whose centered stop's target the
+    train brakes for, and None where it does not brake: a braking asks 0 and
+    ends with `0.0` (`_brake_for_target`, #1663). `down` is the rate of that
+    braking, in scale km/h per second, the rate that slows a train to creep
+    speed by the creep point (`_creeping`), and None where the speed
     falls at the train's deceleration (`_rates`). `at` is moved on to the
     turn that looks at a train running steady in a far stop (`_creep`).
     `zeroed` says the train's throttle sent `0` during the braking
@@ -1279,9 +1274,9 @@ class LayoutInterface:
         call after its report. A `clear` that has stood gives a train standing
         for that far sensor its speed back (`_stood_clear`); where the level
         held was `clear` already it did not change, and no row is published.
-        The moves held for a braking that a stop at once ended since the last
-        call are put back through the rules (`_stop`, `_put_back`); a
-        braking for the target of a centered stop counts (`_step_to_target`, #1663).
+        The moves held for a braking for the target of a centered stop that a
+        stop at once ended since the last call are put back through the rules
+        (`_stop`, `_put_back`, `_step_to_target`, #1663).
 
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
@@ -1676,12 +1671,13 @@ class LayoutInterface:
         kept all the same: it is what the train is given if this app takes up
         its driving before it arrives. Bar one thing written: a held train
         whose move is acted on while its far sensor's `occupied` count runs
-        is braked, as on that sensor's first report (`_stand`).
+        is stopped at once, as on that sensor's first report (`_stand`).
 
         **A move back out by the end the train came in at waits for the
-        arrival**, and for the `0.0` that ends a braking (`_reverses`, #1169,
-        rails49/.github#90). It is put back through all of this at the
-        arrival, or at that `0.0` where the train still brakes then. A
+        arrival**, and for the `0.0` that ends a braking for the target of a
+        centered stop (`_reverses`, #1169, #1663). It is put back through all
+        of this at the arrival, or at that `0.0` where the train still brakes
+        then. A
         second `move` for the same transit replaces the one held.
 
         A train already crossing is carried through: the crossing it departs
@@ -1783,9 +1779,9 @@ class LayoutInterface:
         """Whether a move leaving through `near` flips a train this app is
         driving with its tail on the turnout: the crossing in that block is the
         train's, outstanding and driven, and came in at `near` (#1169). Or
-        flips a train still braking: it brakes for the far sensor of the block
-        `near` is the other end of, whether its crossing is still there or
-        not and whoever drives it (rails49/.github#90).
+        flips a train still braking for the target of a centered stop in the
+        block `near` is an end of, whether its crossing is still there or not
+        and whoever drives it (`_Momentum.braking`, #1663).
 
         The near end is compared rather than the heading: a train leaving
         through the end it came in by reverses whatever its facing says, and a
@@ -1794,15 +1790,13 @@ class LayoutInterface:
         a fixed wait as a guess at CV4, and it measured a decoder ramping
         through 0 with no jolt. A train a throttle holds is not held, no speed
         being written for it: the person reverses with the lever (ADR-0084).
-        Nor is a train standing for its far sensor with no braking under way:
-        it has stopped, and the move is acted on as after an arrival
-        (rails49/.github#88). A move onward, out through the end the train
-        brakes at, is not held either.
+        Nor is a train standing for its far sensor: it has stopped, and the
+        move is acted on as after an arrival (rails49/.github#88). A move
+        onward, out through the far end, is not held either.
 
         A move into a `centered` block that has arrived with the whole train
         in holds a move back out the same way while the train still runs to
-        its target, and its braking for that target counts as a braking for
-        the far sensor (`_step_to_target`, #1663)."""
+        its target (`_step_to_target`, #1663)."""
         held = self._momentum.get(train)
         if (
             held is not None
@@ -2185,7 +2179,7 @@ class LayoutInterface:
         was due (`_step`), towards the speed asked here. A train with no
         addressed car has nothing to write and gets no entry.
 
-        A speed asked ends a braking (`_brake`): the train goes on from the
+        A speed asked ends a braking (`_brake_for_target`): the train goes on from the
         speed it has, at the rates of any other change.
 
         **Which curves.** A speed asked of a train that stands, or that runs
@@ -2227,7 +2221,7 @@ class LayoutInterface:
         (`_Momentum.at`): the train's rate at the speed it steps from × `STEP_S`
         where the magnitude grows (`_Rates.up`) and its deceleration ×
         `STEP_S` where it shrinks, or
-        the momentum's `down` × `STEP_S` during a braking (`_brake`), or the
+        the momentum's `down` × `STEP_S` during a braking (`_brake_for_target`), or the
         higher of it and the deceleration once the throttle sent `0`
         (`_Momentum.zeroed`), each rate as it stands at this step (`_rates`),
         times `part`, which is a half for the first step of a change. A step
@@ -2305,37 +2299,6 @@ class LayoutInterface:
             ):
                 self._take_step(train, held.at + STEP_S)
 
-    def _brake(self, train: str, far: str) -> None:
-        """The train braked to rest at `far`, the far sensor of the block it
-        runs through: the end it leaves that block by, whichever end it came
-        in at. Its speed falls from the one last written to 0 at the final
-        braking rate, `FINAL_BRAKING_KMH_S`, at every block end, and the
-        braking ends with `0.0` (rails49/.github#90).
-
-        The first step is written in this turn, half a step, whatever the
-        train's speed was doing; each later one comes `STEP_S` after the last
-        (`_step`). From 30 km/h the steps write 27.75 km/h and then 4.5 less
-        each, and `0.0` 0.7 s after the report: about 17 mm of track in N.
-
-        A train at 0 is written `0.0` at once (`_stop`). A train already
-        braking for `far` at the final braking rate is left as it is; one
-        braking for the target of a centered stop at another rate brakes
-        from here at the final braking rate (`_step_to_target`, #1663)."""
-        held = self._momentum.get(train)
-        if (
-            held is not None
-            and held.braking == far
-            and held.down == FINAL_BRAKING_KMH_S
-        ):
-            return
-        if held is None or held.speed == 0.0:
-            self._stop(train)
-            return
-        self._momentum[train] = replace(
-            held, asked=0.0, braking=far, down=FINAL_BRAKING_KMH_S, zeroed=False
-        )
-        self._take_step(train, self._clock.now, 0.5)
-
     def _stop(self, train: str) -> None:
         """`0.0` to each of the train's addressed cars, at once, and the sign
         held against a reversing lever dropped with it: this app stopping a
@@ -2365,13 +2328,12 @@ class LayoutInterface:
         (`_settled`, #1151). Not to a train on `state/overdue`: a speed for
         it would be a retry, which ADR-0040 rejects (#1190).
 
-        Not to a train standing for its far sensor, and not with that sensor's
-        `occupied` count running, which is such a train from here: one that
-        runs is braked for that sensor (`_brake`), and it is given the speed
-        when the sensor has read `clear` for the clear hold (`_stood_clear`,
-        rails49/.github#88). A train braking already is written nothing, so
-        a switch to `automatic`, `on`, a take-up and a move acted on while a
-        train brakes leave the braking as it is (rails49/.github#90).
+        Not to a train standing for its far sensor: one that runs is written
+        `0.0` at once (`_stop`), and it is given the speed when the sensor has
+        read `clear` for the clear hold (`_stood_clear`,
+        rails49/.github#88). A train is given its speed with that sensor's
+        `occupied` count running like any other: where the count stands with
+        the head in, that is the arrival (`_read_crossing`).
 
         The limit is asked of the train's momentum the way the move runs it
         (`head_first`, `_ask`): it is reached in steps from the speed the train has, the
@@ -2387,13 +2349,11 @@ class LayoutInterface:
         bar one to a train standing for its far sensor, whose allowance runs
         on as it was."""
         crossing = replace(crossing, driving=True)
-        count = self._counts.get(crossing.far)
-        reached = count is not None and count.level == OCCUPIED
-        if reached or crossing.standing:
-            self._crossing[block] = replace(crossing, standing=True)
+        if crossing.standing:
+            self._crossing[block] = crossing
             self._passed(crossing.train, block)
-            if self._running(crossing.train) and not self._braking(crossing.train):
-                self._brake(crossing.train, crossing.far)
+            if self._running(crossing.train):
+                self._stop(crossing.train)
             return
         timed = self._clock.now if self._gives(crossing) else None
         crossing = replace(crossing, timed=timed)
@@ -2459,9 +2419,8 @@ class LayoutInterface:
         past it where that move says so (`_Crossing.left`). With no move out
         of the block, the far sensor is the end opposite the one the train
         came in by, and the front counts as short of it whatever that sensor
-        has reported: the train brakes there (`_stand`), and a speed given
-        back where the reading did not stand is that block's
-        (`_stood_clear`)."""
+        has reported: the train stops there, and a speed given back to a train
+        standing for it is that block's (`_stood_clear`)."""
         entered: _Crossing | None = None
         onward: _Crossing | None = None
         for crossing in self._crossing.values():
@@ -2518,7 +2477,7 @@ class LayoutInterface:
         Only a train with a move outstanding that this app drives and gives
         a speed, that no throttle holds, and whose momentum asks a speed
         other than 0 the way the move takes it. So a train that stands, or
-        brakes for its far sensor, is written nothing: a move starts it, and
+        brakes for its target, is written nothing: a move starts it, and
         `_give` asks its limit then. Nor is a train a person left running
         back the other way, which is not heading for that sensor, and no
         sign changes here (ADR-0084). A train in a far stop that has reached
@@ -2833,7 +2792,7 @@ class LayoutInterface:
         only the trains with a move outstanding that no throttle holds.
 
         **To `manual`**, nothing is written. A train this app is driving
-        finishes its move, its far sensor braking it as it would have, and
+        finishes its move, its far sensor stopping it as it would have, and
         its next grant is nobody's until a throttle takes it: stopping it
         between two blocks would strand it where no sensor says it stopped.
 
@@ -2893,11 +2852,11 @@ class LayoutInterface:
         the person's first movement of the lever changes it: writing zero
         would stop a running train the instant somebody selected it (#207).
         What changes is the far sensor's stop: its first `occupied` report
-        writes the train `0.0` at once rather than braking it, and a train
+        writes the train `0.0` at once rather than at the arrival, and a train
         running there stands until the throttle sends `0` (`_stand`). A
-        braking under way when the take comes goes on to its `0.0`. A take is a new
-        start from
-        0 on the page, so it ends that wait for the train it takes.
+        braking for the target of a centered stop under way when the take
+        comes goes on to its `0.0`. A take is a new start from 0 on the page,
+        so it ends that wait for the train it takes.
 
         `throttle: null` releases the train whoever holds it, which is the
         force release a panel makes (`_let_go`).
@@ -3000,7 +2959,7 @@ class LayoutInterface:
         does not lurch to the limit (ADR-0081, decision 6). Above the limit
         it is brought down to it (`_to_limit`, #1659). The crossing becomes
         this app's, so the next limit asked of it is asked (`_to_limit`), its
-        far sensor brakes it, a switch to `manual` lets it finish, and an
+        far sensor stops it, a switch to `manual` lets it finish, and an
         `on` after a cut gives it its limit (`_resume`). Bar a train
         **standing**, whose last speed written is `0.0` on every car or none
         at all, the zeros at startup and at a cut counting: it would hold its
@@ -3014,12 +2973,9 @@ class LayoutInterface:
         train left running has the arrival allowance from the release, and
         one given its limit from that speed (#1190). One standing for its far sensor is
         given no speed (`_give`), and one the person drove on from there and
-        left running stands for it no longer: the sensor's next `occupied`
-        report brakes it. One braking for its far sensor asks 0, so it is
-        taken up as a standing train is and `_give` writes nothing: the
-        braking and the crossing's standing stay as they are
-        (rails49/.github#90). Once its move has ended it has none outstanding
-        and is written `0.0`, as below.
+        left running stands for it no longer: the arrival stops it. Once its
+        move has ended it has none outstanding and is written `0.0`, as
+        below.
 
         **In `automatic` otherwise**, with no move outstanding or over dead
         rails, `_take_up` writes `0.0`.
@@ -3064,7 +3020,8 @@ class LayoutInterface:
         )
 
     def _braking(self, train: str) -> bool:
-        """Whether the train brakes for a far sensor (`_brake`)."""
+        """Whether the train brakes for the target of a centered stop
+        (`_Momentum.braking`)."""
         held = self._momentum.get(train)
         return held is not None and held.braking is not None
 
@@ -3189,14 +3146,14 @@ class LayoutInterface:
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
 
-        **A train braking for its far sensor is written nothing in the turn
-        of a frame** (rails49/.github#90): one a throttle took as this app
-        braked it. Every nonzero frame is dropped until the step that writes
-        its `0.0`, one of the other sign included. After a `0`, from the
-        braking's next step the speed falls at the higher of the final
-        braking rate and the train's deceleration (`_rates`): the train stops
-        no later than the lever's `0` asks, and no later than the braking
-        would have.
+        **A train braking for the target of a centered stop is written
+        nothing in the turn of a frame** (#1663): one a throttle took as this
+        app braked it. Every nonzero frame is dropped until the step that
+        writes its `0.0`, one of the other sign included. After a `0`, from
+        the braking's next step the speed falls at the higher of the
+        braking's rate and the train's deceleration (`_rates`): the train
+        stops no later than the lever's `0` asks, and no later than the
+        braking would have.
 
         **A train stopped running at its far sensor stands until its throttle
         sends `0`** (#1421). From the stop, every nonzero frame
@@ -3265,7 +3222,7 @@ class LayoutInterface:
         of the train their throttle holds, to feel the effect while driving
         (#1566, #1577). The three replace the train's locomotives' (`_rates`)
         from the next step, of a change of speed under way included, and a
-        `0` during a far-sensor braking reads the tuned deceleration. A
+        `0` during a braking for a target reads the tuned deceleration. A
         release by anybody ends them (`_let_go`), and so does a build, which
         starts with none: they are never saved.
 
@@ -3888,7 +3845,7 @@ class LayoutInterface:
         An `occupied` report out of the order a move's sensors are reached in
         is not the train (`_in_order`, #1492): it starts the count like any
         other, and it is not kept as the entry or far sensor's report, times
-        no pass and brakes nothing.
+        no pass and stops nothing.
 
         `unknown` is **no information** about that end's level. It is not a
         level, it neither restarts a count nor ends one, and it
@@ -3908,8 +3865,9 @@ class LayoutInterface:
         sensor a crossing's move leaves it by asks the train its maximum
         speed (`_left`). One for the far sensor of a crossing is
         kept on it too (`_far_reported`). One whose count runs, for the far
-        sensor of a crossing this app drives or whose train a throttle holds,
-        brakes or stops the train in this turn (`_stand`).
+        sensor of a crossing whose train a throttle holds, stops the train in
+        this turn (`_stand`). For a train this app drives it writes nothing:
+        the arrival, when it has stood, stops the train (`_read_crossing`).
 
         The address is the block end the detector watches, the report's
         `addr`, and a reading for an end no block here has is never listed: it
@@ -3956,22 +3914,20 @@ class LayoutInterface:
 
     def _stand(self, end: str) -> None:
         """An `occupied` report in order from `end` whose count runs, where it
-        is the far sensor of an outstanding crossing this app drives or whose
-        train a throttle holds, and the train stands (`_Crossing.standing`).
-        A train this app drives brakes for `end` from this turn at the final
-        braking rate (`_brake`, rails49/.github#90). A train a throttle holds
-        is written `0.0` at once (`_stop`), a braking under way included. A
-        report after a `clear` that stood finds the train standing no longer
-        and brakes or stops it again. A held train whose lever asked a speed
-        also stands until its throttle sends `0` (`_on_throttle_wanted`,
-        #1421); one slowing to its lever's `0` waits for none (`_asked`). A
-        train nobody drives is written nothing, and neither is one that
-        stands already, which a held train its throttle drove on still does.
+        is the far sensor of an outstanding crossing whose train a throttle
+        holds: the train is written `0.0` at once (`_stop`), a braking under
+        way included, and stands (`_Crossing.standing`). A report after a
+        `clear` that stood finds the train standing no longer and stops it
+        again. A train whose lever asked a speed also stands until its
+        throttle sends `0` (`_on_throttle_wanted`, #1421); one slowing to its
+        lever's `0` waits for none (`_asked`). A train that stands already,
+        which a train its throttle drove on still does, is written nothing.
 
         The far sensor of a move that arrived in a centered stop with the
-        whole train in does the same: it stops a held train its throttle
-        drives on, and brakes one braking for its target, whose braking goes
-        on at the final braking rate (#1663)."""
+        whole train in does the same to a held train its throttle drives on
+        (#1663). A train this app drives, or nobody drives, is written
+        nothing here: the far sensor stops one this app drives at the arrival
+        (`_arrival`)."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if (
@@ -3979,15 +3935,12 @@ class LayoutInterface:
             or end != crossing.far
             or crossing.standing
             or not (crossing.outstanding or crossing.arrived_centered)
-            or not (crossing.driving or crossing.train in self._taken)
+            or crossing.train not in self._taken
         ):
             return
-        if crossing.train in self._taken:
-            if self._asked(crossing.train):
-                self._wait_for_zero.add(crossing.train)
-            self._stop(crossing.train)
-        else:
-            self._brake(crossing.train, end)
+        if self._asked(crossing.train):
+            self._wait_for_zero.add(crossing.train)
+        self._stop(crossing.train)
         self._crossing[block] = replace(crossing, standing=True)
 
     def _stands_at(self, end: str) -> bool:
@@ -3998,15 +3951,12 @@ class LayoutInterface:
 
     def _stood_clear(self, end: str) -> None:
         """A `clear` from `end` that has stood for the clear hold, where a
-        train stands for it: the `occupied` that stopped it did not stand, so
-        it stands no longer and is given its speed as a train taken up mid-move
-        is (`_carry_on`), which ends a braking under way: the speed goes up
-        from the one the train has (`_ask`). A train a throttle holds is given
-        nothing: one a throttle took as it braked brakes on to its `0.0`, and
-        the person drives on, after a `0` where the train was running. The move stays
-        outstanding. So does one stopped as its head came in with `end`
-        reading `occupied` (`_blocked`, #1492): its arrival is the next
-        `occupied` from `end` that stands."""
+        train stands for it (`_blocked`, `_stand`): it stands no longer and is
+        given its speed as a train taken up mid-move is (`_carry_on`), from
+        the one it has (`_ask`). A train a throttle holds is given nothing:
+        the person drives on, after a `0` where the train was running. The
+        move stays outstanding: its arrival is the next `occupied` from `end`
+        that stands (#1492)."""
         if not self._stands_at(end):
             return
         block = block_of(end)
@@ -4081,20 +4031,30 @@ class LayoutInterface:
         far sensor already reads `occupied`, which is not this train (#1492):
         the train is stopped at once and stands for that sensor
         (`_Crossing.standing`), where this app drives it or a throttle holds
-        it and its move is outstanding. A held train whose lever asked a speed
-        also stands until its throttle sends `0`, as at the far sensor
-        (`_stand`). The sensor reading `clear` for the clear hold gives a
-        train this app drives its speed back (`_stood_clear`)."""
+        it and its move is outstanding. For a train this app drives, the
+        level read is the one that has stood: an `occupied` count that runs
+        stops nothing, and where it stands it is the arrival
+        (`_read_crossing`). For a held train it is the last level reported
+        (`_reads_occupied`). A held train whose lever asked a speed also
+        stands until its throttle sends `0`, as at the far sensor (`_stand`).
+        The sensor reading `clear` for the clear hold gives a train this app
+        drives its speed back (`_stood_clear`)."""
         crossing = self._crossing.get(block)
+        if crossing is None:
+            return
+        held = crossing.train in self._taken
         if (
-            crossing is None
-            or crossing.standing
+            crossing.standing
             or not crossing.outstanding
-            or not (crossing.driving or crossing.train in self._taken)
-            or not self._reads_occupied(crossing.far)
+            or not (crossing.driving or held)
+            or not (
+                self._reads_occupied(crossing.far)
+                if held
+                else self._level.get(crossing.far) == OCCUPIED
+            )
         ):
             return
-        if crossing.train in self._taken and self._asked(crossing.train):
+        if held and self._asked(crossing.train):
             self._wait_for_zero.add(crossing.train)
         self._stop(crossing.train)
         self._crossing[block] = replace(crossing, standing=True)
@@ -4181,7 +4141,7 @@ class LayoutInterface:
         on: the pass through the block is said on `tc49/layout/pass_timed`,
         where it was run at one steady speed (rails49/.github#90). Called
         before anything this report writes, so the speed read is the one the
-        train ran the block at, and not the braking's.
+        train ran the block at.
 
         A pass is said where every one of these holds:
 
@@ -4192,8 +4152,8 @@ class LayoutInterface:
         - the train has one locomotive now (`_one_locomotive`), and the
           speed written to it has not changed since the entry sensor's
           report (`_changes`): no step under momentum, no lever change, no
-          change of limit at that report or after it, no braking and no
-          stop, and `state/power` has not
+          change of limit at that report or after it and no stop, and
+          `state/power` has not
           read `off`, whatever turned it off;
         - that speed is not `0.0`;
         - time has passed between the two reports;
@@ -4421,18 +4381,22 @@ class LayoutInterface:
         being whether it was so until this reading (#1169).
 
         The **arrival** is at the first of three readings: the far sensor
-        occupied, which also ends the crossing, a train this app drives
-        having braked, and one a throttle holds having stopped, from that
-        sensor's first report (`_stand`); the entry sensor
+        occupied, which also ends the crossing and writes `0.0` to a train
+        this app drives (`_arrival`, #1687), one a throttle holds having
+        stopped at that sensor's first report (`_stand`); the entry sensor
         clear with
         `head_in` and the far sensor unknown, the crossing staying as it does
         for any train that never reads its far sensor; and the far sensor going
         unknown with `tail_in` (`_call_unknown`). What a reading says of the
         move is `follow`'s, which reads the sensors in the order the train
         reaches them (`_follow`, #1492): the far sensor occupied before the
-        head is in is no arrival, bar the entry sensor unknown. The entry
-        sensor reading occupied in order stops nothing, bar the far sensor
-        reading occupied already (`_blocked`). Where that level stands with
+        head is in is no arrival, bar the entry sensor unknown, or the entry
+        sensor having reported `occupied` in order before this level stood:
+        the head came in while the far sensor's `occupied` count ran. The
+        entry sensor reading occupied in order stops nothing, bar the far
+        sensor reading occupied already (`_blocked`). The far sensor
+        occupied for a move that arrived with the whole train in a `centered`
+        block writes `0.0` to a train this app drives that still runs. Where that level stands with
         no report in order before it, the front is in the block from then,
         and a train this app drives is asked its limit there, as at the
         entry sensor's first report (`_to_limit`, #1659).
@@ -4453,7 +4417,10 @@ class LayoutInterface:
         back, and the far sensor returning does not stop it, the head not being
         in (#1492): the overdue stop does.
         """
-        crossing, facts = self._follow(block, crossing, end, level == OCCUPIED)
+        seen = crossing
+        if end == crossing.far and level == OCCUPIED:
+            seen = replace(crossing, head_in=crossing.head_in or crossing.entry_said)
+        crossing, facts = self._follow(block, seen, end, level == OCCUPIED)
         if facts.at_far:
             if crossing.outstanding:
                 if not crossing.entry_said:
@@ -4464,6 +4431,13 @@ class LayoutInterface:
                         crossing.entry,
                     )
                 crossing = self._arrival(block, crossing)
+            elif (
+                crossing.arrived_centered
+                and crossing.driving
+                and crossing.train not in self._taken
+                and self._running(crossing.train)
+            ):
+                self._stop(crossing.train)
             del self._crossing[block]
             self._put_back(crossing.train)
             return
@@ -4488,10 +4462,10 @@ class LayoutInterface:
 
     def _arrival(self, block: str, crossing: _Crossing) -> _Crossing:
         """The move over: the train told to stand whoever was driving it, this
-        app or a throttle. One standing for its far sensor was braked or
-        stopped from that sensor's first `occupied` report (`_stand`): it is written
-        nothing here, and a braking under way goes on to its `0.0` with the
-        crossing gone (rails49/.github#90). Nor is one written a `0.0` where
+        app or a throttle: a train this app drives is written `0.0` here, at
+        once (#1687). One standing for its far sensor was stopped already, as
+        its head came in (`_blocked`) or, held, at that sensor's first
+        `occupied` report (`_stand`): it is written nothing here, nor where
         its throttle has driven it on since. A held
         train whose lever asked a speed there, or asks one here with no such
         report, stands until its throttle sends `0`: every nonzero frame from it writes
@@ -4529,7 +4503,9 @@ class LayoutInterface:
         no longer times it and the train leaves `state/overdue`. Nothing is
         written, whoever drives the train: one
         this app drives brakes on to its target (`_to_target`), and its far
-        sensor still stops it (`_stand`). The crossing stays, so the next
+        sensor still stops it, at once where a throttle holds it (`_stand`)
+        and once its `occupied` has stood otherwise (`_read_crossing`). The
+        crossing stays, so the next
         move out by the far sensor reads that sensor's report as this train
         (`_short_of_exit`). What a held move does next is `_put_back`'s: here
         where the train stands, and at the `0.0` that ends its braking for
@@ -4542,10 +4518,10 @@ class LayoutInterface:
         after its `0.0` and with no wait (`_reverses`, #1169), except one asked
         back while the train ran, which is withdrawn and never starts (#1176).
 
-        Called at the arrival, at the step that ends a braking with `0.0`
-        (`_take_step`), and from `settle` after a stop at once ended a
-        braking. While the train still brakes nothing is put back and no ask
-        is answered: both wait for that `0.0` (rails49/.github#90)."""
+        Called at the arrival, at the step that ends a braking for a target
+        with `0.0` (`_take_step`), and from `settle` after a stop at once
+        ended such a braking. While the train still brakes nothing is put back
+        and no ask is answered: both wait for that `0.0` (#1663)."""
         if self._braking(train):
             return
         for transit, commanded in list(self._reversing.items()):

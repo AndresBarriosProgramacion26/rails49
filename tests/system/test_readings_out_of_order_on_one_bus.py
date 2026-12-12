@@ -16,19 +16,13 @@ it runs through.
 from tc49.layout.interface import STEP_S
 from tc49.lib.bus import Payload
 from tc49.lib.inventory import INBOUND
-from tc49.lib.settings import CLEAR_HOLD_S
+from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tests.layout.railroad import reads, settle
 from tests.system.test_far_sensor_stop import BLOCKS, TRAIN, Railroad
 
 DISPUTED = "tc49/dispatch/state/disputed"
 ASPECTS = "tc49/dispatch/state/aspects"
 ALLOCATION = "tc49/dispatch/state/allocation"
-BRAKED_S = 0.7
-"""How long after its far sensor's first report a train at 30 km/h with no
-further move is written `0.0`: the braking at the final braking rate."""
-CREPT_S = 0.2
-"""The same for a train that has slowed to creep speed, 10 km/h, before its
-far sensor (#1662)."""
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
@@ -134,6 +128,15 @@ class Replay:
         return {k: v for k, v in self.bus.last_values[topic].items() if k != "at"}
 
 
+def arrived(at: float, reading: float) -> bool:
+    """Whether a train with no further move written `0.0` at `at` was
+    written it at the turn its far sensor's `occupied` at `reading` had
+    stood (#1687): the confirm time later, give or take the rounding of the
+    run clock, which can make it a step later."""
+    stood = reading + CONFIRM_TIME_S
+    return stood - 1e-6 <= at <= stood + STEP_S + 1e-6
+
+
 # -- #1490 --------------------------------------------------------------------
 
 OBSTRUCTED = [
@@ -172,8 +175,8 @@ def test_1490_an_obstruction_on_the_entry_sensor_ahead_stops_the_train_short() -
     # it reaches at creep speed, 30 s at 30 km/h being past the point in a
     # 1000 mm block where it slows to it, and then at `c.B`.
     at_b, at_c = replay.stops()
-    assert 30.10 + CREPT_S <= at_b < 30.10 + CREPT_S + STEP_S
-    assert 100.0 + BRAKED_S <= at_c < 100.0 + BRAKED_S + STEP_S
+    assert arrived(at_b, 30.10)
+    assert arrived(at_c, 100.0)
 
     # Granted again once `c.A` has read `clear` for the clear hold.
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c"]
@@ -221,7 +224,7 @@ def test_1490_a_short_disturbance_costs_the_train_no_stop() -> None:
     assert again < 30.10
 
     [at_c] = replay.stops()
-    assert 43.0 + BRAKED_S <= at_c < 43.0 + BRAKED_S + STEP_S
+    assert arrived(at_c, 43.0)
     [(completed, _)] = replay.heard(REQUEST_COMPLETED)
     assert completed >= 35.0
     assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
@@ -253,7 +256,7 @@ def test_two_readings_ahead_in_one_turn_ask_the_move_back_once() -> None:
     assert [p["into"] for _t, p in replay.heard(MOVE_WITHDRAWN)] == ["c"]
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c"]
     [at_c] = replay.stops()
-    assert 43.0 + BRAKED_S <= at_c < 43.0 + BRAKED_S + STEP_S
+    assert arrived(at_c, 43.0)
     assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
 
 
@@ -376,7 +379,7 @@ def test_a_hand_over_the_layout_leaves_the_run_as_it_was() -> None:
     assert alone.into(MOVE_GRANTED) == ["b", "c", "d"]
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c", "d"]
     [at_d] = replay.stops()
-    assert 44.0 + BRAKED_S <= at_d < 44.0 + BRAKED_S + STEP_S
+    assert arrived(at_d, 44.0)
     assert len(replay.heard(REQUEST_COMPLETED)) == 1
     assert replay.row(ALLOCATION) == alone.row(ALLOCATION)
     assert replay.row(DISPUTED) == alone.row(DISPUTED)

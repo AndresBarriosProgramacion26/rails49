@@ -20,15 +20,15 @@ STEP_S = 3.0
 def enters(railroad: Railroad, behind: str, ahead: str) -> None:
     """The train passing from the sensor `behind` into the block whose end
     `ahead` is, as far as that block's other sensor, with time for its speed
-    to be reached and for the braking that sensor starts where the train has
-    no further move."""
+    to be reached and for that sensor's arrival where the train has no
+    further move."""
     far = f"{ahead[:-1]}{'B' if ahead.endswith('A') else 'A'}"
     railroad.read(ahead)
     railroad.read(behind, "clear")
     runs(railroad.bus, railroad.app, railroad.clock, STEP_S)
     railroad.read(ahead, "clear")
     railroad.read(far)
-    railroad.brakes()
+    railroad.arrives()
 
 
 def facing(railroad: Railroad) -> str:

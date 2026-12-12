@@ -9,7 +9,7 @@ reads `stop`, so the train runs at 30 km/h in both blocks, the stopping speed
 of a block that gives none, and the entry report changes no speed (#1659). No
 curve row is published, so 30 km/h is written as 0.12, its part of the 250
 km/h assumed at full. `dn_e` is 1000 mm long, and the far sensor's report
-starts the braking to rest, its first step 27.75 km/h.
+writes no speed: the train is stopped once that report has stood.
 """
 
 from dataclasses import replace
@@ -97,9 +97,9 @@ def said(frames: list[tuple[str, Payload]]) -> list[Payload]:
     return [payload for _topic, payload in frames]
 
 
-def test_a_steady_pass_is_published_before_the_braking_its_far_report_starts() -> None:
-    """The report's braking writes its first step, 27.75 km/h, after the
-    pass."""
+def test_a_steady_pass_is_published_in_the_turn_of_the_far_report() -> None:
+    """That report writes no speed: the train is stopped at the arrival,
+    once the report has stood."""
     wired = placed()
     bus = wired[0]
     crosses(wired)
@@ -115,7 +115,7 @@ def test_a_steady_pass_is_published_before_the_braking_its_far_report_starts() -
         for topic, payload in frames
         if topic == PASS_TIMED or topic.startswith(WANTED_TRACTION)
     ]
-    assert [topic for topic, _payload in told] == [PASS_TIMED, f"{WANTED_TRACTION}/3"]
+    assert [topic for topic, _payload in told] == [PASS_TIMED]
     assert told[0][1] == {
         "train": "single",
         "block": "dn_e",
@@ -136,7 +136,6 @@ def test_a_steady_pass_is_published_before_the_braking_its_far_report_starts() -
         "addr",
         "fraction",
     ]
-    assert told[1][1]["speed"] == 0.111
 
 
 def test_the_far_sensor_reporting_again_publishes_nothing_more() -> None:
@@ -226,7 +225,7 @@ def test_a_change_of_one_step_at_the_entry_report_publishes_nothing() -> None:
     elapse(rig.clock, 2.5)
     reads(rig.bus, "x.B", "occupied")
 
-    assert rig.takes_out()[:1] == [("3", 0.111)]
+    assert rig.takes_out() == []
     assert seen == []
 
 
@@ -477,30 +476,3 @@ def test_a_far_sensor_a_train_runs_on_past_reports_again_and_says_no_more() -> N
     reads(rig.bus, "x.B", "occupied")
 
     assert len(seen) == 1
-
-
-def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
-    """A train brakes for `x.B`, for 0.7 s from 30 km/h, and a throttle
-    takes it as it brakes. The move into `y` is acted on while it brakes,
-    which leaves the braking as it is, and both sensors of `y` report before
-    it ends: the speed fell between the two."""
-    rig = Rig()
-    rig.crosses("x")
-    rig.runs(STARTED_S)
-    reads(rig.bus, "x.A", "occupied")
-    seen = heard(rig.bus, PASS_TIMED)
-    reads(rig.bus, "x.B", "occupied")
-    takes(rig.bus, rig.train)
-    faces(rig.bus, **{rig.train: "x.A-to-B"})
-    rig.crosses("y")
-    assert rig.app.position == {rig.train: "y"}
-    rig.takes_out()
-
-    reads(rig.bus, "y.A", "occupied")
-    rig.runs(0.3)
-    reads(rig.bus, "y.B", "occupied")
-
-    written = rig.takes_out()
-    assert len(written) == 4
-    assert 0.0 < written[-2][1] < written[0][1]
-    assert seen == []

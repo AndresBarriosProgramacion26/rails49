@@ -39,7 +39,6 @@ from tests.layout.test_arrival import (
     LOWERING,
     STOPPING,
     Rig,
-    braked,
     crossing,
     given,
     onward,
@@ -420,8 +419,8 @@ def test_a_move_taken_back_stops_the_train_at_its_far_sensor() -> None:
 
     rig.read(FAR)
 
-    rig.brakes()
-    assert rig.wrote() == braked()
+    rig.arrives()
+    assert rig.wrote() == stopped()
 
 
 def test_a_move_taken_back_slows_to_the_stopping_speed_at_a_stop() -> None:
@@ -449,7 +448,7 @@ def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> No
     assert [payload for _topic, payload in answered] == [ONWARD]
     assert rig.wrote() == []
     rig.read(FAR)
-    rig.brakes(2.5)
+    rig.arrives(2.5)
     assert rig.wrote() == stopped()
 
 
@@ -467,12 +466,12 @@ def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:
     assert [payload for _topic, payload in answered] == [ONWARD]
     assert rig.wrote() == []
     rig.read(FAR)
-    rig.brakes()
-    assert rig.wrote() == braked()
+    rig.arrives()
+    assert rig.wrote() == stopped()
 
 
 def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
-    """Past `x.B` the train is not braked: it gains speed toward its maximum
+    """Past `x.B` the train is not stopped: it gains speed toward its maximum
     until `y.A`, and slows to the 60 km/h of `y` from there."""
     rig = crossing()
     carried_through(rig)
@@ -485,8 +484,8 @@ def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
     rig.read("y.A")
     assert rig.reaches(2.0) == given(CLEAR)
     rig.read("y.B")
-    rig.brakes()
-    assert rig.wrote() == braked()
+    rig.arrives()
+    assert rig.wrote() == stopped()
 
 
 def test_no_take_back_once_the_far_sensor_has_reported_since_the_head_came_in() -> None:

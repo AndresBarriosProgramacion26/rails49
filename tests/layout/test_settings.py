@@ -32,7 +32,7 @@ from tests.layout.railroad import (
     SETTINGS_WANTED,
     TAKEN,
     align,
-    brakes,
+    arrives,
     build,
     commanded,
     energised,
@@ -479,7 +479,7 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
 
     def driven(scale: str) -> list[tuple[str, float]]:
         """The speeds the train reached, each after its steps, and its stop
-        once braked."""
+        at the arrival."""
         bus, app, clock = wired(scale=scale, sensor_silence_s=NEVER_SILENT_S)
         energised(bus)
         stand(bus, "topped", "up_w")
@@ -493,7 +493,7 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
         runs(bus, app, clock, 1.0)
         reached += speeds(written)[-2:]
         reads(bus, "dn_e.B", "occupied")
-        brakes(bus, app, clock)
+        arrives(bus, app, clock)
         return reached + speeds(written)[-2:]
 
     in_n = driven("N")

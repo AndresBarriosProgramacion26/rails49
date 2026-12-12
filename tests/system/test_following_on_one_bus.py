@@ -74,7 +74,7 @@ def test_a_train_runs_from_a_to_d_with_no_stop_short_of_ds_far_sensor(
     assert railroad.moving() is False
 
     railroad.read("d.B")
-    railroad.brakes()
+    railroad.arrives()
     assert railroad.stops() == 1
 
     picture = railroad.bus.last_values["tc49/dispatch/state/allocation"]

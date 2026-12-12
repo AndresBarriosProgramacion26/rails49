@@ -83,14 +83,13 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
     assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.1667, abs=1e-4))
 
 
-def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() -> None:
+def test_a_curve_row_that_comes_at_the_far_report_holds_from_the_next_start() -> None:
     """`curves` is on the bus with a store that keeps what it is handed. The
     train runs through `b`, 1000 mm, in 40 s at fraction 0.12: 25 mm/s, so
     its curve runs from there to the assumed 434.03 mm/s at full, 250 km/h in
-    N (#1534). The far sensor's report publishes the pass and starts the
-    braking at the final braking rate, and the row comes in that turn. The
-    braking goes on along the curve it started on, and the next start runs on
-    the new one.
+    N (#1534). The far sensor's report publishes the pass and stops the
+    train, and the row comes in that turn. The next start runs on the new
+    curve.
 
     A throttle holds the train through `b` at the 30 km/h it was given, so it
     runs there at one speed: a train this app drives would slow to creep
@@ -125,9 +124,9 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     )
     alive(railroad.bus)
     steps(railroad, 3.0)
-    braked = [speed for _addr, speed in speeds(railroad.written)]
-    assert braked[-1] == 0.0
-    assert all(after < before for before, after in pairwise(braked))
+    stopped = [speed for _addr, speed in speeds(railroad.written)]
+    assert stopped[-1] == 0.0
+    assert all(after < before for before, after in pairwise(stopped))
     turns(railroad.bus, TRAIN, 0.0)
     gives(railroad.bus, TRAIN)
 

@@ -35,9 +35,6 @@ UP_TO_30 = [0.5, *(step + 0.5 for step in range(1, 30)), 30.0]
 """From rest to 30 km/h: half a step, then 1 km/h more each step."""
 DOWN_FROM_30 = [29.25, *(29.25 - 1.5 * step for step in range(1, 20)), 0.0]
 """From 30 km/h to rest: half a step, then 1.5 km/h less each step."""
-BRAKED_FROM_30 = [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
-"""The far sensor's braking from 30 km/h to rest, at the final braking rate:
-half a step, then 4.5 km/h less each step."""
 
 
 def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_15_down() -> None:
@@ -124,9 +121,12 @@ def test_a_lever_of_the_other_sign_while_the_speed_goes_up_stops_at_once() -> No
     assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
 
 
-def test_the_far_sensor_while_the_speed_goes_up_brakes_from_the_speed_it_has() -> None:
-    """At 10.5 km/h, at the final braking rate: half of 4.5 km/h less in the
-    turn of the report, then 4.5 less a step."""
+def test_the_far_sensor_while_the_speed_goes_up_leaves_it_going_up_to_the_arrival() -> (
+    None
+):
+    """At 10.5 km/h the far sensor's first report writes nothing, and the
+    speed goes on up a step each 0.1 s until that report has stood: the
+    arrival writes `0.0` (#1687)."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 1.0)
@@ -134,38 +134,40 @@ def test_the_far_sensor_while_the_speed_goes_up_brakes_from_the_speed_it_has() -
     reads(railroad.bus, "b.A", "occupied")
 
     reads(railroad.bus, "b.B", "occupied")
-    assert kmh(railroad) == [*UP_TO_30[:11], 8.25]
+    assert kmh(railroad) == UP_TO_30[:11]
     passes(railroad, 0.2)
-    assert kmh(railroad) == [*UP_TO_30[:11], 8.25, 3.75, 0.0]
+    assert kmh(railroad) == UP_TO_30[:13]
     assert railroad.completed == []
-    passes(railroad, 0.1)
+    passes(railroad, 0.2)
     assert len(railroad.completed) == 1
+    written = kmh(railroad)
+    assert written[-1] == 0.0
+    assert written[:-1] == UP_TO_30[: len(written) - 1]
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30[:11], 8.25, 3.75, 0.0]
+    assert kmh(railroad) == written
 
 
 def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back_from_rest() -> (
     None
 ):
-    """The far sensor's braking from 30 km/h ends 0.7 s after its report,
-    before the clear hold that starts 0.2 s after it ends."""
+    """The far sensor's `occupied` stood before the head came in, so the
+    entry report stops the train from 30 km/h at once. The `clear` that
+    stands gives it its speed back from rest."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 3.0)
-    reads(railroad.bus, "b.A", "occupied")
     reads(railroad.bus, "b.B", "occupied")
-    assert kmh(railroad) == [*UP_TO_30, 27.75]
-    passes(railroad, 0.2)
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.3)
+    reads(railroad.bus, "b.A", "occupied")
+    assert kmh(railroad) == [*UP_TO_30, 0.0]
 
     reads(railroad.bus, "b.B", "clear")
-    passes(railroad, 0.5)
-    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30]
-    settle(railroad.bus, railroad.app, railroad.clock, after=0.45)
-    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30]
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.95)
+    assert kmh(railroad) == [*UP_TO_30, 0.0]
 
     settle(railroad.bus, railroad.app, railroad.clock, after=0.1)
-    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, 0.5]
+    assert kmh(railroad) == [*UP_TO_30, 0.0, 0.5]
     passes(railroad, 3.0)
-    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, *UP_TO_30]
+    assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, *UP_TO_30]
+    assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]

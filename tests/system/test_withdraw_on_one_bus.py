@@ -55,13 +55,11 @@ def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -
 
     running = len(railroad.written)
     railroad.read("b.B")
-    railroad.brakes()
+    railroad.arrives()
 
-    # From 3.5 km/h, the braking to the arrival's `0.0`, and `_withdraw`'s
-    # second one.
+    # From 3.5 km/h, the arrival's `0.0`, and `_withdraw`'s second one.
     assert speeds(railroad.written[running - 1 :]) == [
         ("3", 0.014),
-        ("3", 0.005),
         ("3", 0.0),
         ("3", 0.0),
     ]

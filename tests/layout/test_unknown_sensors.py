@@ -20,8 +20,7 @@ from tests.layout.railroad import (
     UNKNOWN_SENSORS,
     align,
     alive,
-    brakes,
-    braking,
+    arrives,
     commanded,
     drains,
     elapse,
@@ -347,13 +346,13 @@ def test_the_other_order_stops_the_train_too() -> None:
 
 
 def test_the_entry_sensor_going_unknown_alone_stops_nothing() -> None:
-    """The far sensor still brakes the train to rest (#1169)."""
+    """The far sensor still stops the train (#1169)."""
     bus, app, clock, written = crossing()
     goes_unknown(bus, app, clock, ENTRY)
     assert speeds(written) == [("3", GRANTED)]
     comes_back(bus, app, clock, FAR, "occupied")
-    brakes(bus, app, clock, 3.0)
-    assert speeds(written) == [("3", GRANTED), *braking("3", GRANTED)]
+    arrives(bus, app, clock, 3.0)
+    assert speeds(written) == [("3", GRANTED), ("3", 0.0)]
 
 
 def test_the_sensors_going_silent_stop_the_train() -> None:

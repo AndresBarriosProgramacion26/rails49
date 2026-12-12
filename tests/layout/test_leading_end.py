@@ -34,8 +34,7 @@ from tests.layout.railroad import (
     takes,
     turns,
 )
-from tests.layout.test_arrival import ENTRY, FAR, Rig, slowed
-from tests.layout.test_braking import running
+from tests.layout.test_arrival import ENTRY, Rig, slowed
 from tests.layout.test_momentum import kmh
 from tests.layout.test_throttle import granted, live
 
@@ -158,21 +157,6 @@ def test_a_fall_to_the_stopping_speed_after_a_new_row_keeps_the_sign(
     written = kmh(rig)
     assert written[-1] == 30.0
     assert all(speed > 0.0 for speed in written)
-
-
-@pytest.mark.parametrize("facing", TURNED)
-def test_a_braking_after_a_new_row_keeps_the_sign(facing: dict[str, str]) -> None:
-    rig = Rig(far_clear=False)
-    rig.crosses("x")
-    running(rig)
-    leads(rig.bus, facing, {"single": "rear"})
-    reads(rig.bus, ENTRY, "occupied")
-    reads(rig.bus, FAR, "occupied")
-    rig.runs(5.0)
-
-    written = kmh(rig)
-    assert written[-1] == 0.0
-    assert all(speed > 0.0 for speed in written[:-1])
 
 
 # -- a lever -------------------------------------------------------------------

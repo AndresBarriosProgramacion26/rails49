@@ -381,23 +381,23 @@ def test_an_entry_reading_from_before_the_far_sensors_counts_once_it_has_stood()
 # -- a speed given back, and a move back out -----------------------------------
 
 
-def test_a_speed_given_back_after_a_far_reading_that_did_not_stand_is_the_blocks() -> (
-    None
-):
-    """With no further move the far sensor's `occupied` brakes the train.
-    It reads `clear` again before the confirm time, and once that has stood
-    for the clear hold the train is given the 30 km/h of `b` back, not its
+def test_a_speed_given_back_after_the_far_sensor_reads_clear_is_the_blocks() -> None:
+    """The far sensor's `occupied` stood before the head came in, so the
+    entry report stops the train at once. Once that sensor's `clear` has
+    stood for the clear hold the train is given the 30 km/h of `b`, not its
     maximum speed."""
-    rig = in_b("stop")
+    rig = at_maximum()
+    rig.shows(b="stop")
     rig.reads("b.B")
-    rig.runs(0.1)
-    assert rig.kmh() == [27.75, 23.25]
-
+    rig.runs(0.4)
+    assert rig.kmh() == []
     rig.reads("b.B", "clear")
+    rig.reads("b.A")
+    assert rig.kmh() == [0.0]
+
     rig.runs(5.0)
 
     written = rig.kmh()
-    assert 0.0 in written
     assert written[-1] == 30.0
     assert max(written) == 30.0
 
@@ -468,8 +468,8 @@ def test_a_far_signal_that_clears_while_it_slows_takes_it_on_from_the_speed_it_h
 
 
 def test_a_change_of_aspect_writes_nothing_to_a_train_that_stands() -> None:
-    """Braked to rest at `b.B` with no further move: a move starts it, and
-    an aspect does not."""
+    """Stopped at `b.B` with no further move: a move starts it, and an
+    aspect does not."""
     rig = in_b("stop")
     rig.reads("b.B")
     rig.runs(2.0)
@@ -479,19 +479,6 @@ def test_a_change_of_aspect_writes_nothing_to_a_train_that_stands() -> None:
     rig.runs(1.0)
 
     assert rig.kmh() == []
-
-
-def test_a_change_of_aspect_leaves_a_braking_for_the_far_sensor_as_it_is() -> None:
-    """From 30 km/h the braking writes 27.75 and then 4.5 km/h less a
-    step."""
-    rig = in_b("stop")
-    rig.reads("b.B")
-    assert rig.kmh() == [27.75]
-
-    rig.shows(b="clear")
-    rig.runs(1.0)
-
-    assert rig.kmh() == [23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
 
 
 # -- what is no longer read ----------------------------------------------------

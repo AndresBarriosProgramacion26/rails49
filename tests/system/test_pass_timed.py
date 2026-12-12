@@ -6,8 +6,8 @@ dispatcher, in `automatic`, with `tc49.lib.invariants` held
 throughout. `freight`, one locomotive at address `3`, is asked from `a` to
 `b.A`. It runs at 30 km/h, its maximum speed and its limit wherever its
 front is, written as 0.12 once reached (#1659). `b` is 1000 mm
-long, and its far sensor's report starts the braking to rest, its first step
-27.75 km/h.
+long, and its far sensor's report writes no speed: the arrival stops the
+train once that report has stood.
 """
 
 import pytest
@@ -15,7 +15,6 @@ import pytest
 from tc49.lib.bus import Payload
 from tests.layout.railroad import alive, heard, reads, speeds, takes, turns
 from tests.system.test_far_sensor_stop import (
-    BRAKED,
     GRANTED,
     TO_GRANTED_S,
     TRAIN,
@@ -46,7 +45,7 @@ def test_a_steady_pass_through_a_block_is_published_once() -> None:
     steps(railroad, 2.0)
     reads(railroad.bus, "b.B", "occupied")
 
-    assert speeds(railroad.written)[-2:] == [("3", GRANTED), *BRAKED[:1]]
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
     assert [payload for _topic, payload in seen] == [
         {
             "train": TRAIN,
@@ -69,7 +68,7 @@ def test_an_entry_report_while_the_start_changes_the_speed_publishes_none() -> N
     steps(railroad, STARTED_S)
     reads(railroad.bus, "b.B", "occupied")
 
-    assert speeds(railroad.written)[-2:] == [("3", GRANTED), *BRAKED[:1]]
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
     assert seen == []
 
 

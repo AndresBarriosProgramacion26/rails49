@@ -75,15 +75,15 @@ def line(length: int, fields: dict[str, float | str]) -> Layout:
     )
 
 
-def roster(train: int) -> Roster:
-    """`express`, one locomotive `train` mm long."""
+def roster(train: int, deceleration: float = 15) -> Roster:
+    """`express`, one locomotive `train` mm long, with this deceleration."""
     engine = Car(
         "express-80",
         "locomotive",
         train,
         addr="3",
         acceleration=10,
-        deceleration=15,
+        deceleration=deceleration,
         max_speed=80,
         full_power=50,
     )
@@ -103,6 +103,7 @@ class Rig:
         length: int = 1000,
         train: int = 200,
         allowance: float = 600.0,
+        deceleration: float = 15,
         **fields: float | str,
     ) -> None:
         self.clock = Clock()
@@ -110,7 +111,7 @@ class Rig:
         self.app = LayoutInterface(
             self.bus,
             line(length, fields),
-            roster(train),
+            roster(train, deceleration),
             self.clock,
             throttle_silence_s=NEVER_SILENT_S,
             point_gap=0.0,
@@ -340,10 +341,10 @@ def test_a_move_back_asked_back_is_answered_at_the_0_and_stops_nothing_sooner() 
     assert 500.0 <= rig.stopped_at() <= 700.0
 
 
-def test_the_far_sensor_reporting_while_it_runs_brakes_it_and_ends_the_move() -> None:
-    """At 30 km/h, before the whole train is in: 27.75 in the turn of the
-    report, then 4.5 less a step. The move ends when that `occupied` has
-    stood, so a move back out is acted on then."""
+def test_the_far_sensor_stops_it_as_it_runs_and_ends_the_move() -> None:
+    """At 30 km/h, before the whole train is in: the report writes nothing,
+    and the `occupied` that stands writes `0.0` and ends the move, so a move
+    back out is acted on then."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
@@ -352,13 +353,58 @@ def test_the_far_sensor_reporting_while_it_runs_brakes_it_and_ends_the_move() ->
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.7)
-    assert [speed for _at, speed in rig.written] == pytest.approx(
-        [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
-    )
+    assert rig.written == []
+    rig.runs(0.3)
+    assert rig.written == [(rig.clock.now, 0.0)]
 
     rig.backs()
     assert rig.app.position[TRAIN] == "a"
+
+
+def braking_for_its_target(deceleration: float = 15) -> Rig:
+    """`express` in `stopping`'s block with the whole train in, braking for
+    its target below 29 km/h, with this deceleration."""
+    rig = Rig(deceleration=deceleration, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    while rig.speed == 0.0 or rig.speed >= 29.0:
+        rig.runs(0.1)
+    return rig
+
+
+def test_a_far_report_that_does_not_stand_writes_nothing_as_it_brakes_for_its_target() -> (
+    None
+):
+    """The braking goes on as in the same run with `b.B` reading `clear`
+    throughout."""
+    quiet, reporting = braking_for_its_target(), braking_for_its_target()
+
+    reads(reporting.bus, "b.B", "occupied")
+    for rig in (quiet, reporting):
+        rig.runs(0.1)
+    reads(reporting.bus, "b.B", "clear")
+    for rig in (quiet, reporting):
+        rig.runs(30.0)
+
+    assert reporting.written == quiet.written
+
+
+def test_a_far_report_that_stands_stops_a_train_braking_for_its_target_at_once() -> (
+    None
+):
+    """`0.0` in the turn the confirm time ends, the braking's steps before
+    it."""
+    rig = braking_for_its_target()
+    rig.written.clear()
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.3)
+
+    kmh = [speed for _at, speed in rig.written]
+    assert len(kmh) == 3
+    assert 0.0 < kmh[1] < kmh[0]
+    assert rig.written[-1] == (rig.clock.now, 0.0)
 
 
 def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_the_passing_speed() -> (
@@ -469,22 +515,22 @@ def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_stops_
 def test_a_train_as_long_as_the_block_or_longer_creeps_to_the_far_sensor(
     train: int,
 ) -> None:
-    """Creep speed, 10 km/h, and the far sensor's report brakes it at 45
-    km/h per second: 7.75 in the turn of the report, then 4.5 less."""
+    """Creep speed, 10 km/h, and the far sensor's `occupied`, once it has
+    stood, writes `0.0`."""
     rig = stopping(train=train)
     assert rig.kmh()[-1] == 10.0
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.2)
+    rig.runs(0.3)
 
-    assert [speed for _at, speed in rig.written] == [7.75, 3.25, 0.0]
+    assert rig.written == [(rig.clock.now, 0.0)]
 
 
 def test_a_shorter_train_whose_request_goes_on_creeps_to_the_far_sensor() -> None:
     """A move with `last` false (#1681). The whole train in ends nothing:
     the train slows to creep speed, 10 km/h, and is written no `0.0` before
-    the far sensor's report, which brakes it at 45 km/h per second."""
+    the far sensor's `occupied` has stood."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum(last=False)
     rig.enters()
@@ -495,6 +541,6 @@ def test_a_shorter_train_whose_request_goes_on_creeps_to_the_far_sensor() -> Non
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.2)
+    rig.runs(0.3)
 
-    assert [speed for _at, speed in rig.written] == [7.75, 3.25, 0.0]
+    assert rig.written == [(rig.clock.now, 0.0)]

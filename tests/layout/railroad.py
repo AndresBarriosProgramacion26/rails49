@@ -683,31 +683,17 @@ def covered(
     return run
 
 
-BRAKING_S = 1.4
-"""What a far sensor's braking takes from 60 km/h, the fastest a train in
-these suites runs at: a first step of 2.25 km/h in the turn of the report,
-then 4.5 km/h each tenth of a second, at the final braking rate, the 13th
-step after the first writing `0.0` 1.3 s after the report."""
+ARRIVAL_S = CONFIRM_TIME_S + STEP_S
+"""How long after a far sensor's `occupied` report the arrival has been: the
+confirm time, and one step more, since a sum of steps on the run clock can
+fall short of it by a rounding."""
 
 
-def brakes(
-    bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float = BRAKING_S
+def arrives(
+    bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float = ARRIVAL_S
 ) -> None:
-    """Time passing through a far sensor's braking, in steps as the loop
-    makes it pass (`runs`), so its last step, `0.0`, is written: what a test
-    that reads the stop after the far sensor's first `occupied` report lets
-    pass (rails49/.github#90)."""
+    """Time passing until a far sensor's `occupied` report has stood, in
+    steps as the loop makes it pass (`runs`), so the arrival's `0.0` is
+    written: what a test that reads the stop after that report lets pass
+    (#1687)."""
     runs(bus, app, clock, seconds)
-
-
-def braking(addr: str, fraction: float) -> list[tuple[str, float]]:
-    """What a far sensor's braking writes to `addr` from `fraction`, the
-    signed fraction written to it last, on the curve assumed where no row
-    has come, 250 km/h at full: 2.25 km/h less in the turn of the report,
-    then 4.5 km/h less each step, and `0.0` where the next would pass 0."""
-    kmh = abs(fraction) * 250 - 2.25
-    written: list[tuple[str, float]] = []
-    while kmh > 0.0:
-        written.append((addr, round(kmh / 250 if fraction > 0 else -kmh / 250, 6)))
-        kmh -= 4.5
-    return [*written, (addr, 0.0)]

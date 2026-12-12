@@ -145,8 +145,7 @@ def test_a_request_chained_after_one_into_a_terminal_block_leaves_it_nose_first(
     assert len(railroad.completed) == 2
     assert facing(railroad) == "c.B-to-A"
     assert leading(railroad) == "rear"
-    # The braking at `d.B` goes on past the grant out, and the way back starts
-    # at its `0.0`.
+    # The way back starts at the arrival's `0.0` at `d.B`.
     stopped = seen.index(("speed", 0.0), out)
     back = [speed for kind, speed in seen[stopped:] if kind == "speed" and speed != 0.0]
     assert back and all(speed < 0 for speed in back)

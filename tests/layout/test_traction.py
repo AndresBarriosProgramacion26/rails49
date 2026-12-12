@@ -44,8 +44,7 @@ from tests.layout.railroad import (
     WANTED_TRACTION,
     Unstamped,
     align,
-    brakes,
-    braking,
+    arrives,
     build,
     commanded,
     curve,
@@ -212,7 +211,7 @@ def test_the_arrival_writes_zero_to_exactly_the_addresses_commanded() -> None:
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
-    brakes(bus, app, clock, 6.0)
+    arrives(bus, app, clock, 6.0)
     assert speeds(written)[-2:] == [("8", 0.0), ("4", 0.0)]
 
 
@@ -242,8 +241,8 @@ def test_the_entry_sensor_stops_nothing_and_the_far_sensor_stops_each_car_once()
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
-    brakes(bus, app, clock)
-    assert speeds(written) == braking("3", 0.12)
+    arrives(bus, app, clock)
+    assert speeds(written) == [("3", 0.0)]
 
 
 def test_a_move_for_a_train_with_no_published_facing_waits_for_one() -> None:
@@ -712,7 +711,7 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
         for end in (f"{grant['into']}.A", f"{grant['into']}.B"):
             reads(bus, end, "occupied")
             settle(bus, app, clock)
-    brakes(bus, app, clock, 6.0)
+    arrives(bus, app, clock, 6.0)
 
     assert [p["into"] for _t, p in granted] == ["dn_w", "dn_e", "yard_e"]
     assert completed
@@ -869,9 +868,8 @@ def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:
     """A train standing for its far sensor is given its speed back when the
     `clear` has stood, through the curve held at that write and not the one
     held when its move was acted on: the 30 km/h of `dn_e` is a quarter of
-    the 120 the row gives at full. A second into its start the train runs at
-    10.5 km/h, and from there its braking ends 0.2 s after the report, inside
-    the confirm time."""
+    the 120 the row gives at full. The train stands so where its head came
+    in with the far sensor's `occupied` having stood (#1492)."""
     bus, app, clock = quiet()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -880,10 +878,10 @@ def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 1.0)
-    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    runs(bus, app, clock, 0.2)
-    assert speeds(written)[-4:] == [("3", 0.042), *braking("3", 0.042)]
+    runs(bus, app, clock, 0.4)
+    reads(bus, "dn_e.A", "occupied")
+    assert speeds(written)[-1:] == [("3", 0.0)]
 
     fitted(bus, "3", line(120))
     reads(bus, "dn_e.B", "clear")

@@ -36,8 +36,7 @@ from tests.layout.railroad import (
     WANTED_TRACTION,
     align,
     alive,
-    brakes,
-    braking,
+    arrives,
     build,
     commanded,
     drains,
@@ -78,6 +77,17 @@ at full."""
 RAISED = 0.082
 """What a train released at 20 km/h is written at the entry sensor of `dn_e`,
 which asks it the 30 km/h limit there: its first step up, 20.5 km/h."""
+
+
+def rises_to_its_arrival(written: list[tuple[str, Payload]]) -> None:
+    """From `RAISED` the train gains speed a step at a time until the far
+    sensor's `occupied` has stood, and the arrival writes `0.0`."""
+    said = speeds(written)
+    assert said[0] == ("3", RAISED)
+    assert said[-1] == ("3", 0.0)
+    rising = [speed for _addr, speed in said[:-1]]
+    assert rising == sorted(rising)
+    assert len(rising) == len(set(rising))
 
 
 def live(
@@ -181,9 +191,9 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 2.5)
+    arrives(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
+    rises_to_its_arrival(written)
 
 
 def test_a_second_take_of_a_train_another_throttle_holds_keeps_the_first() -> None:
@@ -427,9 +437,9 @@ def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 2.5)
+    arrives(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
+    rises_to_its_arrival(written)
 
 
 def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
@@ -439,9 +449,9 @@ def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 2.5)
+    arrives(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
+    rises_to_its_arrival(written)
 
 
 def test_a_cut_after_a_release_resumes_at_the_limit() -> None:
@@ -466,9 +476,9 @@ def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
     switches(bus, MANUAL)
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 2.5)
+    arrives(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
+    rises_to_its_arrival(written)
 
 
 def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
@@ -505,10 +515,9 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 3.5)
+    arrives(bus, app, clock, 3.5)
 
-    braked = braking("3", 0.12)
-    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.12), *braked]
+    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
 
 
 def test_a_release_in_automatic_with_no_move_outstanding_writes_zero() -> None:

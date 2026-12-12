@@ -95,28 +95,25 @@ def test_an_unknown_report_is_due_when_the_confirm_time_ends() -> None:
 
 
 def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
-    """The far sensor's first `occupied` report braked the train to rest:
-    its maximum speed is 5 km/h, the limit it runs at, and from 5 km/h the
-    braking ends 0.1 s after the report. Its `clear` is the level already
-    held, and still counts: the train is given its speed back once it has
-    stood (rails49/control#1459), and the next step of that speed is due a
-    tenth of a second later."""
+    """The far sensor's `occupied` stood before the head came in, so the
+    entry report stopped the train. The far sensor's `clear` gives it its
+    speed back once it has stood (rails49/control#1459), and the next step of
+    that speed is due a tenth of a second later."""
     rig = Rig(train="slow", roster=slow())
     rig.crosses()
     rig.runs(1.0)
-    rig.read(ENTRY)
-    rig.clock.now = 0.0
-    reads(rig.bus, FAR, "occupied")
-    rig.runs(0.1)
+    rig.read(FAR)
+    reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote()[-1:] == [("3", 0.0)]
+    rig.clock.now = 0.0
 
     reads(rig.bus, FAR, "clear")
 
-    assert rig.app.due() == 1.1
+    assert rig.app.due() == 1.0
     rig.takes_out()
     settle(rig.bus, rig.app, rig.clock, after=1.0)
     assert rig.wrote() == given(FIRST_STEP)
-    assert rig.app.due() == pytest.approx(1.2)
+    assert rig.app.due() == pytest.approx(1.1)
 
 
 # -- a speed changing under momentum (rails49/.github#90) ----------------------

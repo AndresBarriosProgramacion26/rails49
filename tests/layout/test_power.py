@@ -45,8 +45,7 @@ from tests.layout.railroad import (
     WANTED_TRACK,
     WANTED_TRACTION,
     align,
-    brakes,
-    braking,
+    arrives,
     build,
     commanded,
     energised,
@@ -653,14 +652,13 @@ def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
-    brakes(bus, app, clock, 3.5)
+    arrives(bus, app, clock, 3.5)
     commands(bus, "off")()
 
     commands(bus, "on")()
     runs(bus, app, clock, 1.0)
 
-    braked = braking("3", 0.12)
-    assert speeds(written)[-len(braked) - 2 :] == [("3", 0.12), *braked, ("3", 0.0)]
+    assert speeds(written)[-3:] == [("3", 0.12), ("3", 0.0), ("3", 0.0)]
 
 
 def test_on_leaves_a_train_a_throttle_holds_to_the_person() -> None:
