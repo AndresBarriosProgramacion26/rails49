@@ -219,7 +219,7 @@ def _nearest_end(
     """The arc length from ``s`` to the nearer end of a car span that holds ``s``, or
     else to the nearest car span end, and that car's class; ``None`` for both when
     ``cars`` is empty."""
-    under = [c for c in cars if min(c[1], c[2]) <= s <= max(c[1], c[2])]
+    under = [(car, s0, s1) for car, s0, s1 in cars if min(s0, s1) <= s <= max(s0, s1)]
     ends = [(abs(s - end), car.class_) for car, s0, s1 in under or cars for end in (s0, s1)]
     if not ends:
         return None, None
