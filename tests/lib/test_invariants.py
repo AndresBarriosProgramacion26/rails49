@@ -110,6 +110,7 @@ from tc49.lib.invariants import (
     adr_0093_points_had_their_gap,
     adr_0093_stop_without_power,
     adr_0097_no_departure_before_the_report,
+    adr_0098_a_far_report_that_has_not_stood_stops_nothing,
     cross_app,
 )
 from tc49.lib.layout import Layout
@@ -1259,6 +1260,14 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [thrown("12", 1.0), thrown("13", 1.5), proceed(2.0)],
         [thrown("12", 1.0), thrown("13", 1.5), proceed(1.8)],
     ),
+    (
+        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+        BENCH,
+        STANDING,
+        [*STARTED, sensor("dn_e.A"), reported("dn_e.B"), sensor("dn_e.B")]
+        + [wrote("3", 0.0)],
+        [*STARTED, sensor("dn_e.A"), reported("dn_e.B"), wrote("3", 0.0)],
+    ),
 ]
 
 
@@ -1439,6 +1448,72 @@ def test_a_released_train_whose_head_comes_in_on_an_occupied_far_sensor_stands()
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, not_stood) == [
         "single released mid-move and stopped"
     ]
+
+
+def test_a_train_taken_before_its_head_comes_in_on_an_occupied_far_report_stands() -> (
+    None
+):
+    """Released mid-move, its far sensor reports `occupied`, and a throttle
+    takes it before the head comes in. `layout` reads the last level that
+    sensor reported for a held train, so it stops the train as the head
+    comes in with that `occupied` not stood. Let go there, the train stands
+    for its far sensor and is not one left standing (#1492, #1687)."""
+    taken_late: Messages = [
+        *STARTED,
+        TAKES,
+        LET_GO,
+        reported("dn_e.B"),
+        TAKES,
+        reported("dn_e.A"),
+        wrote("3", 0.0),
+        LET_GO,
+    ]
+    assert (
+        breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, taken_late) == []
+    )
+
+
+def test_a_never_held_train_stopped_on_a_far_report_that_has_not_stood_is_reported() -> (
+    None
+):
+    """A train `layout` drives that no throttle ever held runs on through its
+    far sensor's first `occupied` report: a `0.0` while that report has not
+    stood is a stop mid-move. At the arrival, the level having stood, it is
+    not, and neither is the stop of a train the overdue row lists, nor one
+    with the supply off (#1687)."""
+    breach = breaches_over(
+        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+        BENCH,
+        STANDING,
+        [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)],
+    )
+    assert breach == ["single stopped on a far report that has not stood"]
+    listed: tuple[str, Payload] = (
+        OVERDUE,
+        {"trains": [{"train": "single", "into": "dn_e", "reason": "no arrival"}]},
+    )
+    for fine in (
+        [*INSIDE, reported("dn_e.B"), sensor("dn_e.B"), wrote("3", 0.0)],
+        [*INSIDE, reported("dn_e.B"), listed, wrote("3", 0.0)],
+        [*INSIDE, reported("dn_e.B"), (POWER, {"power": "off"}), wrote("3", 0.0)],
+        [*INSIDE, reported("dn_e.B"), reported("dn_e.B", False), wrote("3", 0.3)],
+    ):
+        assert (
+            breaches_over(
+                adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+                BENCH,
+                STANDING,
+                fine,
+            )
+            == []
+        )
+    held = breaches_over(
+        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+        BENCH,
+        HELD,
+        [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)],
+    )
+    assert held == []
 
 
 def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:

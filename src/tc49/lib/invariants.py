@@ -1352,6 +1352,8 @@ class Record:
         self.keeps: set[str] = set()  # trains let go of mid-move in automatic
         # sensors whose last report said `occupied`, until their level stands
         self.counting: set[str] = set()
+        # the last level each sensor reported, `occupied` True, `unknown` aside
+        self.last_said: dict[str, bool] = {}
         # trains whose `move`, heard and not yet driven, has had its far
         # sensor counting while a throttle held the train, with no nonzero
         # speed written to the train since, bar its throttle's
@@ -1903,6 +1905,7 @@ class Record:
         level, end = detected(payload), reported_sensor(payload)
         if level == UNKNOWN or end is None:
             return
+        self.last_said[end] = level == OCCUPIED
         if level != OCCUPIED:
             self.counting.discard(end)
             return
@@ -1919,35 +1922,41 @@ class Record:
         stopped = {
             train
             for train, started in self.started.items()
-            if (started.far == end and train in held) or self._blocks(started, end)
+            if (started.far == end and train in held)
+            or self._blocks(started, end, train in held)
         }
         self.started = {
             train: replace(started, at_far=started.at_far or train in stopped)
             for train, started in self.started.items()
         }
-        self.stands |= {
+        heard = {
             train
             for train, commanded in self.commanded.items()
             if self._far(commanded) == end and train in held
         }
-        for train in stopped:
+        self.stands |= heard
+        for train in stopped | heard:
             self._at_0(train)
-        for train, commanded in self.commanded.items():
-            if self._far(commanded) == end and train in held:
-                self._at_0(train)
 
-    def _blocks(self, started: _Started, end: str) -> bool:
+    def _blocks(self, started: _Started, end: str, held: bool) -> bool:
         """Whether an `occupied` report from `end` brings the head of this
         move in while its far sensor reads `occupied`, which is not this
         train (#1492): the entry sensor's report, its head not yet in and not
-        known to be short of the sensor it leaves by. `layout` stops the train
-        there, and it stands until the far sensor's `clear` has stood."""
+        known to be short of the sensor it leaves by. The far sensor reads
+        `occupied` by its level that has stood, and for a train a throttle
+        holds by the last level it reported, as `layout` reads it. `layout`
+        stops the train there, and it stands until the far sensor's `clear`
+        has stood."""
         going = started.going
+        if held:
+            occupied = self.last_said.get(going.far, self.readings.get(going.far))
+        else:
+            occupied = self.readings.get(going.far)
         return (
             end == opposite_end(going.far)
             and not going.head_in
             and going.exit is None
-            and self.readings.get(going.far) is True
+            and occupied is True
         )
 
     def _at_0(self, train: str) -> None:
@@ -3242,6 +3251,38 @@ def adr_0081_arrival_stops_the_train(
     return _owed(record.arrived, "reached its far sensor")
 
 
+def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
+    record: Record, view: View, topic: str, payload: Payload
+) -> list[str]:
+    """A train `layout` drives, no throttle holding it, runs on through its
+    far sensor's first `occupied` report: a `0.0` written to it while its
+    move is begun, the train running and that report not yet stood, is a
+    stop mid-move (#1687). Bar a train at its far sensor (`Record.at_far`),
+    a train `state/overdue` lists, and the supply not `on`."""
+    written = _written(topic, payload)
+    if written is None or written[1] != 0.0:
+        return []
+    addr = written[0]
+    if (
+        driving(view.rows.get(DRIVING)) != AUTOMATIC
+        or power(view.rows.get(POWER)) != ON
+    ):
+        return []
+    held = taken(view.rows.get(TAKEN))
+    listed = overdue(view.rows.get(OVERDUE)) or frozenset()
+    speeds = _traction(record.rows)
+    return [
+        f"{train} stopped on a far report that has not stood"
+        for train, started in sorted(record.started.items())
+        if train not in held
+        and train not in listed
+        and started.going.far in record.counting
+        and not record.at_far(train)
+        and speeds.get(addr, 0.0) != 0.0
+        and any(each == addr for each, _ in _addresses(view.roster, train))
+    ]
+
+
 def adr_0081_release_in_automatic(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -3680,5 +3721,14 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " train runs through it last moved at least one point gap earlier.",
         (ASPECTS, ALLOCATION, EVERY_POINT, SETTINGS),
         adr_0093_points_had_their_gap,
+    ),
+    HistoryInvariant(
+        "0098",
+        "A train `layout` drives, no throttle holding it, is not written 0"
+        " while its far sensor's first `occupied` report has not stood, bar"
+        " a train the overdue row lists and the supply not on.",
+        (MOVE, EVERY_TRACTION, TAKEN, DRIVING, POWER, OVERDUE, SENSOR)
+        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED),
+        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
     ),
 )
