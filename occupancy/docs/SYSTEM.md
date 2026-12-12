@@ -44,7 +44,10 @@ comes from npm at the version `pnpm-workspace.yaml`'s catalog pins
 A training run writes a file of what its models predicted, and the editor
 reads it for label review. The detector's run writes the predictions file and
 the classifier's run writes the scored-positions file, each in its run
-directory. `ui/src/findingsFiles.ts` reads both. One example of each is in
+directory. A published model carries its run's file, and the box's occupancy
+service serves the file of the newest model tag of each, which the editor loads
+by itself (`docs/UI.md` § Review lists the box's copy of the corpus).
+`ui/src/findingsFiles.ts` reads both. One example of each is in
 `docs/findings/`: `predictions.json` and `scored-positions.json`.
 
 What both files share:

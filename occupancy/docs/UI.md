@@ -159,13 +159,15 @@ what the archive holds (#256).
 ## The four views (#458)
 
 The rail has four views, in this order: Setup, Label, Review and Live. The page opens on Setup. A
-person who wants only occupancy reports uses Setup and Live and never sees a car tool.
+person who wants only occupancy reports uses Setup and Live and never sees a car tool. Review is
+in the rail only where the service serves a findings file, and Live only while the box's own
+archive is open (§ Review lists the box's copy of the corpus).
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |
 | Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | the rail's Reference group, with New Reference Image (#461) |
-| Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control |
-| Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the rail's Review group with the two buttons that open findings files |
+| Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control; no capture on a corpus archive |
+| Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the list of the box's copy of the corpus beside the editor |
 | Live | the camera's frames | none | § Frames and results come from sources |
 
 The reference image is the one the manifest's `reference` names.
@@ -182,8 +184,9 @@ the view's first tool, so in Label without DPT the car tool stays chosen, disabl
 does nothing.
 
 `rr-app` holds the view mode and hands each change of view to the session; an archive it opens
-starts in the view on screen. It watches the service's camera only in Label, the one view with
-capture. A switch to another view closes the findings files, so the queue is in Review alone.
+starts in the view on screen. It watches the service's camera only in Label on the box's own
+archive, the one place with capture. It passes the findings files down in Review alone, so the
+queue is in Review alone.
 
 ## State: props down, events up
 
@@ -923,11 +926,42 @@ implementation:
   findings queue's card **and** the ink passed to `rr-viewer` as a value, so they cannot come from a
   stylesheet.
 
+## Review lists the box's copy of the corpus (#463)
+
+A person who cleans the corpus opens the editor on their box and sees every archive of the
+[box's copy of the corpus](../GLOSSARY.md#boxs-copy-of-the-corpus) with its count of findings. They
+pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/corpus/` routes
+(occupancy-service's `LIVE.md` § `<base>/corpus/`), whose paths and fields `liveContract.ts` names.
+
+* At page start `rr-app` loads the predictions file and the scored-positions file of the newest
+  model tags (`loadFindings`), each with the model tag the service names. Where the service serves
+  either, the rail has Review; where it serves neither, there is no Review. A file the reader refuses
+  is left out, and its error is the editor's `findingsRefusal`.
+* Each switch to Review saves, then reads the copy again (`readCorpus`) and counts each archive's
+  findings (`countFindings`): it reads each archive's manifest and label files through its list of
+  files, with no image, and makes its queue against the two files as `findingsQueue` does. An
+  archive that will not load is counted as not read.
+* `rr-corpus-list`, beside the editor, shows the commit the copy is at, the model tag of each file,
+  and the archives, most findings first, then by path. The archive open is marked.
+* Picking an archive saves the one open, then opens the corpus archive through its own face
+  (`openCorpusArchive`: the manifest's `ETag`, then the load, as for the box's archive). The editor
+  keeps the files and goes to the archive's first finding. An edit that did not save keeps the page
+  on the archive open and says so.
+* While a corpus archive is open, Setup and Label work on it and saves go to its face. The band's
+  `look-reading` names it, `corpus <path>`. The rail has no Live and no Reference group, Label has
+  no capture (`rr-editor-view`'s `capturable`), and a layout save keeps the id (`EditSession`'s
+  `keepId`): the corpus allows a layout corrected under the same id. The rail's Corpus group has
+  `#corpus-back`, which saves and opens the box's own archive again, and the rail has Live again.
+* The list's button asks the service to bring the copy to `main` (`POST <base>/corpus/main`), once
+  the archive open is saved. On success the list shows the new commit, a corpus archive open is
+  opened again, and the counts are made again. On a 409 the list names the files the service gives
+  as not yet sent, and the copy stays at its commit. Any other refusal is a toast.
+
 ## The editor steps through a findings file (#439)
 
-A person who labels opens a run's predictions file, its scored-positions file, or both
-(`../docs/SYSTEM.md` § Findings files) beside the archive and steps from finding to finding with
-every editing tool live.
+A person who reviews steps through the findings of a run's predictions file, its scored-positions
+file, or both (`../docs/SYSTEM.md` § Findings files), on the archive open, with every editing tool
+live.
 
 `findingsQueue.ts` makes the queue and holds no DOM. `findingsQueue` takes the manifest and the open
 files:
@@ -986,8 +1020,7 @@ finding's box in its kind's colour from `KIND_COLOR` and a missed label in the m
 classifier finding's stretch as a line a gauge wide along its positions. A false clear takes the
 miss colour and a false occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows
 each open file's r49 commit and its count for other archives, the finding's kind, score and
-description, and steps with its buttons, `↓`/`j` and `↑`/`k`. The rail's Review group in `rr-app`,
-shown in the Review view, opens either file.
+description, and steps with its buttons, `↓`/`j` and `↑`/`k`.
 
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
 checked point at `findingCentre` of the current finding, through `EditSession.addCheckedPoint`, and
@@ -1003,10 +1036,9 @@ archive's count of findings hidden by checked points. While a file is open the v
 image's checked points, a white tick in a dark disc over the sensors, and a right-click within the
 grab radius of one names it before anything else; the menu's **Remove checked point** removes it
 through `removeCheckedPoint`, and its **Reason** submenu sets or removes the reason. With no file open checked points are neither drawn nor reachable by
-the menu. A file opened replaces the one of its model, and a scored-positions file starts with no
-finding struck. A file the reader refuses closes the open one of its model, and its error stays in a
-bar until the next file is opened. The files stay open when the archive is replaced, which forgets
-the struck findings and the place, and `rr-app` closes them on a switch to another view.
+the menu. A scored-positions file passed down starts with no finding struck. A file the reader refused
+is not passed down, and its error stays in a bar. The files stay when the archive is replaced,
+which forgets the struck findings and the place and goes to the new archive's first finding.
 
 That a finding lands on the pixel it names and that the zoom frames it is checked by hand.
 
