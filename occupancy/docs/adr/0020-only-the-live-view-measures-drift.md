@@ -2,6 +2,8 @@
 
 *Superseded by [rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104): the occupancy service corrects drift with an alignment and refuses only when the fit fails or its error is past the tolerance. The cloud page's check and refusal are unchanged.*
 
+*Superseded by [#456](https://github.com/rails49/occupancy/issues/456): the page measures no drift. The occupancy service measures it against the reference image the manifest names.*
+
 Resolves [#252](https://github.com/rails49/occupancy/issues/252). Supersedes [ADR 0013](0013-drift-is-measured-against-the-first-image.md).
 
 Camera drift is measured against one reference image, `images[0]`, the first thumbnail. Scoring the minimum over every image let a drifted image widen the accepted pose permanently. The tolerance is a fraction of a track width, not a pixel count, because the failure is a sensor sliding off its car.

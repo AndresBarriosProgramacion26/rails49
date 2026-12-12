@@ -184,10 +184,4 @@ describe('rr-settings-dialog', () => {
     el.shadowRoot!.querySelector('look-dialog')!.dispatchEvent(hidden());
     expect(seen).toEqual(['closed']);
   });
-
-  it('links to the source of the AGPL detector', async () => {
-    const el = await open([]);
-    const link = el.shadowRoot!.querySelector<HTMLAnchorElement>('a[href="https://github.com/rails49/detector"]');
-    expect(link).not.toBeNull();
-  });
 });

@@ -5,7 +5,7 @@ Guidance for Claude Code (claude.ai/code) when working in `ui/`.
 A static webapp: [Lit](https://lit.dev/) elements, [Shoelace](https://shoelace.style/) components,
 Vite, TypeScript. It runs only as an occupancy service's page: it edits the `.r49` archive of the
 service that answers at `/live` (#333), and says so and offers nothing else where none answers. It
-runs the detector in the browser via ONNX Runtime WASM.
+runs no model and measures no drift.
 
 **This package has no backend of its own, and must not grow one — do not introduce one without
 discussion.** Since #331 it is a client of an [occupancy service](../GLOSSARY.md#occupancy) on its own
@@ -27,8 +27,7 @@ Where README and the code disagree, the code wins and README is the thing to cor
 ## Dev server
 
 Dev serves HTTPS with a self-signed cert because `getUserMedia` needs a secure context (a phone on
-the LAN must use the HTTPS URL), and sets COOP/COEP because ORT's threaded WASM requires cross-origin
-isolation. Both are configured in `vite.config.ts`; don't drop them.
+the LAN must use the HTTPS URL). It is configured in `vite.config.ts`; don't drop it.
 
 ## How the UI works: `docs/UI.md`
 
@@ -50,12 +49,10 @@ you are touching:
 | `rr-viewer`, zoom, what each view draws | `rr-viewer` is shared; Zoom; What the two views draw |
 | editor geometry, `geometry.ts` | `geometry.ts` holds the arithmetic |
 | `calibrationMarker.ts`, `sensorMarker.ts`, `carMarker.ts` | Markers are modules, not elements |
-| `base` in `vite.config.ts`, `/ort/`, `/shoelace`, `modelAssets.ts` | Absolute asset paths |
-| `detectorSession.ts`, the model | Model loading lives in `detectorSession.ts` |
+| `base` in `vite.config.ts`, `/shoelace` | Absolute asset paths |
 | the live loop, `liveSources.ts`, a frame or result source | Frames and results come from sources |
 | `liveContract.ts`, `occupancyService.ts`, `serviceArchive.ts`, `/live` | An occupancy service is found at `/live` |
-| `occupancy.ts`, `SensorState` | L1 lives in `occupancy.ts` |
-| `driftSession.ts`, drift readouts | Camera drift lives in `driftSession.ts` |
+| `occupancy.ts`, `SensorState` | L1 is the service's |
 | `diagnostics.ts` | `diagnostics.ts` matches the model's boxes to the labels |
 | `findingsQueue.ts`, `rr-findings-queue`, a findings file in the editor | The editor steps through a findings file |
 | a pane's colours, `matte.ts`, `tests/theme.test.ts` | The panes follow the theme |
@@ -118,10 +115,8 @@ fixture, unopened (#376).
   in a `beforeEach`.
 * Assert DOM structure, attributes, computed values, and emitted events; never claim a test verifies
   visual appearance.
-* Camera (`getUserMedia`) and ONNX sessions are mocked per test file.
+* Camera (`getUserMedia`) is mocked per test file.
 * What each of jsdom's gaps means for a test, and how the suites here handle it:
   [`../docs/UI.md`](../docs/UI.md) § Tests run in jsdom.
 
-Run `pnpm test` from the repo root after changes here: it covers `lib/*` too. `ui` consumes
-`lib/drift` as TypeScript source, so a change there breaks the UI at typecheck. `@rails49/detector`
-comes from npm as a built `dist/`; a change to it reaches the UI only at a version bump.
+Run `pnpm test` from the repo root after changes here.

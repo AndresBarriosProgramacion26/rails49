@@ -62,7 +62,7 @@ The box tested takes its centre, orientation and length from the detector, and t
 
 ### The vocabulary
 
-L1 states are occupied, clear and unknown, as [`GLOSSARY.md`](GLOSSARY.md#occupancy) defines them. A detection above the confidence threshold counts when it covers the sensor, including a low-confidence one. Errors lean toward occupied, and a persistent phantom can deadlock a controller's schedule; both are accepted in [ADR 0005](docs/adr/0005-l1-is-geometry-over-l0-biased-toward-occupied.md). Camera drift as a reason for unknown comes from [issue #12](https://github.com/rails49/occupancy/issues/12). A page watching an occupancy service reports every sensor unknown while the service has no frame, with the service's own reason for each, and while its answer cannot be read, with this page's ([#331](https://github.com/rails49/occupancy/issues/331)). A page running its own model reports every sensor unknown while the camera gives it no frame — before its first picture, after they stop, and where access to the camera was refused — because nothing was looked at ([#345](https://github.com/rails49/occupancy/issues/345)). That reason outranks drift and an unresolved DPT, which are measurements a frame that never arrived could not have been made from; a model that never loaded outranks it.
+L1 states are occupied, clear and unknown, as [`GLOSSARY.md`](GLOSSARY.md#occupancy) defines them. A detection above the confidence threshold counts when it covers the sensor, including a low-confidence one. Errors lean toward occupied, and a persistent phantom can deadlock a controller's schedule; both are accepted in [ADR 0005](docs/adr/0005-l1-is-geometry-over-l0-biased-toward-occupied.md). Camera drift as a reason for unknown comes from [issue #12](https://github.com/rails49/occupancy/issues/12). A page watching an occupancy service reports every sensor unknown while the service has no frame, with the service's own reason for each, and while its answer cannot be read, with this page's ([#331](https://github.com/rails49/occupancy/issues/331)).
 
 The bias reduces the consequence of the worse error. It does not make this a safety interlock.
 
@@ -99,9 +99,9 @@ Couplings are not reported. They can be derived from L0 as two box endpoints tha
 
 The UI creates, displays and edits `.r49` files through `@rails49/r49`. The sections below are its requirements.
 
-The detector runs entirely in the browser via ONNX Runtime. The page runs only **as the page of an [occupancy service](GLOSSARY.md#occupancy) on its own origin** ([#455](https://github.com/rails49/occupancy/issues/455)): where one answers at `/live`, the live view shows that service's frames, its L1, and its L0 where it sends any, and loads no model of its own ([#331](https://github.com/rails49/occupancy/issues/331)), and the page **opens the archive that service serves and saves back to it** ([#333](https://github.com/rails49/occupancy/issues/333)). There is no backend of this project's: the service is a separate program ([rails49/occupancy-service](https://github.com/rails49/occupancy-service)) a person chooses to run, and the editor remains entirely client-side. Where no service answers, the page says that it found no occupancy service and offers nothing else.
+The page runs no model ([#456](https://github.com/rails49/occupancy/issues/456)). It runs only **as the page of an [occupancy service](GLOSSARY.md#occupancy) on its own origin** ([#455](https://github.com/rails49/occupancy/issues/455)): where one answers at `/live`, the live view shows that service's frames, its L1, and its L0 where it sends any ([#331](https://github.com/rails49/occupancy/issues/331)), and the page **opens the archive that service serves and saves back to it** ([#333](https://github.com/rails49/occupancy/issues/333)). There is no backend of this project's: the service is a separate program ([rails49/occupancy-service](https://github.com/rails49/occupancy-service)) a person chooses to run, and the editor remains entirely client-side. Where no service answers, the page says that it found no occupancy service and offers nothing else.
 
-**The service page holds only the service's archive** ([#333](https://github.com/rails49/occupancy/issues/333), [#381](https://github.com/rails49/occupancy/issues/381)). The page is a [service page](GLOSSARY.md#occupancy) where `/live` answers as a service; nothing matches a host name. At page start the service page asks the service for its archive, reads the manifest's version first and the manifest after it, and opens from the base URL — images are read one at a time as they are needed, so a layout of fifty photographs costs one request to open. An archive for a box has to be made from the box's camera, because its sensors, calibration and drift reference are in that camera's pixels and pose, so the service page offers no New, no Open, no Save to a file, no download, no video file and no device camera, and its live view never runs a model or a drift check of its own: it shows the service's L1. Images added from files go into the service's archive, under the rules in § Images.
+**The service page holds only the service's archive** ([#333](https://github.com/rails49/occupancy/issues/333), [#381](https://github.com/rails49/occupancy/issues/381)). The page is a [service page](GLOSSARY.md#occupancy) where `/live` answers as a service; nothing matches a host name. At page start the service page asks the service for its archive, reads the manifest's version first and the manifest after it, and opens from the base URL — images are read one at a time as they are needed, so a layout of fifty photographs costs one request to open. An archive for a box has to be made from the box's camera, because its sensors, calibration and drift reference are in that camera's pixels and pose, so the service page offers no New, no Open, no Save to a file, no download and no device camera: its live view shows the service's L1. Images added from files go into the service's archive, under the rules in § Images.
 
 **The service page saves by itself.** It saves 10 s after the last edit, and at once when the person switches between the editor and the live view, when the tab is hidden and when the settings dialog closes; there is no Save button. A save writes the files that changed, the manifest, and then the deletes, each holding the version read in `If-Match`, and the service reloads on it, so an edit reaches the live view and MQTT within seconds, a half-finished one included. Undo works as anywhere else, and what it restores is saved too. While edits are unsaved, closing the page still raises the browser's leave prompt. A copy somebody else moved on **refuses** the save rather than merging it or overwriting it: the page says the archive was changed on another page and reloads, losing what it had not saved. Saving this way needs no file handle, so it works on a phone, which is the device this specification assumes is doing the labeling. The store's backup is the archive's real copy. A service that serves the archive read-only sends no version: the page shows the archive and the live view, editing is off, and a sentence says this service does not accept changes. Uploading an archive to a service, and choosing which archive a service holds, are out of scope.
 
@@ -131,7 +131,7 @@ The relation between image and layout is expressed as [DPT](GLOSSARY.md#calibrat
 
 Example. Two points in an N-scale layout are 1000 pixels apart in the image and 250 mm apart on the layout: 4 pixels per millimetre. Track gauge in N is `STANDARD_GAUGE/160 = 1435/160 ≈ 9 mm` (`STANDARD_GAUGE` is defined in the `.r49` library). DPT is 4 × 9 = 36.
 
-The editor warns below `@rails49/detector`'s `MIN_DPT` and never blocks. The value and the reason for it are in rails49/detector's [SPEC § Minimum DPT](https://github.com/rails49/detector/blob/main/SPEC.md#minimum-dpt).
+The editor warns below `MIN_DPT`, `@rails49/r49`'s `recommended_dpt`, and never blocks. The value and the reason for it are in rails49/detector's [SPEC § Minimum DPT](https://github.com/rails49/detector/blob/main/SPEC.md#minimum-dpt).
 
 The [fixtures](GLOSSARY.md#layout-and-archive) sit at DPT 18–19. They exercise every code path in the editor, but they are not training data. Training will use new, higher-DPT images. Do not tune model accuracy against the fixtures or treat their numbers as predictive.
 
@@ -195,7 +195,7 @@ Remaining perspective error gets a warning in the editor and nothing else:
 
 Camera [drift](GLOSSARY.md#drift) is measured against the [reference image](GLOSSARY.md#drift), the archive's `images[0]`. Nothing records the camera pose. The archive's images are the pose record, and the reference is derived from them at load time. The editor measures no drift ([ADR 0020](docs/adr/0020-only-the-live-view-measures-drift.md)), so moving a thumbnail to the front changes the reference image with nothing on screen showing it.
 
-An occupancy service corrects drift. The cloud page only detects it ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)).
+An occupancy service corrects drift ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)). The page measures none ([#456](https://github.com/rails49/occupancy/issues/456)).
 
 **On an occupancy service.**
 
@@ -207,14 +207,6 @@ An occupancy service corrects drift. The cloud page only detects it ([rails49/oc
 * A picture added on the service page, by Freeze or by the editor's camera button, goes to the service's `POST /live/align` first, and the archive stores the JPEG the service answers ([#410](https://github.com/rails49/occupancy/issues/410)). That is the frame warped into the reference image's pose, at the frame's size, with black where the frame has no pixels, so every image in the archive lines up with the sensors and tracks. With nothing to measure against, the frame comes back unchanged, and into an archive with no images it becomes the reference image. When the fit fails or its error is past the tolerance, nothing is added and a toast names the service's reason. Images already in an archive are not re-aligned.
 
 How the page does each of these: [`docs/UI.md`](docs/UI.md).
-
-**On the cloud page.** The check detects drift and does not correct it. The alignment changed nothing here.
-
-* `@occupancy/drift` compares the structure of a frame against the reference image by block-wise phase correlation, which ignores illumination, and reports one displacement in `camera.resolution` pixels.
-* The tolerance is `MAX_DRIFT_TRACK_FRACTION` in `ui/src/driftSession.ts`, a fraction of a track width. The number lives in that constant and nowhere else. It is set from a sweep of the classifier's error against camera shift and from 32 photos of a camera nobody moved: [`docs/research/drift-tolerance-basis.md`](docs/research/drift-tolerance-basis.md) ([#336](https://github.com/rails49/occupancy/issues/336), [#338](https://github.com/rails49/occupancy/issues/338)). The value is provisional until the occupancy service's own check has run ([rails49/occupancy-service#12](https://github.com/rails49/occupancy-service/issues/12)).
-* Past the tolerance the live view reports every sensor as unknown with reason `drift`, with a visible override.
-
-How well the cloud page's check *scores* is validated synthetically: the fixtures were shot on a tripod, so `tools/drift-bench` warps them. Where the tolerance *sits* rests on one rig's photos and one classifier's sweep. That is why the override exists.
 
 > Measured: within an archive the camera is static. `lighting.r49` has a track marker at (202, 591) in image-0 and (202, 592) in image-1. The three `cars *` archives carry byte-identical calibration, which may be a data-entry error. [Issue #6](https://github.com/rails49/occupancy/issues/6) closed this as not worth provisioning against, so v4 records no calibration provenance. A stale calibration failing silently is camera drift, [issue #12](https://github.com/rails49/occupancy/issues/12).
 
@@ -390,29 +382,14 @@ Provenance is per label, so it cannot express a car that was never labeled. A pr
 
 The UI authors and edits `.r49` archives, and it checks detection and classification visually and collects their statistics. **It publishes no occupancy to a controller.** Live occupancy is [rails49/occupancy-service](https://github.com/rails49/occupancy-service)'s: it publishes to rails49/control, and in its own vocabulary for [any other program](https://github.com/rails49/occupancy-service#other-programs). Where this page watches a service ([Features](#features)) it shows what that service decided, and publishes nothing of its own.
 
-The UI also runs the detector:
-
-1. On the cloud page, on a live camera stream, or on a **video file the person opens** ([#286](https://github.com/rails49/occupancy/issues/286)): the live view draws L0 boxes and reports L1 per sensor ([#85](https://github.com/rails49/occupancy/issues/85)). Testing and demo only; throughput is not critical. Built. The service page runs no model in the live view: it shows the service's L1 ([#381](https://github.com/rails49/occupancy/issues/381)).
-2. Highlight detection errors and high-loss samples (training or test set) for diagnosis. The editor's findings queue ([#439](https://github.com/rails49/occupancy/issues/439)) steps through a run's detection errors. Nothing yet reviews the training and test splits.
-
-**A recorded video runs in the live view, as an alternative to the camera** ([#286](https://github.com/rails49/occupancy/issues/286)). This is the demo for somebody deciding whether the system is worth pursuing on their own layout, with nothing but a smartphone: the camera has to be up near the ceiling, where the phone's screen cannot be reached, and the ways of driving it from a computer are blocked (iPhone Mirroring turns the camera off) or need developer settings (scrcpy). So the phone records in its own Camera app, goes up, runs a train, comes down, and the clip is opened in the live view of the cloud page. The same L0→L1 loop, drift check and drift recording run on its frames, with Play, Pause and seek over the clip. The file is read locally and never uploaded — there is no backend to upload it to. A file the browser cannot play is refused with a message naming it: iPhone video is HEVC in a `.mov` by default, which not every browser decodes. A video goes through the frame-size handling a camera stream does, which is the frame's own decoded size: `detect` answers in `camera.resolution` with the DPT in those pixels, and the drift check reads the pixels as they came. Choosing the source is the live view's, not an archive setting: nothing about the clip is stored.
-
-#### Live-view runtime contract
-
-The detector's measured cost is in rails49/detector's [SPEC § Inference cost](https://github.com/rails49/detector/blob/main/SPEC.md#inference-cost). What the live view takes from it:
-
-* Plan the frame loop against the slowest device measured, not the phone.
-* Create the ORT session once at view mount, never per frame. The loading state must last several seconds.
-* Threading needs cross-origin isolation, so everything the app fetches comes from origin ([ADR 0006](docs/adr/0006-the-onnx-runtime-ships-from-origin.md)).
-
-The remaining speed-up is [change-detection frame gating](#secondary-uses-of-change-detection).
+The UI runs no model and measures no drift ([#456](https://github.com/rails49/occupancy/issues/456)). The live view draws the service's L0 boxes and L1 per sensor. The editor's findings queue ([#439](https://github.com/rails49/occupancy/issues/439)) highlights detection and classification errors from a run's findings files. Nothing yet reviews the training and test splits.
 
 ### Secondary uses of change detection
 
 Change detection is used where a wrong answer costs a warning or a wasted frame:
 
-1. Camera-drift detection. Built ([map #89](https://github.com/rails49/occupancy/issues/89)); see [Image Alignment](#image-alignment). It uses block-wise phase correlation rather than frame differencing. On `tools/drift-bench` two pixel-differencing baselines reach AUC 0.915, and the structural check reaches 1.000 with every legitimate case scoring zero.
-2. Re-classification gating. In the live view, skip inference on frames where nothing changed. A false negative costs a stale frame, never a wrong occupancy report. Relevant to the [live-view runtime contract](#live-view-runtime-contract). Not scheduled; raise it as its own request. "Has the frame changed" and "has the camera moved" are different questions, so item 1 does not answer it.
+1. Camera-drift detection, in the occupancy service; see [Image Alignment](#image-alignment). It uses block-wise phase correlation rather than frame differencing.
+2. Re-classification gating. Skip inference on frames where nothing changed. A false negative costs a stale frame, never a wrong occupancy report. Not scheduled; raise it as its own request. "Has the frame changed" and "has the camera moved" are different questions, so item 1 does not answer it.
 3. Change proposes, a model decides. Change detection nominates regions and the CNN or detector decides each one. That is option 2 or 3 with a cheap front end, so it still needs DPT above the detector's [minimum](https://github.com/rails49/detector/blob/main/SPEC.md#minimum-dpt). A possible future optimisation, not specified here.
 
 > Licensing, should EX-SensorCAM code ever be reused: EX-SensorCAM is GPL-3.0, so a work combining it with code here would be GPL-3.0.
@@ -423,7 +400,7 @@ The `.r49` file also carries the layout's name, description, contact and scale, 
 
 ## Format
 
-The `.r49` format is defined in rails49/r49's [FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)). This repository reads and writes it through `@rails49/r49`, pinned in `pnpm-workspace.yaml`. The detector comes the same way, as `@rails49/detector` ([ADR 0019](docs/adr/0019-detection-and-training-move-to-rails49-detector.md)).
+The `.r49` format is defined in rails49/r49's [FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)). This repository reads and writes it through `@rails49/r49`, pinned in `pnpm-workspace.yaml`. The page runs no detector ([#456](https://github.com/rails49/occupancy/issues/456)).
 
 ## Out of Scope, and Known Gaps
 
@@ -433,7 +410,7 @@ The first list is ruled out and will not be built here. The second is in scope b
 
 | | Why |
 | :--- | :--- |
-| Drift correction on the cloud page, fiducials, re-aligning images already in an archive | An occupancy service corrects drift with an alignment ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)). The cloud page keeps its check, which detects drift and refuses past the tolerance. See [Image Alignment](#image-alignment). |
+| Fiducials, re-aligning images already in an archive | An occupancy service corrects drift with an alignment ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)). See [Image Alignment](#image-alignment). |
 | Populating car subtypes such as `stock.loco.steam` | The mechanism exists; no subtype is labeled here. Adding one is a vocabulary entry in a `@rails49/r49` release, a `detector.classes` entry and a retrain in rails49/detector, and a version bump of each package here, with no relabeling ([rails49/detector ADR 0009](https://github.com/rails49/detector/blob/main/docs/adr/0009-config-yaml-is-authored-and-classes-is-append-only.md)). |
 | Calibration provenance: authoring-image references, per-point names, content fingerprints | Settled in [issue #6](https://github.com/rails49/occupancy/issues/6). The general case is camera drift. |
 | Coupling as a class or a field | Derivable from L0 as two box endpoints coinciding. A 96 px crop cannot see the relation between two cars that defines a coupler, which is why hand-placed coupling markers never worked. |

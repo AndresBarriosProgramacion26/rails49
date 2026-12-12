@@ -2,8 +2,8 @@
 
 Web app for configuring track occupancy detection, plus a live view for real-time observation.
 
-The page runs only as an [occupancy service](../GLOSSARY.md#occupancy)'s page, and classification
-runs in the browser via ONNX Runtime. There is no backend of this package's. The service answers at
+The page runs only as an [occupancy service](../GLOSSARY.md#occupancy)'s page. It runs no model and
+measures no drift. There is no backend of this package's. The service answers at
 `/live` on the page's own origin: the live view shows that service's frames and answers ([#331],
 `liveContract.ts`, `occupancyService.ts`), and the page opens the archive that service serves and
 saves back to it ([#333], `serviceArchive.ts`). Where no service answers, the page says that it found
@@ -61,18 +61,17 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
 │   └── rr-findings-queue       ← the open findings files' current finding, the step and the check (#439, #441)
-├── rr-live-view                ← live mode; owns the L0→L1 loop, over a frame and a result source
-│   ├── rr-stats-bar            ← FPS / cars / occupied / inference / drift overlay; service delay with a service
-│   ├── rr-video-bar            ← the camera path's video-file picker and transport (#286)
-│   ├── rr-viewer               ← SAME component, video source instead of img
+├── rr-live-view                ← live mode; shows the service's frames, L0 and L1, over a frame and a result source
+│   ├── rr-stats-bar            ← the service delay overlay
+│   ├── rr-viewer               ← SAME component, the service's frame as its img
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
 │   │   ├── carMarker.ts        ← renderDetection: the L0 box, a solid outline
-│   │   ├── trackMarker.ts      ← centerlines, while Details is open in service mode
-│   │   └── calibrationMarker.ts ← calibration points, while Details is open in service mode
+│   │   ├── trackMarker.ts      ← centerlines, while Details is open
+│   │   └── calibrationMarker.ts ← calibration points, while Details is open
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
 │   ├── serviceTime.ts          ← module: a service's time in local time, for the stats bar and Details
-│   └── rr-service-details      ← service mode's Details panel: a service's fields, patches and slowest frames
+│   └── rr-service-details      ← the Details panel: a service's fields, patches and slowest frames
 ```
 
 > **The editor authors calibration points, track, sensors and cars.** v3's point-marker
@@ -194,6 +193,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#439]: https://github.com/rails49/occupancy/issues/439
 > [#440]: https://github.com/rails49/occupancy/issues/440
 > [#441]: https://github.com/rails49/occupancy/issues/441
+> [#456]: https://github.com/rails49/occupancy/issues/456
 
 ## State and data flow
 
@@ -232,17 +232,11 @@ rr-app ─────────── rr-editor-view ────────
   survives an image change and a live chain, a new session drops it, and a **reveal pans to keep what
   an undo changed on screen** — panning at the same zoom level where the changed objects fit, and
   fitting where they do not.
-* **`rr-live-view` owns:** the loop, the drift check and what it decides, the recording and the
-  frame rate. The layout's DPT is `rr-app`'s, resolved from the session's manifest and handed down
-  as `dpt` to this view ([#166]). **The frames and the answers are a source's** ([#330],
-  `liveSources.ts`): a `FrameSource` hands over a frame and a `ResultSource` answers it, which is
-  the camera and the shipped detector unless the view is given others. A source may bring its own
-  layout, and then the view draws from that and not from the archive ([#331]). It never mutates the
-  archive.
-* **Only the live view loads a model.** It goes through `detectorSession.ts`, which is the one
-  place `ort.env.wasm.wasmPaths` is set and the one place the model URL is read. The classifier is
-  in rails49/detector and nothing loads it ([#7], [#85]): L1 is a pure function of L0, so the per-sensor answer is a
-  geometric consequence of the detector's boxes and there is nothing for a second model to say.
+* **`rr-live-view` owns:** the loop. **The frames and the answers are the service's** ([#330],
+  `liveSources.ts`): a `FrameSource` hands over a frame and a `ResultSource` answers it, and the
+  occupancy service is both. The service brings its own layout, and the view draws from that and
+  not from the archive ([#331]). It never mutates the archive.
+* **Nothing loads a model.** The page computes no L0, no L1 and no drift.
 
 Lit does not observe mutations *inside* `R49Archive`. The session tells its listeners after every
 change, which is what re-renders the editor and the rail, including after a settings edit
@@ -385,8 +379,6 @@ At or below look's `TURN_HEIGHT_PX` the rail lies down as a strip along the top 
 
 Layout metadata, in a medium `look-dialog` with a single "Layout" tab: name, scale (from `VALID_SCALES`),
 camera height, description, and contact. It is also the **required-metadata gate** ([#139]).
-Below the tabs, a line links to [rails49/detector](https://github.com/rails49/detector), the source
-of the AGPL-3.0 model and runtime the site serves ([#274]).
 
 | Property | Type | Description |
 |---|---|---|
@@ -475,14 +467,12 @@ this bar's.
 
 ### `rr-viewer` ⭐ shared by both views
 
-Displays media — image or video — under an SVG marker overlay, and reports pointer gestures in
-image pixel coordinates.
+Displays an image under an SVG marker overlay, and reports pointer gestures in image pixel
+coordinates.
 
 | Property | Type | Description |
 |---|---|---|
-| `src` | `string \| null` | Image URL (editor mode) |
-| `stream` | `MediaStream \| null` | Video stream (live mode) |
-| `videoSrc` | `string \| null` | A video file to play, as an object URL (live mode, [#286]). Muted and autoplaying, with no native `controls` — the overlay takes every pointer, so the transport is the live view's. At most one of `src`, `stream` and this is ever set |
+| `src` | `string \| null` | Image URL: the image on screen in the editor, the service's frame in the live view |
 | `calibrationPoints` | `readonly ReferencePoint[]` | Crosshairs to draw. The live view passes the service's points while Details is open ([#409]), and none otherwise |
 | `sensors` | `readonly Sensor[]` | Diamonds to draw. Per **layout**, so the same list draws over every image; the live view passes the same list |
 | `sensorNames` | `boolean` | Whether sensors are drawn with their names ([#420]). A sensor `highlight` points at is named either way. Default `true`; the editor sets it while the sensor tool is chosen |
@@ -508,8 +498,7 @@ image pixel coordinates.
 `rr-pointer-dblclick` (`ViewerDoubleClickDetail`, after the pointer events of its two clicks), `rr-wheel`
 (`ViewerWheelDetail`, without `preventDefault`), `rr-media-frame`
 (`ViewerMediaFrameDetail`, once per media load) and `rr-viewport` (`ViewerViewportDetail`, whenever
-the measured viewport changes size). All ten fire in `src`, `stream` and `videoSrc` mode.
-`rr-video-pause` (no detail) fires in `videoSrc` mode when the file pauses, including at its end. They are declared in `HTMLElementEventMap`, so a listener anywhere up
+the measured viewport changes size). They are declared in `HTMLElementEventMap`, so a listener anywhere up
 the tree gets the detail typed without a cast.
 
 | Detail field | Type | Description |
@@ -528,8 +517,8 @@ by moving the SVG viewBox and transforming the media separately. The measured vi
 as `rr-viewport` because the editor needs the same number for the zoom cap and cannot measure a box
 it does not own.
 
-`ViewerMediaFrameDetail` is `{ media, frame, aspectMismatch }` — what the image or video turned out
-to be (`naturalWidth`/`videoWidth`), what the archive declares, and whether the two are different
+`ViewerMediaFrameDetail` is `{ media, frame, aspectMismatch }` — what the image turned out
+to be (`naturalWidth`/`naturalHeight`), what the archive declares, and whether the two are different
 **shapes**. Only the viewer ever learns the first number, and `camera.resolution` is one value for
 the whole archive while the images are per image, so nothing else can notice a re-cropped or
 re-encoded photo. `rr-editor-view` turns a mismatch into the `.frame-warning` bar.
@@ -551,13 +540,13 @@ browser took away.
 
 **The overlay is now the hit target** — `pointer-events` on the SVG went from `none` to `auto`. That
 makes the `touch-action: none` already on the same rule *effective*, where before touches fell
-through to the `<img>`/`<video>` underneath: pinch-zoom over the media is suppressed on touch
+through to the `<img>` underneath: pinch-zoom over the media is suppressed on touch
 devices, and dragging the photo no longer starts the browser's native image drag. Deliberate — the
 labeling surface has to own its gestures — but it is the one user-visible consequence of the change,
 and the labeling device is a phone.
 
 **It still authors nothing** — `calibrationPoints` is drawn from the manifest and never written here,
-and `detections`/`sensorStates` are computed by `@rails49/detector` and handed down. `interactive`, `activeTool`, `calibration`, and the four events that
+and `detections`/`sensorStates` are the occupancy service's, handed down. `interactive`, `activeTool`, `calibration`, and the four events that
 mutated (`rr-marker-add`, `rr-marker-move`, `rr-marker-delete`, `rr-calibration-move`) were removed
 in the v4 reduction and do not come back — v4 has neither point markers nor a draggable `{p0, p1}`
 pair. The viewer reports where the pointer is; deciding what that means is the editor's job, and the
@@ -565,12 +554,10 @@ arithmetic it needs is in `geometry.ts`. The right-click is **not** `preventDefa
 whether the native menu is suppressed depends on editor state: `rr-editor-view` suppresses every
 right-click it hears, and `rr-live-view` does not listen at all.
 
-**Methods:** `getVideoElement()` — `cameraFrameSource.ts` reads the live frame back out of the
-`<video>` this element mounted, rather than decoding the stream a second time ([#330]).
-`getImageElement()` has no caller since the live view's frame check dropped its image branch, which
+**Methods:** `getImageElement()` has no caller since the live view's frame check dropped its image branch, which
 could not run: the live view never sets `src`.
 
-**Why one component for both modes.** `<img>`/`<video>` and the SVG both **cover the container**,
+**Why one component for both modes.** `<img>` and the SVG both **cover the container**,
 and both fit their content into it by the same rule — `object-fit: contain` against
 `preserveAspectRatio="xMidYMid meet"` — over a viewBox that is the media's **own** pixel grid. Two
 boxes fitted by one rule over one box are one box, which is what makes a marker land on the pixel it
@@ -675,7 +662,7 @@ covered today.
 | `overlayFit(media, frame)` | `{ sx, sy, aspectMismatch }` — how the authored frame maps onto the media's own pixel grid, which is what the overlay's content group is scaled by. Uniform for a photograph of the frame's shape at any pixel count; the identity while nothing is loaded |
 | `OverlayFit` | `{ sx, sy, aspectMismatch }` |
 
-**Both constants are `@rails49/detector`'s**, and `ui/` reaches them only through `@rails49/detector`'s `carWidthPx`, which this re-exports. The scale ratio cancels out of the width formula —
+**Both constants are `detection.ts`'s**, and `ui/` reaches them only through its `carWidthPx`, which this re-exports. The scale ratio cancels out of the width formula —
 a car is 2.09 track-widths wide in **every** scale — so no scale lookup belongs anywhere in `ui/`,
 and no gauge arithmetic is reimplemented here.
 
@@ -1146,7 +1133,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Thumbnails are small copies** ([#252], `thumbnail.ts`): each image is decoded once into a JPEG
   `THUMBNAIL_WIDTH` (256) px wide, after every full-size URL exists, and the strip gets those URLs.
   An image that does not decode shows its full-size URL in the strip.
-* **No camera-drift readout** (ADR 0020). The live view keeps its check ([#94]).
+* **No camera-drift readout.** The page measures no drift ([#456]).
 * **Pointer input.** A **click** — `rr-pointer-down` then `rr-pointer-up` within
   `CLICK_SLOP_SCREEN_PX`, on the same `pointerId` — goes to `session.click` with the **press**
   position and the press's `imagePxPerScreenPx`. What comes back is a dialog to open
@@ -1215,7 +1202,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
     coplanar points. Below that the fit reproduces its input exactly, so a zero would claim an
     agreement nothing checked. It is what makes a mis-typed coordinate visible instead of silently
     absorbed into the scale.
-  * **Below `@rails49/detector`'s `MIN_DPT`**, the bar takes the `below-minimum` warning style and says so. It **blocks
+  * **Below `MIN_DPT`** (`detection.ts`, r49's recommended DPT), the bar takes the `below-minimum` warning style and says so. It **blocks
     nothing** — the six fixture archives sit at DPT 18–19, under the threshold of 20, and must stay
     openable and editable.
 * **Frame mismatch** (`.frame-warning`), from the viewer's `rr-media-frame`. Shown only when the
@@ -1272,9 +1259,8 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Labeling completeness** ([#36]). A `.complete-bar` sits directly above the thumbnail bar with an
   `sl-checkbox` for the image on screen, which calls `session.setComplete`; every image's flag also
   goes to `rr-thumbnail-bar` as `complete`, so the state is readable per image without selecting it.
-* **It loads no model.** Marker CRUD and the per-marker classification display went with the v4
-  reduction; the detector that replaced the classifier is the live view's alone. It passes the
-  viewer a `null` `sensorStates`, and no `detections` but the current finding's box.
+* **It loads no model.** It passes the viewer a `null` `sensorStates`, and no `detections` but the
+  current finding's box.
 * **Findings** ([#439], [#440], `findingsQueue.ts`). `rr-app` passes the open files down as
   `findingsFiles`, and keeps them when the session changes. On every update outside a drag the
   classifier findings with a label under them changed since the last update are struck (`strike`),
@@ -1499,83 +1485,41 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
 
 ### `rr-live-view`
 
-Camera stream — or a video file ([#286]) — under the two layers of the occupancy output ([#85]).
+The occupancy service's frames under the two layers of its answers ([#331]).
 
 | Property | Type |
 |---|---|
-| `archive` | `R49Archive \| null` |
-| `dpt` | `number \| null` |
 | `sources` | `LiveSources \| null` |
-
-`dpt` is the archive's DPT, which `rr-app` resolves from the session's manifest on every render, so
-a settings edit reaches this view ([#166]). It is read on the camera path; a source that brings its
-own layout brings its own DPT.
 
 **Emits:** `rr-frame-add` (`FrameAddDetail`: `{ bytes, frameId }`) when **Freeze** is pressed
 ([#334]). `rr-app` owns the session and the toasts, so it is what adds the frame; this view holds no
 session and says nothing about the outcome.
 
-An occupancy service is handed in as **both** sources at once, by `rr-app`, with `service: true`
-([#331]) — see `occupancyService.ts`. That flag, and not the absence of an `archive`, is what makes
-it **service mode**: since [#333] the archive bound may be the service's own, and measuring drift
-against it would be this page second-guessing the judgement it is only relaying.
+The occupancy service is handed in as **both** sources at once, by `rr-app` ([#331]) — see
+`occupancyService.ts`. With no `sources` the view runs nothing and shows no service bar.
 
 * **Frames come from a frame source and results from a result source** ([#330], `liveSources.ts`).
   The loop asks `FrameSource.next()` for a frame and `ResultSource.resultFor()` for that frame's L0
-  and L1; `null` sources are the camera (`cameraFrameSource.ts`, which reads the `<video>`
-  `rr-viewer` mounted) and the model in this page (`localModelResultSource.ts`). Read **on
-  connect**: a different source is a different session. The `null` the frame source gives after
-  `stop()` is what ends the loop, and the source's pacing is the loop's — one animation frame per
-  frame for the camera.
-* **A video file stands in for the camera** ([#286], `videoFileFrameSource.ts`). `rr-video-bar`
-  draws the controls beside the recorder — a **Video file…** button, and Play/Pause, a seek slider
-  and a clock once one is playing — and this view opens what the bar reports was picked. The loop,
-  the drift check, the recorder and the stats bar run on its frames as they do on the camera. A file
-  the browser cannot play is refused in a danger bar naming the file, and the bar is handed no
-  `Playback` while it is. Not offered in service mode. **Camera** goes back. How the swap works:
-  [`../docs/UI.md`](../docs/UI.md) § Frames and results come from sources.
-* **A source may hand over a picture instead of a stream, and may bring its own layout** ([#331]).
-  `SourceFrame.src` is shown through `rr-viewer`'s `src` — the source owns the object URL and
-  releases it, and nothing reads pixels back out of the viewer — and `ResultSource.layout` gives the
-  sensors, the resolution and the DPT the answers are keyed on, read **every frame** so a manifest
-  the source re-read reaches the viewer. With a layout the view takes all three from there rather
-  than from `archive`, which is why an unsaved edit in the editor cannot move what it draws.
-* **In service mode the `archive` is not a fallback for that layout** ([#353]). With no layout yet —
-  on mount before `open()` returns, and for as long as the service's manifest will not read — the
-  viewer and the Details panel get **no sensors**, DPT `null` and the default resolution, whatever
-  archive is bound; since [#333] that archive is the service's own copy and carries the editor's
-  unsaved edits. The camera path keeps the fallback: there the archive is what the model answers
-  about.
-* **A turn with `fresh: false` carried no new picture.** The last one stays on screen, the rate
-  drops to **0** rather than going stale, no drift sample is taken from it, and the answers that
-  came with it are taken as usual — which is how every sensor reads `unknown` while a source is
-  quiet instead of the last good answers freezing. `FrameResult.notice` is the reason, shown as a
-  notice and cleared by the next answer; `FrameResult.detections` absent means no L0 was published
-  at all (no boxes, no car count), where an empty list means a model looked and found none.
-* **The camera sends those turns too** ([#345]). `next()` resolves once per animation frame whether
-  or not the `<video>` can be read, so a camera with no picture to give — before the first one,
-  after frames stop, or with access refused — no longer holds the loop and leaves the rate, the
-  boxes and the sensor states at whatever the last frame set them to.
-  `localModelResultSource` answers such a turn without calling `detect`: every sensor `unknown` /
-  `no-frame`, no L0, and no inference time, so that readout keeps its last real measurement. A video file still holds the loop instead — a paused or seeking clip has a picture
-  that is simply not new.
-* **Service mode is the sources' `service: true`, not the absence of an `archive`** ([#331],
-  [#333]). It shows no drift banner,
-  recorder, alignment readout, or model and DPT notices, and no Inference row (drift in service mode
-  is [#336]). The camera path, with or without an archive, is as it was. A service's `open()`
-  failure is still shown, in its own words.
-* **Cars is not one of those distinctions** ([#362]). The row is the length of the L0 the source
-  published and absent where it published none, on **both** paths, so the camera path withholds it
-  as well — before its first inferred frame, and on any later turn that carried no frame. It read
-  `0` there between [#331] and [#362], which claimed a count nothing had taken. Inference is a
-  distinction: it is this page's own measurement and starts at `0` on the camera path.
-* **On the camera path an L0 is published only where the model looked** ([#368]). So Cars is
-  withheld on four turns, not one: no model loaded, no DPT to resample by, a `detect` that threw
-  for this frame, and a turn that carried no frame. Each already shows its own notice, and an empty
-  list beside one claimed a count nothing had taken — the view-side half of the same defect
-  [#362] fixed. A model that ran and found nothing publishes `[]`, and Cars reads `0`. The sensor
-  states on those turns are unchanged.
-* **Freeze adds the frame on screen to the archive** ([#334]). In service mode only, beside Details.
+  and L1. Read **on connect**: a different source is a different session. The `null` the frame
+  source gives after `stop()` is what ends the loop, and the source's pacing is the loop's.
+* **The source hands over a picture and brings its own layout** ([#331]). `SourceFrame.src` is shown
+  through `rr-viewer`'s `src` — the source owns the object URL and releases it, and nothing reads
+  pixels back out of the viewer — and `ResultSource.layout` gives the sensors, the resolution, the
+  DPT, the tracks and the calibration points the answers are keyed on, read **every frame** so a
+  manifest the source re-read reaches the viewer. An unsaved edit in the editor cannot move what it
+  draws.
+* **Nothing stands in for a layout the source has not got** ([#353]). On mount before `open()`
+  returns, and for as long as the service's manifest will not read, the viewer and the Details
+  panel get **no sensors**, DPT `null` and the default resolution.
+* **A turn with `fresh: false` carried no new picture.** The last one stays on screen, and the
+  answers that came with it are taken as usual — which is how every sensor reads `unknown` while a
+  source is quiet instead of the last good answers freezing. `FrameResult.notice` is the reason,
+  shown as a notice and cleared by the next answer; `FrameResult.detections` absent means no L0 was
+  published at all (no boxes), where an empty list means a model looked and found none.
+* **It shows the service's judgement.** No drift banner, recorder, alignment readout, model or DPT
+  notices: the service's drift state arrives with each answer and its alignment places the overlay
+  ([#409]). A service's `open()` failure is shown, in its own words.
+* **Freeze adds the frame on screen to the archive** ([#334]), beside Details.
   A press reads `FrameSource.shownFrame` as of **the turn that last put a picture up**, not whatever
   the source holds now — between the source taking a newer frame and this view drawing it the source
   is ahead of the screen, and the read sits beside `_src` rather than beside the answers so a frame
@@ -1584,10 +1528,9 @@ against it would be this page second-guessing the judgement it is only relaying.
   the loop is untouched: freezing a frame is taking a copy of it. The button is **disabled while the
   current answer carried no frame**: before the first one, on a `json`-only answer, and on a failed
   request. The last picture is still up in all three and it is out of date, so adding it would
-  record a moment the service has just said it cannot see. Nothing here judges or records the add,
-  and the camera path has no Freeze — the editor's camera button is that path, and on a service
-  page it adds the service's next frame ([#381]).
-* **Reset and the detector interval** (rails49/occupancy-service#188). In service mode **Reset**
+  record a moment the service has just said it cannot see. Nothing here judges or records the add.
+  The editor's camera button adds the service's next frame ([#381]).
+* **Reset and the detector interval** (rails49/occupancy-service#188). **Reset**
   follows Freeze and sends `POST /live/delays/reset`, which starts a new period of service delays.
   Beside it a **Detector every … s** field shows `detector.every_s` from the last answer, and is
   absent unless `detector` is `ok` with `every_s`. Enter, or leaving the field, sends
@@ -1595,54 +1538,18 @@ against it would be this page second-guessing the judgement it is only relaying.
   and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
   refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
   status, until the next write, and a refused interval puts the one in use back in the field.
-* **Details** ([#332]): in service mode a Details button stands where the recorder does in local
-  mode. It is closed each time the view opens. While it is open, `rr-service-details` sits below the
-  viewer with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as
-  centerlines and its calibration points ([#409]), and the result source is told
-  `setPatches(true)`; closing it sends `setPatches(false)`.
+* **Details** ([#332]): the first button of the service bar. It is closed each time the view opens.
+  While it is open, `rr-service-details` sits below the viewer with the last answer's
+  `FrameResult.details`, the viewer draws the layout's tracks as centerlines and its calibration
+  points ([#409]), and the result source is told `setPatches(true)`; closing it sends
+  `setPatches(false)`.
 * **A divider sets the panel's height** ([#398]): while the panel shows, a `look-gap` sits between
   the viewer and the panel. A drag sets the panel's height through `detailsHeight.ts`, which holds
   it to its limits and keeps it in the browser. The view hands it to its stylesheet as
   `--details-height`. Until the first drag the panel is as tall as its content, up to 40% of the
   view.
-* **This is the occupancy contract, not a demo.** The detector runs **once per frame** — not once per
-  sensor — and every sensor is derived from its output by pure geometry, which is `../SPEC.md`
-  § Occupancy Output: L1 is a function of L0 and never calls a second model, so it cannot contradict
-  the boxes drawn beside it and costs the same for three sensors or three hundred. What stood here
-  before (the CNN at each sensor point, emitting marker glyphs) was § Testing and Demo, and it is
-  gone.
-* `detect` is asked to answer in **`camera.resolution`**, the frame sensors and labels are authored
-  in — by `localModelResultSource.ts`, which is the only thing in the live path that reads the
-  manifest per frame. It also gives `detect` the layout's DPT in the capture's own pixels. The
-  resample and the tiles stay inside `@rails49/detector`; nothing here scales a coordinate.
-* **The loop runs whether or not a model loaded.** `occupancy()` is total, and with `detections:
-  null` it answers every sensor `unknown` / `no-model` — a state SPEC names and the user needs to
-  see. Suppressing the loop would leave the previous frame's answers on screen instead.
-* Three banners, and each says what it costs: **no model** (every sensor `unknown`, with the command
-  that builds one), **no calibration** (every sensor `unknown` and no cars detected, because
-  `detect` needs the DPT), and **drift** (below). The calibration one is resolved when the archive arrives
-  rather than in the loop, so a session where no frame ever runs still shows it.
-* **Refuses to classify on camera drift, with an override** ([#94]). A drift check built from the
-  archive's **reference image**, `images[0]` ([#118], `driftSession.ts`), is sampled every `DRIFT_SAMPLE_INTERVAL_MS` (3 s) rather
-  than per frame, and a measurement past `maxDriftPx(dpt)` withholds **L1 only**: every sensor
-  reads `unknown` / `drift`, while the detector keeps running and the L0 boxes keep being drawn. The
-  boxes are true of the frame they were computed in; what a moved camera invalidates is their mapping
-  onto sensors authored in the archive's frame — so diamonds off the track beside correct boxes is the
-  statement of *why*. The banner carries the displacement in pixels and in track widths, the archive's
-  reference image, and a **"classify anyway"** button; overridden, it keeps saying so. The override is per-session and does
-  not survive a remount. Sampling continues while refusing, since putting the camera back is the fix.
-  An archive with no images, or a check that fails to build, reports **"not being checked"** — never
-  silence, which would read as "no drift found".
-* **"Record drift"** ([#217], `driftRecording.ts`) appends one row per drift sample while on, and
-  turning it off downloads them as `drift-YYYYMMDD-HHMMSS.csv`: `time` (ISO 8601), `px`,
-  `tolerance_px`, `dpt`, `past`, `overridden`, `stream_width`, `stream_height` (the frame source's
-  `settings`, which is the camera track's `getSettings()`). The verdict cells are empty on an
-  uncalibrated layout. Recording continues while refusing. Leaving the live view mid-recording
-  downloads the rows recorded so far.
-* Stops the frame source and closes the result source on disconnect — which releases the detector
-  session and the camera tracks, or aborts a service's request in flight and closes its event
-  stream — and the drift check is dropped with it, which is also what keeps an in-flight sample from
-  writing into a detached view.
+* Stops the frame source and closes the result source on disconnect, which aborts the service's
+  request in flight and closes its event stream.
 
 ---
 
@@ -1671,71 +1578,11 @@ typed into a field or inside an open dialog is declined.
 
 ### `rr-stats-bar`
 
-Overlay showing live detection stats: the two layers, what one inference cost, and how well the
-camera still lines up with the archive. With a service it shows only the service delay.
+Overlay showing the occupancy service's delay (rails49/occupancy-service#188).
 
 | Property | Type | Description |
 |---|---|---|
-| `service` | `boolean` | The frames come from an occupancy service. The bar then shows only the rows from `delays`, and none of the properties below |
 | `delays` | `LiveDelays \| null` | The service's `delays`: three rows, the service delay max, its median / mean, and Since, the local time of `since`. `null` where the service sent none, and the bar then shows no row and is hidden |
-| `fps` | `number` | Frames per second |
-| `cars` | `number \| null` | **L0**: detections above the confidence threshold in this frame. `null` where no L0 was published at all, and the row is then not rendered |
-| `occupied` | `number` | **L1**: how many sensors read `occupied` |
-| `inference` | `number \| null` | Milliseconds in `detect` — preprocessing, session, decode. Not the whole frame: L1 is pure geometry, and folding it in would attribute the render to the model. `null` where this page ran no model, and the row is then not rendered |
-| `alignment` | `number \| null` | Estimated camera misalignment in `camera.resolution` pixels, or `null` before the first sample |
-| `alignmentTolerance` | `number \| null` | What that is judged against — `maxDriftPx(dpt)`. `null` when no DPT resolves, and the row is then not rendered at all |
-
-Both counts are shown because the pair is the readout: cars with no occupied sensor is either an
-empty siding or a sensor in the wrong place, and one number cannot say which.
-
-**`cars` and `inference` are absent, not zero, when nobody measured them** ([#331]). A turn with
-no L0 has no car count, and a row reading `0` would claim a frame was inferred and held no cars —
-the same confident-looking miss `clear` refuses to make. An empty detection list is a different fact
-and still reads `0`.
-
-**With a service the bar shows only the service delay** (rails49/occupancy-service#188): the max
-first, then the median / mean, then Since, from `delays`, as occupancy-service's `LIVE.md` states
-it. Each row is absent when `delays` is, and the bar then shows nothing and hides itself.
-
-**The alignment row is an instrument, and that is why it is here rather than in a banner.** The live
-view's refusal banner is an *event*; alignment is a continuous measurement, and someone aiming a camera
-needs to watch it move — a number that only appeared once it was already too large would leave them
-adjusting a mount blind, and "how much margin is left" is exactly what the banner cannot say. It shows
-measurement against tolerance rather than a red/green dot, because the ratio is what is being judged.
-`null` renders as `—`, never `0.0`: "not measured yet" and "measured, and the camera has not moved" are
-different facts, and this is the one readout where a zero is a claim. Past the tolerance the row turns
-amber, not red — the refusal banner is already red and carries the button that acts on it.
-
----
-
-### `rr-video-bar`
-
-The live view's video transport ([#286], split out in [#359]): which file to run on, and the
-controls for the one that is playing.
-
-| Property | Type | Description |
-|---|---|---|
-| `playback` | `Playback \| null` | The transport of the file playing, acted on directly by Play/Pause and the slider. `null` for a feed of the present and for a file the source refused, and then only the picker shows |
-| `name` | `string \| null` | The open file's name, shown beside the picker. `null` on the camera, which is also what withholds **Camera** |
-
-**Emits:** `rr-video-pick` (`File`) when a file is chosen, and `rr-camera-use` (no detail) for
-**Camera**. Both are declared in `HTMLElementEventMap`. `rr-live-view` acts on them: swapping the
-frame source is the view's job, and the bar knows nothing about frame sources.
-
-* It sits under `rr-live-view`, where `_renderVideoBar` puts it — below the recorder, above the
-  viewer, on the camera path only.
-* **`playback` is declared `hasChanged: () => true`.** The view hands over the *same* object every
-  frame, because every reading on it is a getter over a `<video>` that is moving; Lit's default
-  identity check would render the bar once, when the file was opened, and leave the clock and the
-  slider there while the picture ran on.
-* The file input is hidden and the **Video file…** button clicks it, so the control reads like
-  Record drift beside it. The input is cleared on each pick, which is how the same clip is watched a
-  second time.
-* `m:ss / m:ss`, and a disabled slider where the length is `0` — `Playback.duration` answers `0`
-  both before the metadata arrives and for a file with no end, and neither may reach the screen as
-  `NaN:NaN`.
-* It owns no state. A press re-renders it (`requestUpdate`), because a paused file hands over no
-  frames and nothing else would.
 
 ---
 
@@ -1903,7 +1750,7 @@ good — which a non-200 answer does, and `EventSource` does not retry — is re
 seconds.
 
 **It loads no detector and measures no drift.** The service publishes states this page cannot
-withhold, and drift in service mode is [#336].
+withhold.
 
 **Details** ([#332]). `setPatches(on)` asks for `patches=1` from the next request on. Each result
 carries `details`, the answer's optional fields with each patch as an object URL, and a failed
@@ -1986,7 +1833,7 @@ The one colour a work pane may state outright ([#151]).
 
 The panes follow the theme and `tests/theme.test.ts` asserts that no pane module carries a hex
 literal at all; this is the black that survives it, and it is a token so a reader can tell a
-considered black from one that was never converted. It sits **behind a photograph or a video
+considered black from one that was never converted. It sits **behind a photograph or a
 frame**, and black is what a photograph is matted against under either preference.
 
 `rr-viewer` is the one component that test does not scan, for the same reason: the matte behind the

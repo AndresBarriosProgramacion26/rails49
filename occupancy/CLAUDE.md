@@ -15,8 +15,7 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 - Commands: `README.md`.
 - How the stages fit together, models, the page: `docs/SYSTEM.md`.
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`. Requirements: `SPEC.md`.
-- Before touching `lib/`, read `lib/CLAUDE.md`. Before touching `ui/`, read
-  `ui/CLAUDE.md`.
+- Before touching `ui/`, read `ui/CLAUDE.md`.
 
 ## Traps
 
@@ -29,17 +28,11 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   migration.
 - The `.r49` format is `@rails49/r49`'s
   (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)),
-  and the detector is `@rails49/detector` (ADR 0019), each pinned once in
-  `pnpm-workspace.yaml`'s catalog. A change to either is a release in its
-  repository, then a bump PR here
+  pinned once in `pnpm-workspace.yaml`'s catalog. A change to it is a release
+  there, then a bump PR here
   ([PINS.md](https://github.com/rails49/.github/blob/main/docs/PINS.md)).
-  Where the model comes from: `docs/SYSTEM.md` § The model.
-- Everything the app fetches comes from origin (ADR 0006). Import
-  `onnxruntime-web/wasm`, never the package root.
-- The model's files are named by their pins in `ui/modelCopy.ts`, in the shape
-  rails49/.github `docs/MODELS.md` gives; Renovate moves them. The build
-  downloads and checks each pinned file, and `ui/modelAssets.ts` gives the
-  browser its URL. No other UI file names them (`ui/tests/modelAssets.test.ts`).
+- The page runs no model and measures no drift. The live view shows what the
+  occupancy service gives.
 
 ## Agent skills
 

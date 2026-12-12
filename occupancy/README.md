@@ -24,7 +24,6 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Typecheck all packages | `pnpm typecheck` |
 | Lint `ui/src` (`eslint.config.mjs`) | `pnpm lint` |
 | All TS tests | `pnpm test` |
-| Tests for one package | `pnpm --filter @occupancy/drift test` |
 | A single test file | `pnpm --filter @occupancy/ui test tests/carMarker.test.ts` |
 | Watch mode (ui) | `pnpm --filter @occupancy/ui test:watch` |
 | The chrome check alone | `ui/node_modules/.bin/look-check ui/src ui/index.html` |
@@ -32,25 +31,22 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Serve the built page with a stand-in occupancy service | `node bin/live-stub.mjs` (see below) |
 | Build the UI | `pnpm build` |
 | Propose cars with Claude on the images not labeled complete | `bin/propose-cars.py [<service base URL>]` (see below) |
-| Run the gate against an unreleased detector | `bin/with-detector.sh` (needs a [rails49/detector](https://github.com/rails49/detector/blob/main/README.md) checkout at `../detector`; puts the pinned version back on exit) |
-| Run the UI against an unpublished model | Serve the exported files (`python3 -m http.server 8000`), point the pins in `ui/modelCopy.ts` at them (`http://localhost:8000/detector_int8.ort#sha256=<sha256>`), then `pnpm build` and `pnpm --filter @occupancy/ui preview`. The gate refuses such a pin. |
-| Score the drift check on the fixtures | `pnpm --filter @occupancy/drift-bench bench` (needs `rails49/r49` cloned at `../r49`; about 10 minutes) |
 
-The dev server serves HTTPS with a self-signed certificate, because `getUserMedia` needs a secure context; a phone on the LAN needs the HTTPS URL. It also sets the COOP/COEP headers that ONNX Runtime's threaded WASM needs.
+The dev server serves HTTPS with a self-signed certificate, because `getUserMedia` needs a secure context; a phone on the LAN needs the HTTPS URL.
 
 ## 🛰 Checking the live view against a service
 
 The page looks for an [occupancy service](GLOSSARY.md#occupancy) at `/live` on its own origin when
 it loads ([#331](https://github.com/rails49/occupancy/issues/331)). Where it finds one, pressing
-Live shows that service's frames, its sensor states, its L0 where it sends any, and the rate the
-page is getting — no camera, no model loaded here, and no drift check. The page only shows what the
-service decided; the detection that runs the railroad happens in the service. Where it finds none,
-the page says that it found no occupancy service and offers nothing else.
+Live shows that service's frames, its sensor states, its L0 where it sends any, and its drift
+state. The page loads no model and measures no drift: it only shows what the service decided; the
+detection that runs the railroad happens in the service. Where it finds none, the page says that it
+found no occupancy service and offers nothing else.
 
 `bin/live-stub.mjs` is a stand-in for checking that by hand. It is **not** the service — that is
 [rails49/occupancy-service](https://github.com/rails49/occupancy-service), whose `LIVE.md` is the
 contract — but it answers the same three paths with a real JPEG and a car moving along a length of
-track, which is enough to see frames, states, boxes and a frame rate on a device. It also sends
+track, which is enough to see frames, states and boxes on a device. It also sends
 every optional field of `LIVE.md`, with a PNG patch per sensor but one, for the Details panel
 ([#332](https://github.com/rails49/occupancy/issues/332)), and with `--archive <dir>` it serves and
 **accepts writes into** that folder, which is what the editor opens and saves
@@ -64,10 +60,10 @@ node bin/live-stub.mjs                # port 8080, bound on every interface
 ```
 
 Then open `http://<this machine's IP>:8080/` on the phone or tablet and press Live. Plain HTTP is
-enough: service mode uses no camera, so it needs no secure context. Flags worth knowing:
+enough: the page uses no camera here, so it needs no secure context. Flags worth knowing:
 `--port`, `--fps`, `--no-frames` (the service saying it has no frame: the last picture should stay
-under "No picture from the camera", every sensor should read `unknown` with the reason, and the rate
-should drop to 0, and Details should keep the camera line, read `lost`), `--churn` (drops the event-stream clients every 20 s, as the real service does
+under "No picture from the camera", every sensor should read `unknown` with the reason, and Details
+should keep the camera line, read `lost`), `--churn` (drops the event-stream clients every 20 s, as the real service does
 after a save, so the page re-reads the manifest) and `--archive <dir>` (below).
 
 ### Checking the archive on a service
@@ -98,27 +94,6 @@ still on screen is out of date.
 ```sh
 uvx --from git+https://github.com/rails49/occupancy-service live-check http://localhost:8080/live
 ```
-
-## 🎥 A demo from a recorded video
-
-Press Live, then **Video file…**, and the live view runs on a clip instead of this
-device's camera ([#286](https://github.com/rails49/occupancy/issues/286)). It is the
-demo for a layout you have not instrumented; why: `SPEC.md` § Testing and Demo.
-
-1. Record in the phone's own Camera app, put the phone up high, run a train, take it
-   down.
-2. Open an archive of the layout — the sensors, the calibration and the reference
-   image are what the view answers against.
-3. Live → **Video file…** → the clip. Play, Pause and the slider move it; **Camera**
-   goes back to this device.
-
-The same loop runs on its frames: the detector per frame, L1 per sensor, the drift
-check against the archive's reference image, and Record drift. The file is read
-locally and goes nowhere — there is no backend to send it to.
-
-An iPhone records HEVC in a `.mov` by default, which not every browser plays; a
-browser that cannot play it refuses the file and says so. To record H.264 instead,
-set Settings → Camera → Formats to Most Compatible before recording.
 
 ## 📷 Capture
 
@@ -197,9 +172,7 @@ See [SPEC.md](SPEC.md) for what the system is meant to do and why — the requir
 the `.r49` format, and the reasoning behind the design. Much of it is the target rather
 than a description of what ships today.
 
-See [docs/SYSTEM.md](docs/SYSTEM.md) for how the stages fit together, and
-[lib/CLAUDE.md](lib/CLAUDE.md) for the interface convention the shared
-TypeScript libraries follow. The detector, its training and the training data
+See [docs/SYSTEM.md](docs/SYSTEM.md) for how the stages fit together. The detector, its training and the training data
 are in [rails49/detector](https://github.com/rails49/detector).
 
 Pull requests are welcome. By contributing you agree that your contributions
@@ -209,10 +182,4 @@ rest of the project. There is no CLA.
 ## 📄 License
 
 The code in this repository is MIT. See [LICENSE](LICENSE).
-
-The deployed site also serves `@rails49/detector`, its model weights and
-browser runtime, under AGPL-3.0. Their source is
-[rails49/detector](https://github.com/rails49/detector). The license text and
-the model tag URL are in `models/` beside the model. Why only that part is
-AGPL: [rails49/detector ADR 0015](https://github.com/rails49/detector/blob/main/docs/adr/0015-only-the-yolo-detector-is-agpl.md).
 
