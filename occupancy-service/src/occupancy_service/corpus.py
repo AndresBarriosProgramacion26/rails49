@@ -43,7 +43,7 @@ class Checked:
 
 @dataclass(frozen=True)
 class ArchiveStatistics:
-    """What the editor's statistics table needs of an archive of the copy: its path under
+    """An archive of the copy with its statistics: its path under
     ``archives/``, the DPT ``rails49-r49`` fits for its calibration, or None where the calibration
     gives none, the SHA-256 of its reference image, or None with no such file, and the checked
     points of its images in order of path."""
@@ -124,8 +124,7 @@ class Corpus:
         return found
 
     def statistics(self) -> list[ArchiveStatistics]:
-        """Every archive under ``archives/``, in order of path, with what the statistics table
-        needs of it."""
+        """Every archive under ``archives/``, in order of path, with its statistics."""
         found = []
         root = self.folder / _ARCHIVES
         for manifest_file in sorted(root.glob(f"*/*.r49/{MANIFEST}")):
@@ -247,7 +246,7 @@ class Corpus:
 
 
 def _git(*args: str, strip: bool = True) -> str:
-    # A remote that asks for a password fails, as nobody is there to answer.
+    # A remote that asks for a password fails.
     done = subprocess.run(
         ["git", *args],
         capture_output=True,
