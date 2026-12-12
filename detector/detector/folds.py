@@ -107,7 +107,8 @@ def main() -> None:
     args = parser.parse_args()
 
     tiles = json.loads((args.data / "tiles.json").read_text())
-    manifests, _ = read_corpus(Path(tiles["archives"]))
+    archives, _ = read_corpus(Path(tiles["archives"]))
+    manifests = [archive.manifest for archive in archives]
     train_folds(args.run, args.data, manifests, detector_config())
     print(f"🔎 {args.run / FILENAME}")
 

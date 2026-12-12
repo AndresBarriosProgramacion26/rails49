@@ -14,7 +14,8 @@ import yaml
 
 @dataclass(frozen=True)
 class Split:
-    """Each list holds `<archive id>/<filename>` entries in sorted order."""
+    """Each list holds `<archive id>/<path>` entries in sorted order, an image
+    named by its path in its archive."""
 
     train: list[str]
     validation: list[str]
@@ -26,23 +27,26 @@ FOLDS = 3
 
 
 def split_corpus(
-    manifests: Sequence[r49.Manifest], held_out: Iterable[str], val_fraction: float
+    archives: Sequence[r49.R49Archive], held_out: Iterable[str], val_fraction: float
 ) -> Split:
-    """The split of the labeled-complete images of `manifests`, by the data rule
-    in rails49/.github `docs/MODELS.md`.
+    """The split of the labeled-complete images of `archives`, by the data rule
+    in rails49/.github `docs/MODELS.md`. An image with no label file is not
+    labeled complete, so a reference image that a second archive shares
+    without its label file is split once.
 
     Held out: the entries of `held_out` that name a labeled-complete image.
     Validation: whole placements, taken in order of a hash of their first
     image until they hold `val_fraction` of the images not held out. Train:
     the rest. Folds: the placements not held out, taken by the archive id and
-    then the filename of their first image, and dealt to the folds in turn.
+    then the path of their first image, and dealt to the folds in turn.
     """
     fitted = []
-    for manifest in manifests:
+    for archive in archives:
+        manifest = archive.manifest
         dpt = r49.calibration_fit(manifest).dpt
         if dpt is None:
             raise ValueError(f"archive {manifest.id} has no DPT")
-        fitted.append((manifest.id, manifest, dpt))
+        fitted.append((manifest.id, manifest, archive.images, dpt))
 
     members: dict[int, list[tuple[str, str]]] = {}
     for image, placement in r49.placements(fitted).items():
@@ -85,17 +89,17 @@ def _hash(entry: str) -> str:
     return hashlib.md5(entry.encode()).hexdigest()
 
 
-def read_corpus(archives: Path) -> tuple[list[r49.Manifest], list[str]]:
-    """The manifest of every `.r49` under `archives`, a zip file or a folder,
-    and the entries of its `held-out.txt`."""
+def read_corpus(archives: Path) -> tuple[list[r49.R49Archive], list[str]]:
+    """Every `.r49` folder under `archives`, read through `rails49-r49`, and
+    the entries of its `held-out.txt`."""
     listed = archives / "held-out.txt"
     if not listed.exists():
         raise SystemExit(
             f"{listed} does not exist. A corpus names its held-out images there,"
-            " one <archive id>/<filename> per line."
+            " one <archive id>/<path> per line."
         )
-    manifests = [r49.load(path).manifest for path in sorted(archives.rglob("*.r49"))]
-    return manifests, listed.read_text(encoding="utf-8").splitlines()
+    loaded = [r49.load(path) for path in sorted(archives.rglob("*.r49"))]
+    return loaded, listed.read_text(encoding="utf-8").splitlines()
 
 
 def write_split(split: Split, data: Path, run: Path, names: Sequence[str]) -> None:

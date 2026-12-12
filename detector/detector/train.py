@@ -141,8 +141,9 @@ def main() -> None:
         else "⚠️  The dataset records no r49 commit: it was exported with --in."
     )
 
-    manifests, held_out = read_corpus(Path(json.loads(tiles.read_text())["archives"]))
-    split = split_corpus(manifests, held_out, float(config["val_split"]))
+    archives, held_out = read_corpus(Path(json.loads(tiles.read_text())["archives"]))
+    manifests = [archive.manifest for archive in archives]
+    split = split_corpus(archives, held_out, float(config["val_split"]))
     write_split(split, args.data, run, config["classes"])
     print(
         f"🗂  {len(split.train)} train, {len(split.validation)} validation, "

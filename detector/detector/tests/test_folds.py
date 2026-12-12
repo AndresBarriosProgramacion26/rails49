@@ -82,10 +82,7 @@ def manifest() -> r49.Manifest:
                 "id": "a",
                 "layout": {"scale": "N"},
                 "camera": {"resolution": {"width": 400, "height": 200}},
-                "images": [
-                    {"filename": name, "labeled_complete": True, "labels": []}
-                    for name in NAMES
-                ],
+                "reference": NAMES[0],
             }
         ).encode()
     )

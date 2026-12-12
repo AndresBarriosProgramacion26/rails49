@@ -91,7 +91,7 @@ def predict_images(
     main_model: bool,
 ) -> list[dict[str, Any]]:
     """The predictions file's entry for each image `entries` names, as
-    `<archive id>/<filename>`, from `model` at full precision on the image's
+    `<archive id>/<path>`, from `model` at full precision on the image's
     tiles in the dataset `data`."""
     tiles = json.loads((data / "tiles.json").read_text())
     frames = {f"{f['archive']}/{f['filename']}": f for f in tiles["frames"]}

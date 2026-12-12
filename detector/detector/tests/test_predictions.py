@@ -69,8 +69,8 @@ def test_image_boxes_names_the_long_side_length_and_drops_boxes_below_the_floor(
     assert box["angle"] == pytest.approx(math.pi / 2)
 
 
-def manifest(id: str, filenames: list[str]) -> r49.Manifest:
-    """An archive of 400x200 images with no labels."""
+def manifest(id: str) -> r49.Manifest:
+    """The manifest of an archive of 400x200 images."""
     return r49.parse_manifest(
         json.dumps(
             {
@@ -78,10 +78,7 @@ def manifest(id: str, filenames: list[str]) -> r49.Manifest:
                 "id": id,
                 "layout": {"scale": "N"},
                 "camera": {"resolution": {"width": 400, "height": 200}},
-                "images": [
-                    {"filename": name, "labeled_complete": True, "labels": []}
-                    for name in filenames
-                ],
+                "reference": "ref.jpg",
             }
         ).encode()
     )
@@ -123,9 +120,9 @@ def held_out_run(tmp_path: Path) -> tuple[Path, Path, list[r49.Manifest]]:
             "tiles": [{"stem": f"{stem}__0_0", "x": 0, "y": 0}],
         }
         for name, stem in [
-            ("IMG_1.jpg", "a__1"),
-            ("IMG_2.jpg", "a__2"),
-            ("IMG_3.jpg", "a__3"),
+            ("images/IMG_1.jpg", "a__1"),
+            ("images/IMG_2.jpg", "a__2"),
+            ("images/IMG_3.jpg", "a__3"),
         ]
     ]
     (data / "tiles.json").write_text(
@@ -137,20 +134,22 @@ def held_out_run(tmp_path: Path) -> tuple[Path, Path, list[r49.Manifest]]:
     (run / "split.json").write_text(
         json.dumps(
             {
-                "train": ["a/IMG_3.jpg"],
+                "train": ["a/images/IMG_3.jpg"],
                 "validation": [],
-                "held_out": ["a/IMG_1.jpg", "a/IMG_2.jpg"],
-                "folds": [["a/IMG_3.jpg"], [], []],
+                "held_out": ["a/images/IMG_1.jpg", "a/images/IMG_2.jpg"],
+                "folds": [["a/images/IMG_3.jpg"], [], []],
             }
         )
     )
-    return data, run, [manifest("a", ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"])]
+    return data, run, [manifest("a")]
 
 
 CONFIG = {"confidence_threshold": 0.25, "nms_iou": NMS_IOU, "classes": ["stock"]}
 
 
-def test_write_held_out_writes_the_held_out_images_boxes_in_image_pixels(tmp_path):
+def test_write_held_out_names_each_image_by_its_path_and_gives_boxes_in_image_pixels(
+    tmp_path,
+):
     data, run, manifests = held_out_run(tmp_path)
     model = Model(
         {"a__1__0_0": [(50, 20, 40, 10, 0, 0.9)], "a__3__0_0": [(1, 1, 4, 2, 0, 0.9)]}
@@ -164,8 +163,8 @@ def test_write_held_out_writes_the_held_out_images_boxes_in_image_pixels(tmp_pat
     assert written["confidence_threshold"] == 0.25
     assert written["confidence_floor"] == CONFIDENCE_FLOOR
     assert [(i["archive"], i["image"], i["main_model"]) for i in written["images"]] == [
-        ("a", "IMG_1.jpg", True),
-        ("a", "IMG_2.jpg", True),
+        ("a", "images/IMG_1.jpg", True),
+        ("a", "images/IMG_2.jpg", True),
     ]
     [box] = written["images"][0]["boxes"]
     assert (box["cx"], box["cy"], box["length"], box["width"]) == (

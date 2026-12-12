@@ -1,4 +1,4 @@
-"""Run a trained detector on every image of an .r49 archive and draw what it finds.
+"""Run a trained detector on every image of an .r49 folder and draw what it finds.
 
 For a new capture before it is labeled: no labels are read and nothing is
 scored. Each image is tiled as `export:yolo` tiles it at native DPT, each tile
@@ -20,13 +20,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
 import cv2
 import numpy as np
+import r49
 import torch
 import yaml
 from ultralytics import YOLO
@@ -90,10 +90,9 @@ def main() -> None:
     model = YOLO(args.weights)
     args.out.mkdir(parents=True, exist_ok=True)
 
-    archive = zipfile.ZipFile(args.archive)
-    manifest = json.loads(archive.read("manifest.json"))
-    for entry in manifest["images"]:
-        data = np.frombuffer(archive.read(entry["filename"]), np.uint8)
+    archive = r49.load(args.archive)
+    for entry in archive.images:
+        data = np.frombuffer(cast(bytes, archive.image(entry.filename)), np.uint8)
         image = cv2.imdecode(data, cv2.IMREAD_COLOR)
         xywhr, conf, _ = frame_detections(
             model,
@@ -107,7 +106,7 @@ def main() -> None:
         scores = conf[keep].tolist()
         for box, score in zip(corners.round().int().numpy(), scores):
             draw_box(image, box, score, SURE if score >= threshold else UNSURE)
-        stem = Path(entry["filename"]).stem
+        stem = Path(entry.filename).stem
         cv2.imwrite(
             str(args.out / f"{stem}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 90]
         )

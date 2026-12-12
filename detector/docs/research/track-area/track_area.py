@@ -9,14 +9,13 @@ widths. The band area is reported in m^2 and as a fraction of the layout, and th
 Usage, from detector/:  uv run python <this file> <out dir>
 """
 
-import json
 import math
 import sys
-import zipfile
 from pathlib import Path
 
 import cv2
 import numpy as np
+import r49
 
 DATA = Path.home() / "rails49/data"
 ARCHIVES = ["ceiling-2026-10-28", "ceiling-2026-10-29"]
@@ -32,10 +31,10 @@ DPTS = [20, 33]
 OUT = Path(sys.argv[1])
 
 
-def homography(manifest) -> np.ndarray:
-    pts = manifest["layout"]["calibration"]["points"]
-    src = np.float32([[p["px"]["x"], p["px"]["y"]] for p in pts])
-    dst = np.float32([[p["world"]["x"], p["world"]["y"]] for p in pts])
+def homography(manifest: r49.Manifest) -> np.ndarray:
+    pts = manifest.layout.calibration.points
+    src = np.float32([[p.px.x, p.px.y] for p in pts])
+    dst = np.float32([[p.world.x, p.world.y] for p in pts])
     return cv2.getPerspectiveTransform(src, dst)
 
 
@@ -54,16 +53,16 @@ def native_dpt(h: np.ndarray, manifest) -> float:
 
 spans = []  # (archive, image, p0 mm, p1 mm)
 for name in ARCHIVES:
-    z = zipfile.ZipFile(DATA / name / f"{name}.r49")
-    manifest = json.loads(z.read("manifest.json"))
+    archive = r49.load(DATA / name / f"{name}.r49")
+    manifest = archive.manifest
     h = homography(manifest)
     print(f"{name}: native DPT {native_dpt(h, manifest):.1f}, "
-          f"{sum(len(i['labels']) for i in manifest['images'])} cars")
-    for image in manifest["images"]:
-        for label in image["labels"]:
-            px = np.float32([[[label["p0"]["x"], label["p0"]["y"]], [label["p1"]["x"], label["p1"]["y"]]]])
+          f"{sum(len(i.labels) for i in archive.images)} cars")
+    for image in archive.images:
+        for label in image.labels:
+            px = np.float32([[[label.p0.x, label.p0.y], [label.p1.x, label.p1.y]]])
             mm = cv2.perspectiveTransform(px, h)[0]
-            spans.append((name, image["filename"], mm[0], mm[1]))
+            spans.append((name, image.filename, mm[0], mm[1]))
 
 lengths = np.array([np.linalg.norm(b - a) for _, _, a, b in spans])
 print(f"{len(spans)} spans, length median {np.median(lengths):.0f} mm, max {lengths.max():.0f} mm")
@@ -134,9 +133,9 @@ print(table)
 
 # Top-down view of one photo with the band and the detector's tiles.
 name, filename = BACKGROUND
-z = zipfile.ZipFile(DATA / name / f"{name}.r49")
-manifest = json.loads(z.read("manifest.json"))
-img = cv2.imdecode(np.frombuffer(z.read(filename), np.uint8), cv2.IMREAD_COLOR)
+archive = r49.load(DATA / name / f"{name}.r49")
+manifest = archive.manifest
+img = cv2.imdecode(np.frombuffer(archive.image(filename), np.uint8), cv2.IMREAD_COLOR)
 flip = np.array([[S, 0, 0], [0, -S, H_MM * S], [0, 0, 1]], float)
 top = cv2.warpPerspective(img, flip @ homography(manifest), (W_MM * S, H_MM * S))
 view = top.copy()
