@@ -33,6 +33,8 @@ const FALSE_CLEAR: ClassifierFinding = {
     point: { x: alongG * 10, y: 0 },
     label: 'occupied' as const,
     score: 0.29,
+    endG: 1,
+    carClass: 'stock',
   })),
   labels: [],
 };

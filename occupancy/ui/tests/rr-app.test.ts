@@ -221,7 +221,7 @@ describe('rr-app', () => {
       expect(editor().findingsFiles.scoredPositions).toBeNull();
       expect(editor().findingsRefusal).toBe(
         'The scored-positions file was not opened: the scored-positions file states format ' +
-          '"predictions-1", but the editor reads format "scored-positions-1"'
+          '"predictions-1", but the editor reads format "scored-positions-2"'
       );
     });
 

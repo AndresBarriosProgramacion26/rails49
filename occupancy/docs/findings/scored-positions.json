@@ -1,12 +1,12 @@
 {
-  "format": "scored-positions-1",
+  "format": "scored-positions-2",
   "r49_commit": null,
   "threshold": 0.42,
   "patch": { "across_g": 3, "along_g": 6 },
   "images": [
     {
       "archive": "example-a",
-      "image": "IMG_0001.jpg",
+      "image": "images/IMG_0001.jpg",
       "tracks": [
         {
           "track": 0,
@@ -14,7 +14,9 @@
           "x": [1004, 1020, 1036, 1052, 1084, 1100],
           "y": [812, 815, 818, 821, 827, 830],
           "occupied": [0, 0, 1, 1, 1, 0],
-          "score": [0.0123, 0.6071, 0.9874, 0.2210, 0.9512, 0.0034]
+          "score": [0.0123, 0.6071, 0.9874, 0.2210, 0.9512, 0.0034],
+          "end_g": [1.6, 0.6, 0.4, 1.4, 0.4, 0.6],
+          "car_class": ["stock.loco.steam", "stock.loco.steam", "stock.loco.steam", "stock.loco.steam", "stock.loco.steam", "stock.loco.steam"]
         },
         {
           "track": 2,
@@ -22,13 +24,15 @@
           "x": [2210, 2226],
           "y": [1402, 1402],
           "occupied": [0, 0],
-          "score": [0.0101, 0.0098]
+          "score": [0.0101, 0.0098],
+          "end_g": [null, null],
+          "car_class": [null, null]
         }
       ]
     },
     {
       "archive": "example-b",
-      "image": "captures/capture_0001.jpg",
+      "image": "images/capture_0001.jpg",
       "tracks": [
         {
           "track": 1,
@@ -36,7 +40,9 @@
           "x": [600],
           "y": [355],
           "occupied": [1],
-          "score": [0.8813]
+          "score": [0.8813],
+          "end_g": [2.3],
+          "car_class": ["stock"]
         }
       ]
     }

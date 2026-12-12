@@ -6,7 +6,7 @@
   "images": [
     {
       "archive": "example-a",
-      "image": "IMG_0001.jpg",
+      "image": "images/IMG_0001.jpg",
       "main_model": true,
       "boxes": [
         {
@@ -31,13 +31,13 @@
     },
     {
       "archive": "example-a",
-      "image": "IMG_0002.jpg",
+      "image": "images/IMG_0002.jpg",
       "main_model": false,
       "boxes": []
     },
     {
       "archive": "example-b",
-      "image": "captures/capture_0001.jpg",
+      "image": "images/capture_0001.jpg",
       "main_model": false,
       "boxes": [
         {

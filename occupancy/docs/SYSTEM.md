@@ -88,14 +88,15 @@ What both files share:
 
 - Each is one JSON object in UTF-8.
 - `format` names the shape. The editor reads one value per shape:
-  `predictions-1` and `scored-positions-1`. It refuses a file that states
+  `predictions-1` and `scored-positions-2`. It refuses a file that states
   another `format`, or none, with an error that names the format found and
   the one expected. A changed shape gets a new value.
 - `r49_commit` is the full 40-character hash of the rails49/r49 commit the run
   trained on. A run from a local path records no commit: its file holds
   `null`.
 - An image is named by two fields: `archive`, the archive's `id` from its
-  manifest, and `image`, the image's `filename` in that archive.
+  manifest, and `image`, the image's path in that archive, such as
+  `images/IMG_2866.jpg`.
 - Points and boxes are in the archive's image pixels, the frame of
   `camera.resolution`: x to the right, y down.
 - Every field below is required. The editor refuses a file that lacks one,
@@ -118,7 +119,7 @@ An image:
 | Field | Type | What it holds |
 | :--- | :--- | :--- |
 | `archive` | string | The archive's `id`. |
-| `image` | string | The image's `filename`. |
+| `image` | string | The image's path in the archive. |
 | `main_model` | boolean | `true` when the main model predicted the image, `false` when a fold model did. |
 | `boxes` | array of box | The boxes the model gave, at or above `confidence_floor`, with duplicates suppressed as the detector's scoring suppresses them. Empty when the model gave none. |
 
@@ -135,11 +136,11 @@ A box, with the fields of `@rails49/detector`'s `Detection`:
 
 ### The scored-positions file
 
-The classifier's. Format `scored-positions-1`.
+The classifier's. Format `scored-positions-2`.
 
 | Field | Type | What it holds |
 | :--- | :--- | :--- |
-| `format` | string | `"scored-positions-1"`. |
+| `format` | string | `"scored-positions-2"`. |
 | `r49_commit` | string or `null` | The r49 commit the run trained on. |
 | `threshold` | number | The run's threshold. A score at or above it calls a position occupied. |
 | `patch` | object | The classifier's patch, in gauges: `across_g` across the track and `along_g` along it. |
@@ -153,7 +154,7 @@ An image:
 | Field | Type | What it holds |
 | :--- | :--- | :--- |
 | `archive` | string | The archive's `id`. |
-| `image` | string | The image's `filename`. |
+| `image` | string | The image's path in the archive. |
 | `tracks` | array of track | One entry for each track with a position in the image. |
 
 A track holds its positions in columns. Entry `i` of each list is position
@@ -166,6 +167,8 @@ A track holds its positions in columns. Entry `i` of each list is position
 | `x`, `y` | array of number | The position's point, in whole pixels. |
 | `occupied` | array of 0 or 1 | The label the run derived from the image's car labels: 1 occupied, 0 clear. |
 | `score` | array of number | The classifier's score that the position is occupied, in 0 to 1, to 4 decimals. |
+| `end_g` | array of number or `null` | The distance along the track from the position to the nearest end of a car on that track, in gauges, to 1 decimal. Never negative: `occupied` says whether the position is under the car. `null` where the track holds no car in the image. |
+| `car_class` | array of string or `null` | The class of that car, as its label gives it. `null` where `end_g` is. |
 
 The classifier places a position at every gauge along a track. A position it
 leaves out, such as one outside the image, near another track, or between
@@ -173,8 +176,8 @@ occupied and clear, is missing from the lists, so `along_g` steps by more
 than 1 there.
 
 The columns keep the file small. A run over the corpus scores on the order of
-100,000 positions, and the file comes to about 25 bytes a position, near
-2.5 MB.
+100,000 positions, and the file comes to about 40 bytes a position, near
+4 MB.
 
 ## Deploy
 

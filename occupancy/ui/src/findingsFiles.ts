@@ -25,7 +25,7 @@ export interface Predictions {
 export interface PredictedImage {
   /** The archive's `id`. */
   readonly archive: string;
-  /** The image's `filename` in that archive. */
+  /** The image's path in that archive, such as `images/IMG_2866.jpg`. */
   readonly filename: string;
   /** Whether the main model predicted the image; otherwise a fold model did. */
   readonly mainModel: boolean;
@@ -64,7 +64,7 @@ export function readPredictions(text: string): Predictions {
 }
 
 /** The `format` of a scored-positions file that {@link readScoredPositions} reads. */
-export const SCORED_POSITIONS_FORMAT = 'scored-positions-1';
+export const SCORED_POSITIONS_FORMAT = 'scored-positions-2';
 
 /** The classifier's scores for every position of one run's images. */
 export interface ScoredPositions {
@@ -81,7 +81,7 @@ export interface ScoredPositions {
 export interface ScoredImage {
   /** The archive's `id`. */
   readonly archive: string;
-  /** The image's `filename` in that archive. */
+  /** The image's path in that archive, such as `images/IMG_2866.jpg`. */
   readonly filename: string;
   readonly tracks: readonly ScoredTrack[];
 }
@@ -106,6 +106,13 @@ export interface ScoredPosition {
   readonly label: 'occupied' | 'clear';
   /** The classifier's score that the position is occupied, in 0 to 1. */
   readonly score: number;
+  /**
+   * Gauges along the track from the position to the nearest end of a car on
+   * the track, never negative; `null` where the track holds no car.
+   */
+  readonly endG: number | null;
+  /** That car's class, as its label gives it; `null` where {@link endG} is. */
+  readonly carClass: string | null;
 }
 
 /**
@@ -132,6 +139,8 @@ export function readScoredPositions(text: string): ScoredPositions {
         const y = track.numbers('y', along.length);
         const occupied = track.flags('occupied', along.length);
         const score = track.numbers('score', along.length);
+        const endG = track.nullableNumbers('end_g', along.length);
+        const carClass = track.nullableStrings('car_class', along.length);
         return {
           track: track.integer('track'),
           positions: along.map((alongG, i) => ({
@@ -139,6 +148,8 @@ export function readScoredPositions(text: string): ScoredPositions {
             point: { x: x[i], y: y[i] },
             label: occupied[i] ? 'occupied' : 'clear',
             score: score[i],
+            endG: endG[i],
+            carClass: carClass[i],
           })),
         };
       }),
@@ -224,6 +235,24 @@ class Fields {
       this.refuse(key, 'a value that is not a number');
     }
     return list as number[];
+  }
+
+  /** A list of numbers and `null`s, of `length` entries. */
+  nullableNumbers(key: string, length: number): (number | null)[] {
+    const list = this.list(key, length);
+    if (!list.every(value => value === null || typeof value === 'number')) {
+      this.refuse(key, 'a value that is not a number or null');
+    }
+    return list as (number | null)[];
+  }
+
+  /** A list of strings and `null`s, of `length` entries. */
+  nullableStrings(key: string, length: number): (string | null)[] {
+    const list = this.list(key, length);
+    if (!list.every(value => value === null || typeof value === 'string')) {
+      this.refuse(key, 'a value that is not a string or null');
+    }
+    return list as (string | null)[];
   }
 
   /** A list of integers. */

@@ -66,11 +66,13 @@ function scoredPositionsFile(commit: string | null = null, falseOccupied = 0.95)
         y: along.map(() => 500),
         occupied: along.map(() => 0),
         score,
+        end_g: along.map(() => null),
+        car_class: along.map(() => null),
       },
     ],
   });
   return JSON.stringify({
-    format: 'scored-positions-1',
+    format: 'scored-positions-2',
     r49_commit: commit,
     threshold: 0.5,
     patch: { across_g: 3, along_g: 6 },
@@ -347,6 +349,8 @@ describe('rr-editor-view with a predictions file (#439)', () => {
         y: along.map(() => 500),
         occupied: along.map(() => 0),
         score: [0.1, 0.95, 0.8, 0.7, 0.2, 0.1, 0.8, 0.7, 0.1],
+        end_g: along.map(() => null),
+        car_class: along.map(() => null),
       };
       await open(el, JSON.stringify(file), 'scoredPositions');
       expect(queueOf(el)!.total).to.equal(2);

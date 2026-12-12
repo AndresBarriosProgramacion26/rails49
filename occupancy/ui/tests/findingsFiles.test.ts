@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { readPredictions, readScoredPositions } from '../src/findingsFiles.js';
 
-/** The example files `docs/FINDINGS.md` defines, which the trainers' writers copy. */
+/** The example files `docs/SYSTEM.md` § Findings files defines, which the trainers' writers copy. */
 const examples = path.resolve(__dirname, '../../docs/findings');
 
 function example(name: string): string {
@@ -18,9 +18,9 @@ describe('readPredictions', () => {
     expect(predictions.confidenceThreshold).toBe(0.25);
     expect(predictions.confidenceFloor).toBe(0.05);
     expect(predictions.images.map(i => [i.archive, i.filename, i.mainModel, i.boxes.length])).toEqual([
-      ['example-a', 'IMG_0001.jpg', true, 2],
-      ['example-a', 'IMG_0002.jpg', false, 0],
-      ['example-b', 'captures/capture_0001.jpg', false, 1],
+      ['example-a', 'images/IMG_0001.jpg', true, 2],
+      ['example-a', 'images/IMG_0002.jpg', false, 0],
+      ['example-b', 'images/capture_0001.jpg', false, 1],
     ]);
     expect(predictions.images[0].boxes[1]).toEqual({
       centre: { x: 2050.0, y: 1490.2 },
@@ -34,7 +34,7 @@ describe('readPredictions', () => {
 
   it('refuses a file in another format, naming the format found and the one expected', () => {
     expect(() => readPredictions(example('scored-positions.json'))).toThrow(
-      'the predictions file states format "scored-positions-1", but the editor reads format "predictions-1"'
+      'the predictions file states format "scored-positions-2", but the editor reads format "predictions-1"'
     );
   });
 
@@ -62,8 +62,8 @@ describe('readScoredPositions', () => {
     expect(scored.threshold).toBe(0.42);
     expect(scored.patch).toEqual({ acrossG: 3, alongG: 6 });
     expect(scored.images.map(i => [i.archive, i.filename, i.tracks.map(t => t.track)])).toEqual([
-      ['example-a', 'IMG_0001.jpg', [0, 2]],
-      ['example-b', 'captures/capture_0001.jpg', [1]],
+      ['example-a', 'images/IMG_0001.jpg', [0, 2]],
+      ['example-b', 'images/capture_0001.jpg', [1]],
     ]);
     const track = scored.images[0].tracks[0];
     expect(track.positions.map(p => p.alongG)).toEqual([0, 1, 2, 3, 5, 6]);
@@ -72,20 +72,50 @@ describe('readScoredPositions', () => {
       point: { x: 1020, y: 815 },
       label: 'clear',
       score: 0.6071,
+      endG: 0.6,
+      carClass: 'stock.loco.steam',
     });
     expect(track.positions[2].label).toBe('occupied');
+    expect(scored.images[0].tracks[1].positions.map(p => [p.endG, p.carClass])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it('refuses a scored-positions-1 file by name', () => {
+    const file = JSON.parse(example('scored-positions.json'));
+    file.format = 'scored-positions-1';
+    expect(() => readScoredPositions(JSON.stringify(file))).toThrow(
+      'the scored-positions file states format "scored-positions-1", but the editor reads format "scored-positions-2"'
+    );
+  });
+
+  it('refuses a track whose end_g is shorter than its score, naming the field', () => {
+    const file = JSON.parse(example('scored-positions.json'));
+    file.images[0].tracks[0].end_g.pop();
+    expect(() => readScoredPositions(JSON.stringify(file))).toThrow(
+      'the scored-positions file has 5 entries at images[0].tracks[0].end_g, not 6'
+    );
+  });
+
+  it('refuses a car class that is neither a string nor null, naming the field', () => {
+    const file = JSON.parse(example('scored-positions.json'));
+    file.images[1].tracks[0].car_class[0] = 3;
+    expect(() => readScoredPositions(JSON.stringify(file))).toThrow(
+      'the scored-positions file has a value that is not a string or null at images[1].tracks[0].car_class'
+    );
   });
 
   it('refuses a file in another format, naming the format found and the one expected', () => {
     expect(() => readScoredPositions(example('predictions.json'))).toThrow(
-      'the scored-positions file states format "predictions-1", but the editor reads format "scored-positions-1"'
+      'the scored-positions file states format "predictions-1", but the editor reads format "scored-positions-2"'
     );
   });
 
   it('refuses a file that states no format', () => {
     const { format: _, ...rest } = JSON.parse(example('scored-positions.json'));
     expect(() => readScoredPositions(JSON.stringify(rest))).toThrow(
-      'the scored-positions file states no format, but the editor reads format "scored-positions-1"'
+      'the scored-positions file states no format, but the editor reads format "scored-positions-2"'
     );
   });
 
