@@ -13,8 +13,7 @@ across thresholds, then Ultralytics' mAP50 on the held-out tiles, the run's
 `test.txt`.
 
 The run directory is `--run`, or the directory two levels above the weights:
-`runs/<name>` for `runs/<name>/weights/best.pt` and
-`runs/<name>/int8/detector_int8.onnx`.
+`runs/<name>` for `runs/<name>/weights/best.pt`.
 
 Duplicates are dropped with Ultralytics' rotated NMS (probabilistic IoU) at
 `detector.nms_iou`, not with the runtime's polygon IoU.
@@ -24,15 +23,12 @@ detections at `detector.confidence_threshold`: boxes that contain a car's
 midpoint in green, phantoms in red, each with its confidence. A found car's
 midpoint is a yellow dot; a missed car's span and midpoint are magenta.
 
-`--fp16` runs the PyTorch model in FP16. An INT8 model is the static INT8
-ONNX file `export_onnx.py --onnx-only` writes, scored with `--device cpu` in ONNX
-Runtime.
+`--fp16` runs the PyTorch model in FP16.
 
 Usage:
     uv run python evaluate.py runs/ceiling-l/weights/best.pt
     uv run python evaluate.py runs/ceiling-l/weights/best.pt --draw runs/ceiling-l/held-out
     uv run python evaluate.py runs/ceiling-l/weights/best.pt --fp16
-    uv run python evaluate.py runs/ceiling-l/int8/detector_int8.onnx --device cpu
 """
 
 from __future__ import annotations
@@ -225,7 +221,7 @@ def main() -> None:
     parser.add_argument(
         "weights",
         type=Path,
-        help="A trained .pt, e.g. runs/<name>/weights/best.pt, or an INT8 .onnx.",
+        help="A trained .pt, e.g. runs/<name>/weights/best.pt.",
     )
     parser.add_argument(
         "--data",

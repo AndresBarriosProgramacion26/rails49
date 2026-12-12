@@ -1,7 +1,7 @@
 [project]
 name = "detector"
 version = "0.1.0"
-description = "YOLO26n-OBB rolling-stock detector: fine-tune, export, quantize."
+description = "YOLO26n-OBB rolling-stock detector: fine-tune and export."
 readme = "README.md"
 license = "AGPL-3.0-only"
 authors = [
