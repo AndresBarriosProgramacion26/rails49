@@ -44,7 +44,7 @@ from occupancy_service.archive_writer import (
 )
 from occupancy_service.camera_delay import CameraDelay, CameraDelays, camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
-from occupancy_service.corpus import Corpus
+from occupancy_service.corpus import Corpus, FetchFailed, Unsent
 from occupancy_service.delays import Delays
 from occupancy_service.drift import (
     DriftReading,
@@ -72,6 +72,8 @@ _ARCHIVE = f"{_BASE}/archive/"
 _REFERENCE = f"{_BASE}/reference"
 _CORPUS = f"{_BASE}/corpus/"
 _CORPUS_STATISTICS = f"{_CORPUS}statistics"
+_CORPUS_CHANGES = f"{_CORPUS}changes"
+_CORPUS_MAIN = f"{_CORPUS}main"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
@@ -88,6 +90,8 @@ _BODY_CHUNK = 1 << 16  # Bytes of a request's body read at a time.
 _NO_ARCHIVE = "archive/none"
 _NO_CORPUS = "corpus/none"
 _NO_FINDINGS = "findings/none"
+_UNSENT = "corpus/unsent"
+_FETCH_FAILED = "corpus/fetch"
 _NOT_JPEG = "frame/jpeg"
 _WRONG_SIZE = "frame/size"
 _NOT_JSON = "body/json"
@@ -249,6 +253,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._corpus_statistics()
             elif path.removeprefix(_CORPUS) in FILES:
                 self._findings(path.removeprefix(_CORPUS))
+            elif path == _CORPUS_CHANGES:
+                self._corpus_changes()
             elif (found := self._corpus_archive(path)) is not None:
                 folder, writer, name = found
                 if name:
@@ -284,6 +290,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._reset_delays()
         elif path == _REFERENCE:
             self._new_reference()
+        elif path == _CORPUS_MAIN:
+            self._corpus_main("discard" in parse_qs(self.path.partition("?")[2], True))
         else:
             self._unread = _body_length(self.headers)
             self._refuse(404)
@@ -412,6 +420,53 @@ class _Handler(BaseHTTPRequestHandler):
             return
         tag, body = found
         self._reply(body, "application/json", no_store=True, headers={"Model-Tag": tag})
+
+    def _corpus_changes(self) -> None:
+        """The files of the box's copy of the corpus that differ from the commit it is at."""
+        corpus = self.live.corpus
+        if corpus is None or not corpus.ready():
+            self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
+            return
+        try:
+            answer = dataclasses.asdict(corpus.changes())
+        except (OSError, subprocess.CalledProcessError):
+            _log.exception("reading the changes of the copy of the corpus failed")
+            self.send_error(500)
+            return
+        self._reply(_json(answer), "application/json", no_store=True)
+
+    def _corpus_main(self, discard: bool) -> None:
+        """Bring the box's copy of the corpus to the remote's ``main``, and answer the commit."""
+        self._unread = _body_length(self.headers)
+        try:
+            corpus = self.live.corpus
+            if corpus is None or not corpus.ready():
+                self._refuse(404, _NO_CORPUS)
+                return
+            if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                self._refuse(403)
+                return
+            if self._unread is None:
+                self._refuse(411)
+                return
+            for _ in self._body():
+                pass
+            try:
+                commit = corpus.follow_main(discard)
+            except Unsent as unsent:
+                body = _json({"error": _UNSENT, "files": unsent.files})
+                self._reply(body, "application/json", no_store=True, status=409)
+                return
+            except FetchFailed as failed:
+                self._refuse(502, _FETCH_FAILED, reason=str(failed))
+                return
+            except (OSError, subprocess.CalledProcessError):
+                _log.exception("bringing the copy of the corpus to main failed")
+                self._refuse(500)
+                return
+            self._reply(_json({"commit": commit}), "application/json", no_store=True)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
 
     def _corpus_archive(self, path: str) -> tuple[Path, ArchiveWriter, str] | None:
         """For a path under an archive of the box's copy of the corpus, the archive's folder, its

@@ -3,6 +3,7 @@ LIVE.md owns what its routes answer."""
 
 import hashlib
 import logging
+import os
 import subprocess
 import threading
 import time
@@ -53,6 +54,29 @@ class ArchiveStatistics:
     checked: list[Checked]
 
 
+@dataclass(frozen=True)
+class Changes:
+    """The files of the copy added or changed since ``commit``, and those removed, each in order of
+    its path under ``archives/``."""
+
+    commit: str
+    changed: list[str]
+    deleted: list[str]
+
+
+class FetchFailed(Exception):
+    """Fetching the remote failed. The message is git's reason."""
+
+
+class Unsent(Exception):
+    """The copy holds changes the fetched ``main`` does not: ``files``, by path under
+    ``archives/``."""
+
+    def __init__(self, files: list[str]) -> None:
+        super().__init__(files)
+        self.files = files
+
+
 class Corpus:
     """The clone of ``remote`` in ``folder``. ``start`` clones it there when the folder is empty or
     absent, and leaves a folder that holds a clone as it is. Until that is done, and after a clone
@@ -72,6 +96,7 @@ class Corpus:
         self._ready = threading.Event()
         self._writers: dict[str, ArchiveWriter] = {}
         self._lock = threading.Lock()
+        self._following = threading.Lock()
 
     def start(self) -> None:
         threading.Thread(target=self._prepare, name="corpus", daemon=True).start()
@@ -82,7 +107,7 @@ class Corpus:
 
     def commit(self) -> str:
         """The commit the copy is at."""
-        return _git("-C", str(self.folder), "rev-parse", "HEAD")
+        return self._git("rev-parse", "HEAD")
 
     def archives(self) -> list[CorpusArchive]:
         """Every archive under ``archives/``, in order of path."""
@@ -118,6 +143,64 @@ class Corpus:
             )
         return found
 
+    def changes(self) -> Changes:
+        """The files under ``archives/`` that differ from the commit the copy is at."""
+        commit = self.commit()
+        listed = self._git(
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+            _ARCHIVES,
+            strip=False,
+        )
+        changed, deleted = [], []
+        for entry in filter(None, listed.split("\0")):
+            status, path = entry[:2], entry[3:].removeprefix(f"{_ARCHIVES}/")
+            (deleted if "D" in status else changed).append(path)
+        return Changes(commit, sorted(changed), sorted(deleted))
+
+    def follow_main(self, discard: bool = False) -> str:
+        """Fetch the remote and bring the copy to its ``main``, and return that commit. Unless
+        ``discard``, raise ``Unsent`` and leave the copy while it holds a change ``main`` does not:
+        a changed file with other bytes than ``main``'s, or a deleted file ``main`` still holds. A
+        fetch that fails raises ``FetchFailed`` and leaves the copy."""
+        with self._following:
+            try:
+                self._git("fetch", "--quiet", "origin", "main")
+            except subprocess.CalledProcessError as error:
+                raise FetchFailed(error.stderr.strip()) from None
+            main = self._git("rev-parse", "FETCH_HEAD")
+            if not discard:
+                unsent = self._unsent(main)
+                if unsent:
+                    raise Unsent(unsent)
+            self._git("reset", "--quiet", "--hard", main)
+            self._git("clean", "--quiet", "-fd")
+            return main
+
+    def _unsent(self, main: str) -> list[str]:
+        changes = self.changes()
+        held = {}
+        for entry in filter(
+            None, self._git("ls-tree", "-r", "-z", main, _ARCHIVES, strip=False).split("\0")
+        ):
+            about, path = entry.split("\t", 1)
+            held[path.removeprefix(f"{_ARCHIVES}/")] = about.split()[2]
+        paths = [f"{_ARCHIVES}/{path}" for path in changes.changed]
+        blobs = self._git("hash-object", "--", *paths).split() if paths else []
+        unsent = [
+            path
+            for path, blob in zip(changes.changed, blobs, strict=True)
+            if held.get(path) != blob
+        ]
+        unsent += [path for path in changes.deleted if path in held]
+        return sorted(unsent)
+
+    def _git(self, *args: str, strip: bool = True) -> str:
+        return _git("-C", str(self.folder), *args, strip=strip)
+
     def archive(self, path: str) -> tuple[Path, ArchiveWriter] | None:
         """The folder of the archive at ``path`` under ``archives/``, and its writer, which accepts
         a layout change under the same id. None when the copy holds no archive there."""
@@ -149,6 +232,13 @@ class Corpus:
         self._ready.set()
 
 
-def _git(*args: str) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
-    return done.stdout.strip()
+def _git(*args: str, strip: bool = True) -> str:
+    # A remote that asks for a password fails, as nobody is there to answer.
+    done = subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=os.environ | {"GIT_TERMINAL_PROMPT": "0"},
+    )
+    return done.stdout.strip() if strip else done.stdout

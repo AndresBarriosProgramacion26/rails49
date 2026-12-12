@@ -3,13 +3,14 @@ local bare repository in place of r49 on GitHub."""
 
 import hashlib
 import json
+import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fake_corpus import SHED, YARD, bare_r49
+from fake_corpus import SHED, YARD, bare_r49, git
 from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
 from test_saving import Service, files_in
 
@@ -280,3 +281,157 @@ def test_a_checked_point_saved_on_a_corpus_archive_is_in_the_next_answer(
 def test_with_no_copy_the_statistics_are_404_with_its_error(box: Path) -> None:
     with serving(box, None) as service:
         assert get_json(service, "/live/corpus/statistics") == (404, {"error": "corpus/none"})
+
+
+def review(service: Service) -> None:
+    """One label file changed, one image deleted and one image added, through the routes."""
+    yard, shed = corpus_etag(service, YARD), corpus_etag(service, SHED)
+    assert (
+        service.send("PUT", f"/live/corpus/{YARD}/images/photo.jpg.json", LABELS, If_Match=yard)[0]
+        == 204
+    )
+    assert service.send("DELETE", f"/live/corpus/{SHED}/images/photo.jpg", If_Match=shed)[0] == 204
+    assert (
+        service.send("PUT", f"/live/corpus/{YARD}/images/new.jpg", b"new", If_Match=yard)[0] == 204
+    )
+
+
+REVIEWED = {
+    "changed": [f"{YARD}/images/new.jpg", f"{YARD}/images/photo.jpg.json"],
+    "deleted": [f"{SHED}/images/photo.jpg"],
+}
+
+
+def test_changes_names_the_files_changed_and_deleted_since_the_copys_commit(
+    service: Service, remote: tuple[Path, str]
+) -> None:
+    assert get_json(service, "/live/corpus/changes") == (
+        200,
+        {"commit": remote[1], "changed": [], "deleted": []},
+    )
+    review(service)
+    assert get_json(service, "/live/corpus/changes") == (200, {"commit": remote[1], **REVIEWED})
+
+
+def test_with_no_copy_changes_and_main_are_404(box: Path) -> None:
+    with serving(box, None) as service:
+        assert get_json(service, "/live/corpus/changes") == (404, {"error": "corpus/none"})
+        status, _, body = service.send("POST", "/live/corpus/main", b"")
+        assert (status, json.loads(body)) == (404, {"error": "corpus/none"})
+
+
+def merge(tmp_path: Path, remote: tuple[Path, str], changes: dict[str, bytes | None]) -> str:
+    """Commit ``changes`` to the remote's ``main``: bytes for a file under ``archives/``, None to
+    remove it. The new commit."""
+    work = tmp_path / "merge"
+    git("clone", "-q", str(remote[0]), str(work))
+    for path, data in changes.items():
+        if data is None:
+            (work / "archives" / path).unlink()
+        else:
+            (work / "archives" / path).write_bytes(data)
+    git("add", "-A", cwd=work)
+    git("commit", "-q", "-m", "fixes", cwd=work)
+    git("push", "-q", "origin", "main", cwd=work)
+    return git("rev-parse", "HEAD", cwd=work)
+
+
+MERGED = {
+    f"{YARD}/images/photo.jpg.json": LABELS,
+    f"{SHED}/images/photo.jpg": None,
+    f"{YARD}/images/new.jpg": b"new",
+}
+
+
+def post_main(service: Service, query: str = "", **headers: str) -> tuple[int, Any]:
+    status, _, body = service.send("POST", f"/live/corpus/main{query}", b"", **headers)
+    return status, json.loads(body)
+
+
+def test_main_brings_a_copy_whose_fixes_have_merged_to_main_and_its_changes_are_then_empty(
+    tmp_path: Path, service: Service, remote: tuple[Path, str]
+) -> None:
+    review(service)
+    main = merge(tmp_path, remote, MERGED)
+    assert post_main(service) == (200, {"commit": main})
+    assert get_json(service, "/live/corpus/changes") == (
+        200,
+        {"commit": main, "changed": [], "deleted": []},
+    )
+
+
+def worktree(corpus: Corpus) -> dict[str, bytes]:
+    """Every file of the copy outside ``.git``, with its bytes."""
+    root = corpus.folder
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file() and ".git" not in path.relative_to(root).parts
+    }
+
+
+def test_main_refuses_a_change_main_does_not_hold_and_names_it_and_discard_drops_it(
+    tmp_path: Path, service: Service, copy: Corpus, remote: tuple[Path, str]
+) -> None:
+    review(service)
+    main = merge(tmp_path, remote, {**MERGED, f"{YARD}/images/photo.jpg.json": b"{}"})
+    before = worktree(copy)
+    assert post_main(service) == (
+        409,
+        {"error": "corpus/unsent", "files": [f"{YARD}/images/photo.jpg.json"]},
+    )
+    assert worktree(copy) == before
+    assert get_json(service, "/live/corpus/changes") == (200, {"commit": remote[1], **REVIEWED})
+
+    assert post_main(service, "?discard") == (200, {"commit": main})
+    assert (copy.folder / "archives" / YARD / "images/photo.jpg.json").read_bytes() == b"{}"
+    assert get_json(service, "/live/corpus/changes")[1]["changed"] == []
+
+
+def test_discard_drops_an_added_image_and_brings_back_a_deleted_one(
+    service: Service, copy: Corpus, remote: tuple[Path, str]
+) -> None:
+    review(service)
+    assert post_main(service)[0] == 409
+    assert post_main(service, "?discard") == (200, {"commit": remote[1]})
+    assert get_json(service, "/live/corpus/changes") == (
+        200,
+        {"commit": remote[1], "changed": [], "deleted": []},
+    )
+    assert not (copy.folder / "archives" / YARD / "images/new.jpg").exists()
+    assert (copy.folder / "archives" / SHED / "images/photo.jpg").read_bytes() == b"shed-1 photo"
+
+
+def test_a_fetch_that_fails_answers_its_error_and_leaves_the_copy(
+    service: Service, copy: Corpus, remote: tuple[Path, str]
+) -> None:
+    review(service)
+    before = worktree(copy)
+    shutil.rmtree(remote[0])
+    for query in ("", "?discard"):
+        status, answer = post_main(service, query)
+        assert (status, answer["error"]) == (502, "corpus/fetch")
+        assert answer["reason"]
+    assert worktree(copy) == before
+    assert get_json(service, "/live/corpus/changes") == (200, {"commit": remote[1], **REVIEWED})
+
+
+def test_with_no_origin_the_changes_a_changed_file_and_main_are_answered(
+    tmp_path: Path, service: Service, remote: tuple[Path, str]
+) -> None:
+    review(service)
+    status, changes = get_json(service, "/live/corpus/changes")
+    assert status == 200
+    path = changes["changed"][1]
+    assert service.send("GET", f"/live/corpus/{path}")[:3:2] == (200, LABELS)
+    main = merge(tmp_path, remote, MERGED)
+    assert post_main(service) == (200, {"commit": main})
+
+
+def test_main_from_another_page_is_refused_and_from_the_own_page_is_answered(
+    tmp_path: Path, service: Service, remote: tuple[Path, str]
+) -> None:
+    assert service.send("POST", "/live/corpus/main", b"", Origin="http://example.org")[0] == 403
+    port = service.server.port
+    origin = f"http://box:{port}"
+    assert post_main(service, Origin=origin, Host=f"box:{port}") == (200, {"commit": remote[1]})
