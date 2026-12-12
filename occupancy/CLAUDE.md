@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Camera-based track occupancy detection for model railroads, with an
-oriented-box object detector. UI served at https://occupancy.rails49.org.
+oriented-box object detector. The UI runs only as an occupancy service's page.
 
 The detector sometimes misses rolling stock or reports phantom trains. Present
 nothing here as a safety interlock.
@@ -13,7 +13,7 @@ gate: pnpm install --frozen-lockfile && bin/test.sh
 What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md). See `docs/agents/domain.md`.
 
 - Commands: `README.md`.
-- How the stages fit together, models, deploy: `docs/SYSTEM.md`.
+- How the stages fit together, models, the page: `docs/SYSTEM.md`.
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`. Requirements: `SPEC.md`.
 - Before touching `lib/`, read `lib/CLAUDE.md`. Before touching `ui/`, read
   `ui/CLAUDE.md`.
@@ -40,9 +40,6 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   rails49/.github `docs/MODELS.md` gives; Renovate moves them. The build
   downloads and checks each pinned file, and `ui/modelAssets.ts` gives the
   browser its URL. No other UI file names them (`ui/tests/modelAssets.test.ts`).
-- The deploy budget in `bin/check-deploy-dir.sh` is in apparent bytes. `du`
-  reports more; measure the way the script does.
-- `bin/deploy.sh` needs Cloudflare credentials. Ask the user to run it.
 
 ## Agent skills
 

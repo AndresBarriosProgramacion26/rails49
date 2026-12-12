@@ -158,8 +158,8 @@ what the archive holds (#256).
 
 ## State: props down, events up
 
-`rr-app` owns the view mode and one `EditSession` (`src/editSession.ts`) per archive, created on New
-and Open. It passes `.session` to the editor and the session's `.archive` to the live view, and
+`rr-app` owns the view mode and one `EditSession` (`src/editSession.ts`) per archive, created when
+the service's archive opens. It passes `.session` to the editor and the session's `.archive` to the live view, and
 listens for bubbling `rr-*` events coming up. Every child event is
 `new CustomEvent('rr-<verb>', { detail, bubbles: true, composed: true })` — `composed` is required to
 escape the shadow root. Children never reach into the archive's parent or mutate global state.
@@ -175,35 +175,22 @@ Lit does not observe mutations *inside* `R49Archive`. The session calls its list
 change, and `rr-app` and the editor re-render on that. The settings dialog's edits go through the
 session too (`editLayout`, `setCameraHeight`), so nothing edits the manifest outside it.
 
-## Saving is three routes, and the fallback is permanent (#48, #333)
+## Saving goes to the occupancy service (#333)
 
-`persistence.ts` owns all three and is the only place that knows which one runs. A browser cannot
-write to a file handed to it by `<input type="file">`; only the File System Access API yields a
-writable handle, and that API is **Chromium desktop only** — not Firefox, not Safari, on no phone.
-Since this file supports all three engines equally and the labeling device is a phone, **write-back
-is an enhancement layered over the download path, never a replacement for it.** Do not delete the
-fallback, and do not gate a feature on a handle existing.
+The page runs only as an occupancy service's page. Where no service answers at `/live`, `rr-app`
+says that it found no occupancy service and offers nothing else: no rail, no gear, no editor. The
+archive is written back to the service a file at a time. It needs no file handle, so it works in
+every supported browser and on a phone. There is no Save button and no command that opens, saves or
+downloads an archive file: `rr-app` saves by itself (§ The service page saves by itself).
 
-The third route is an **occupancy service**: on a service page the archive is written back to the
-service a file at a time (#333). It needs no handle, so it is the one write-back route that works in
-every supported browser and on a phone — which is the device `SPEC.md` assumes is doing the labeling.
-A service page has no Save button: `rr-app` saves by itself (§ The service page saves by itself), and
-its File offers Download alone. The two file routes, New, Open and Save As are the cloud page's.
+`persistence.ts` holds the binding and the one write. **`writeArchive` takes the archive, not its
+bytes**: it writes the files that changed and never an archive, so exporting would fetch every image
+the page has not looked at for nothing. A binding with `create` is the exception: the first save of
+a fresh archive sends it whole, as one `PUT <base>/archive.r49` (#382).
 
-**`writeArchive` takes the archive, not its bytes.** The service route writes the files that changed
-and never an archive, so exporting for it would fetch every image the page has not looked at for
-nothing. The file routes export **before the picker opens and before the first write** — an export
-can now fail, since an image may be on the far end of a network, and it has to fail before a file
-has been named: a picker save that exported afterwards would leave an empty `.r49` at the name the
-person chose, truncating whatever was there.
-
-* A **`FileBinding`** is where this session writes back to, in one of three kinds. **Service
-  present ⇒ Save writes to the occupancy service** (where the binding took an `ETag`); **handle
-  present ⇒ Save overwrites that file**; **neither ⇒ Save downloads a new generation.** `rr-app`
-  holds it; New clears it, Save As re-points it, Open sets it **only once the bytes parse** — a
-  binding to a file that failed to load aims the next save at an archive this session never held —
-  and the service's own archive binds it at page start, from the check in § An occupancy service is
-  found at `/live`.
+* A **`ServiceBinding`** is the archive on the service this session writes back to: its base, the
+  manifest's `ETag`, and `create` for an archive the service does not have yet. `rr-app` holds it,
+  and the check in § An occupancy service is found at `/live` sets it at page start.
 * **The write order, and what it is snapshotted from, are the format's** — `R49Archive.writeChanges`
   puts each added image, then `manifest.json`, then deletes each name the base held that the manifest
   no longer names, taking the manifest as it stood when it was called. `serviceArchive.ts` supplies
@@ -219,51 +206,19 @@ person chose, truncating whatever was there.
   holding the older version and **this page's** save refused — which is the right way round. A 412
   comes back as `stale`, and `rr-app` says the archive was changed on another page and reloads after
   a few seconds, losing what it had not saved and raising no leave prompt (#381). Any other refusal
-  is reported and nothing else: the archive stays dirty and stays bound to the service, the page
-  never falls back to a file by itself, and it merges nothing. 422 quotes the rule in the answer's
-  `error`, any other status is named, and a network failure is the ordinary `Save failed` toast.
+  is reported and nothing else: the archive stays dirty and stays bound to the service, and the page
+  merges nothing. 422 quotes the rule in the answer's `error`, any other status is named, and a
+  network failure is the ordinary `Save failed` toast.
 * **No `ETag` means read-only** — a `.r49` zip on the service, or a folder it cannot write. The
-  service page turns editing off and says this service does not accept changes (#381), so nothing
-  is saved. `writeArchive` still has its route for such a binding, a notice and then the picker or
-  the download, and the service page never reaches it.
-* **Download writes the archive as a `.r49` file** (`downloadArchive`, #381), the download route's
-  timestamped name from `layout.name`. It binds nothing and marks nothing saved: an edit that has not
-  reached the service still goes there. It exports, so it fetches each image the page is not
-  holding.
-* **A save is no longer instant, and four things follow.** The history position is taken when the
-  save starts and *that* position is what is marked, so an edit made while the requests were in
-  flight leaves the archive dirty — it is not in what went. A Save pressed while one is running does
-  nothing. A toast stays up while it runs, except on a save to the service, which says nothing
-  unless it fails: it runs every few seconds while the person edits. And **the outcome is applied
-  only while the session that was saved is still the current one** (#354): New and Open are not held
-  shut while a save runs, and a stale save that re-pointed the binding would aim the next Save at
-  what this one wrote with an archive it never held. The success toast is shown either way, because
-  the write did land. It is the question `rr-editor-view` asks after each of its awaits, in § An
-  image is read when it is needed.
-* **The timestamp is the download path's, and only its.** A written-back file keeps its name across
-  every overwrite, so a timestamp in the picker's suggestion would assert a save time the file no
-  longer has. The format exists so a **lexical sort of the folder is a chronological one** — that,
-  not tidiness, is what stops a session re-opening the wrong generation and silently reverting
-  labeling work the history cannot recover (`SPEC.md` § Undo and redo: it never survives a reload).
-* **The stem is the file's, not the layout's.** It comes from the opened filename, falling back to
-  `layout.name` only for an archive that has never been saved — which an archive on a service always
-  is — and it does **not** follow a later rename: `layout.name` is metadata stored inside the file,
-  not the file's identity.
-* **A download counts as saved.** `markSaved()` runs on every route that wrote something — the
-  fallback did write a file, and withholding the marker would leave a phone permanently dirty and
-  make the discard gate cry wolf on every New. Only a dismissed picker and a refusal mark nothing,
-  and the dismissed picker toasts nothing either.
-* **Write permission is requested at the first save, never at open**, and a refusal falls through to
-  the download rather than failing. An overwrite has **no other safety net**: `createWritable`'s
-  atomic swap is the decision, so no `.bak` file and no verification read — re-parsing every image
-  on every save costs more than the failure it would guard.
-* **Save As is a Shift-click on Save, not a button of its own**, read from `look-press`'s
-  `shiftKey`. On a browser without the API a Save As button would do exactly what Save does. The
-  tooltip names the modifier only where the browser can honour it.
-* **Cmd/Ctrl+S is Save and Cmd/Ctrl+Shift+S is Save As**, in the editor view with an archive open
-  (#326). The key cancels the browser's Save Page even when a field has focus. It saves nothing on
-  a key repeat. It saves nothing from inside an open dialog either, since a dialog's fields commit
-  on blur or Enter. On a service page either key saves to the service at once.
+  page turns editing off and says this service does not accept changes (#381), so nothing is saved.
+* **A save is not instant.** The history position is taken when the save starts and *that* position
+  is what is marked, so an edit made while the requests were in flight leaves the archive dirty — it
+  is not in what went. A save asked for while one is running runs once more when it ends. A save says
+  nothing unless it fails: it runs every few seconds while the person edits.
+* **Cmd/Ctrl+S saves to the service at once**, with or without Shift, in the editor view with an
+  archive open (#326, #381). The key cancels the browser's Save Page even when a field has focus. It
+  saves nothing on a key repeat. It saves nothing from inside an open dialog either, since a dialog's
+  fields commit on blur or Enter.
 
 ### The service page saves by itself (#381)
 
@@ -294,8 +249,6 @@ package's (org ADR-0022).
   `history.record`'s `retain` reads them *before* the mutation, so the refusal lands before anything
   is removed — rather than leaving an undo that would restore a manifest entry naming bytes the
   archive no longer has, which is the hole this design refuses everywhere.
-* **Download exports, and exporting fetches what the page has not read**, so the `.r49` it writes
-  is complete. The service route does not export at all.
 * A 404 is **not** a failed read: it is the archive having a hole in it, which `imageMismatches()`
   is the question for, and it answers `null` exactly as an absent zip entry does. It gets no toast,
   but like a failed read it is not asked for again while the manifest names it.
@@ -504,7 +457,7 @@ The same component backs the editor (`src` → `<img>`) and the live view (`stre
   and a zoom implemented by moving the viewBox and transforming the media separately would undo #41.
 * **`null` is fit** — the absence of a zoom, not a rect covering the frame. Zoom is **view state**:
   it records nothing, `SPEC.md` § Undo and redo already names it among what undo does not restore,
-  and it survives an image change and a live chain. New and Open drop it.
+  and it survives an image change and a live chain. A new session drops it.
 * The rect→transform, the pan clamp, the cap and the reveal decision are pure and live in
   `geometry.ts`; jsdom can prove all of them and **cannot** prove the transform lands on screen —
   `tests/rr-viewer.test.ts` stubs the CTM, so a viewer test shows the property was applied and
@@ -621,8 +574,8 @@ README table:
 `setBasePath('/shoelace')` in `rr-app.ts`, `/ort/`, and `modelAssets.ts`'s
 `DETECTOR_MODEL_URL`. Changing `base` means changing all of them.
 
-It was `/ui/` while the app shared the apex with a landing page; the app owns
-`occupancy.rails49.org` outright now (rails49/control#47). The hardcoding is the
+It was `/ui/` while the app shared the apex with a landing page; the app owns its origin outright
+now (rails49/control#47). The hardcoding is the
 part that did not change — these are still literals rather than `import.meta.env.BASE_URL`,
 because `tests/ortAssets.test.ts` reads the `wasmPaths` assignment as source text.
 
@@ -903,8 +856,8 @@ the field shows the interval in use again. A refused or failed write shows a ref
 danger colours, with the service's `error`, or its status where it sent none. That notice stays
 until the next write, not only until the next answer, and a refused interval puts the one in use
 back in the field. The camera
-path, with or without an archive, is as it was, and is the
-cloud page's: a service page always hands in the service (#381). The source's `open()` error is still shown
+path, with or without an archive, is as it was, and is not reached from `rr-app`, which always
+hands in the service (#381). The source's `open()` error is still shown
 either way, in the words that fit who failed.
 
 **Cars is shown only with an L0** (#362). The row is the length of the L0 the source published
@@ -961,10 +914,10 @@ path is driven there with a stand-in `<video>` and measured by hand in Chromium.
 ## An occupancy service is found at `/live` and read in one place (#331, #333)
 
 The page asks `/live/archive/manifest.json` once, when `rr-app` connects. **Only a JSON content type
-counts as a service**: the deployed copy answers every unknown path with 200 `text/html`, so
-`response.ok` alone would find one on a static host. A JSON 404 whose `error` is `archive/none` is a
-service with no archive (#382). Any other answer, and any network failure, is no service and the page
-is what it has always been, with no toast. `liveContract.ts`'s `findService` returns a `FoundService`,
+counts as a service**: a static host answers every unknown path with 200 `text/html`, so
+`response.ok` alone would find one there. A JSON 404 whose `error` is `archive/none` is a service
+with no archive (#382). Any other answer, and any network failure, is no service, and the page says
+`NO_SERVICE_MESSAGE` and offers nothing else. `liveContract.ts`'s `findService` returns a `FoundService`,
 not a boolean; for an archive it carries the **`Response`**, so the version in its `ETag` is read
 before anything is loaded.
 
@@ -1071,10 +1024,9 @@ for it (`_created`) and goes into the reopened archive; any other edit made mean
 and `rr-app` says so with `LOST_EDIT_MESSAGE`. A 412 on the create says another page created it
 first and reloads; a 422 quotes its rule.
 
-**A service page holds only the service's archive** (#381). It offers no New, no Open, no Add Images
-from Files, no video file and no device camera, so nothing leaves the service. A New or an Open
-pressed before the check answered keeps the page a cloud page: `_leftService` ignores a manifest
-answer — or a load — that arrives afterwards.
+**The page holds only the service's archive** (#381). It offers no New, no Open, no Save to a file,
+no download, no video file and no device camera, so nothing leaves the service. Add Images from Files
+adds to the service's archive.
 
 **The live view on a service page always uses the service.** `LiveSources.service` says what the sources are, because nothing
 else can: the service's own archive is bound and the view must still show the service's judgement
@@ -1413,16 +1365,15 @@ opens a bump pull request here
 
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` naming
-  the bound file once Save would overwrite it, and `look-gear` for the settings dialog. `look-rail` holds the two
-  views, then, in the editor only, File, History and, while a manifest is loaded, Tools. Live has
-  the views alone. On a service page File is Download alone, and a read-only
-  service has no History or Tools (#381).
+  the occupancy service where the archive takes writes, and `look-gear` for the settings dialog.
+  `look-rail` holds the two views, then, in the editor only, History and, while a manifest is
+  loaded, Tools and Review. Live has the views alone. A read-only service has no History, Tools or
+  Review (#381). The page with no service has the band alone, with no gear and no rail.
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.
 * Status text is a toast, `rr-app`'s own `sl-alert`. There is no unsaved mark and no source link.
 * The settings, calibration and sensor dialogs are `look-dialog`s (`medium`, `small`, `small`),
-  still opened with `show()`. The unsaved-changes dialog before New and Open is a `small`
-  `look-dialog` too, opened with `ask()`.
+  still opened with `show()`.
 * The editor's readout bars give back their padding at look's `TURN_HEIGHT_PX`, where the rail lies
   down as a strip. `tests/layout.test.ts` holds them to that number.
 

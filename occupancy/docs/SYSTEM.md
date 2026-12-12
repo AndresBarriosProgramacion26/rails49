@@ -34,9 +34,8 @@ an occupancy service on this origin (rails49/occupancy-service)
 The second path is the one that does not start from an archive the page holds. Where `/live` answers
 with a JSON manifest the live view shows that service's frames and answers instead, loads no model
 and measures no drift; `ui/src/liveContract.ts` is the only reader of the wire and
-`ui/src/occupancyService.ts` the source the view runs on. Opening or creating an archive leaves the
-service behind. The deployed site serves none, and `bin/live-stub.mjs` is a stand-in for checking it
-by hand (`README.md` § Checking the live view against a service).
+`ui/src/occupancyService.ts` the source the view runs on. `bin/live-stub.mjs` is a stand-in for
+checking it by hand (`README.md` § Checking the live view against a service).
 
 The archives live in [`rails49/r49`](https://github.com/rails49/r49), not here
 (#63). Its `fixtures/` tree holds six archives, 46 images with calibration and
@@ -179,18 +178,14 @@ The columns keep the file small. A run over the corpus scores on the order of
 100,000 positions, and the file comes to about 40 bytes a position, near
 4 MB.
 
-## Deploy
+## The page
 
-`bin/deploy.sh` builds the UI and uploads `ui/dist/` to the Cloudflare Pages
-project `occupancy-rails49`. Two checks stop it first:
-
-- `bin/check-deploy-source.sh`: the checkout is a clean `origin/main`
-  (`ui/tests/deploySource.test.ts`).
-- `bin/check-deploy-dir.sh`, after the build: a one-level inventory of what may appear in the
-  deploy directory, no symlinks, no `.r49`/`.pt`/`.onnx`/`.ipynb`, and a 24 MiB
-  budget in apparent bytes (#122, `ui/tests/deployGuard.test.ts`).
+The UI runs only as an occupancy service's page, on the service's own origin.
+`pnpm build` writes it to `ui/dist/`. A page where no service answers at
+`/live` says that it found no occupancy service and offers nothing else.
+`ui/tests/publicDir.test.ts` lists what `ui/public/` may copy into the build
+(#122).
 
 `ui/vite.config.ts`'s `dropUnfetchableOrtWasm` deletes the second, hashed ORT
 binary Rollup emits; `ui/tests/ortAssets.test.ts` pins the places that set
-`ort.env.wasm.wasmPaths`. `_headers` ships from `ui/public/`. The app's origin
-is `occupancy.rails49.org` (rails49/control#47).
+`ort.env.wasm.wasmPaths`.

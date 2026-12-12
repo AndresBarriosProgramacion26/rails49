@@ -3,9 +3,9 @@
 Guidance for Claude Code (claude.ai/code) when working in `ui/`.
 
 A static webapp: [Lit](https://lit.dev/) elements, [Shoelace](https://shoelace.style/) components,
-Vite, TypeScript. It edits `.r49` layout archives — through the file picker, and on an occupancy
-service where one answers at `/live` (#333) — and runs the detector in the browser via ONNX Runtime
-WASM.
+Vite, TypeScript. It runs only as an occupancy service's page: it edits the `.r49` archive of the
+service that answers at `/live` (#333), and says so and offers nothing else where none answers. It
+runs the detector in the browser via ONNX Runtime WASM.
 
 **This package has no backend of its own, and must not grow one — do not introduce one without
 discussion.** Since #331 it is a client of an [occupancy service](../GLOSSARY.md#occupancy) on its own
@@ -39,7 +39,7 @@ you are touching:
 | :--- | :--- |
 | what the editor does and deliberately does not do | What the editor builds |
 | `rr-app`, `editSession.ts`, who owns which state | State: props down, events up |
-| `persistence.ts`, Open and Save | Saving is three routes, and the fallback is permanent |
+| `persistence.ts`, saving | Saving goes to the occupancy service |
 | `serviceArchive.ts`, `getImage`, reading images | An image is read when it is needed, and a read can fail |
 | anything that writes `ManifestData`, `history.ts` | Every manifest mutation goes through `history.record` |
 | car authoring clicks | Chaining; Right-click is a state branch, and the menu knows nothing |

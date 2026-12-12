@@ -10,7 +10,7 @@ This project detects track occupancy from an overhead camera. An oriented-box ob
 
 **WARNING**: The detector sometimes misses rolling stock and sometimes reports trains where there are none. It is not a safety interlock. Responsibility for safe operation rests with the user.
 
-The application is offered as a static webapp served at https://occupancy.rails49.org/. When run from a mobile device with an attached camera (e.g. a smartphone) it shows the locations of detected trains in the browser.
+The application is a webapp that an [occupancy service](GLOSSARY.md#occupancy) serves on a box with the camera. It edits the service's archive and shows the service's frames and sensor states in the browser. A page where no service answers says so and offers nothing else.
 
 ## 🛠 Development
 
@@ -35,11 +35,8 @@ Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](
 | Run the gate against an unreleased detector | `bin/with-detector.sh` (needs a [rails49/detector](https://github.com/rails49/detector/blob/main/README.md) checkout at `../detector`; puts the pinned version back on exit) |
 | Run the UI against an unpublished model | Serve the exported files (`python3 -m http.server 8000`), point the pins in `ui/modelCopy.ts` at them (`http://localhost:8000/detector_int8.ort#sha256=<sha256>`), then `pnpm build` and `pnpm --filter @occupancy/ui preview`. The gate refuses such a pin. |
 | Score the drift check on the fixtures | `pnpm --filter @occupancy/drift-bench bench` (needs `rails49/r49` cloned at `../r49`; about 10 minutes) |
-| Deploy to Cloudflare Pages | `bin/deploy.sh` |
 
 The dev server serves HTTPS with a self-signed certificate, because `getUserMedia` needs a secure context; a phone on the LAN needs the HTTPS URL. It also sets the COOP/COEP headers that ONNX Runtime's threaded WASM needs.
-
-`bin/deploy.sh` reads Cloudflare credentials from the environment or from 1Password (`op://rails49/Cloudflare Pages/…`), and runs only from a clean `origin/main`.
 
 ## 🛰 Checking the live view against a service
 
@@ -47,8 +44,8 @@ The page looks for an [occupancy service](GLOSSARY.md#occupancy) at `/live` on i
 it loads ([#331](https://github.com/rails49/occupancy/issues/331)). Where it finds one, pressing
 Live shows that service's frames, its sensor states, its L0 where it sends any, and the rate the
 page is getting — no camera, no model loaded here, and no drift check. The page only shows what the
-service decided; the detection that runs the railroad happens in the service. The deployed site
-serves no service, so it behaves as it always has.
+service decided; the detection that runs the railroad happens in the service. Where it finds none,
+the page says that it found no occupancy service and offers nothing else.
 
 `bin/live-stub.mjs` is a stand-in for checking that by hand. It is **not** the service — that is
 [rails49/occupancy-service](https://github.com/rails49/occupancy-service), whose `LIVE.md` is the
@@ -76,7 +73,7 @@ after a save, so the page re-reads the manifest) and `--archive <dir>` (below).
 ### Checking the archive on a service
 
 Without `--archive` the stand-in serves its own made-up manifest and no `ETag`, which is a
-**read-only** archive from the page's side: the page opens it, and Save says so and offers Save As.
+**read-only** archive from the page's side: the page opens it with editing off.
 With `--archive <dir>` the folder is the archive, and the stand-in follows `LIVE.md`'s saving rules
 over it — `GET`, `PUT` and `DELETE` per file, the manifest's version in `ETag`, `If-Match` on every
 write, 412 on a stale one, and **411 on a body with no `Content-Length`**.
@@ -87,13 +84,13 @@ pnpm --filter @occupancy/ui build
 node bin/live-stub.mjs --archive /tmp/yard
 ```
 
-The page opens that archive at load. Add an image, label it, press Save, reload: the image and the
-label are there, and the folder holds the file. Delete it, press Save, and the file is gone. Save As
-writes a `.r49` and moves the work to that file, after which Live goes back to this device's camera.
+The page opens that archive at load. Add an image, label it, wait for the save (10 s, or press
+Cmd/Ctrl+S), reload: the image and the label are there, and the folder holds the file. Delete it,
+save, and the file is gone.
 
 Press Live and then **Freeze** ([#334](https://github.com/rails49/occupancy/issues/334)) and the
 frame on screen is added to that archive: the picture keeps running, the editor shows the new image,
-and Save writes it into the folder. With `--no-frames` the button is disabled, because the picture
+and the next save writes it into the folder. With `--no-frames` the button is disabled, because the picture
 still on screen is out of date.
 
 `occupancy-service`'s conformance check passes against the stand-in, with frames on and off:
@@ -126,9 +123,8 @@ set Settings → Camera → Formats to Most Compatible before recording.
 ## 📷 Capture
 
 A 48 MP ceiling capture of the layout, from the iPhone into an archive with no
-hand conversion. The editor's "Capture from Camera" grabs one 1920×1080 video
-frame — about DPT 8 from the ceiling, far below the detector's `MIN_DPT` — and
-no iPhone browser takes a 48 MP or a RAW still, so the photographs that train
+hand conversion. The editor's "Capture from Camera" takes the occupancy
+service's next frame, which is not a 48 MP still, so the photographs that train
 the detector come from the Camera app and reach the archive as files.
 
 1. iPhone 16 Pro Max face down on the ceiling, about 1500 mm above the layout.
@@ -139,8 +135,8 @@ the detector come from the Camera app and reach the archive as files.
 3. In Photos, select the session's shots, File → Export → Export Unmodified
    Original, into `<capture>/raw/`.
 4. `bin/dng-to-jpeg.py <capture>` writes `<capture>/jpg/`.
-5. In the editor, create an archive and import all of `<capture>/jpg/` in one
-   pick.
+5. In the editor on the occupancy service's page, add all of `<capture>/jpg/`
+   in one pick.
 
 `<capture>` is a folder of your own, outside this repository. The DNGs stay
 there, in `<capture>/raw/`, and only the JPEGs go into the archive, converted at
