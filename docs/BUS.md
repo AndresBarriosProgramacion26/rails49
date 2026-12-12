@@ -861,9 +861,9 @@ what a drop would cost:
   ([#1659](https://github.com/rails49/control/issues/1659),
   [docs/layout](layout/README.md#the-traction-write)).
   `layout` holds a `move` that goes back out by the end its train came in at, a
-  train it is driving, until that train's arrival, and where the train after
-  a centered arrival still runs to its stop, until the `0.0` that ends the
-  braking, and then acts on it
+  train it is driving, until that train's arrival. Where the train still
+  brakes for the target of a centered stop after its arrival, `layout` holds
+  the move until the `0.0` that ends that braking. It then acts on the move
   ([#1169](https://github.com/rails49/control/issues/1169),
   [rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1663](https://github.com/rails49/control/issues/1663)).

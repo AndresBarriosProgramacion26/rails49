@@ -544,9 +544,9 @@ whichever way that car runs.
 
 **A move is signed once**, when it is acted on. Every later write for it uses
 that answer: each step of its change of speed, a change of limit and the
-braking for a centered stop's target. A facing row that arrives later does not change
-it. The speed held for a train is head first positive, so no step reads the
-row.
+braking for a centered stop's target. A facing row that arrives later does not
+change it. The speed held for a train is head first positive, so no step reads
+the row.
 
 **Which cars.** Every car of the train that has an `addr`, in the train's own
 order. A car whose `kind` is not locomotive but which carries a decoder is
@@ -690,11 +690,11 @@ publishes nothing for it.
 
 The arrival is `0.0` to every address this app commanded, where the crossing is
 `driving` or a throttle holds the train, and nothing otherwise, since a car nothing
-was sent for is a car nothing may be sent for. A train this app drives is
-written it at once, in the turn `state/settled/sensor` says the level; with a
+was sent for is a car nothing may be sent for. A train this app drives gets
+its `0.0` at once, in the turn `state/settled/sensor` says the level; with a
 confirm time of 0, at the next `settle()`. A train already stopped for its
-far sensor is written nothing at the arrival. Then the move gives no speed any more,
-and any move held for the train goes back through the rules. The entry sensor
+far sensor is written nothing at the arrival. Then the move gives no speed
+any more, and any move held for the train goes back through the rules. The entry sensor
 reading occupied stops nothing: the train runs on through its block and stands at
 its signal, with the whole block for a next grant to arrive in.
 
@@ -905,8 +905,8 @@ a previous session left there is superseded rather than adopted. A gesture that
 cannot be read is dropped.
 
 - **To `manual`**, nothing is written. A train this app is driving finishes its
-  outstanding move, is stopped at its far sensor as before, and stands: its next
-  grant is nobody's until a throttle takes it.
+  outstanding move, is stopped at its far sensor's arrival, and stands: its
+  next grant is nobody's until a throttle takes it.
 - **To `automatic`**, each train with a move outstanding and no throttle is
   given its speed limit, a train standing between its sensors running
   on to the far sensor.
@@ -940,8 +940,9 @@ running above the limit is brought down to it
 becomes this app's, so the next limit asked of the train is asked (*The
 speed limit* above), the arrival stops it, a switch to `manual` lets the
 train finish its move, and an `on` after a cut gives it its limit. A train
-braking for the target of a centered stop is written nothing, and brakes on. A train whose last speed written is `0.0` on every car, or that
-has none written, or that is slowing to the lever's `0`, is given its limit
+braking for the target of a centered stop is written nothing, and brakes on.
+A train whose last speed written is `0.0` on every car, or that has none
+written, or that is slowing to the lever's `0`, is given its limit
 instead
 ([ADR-0083](../adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)):
 it would otherwise stand with its route held and never reach its far sensor. The

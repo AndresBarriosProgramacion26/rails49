@@ -1,6 +1,6 @@
 # `control` filters by what a reading would cause
 
-*Decision 2's far sensor clause superseded in part by [#1687](https://github.com/rails49/control/issues/1687): the far sensor's first `occupied` report does not brake a train `layout` drives. That train is written `0.0` once the `occupied` has stood for the confirm time, at the arrival ([layout/README.md](../layout/README.md#arrival)). A train a throttle holds is stopped on the first report.*
+*Superseded in part by [#1687](https://github.com/rails49/control/issues/1687) ([layout/README.md](../layout/README.md#arrival)): the first point of decision 2 as it applies to a train `layout` drives at its far sensor, the part of decision 3 on such a train, and the consequence on a hand over the far sensor.*
 
 Resolves [rails49/.github#88](https://github.com/rails49/.github/issues/88).
 
