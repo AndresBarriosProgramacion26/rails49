@@ -421,6 +421,40 @@ The service keeps the files it fetched, outside the clone, so they are never amo
 
 Each answers 404 with `{"error": "findings/none"}` when there is none: with no copy, when GitHub names no model tag whose release holds the file, and when nothing is kept and GitHub cannot be reached. With no copy the service does not ask GitHub.
 
+### The changes in the copy
+
+`GET <base>/corpus/changes` answers 200, `no-store`:
+
+```json
+{"commit": "<40 hex digits>", "changed": ["alice/yard.r49/images/a.jpg.json"], "deleted": ["alice/yard.r49/images/b.jpg"]}
+```
+
+- `commit` is the commit the copy is at, as in `GET <base>/corpus/`.
+- `changed` holds each file under the copy's `archives/` that was added or changed since `commit`, and `deleted` each file removed. Each is a path under `archives/`, in order of path. An image and its label file are two entries.
+- A file in `changed` is served at `GET <base>/corpus/<path>`, the file of its [corpus archive](#a-corpus-archive).
+
+With no copy it answers 404 with `{"error": "corpus/none"}`.
+
+### Bringing the copy to `main`
+
+`POST <base>/corpus/main` fetches the remote the copy was cloned from and brings the copy to that remote's `main`. A body, if any, is ignored. A file of the copy that `main` holds takes `main`'s bytes, and one `main` does not hold is removed.
+
+While the copy holds a change that `main` does not hold, the copy stays as it is. A changed file is such a change when its bytes are not `main`'s, and a deleted file when `main` still holds it. So a copy whose changes have all merged follows `main`.
+
+`POST <base>/corpus/main?discard` brings the copy to `main` whatever changes it holds, and they are lost.
+
+The answers, with the refusals checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 200 | The copy is at `main`: `{"commit": "<40 hex digits>"}`, the commit it is now at. `no-store`. |
+| 404 | There is no copy: `{"error": "corpus/none"}`. |
+| 403 | A foreign `Origin`, as for a [write](#every-write). No `Origin` passes. |
+| 411 | The body has no known length. |
+| 502 | The fetch failed: `{"error": "corpus/fetch", "reason": <git's reason>}`. The copy is unchanged. |
+| 409 | The copy holds changes `main` does not: `{"error": "corpus/unsent", "files": [<path under archives/>]}`, in order of path. The copy is unchanged. |
+| 500 | Bringing the copy to `main` failed for another reason. |
+
 Any other path under `<base>/corpus/` is 404, and so is every path with no copy.
 
 ## `POST <base>/align`
