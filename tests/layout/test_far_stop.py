@@ -435,6 +435,36 @@ def test_where_the_sensor_goes_clear_first_the_train_runs_on() -> None:
     assert 0.0 not in reporting.kmh()
 
 
+def test_a_far_count_that_stands_after_an_entry_report_stops_the_train_there() -> None:
+    """`b.B` reports first and the entry sensor 0.1 s later, while that count
+    runs. The entry's first report stops nothing. `b.B`'s level stands before
+    the entry level, so it is no arrival, the head not being in: the train
+    is stopped in that turn and stands for `b.B`. The clear hold gives it its
+    speed back, from 0, and the move is still outstanding: the next
+    `occupied` that stands is its arrival."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.1)
+
+    rig.enters()
+    assert 0.0 not in rig.kmh()
+    until(rig, ("b.B", "occupied"))
+    assert ("b.A", "occupied") not in rig.said
+    assert rig.said[-2:] == [("b.B", "occupied"), 0.0]
+    stopped = len(rig.kmh())
+
+    reads(rig.bus, "b.B", "clear")
+    rig.runs(0.9)
+    assert len(rig.kmh()) == stopped
+    rig.runs(0.2)
+    assert rig.kmh()[stopped] == 0.5
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.4)
+    assert rig.kmh()[-1] == 0.0
+
+
 def test_a_head_coming_in_while_the_far_level_is_occupied_is_stopped_at_once() -> None:
     """`b.B`'s `occupied` has stood before the head came in, and it reports
     `clear` just before: the level that has stood is what counts. The train

@@ -216,9 +216,12 @@ stopped at once with `0.0` (`_blocked`): that sensor will not read `occupied`
 again when the head reaches it. For a train this app drives that is where the
 sensor's settled level is `occupied`, and for a held train where the last
 level it reported is `occupied`. The train then stands for its far
-sensor, and the clear hold gives a train this app drives its speed back. Where
-the head comes in while the far sensor's `occupied` count runs, a train this
-app drives runs on, and where that count stands it is the arrival.
+sensor, and the clear hold gives a train this app drives its speed back. The
+head coming in while the far sensor's `occupied` count runs stops nothing.
+Where that count stands with the head in, the entry sensor's level having
+stood, it is the arrival. Where it stands with only a report from the entry
+sensor, it is no arrival: the train is stopped then and stands, as one
+stopped by `_blocked` does.
 
 **A pass is timed** (`_timed`, rails49/.github#90). A train with one
 locomotive that runs through a block at one steady speed is said on
@@ -2332,8 +2335,7 @@ class LayoutInterface:
         `0.0` at once (`_stop`), and it is given the speed when the sensor has
         read `clear` for the clear hold (`_stood_clear`,
         rails49/.github#88). A train is given its speed with that sensor's
-        `occupied` count running like any other: where the count stands with
-        the head in, that is the arrival (`_read_crossing`).
+        `occupied` count running like any other (`_read_crossing`).
 
         The limit is asked of the train's momentum the way the move runs it
         (`head_first`, `_ask`): it is reached in steps from the speed the train has, the
@@ -4031,11 +4033,12 @@ class LayoutInterface:
         far sensor already reads `occupied`, which is not this train (#1492):
         the train is stopped at once and stands for that sensor
         (`_Crossing.standing`), where this app drives it or a throttle holds
-        it and its move is outstanding. For a train this app drives, the
-        level read is the one that has stood: an `occupied` count that runs
-        stops nothing, and where it stands it is the arrival
-        (`_read_crossing`). For a held train it is the last level reported
-        (`_reads_occupied`). A held train whose lever asked a speed also
+        it and its move is outstanding. Called as the entry sensor reports
+        and as its level stands, and as the far sensor's `occupied` stands
+        with only a report from the entry sensor, which is no arrival
+        (`_read_crossing`). For a train this app drives, the level read is
+        the one that has stood: an `occupied` count that runs stops nothing.
+        For a held train it is the last level reported (`_reads_occupied`). A held train whose lever asked a speed also
         stands until its throttle sends `0`, as at the far sensor (`_stand`).
         The sensor reading `clear` for the clear hold gives a train this app
         drives its speed back (`_stood_clear`)."""
@@ -4390,9 +4393,9 @@ class LayoutInterface:
         unknown with `tail_in` (`_call_unknown`). What a reading says of the
         move is `follow`'s, which reads the sensors in the order the train
         reaches them (`_follow`, #1492): the far sensor occupied before the
-        head is in is no arrival, bar the entry sensor unknown, or the entry
-        sensor having reported `occupied` in order before this level stood:
-        the head came in while the far sensor's `occupied` count ran. The
+        head is in is no arrival, bar the entry sensor unknown. Where it
+        stands with only a report in order from the entry sensor, the train
+        is stopped and stands as at the head coming in (`_blocked`). The
         entry sensor reading occupied in order stops nothing, bar the far
         sensor reading occupied already (`_blocked`). The far sensor
         occupied for a move that arrived with the whole train in a `centered`
@@ -4417,10 +4420,7 @@ class LayoutInterface:
         back, and the far sensor returning does not stop it, the head not being
         in (#1492): the overdue stop does.
         """
-        seen = crossing
-        if end == crossing.far and level == OCCUPIED:
-            seen = replace(crossing, head_in=crossing.head_in or crossing.entry_said)
-        crossing, facts = self._follow(block, seen, end, level == OCCUPIED)
+        crossing, facts = self._follow(block, crossing, end, level == OCCUPIED)
         if facts.at_far:
             if crossing.outstanding:
                 if not crossing.entry_said:
@@ -4444,7 +4444,9 @@ class LayoutInterface:
         if facts.whole_in:
             crossing = replace(crossing, tail_in=True, reported=())
         self._crossing[block] = crossing
-        if end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
+        if end == crossing.far and level == OCCUPIED and crossing.entry_said:
+            self._blocked(block)
+        elif end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
             self._blocked(block)
             if facts.head_in and not crossing.entry_said:
                 self._to_limit(crossing.train)

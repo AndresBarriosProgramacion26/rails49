@@ -458,6 +458,42 @@ def test_the_speed_given_back_is_the_maximum_where_the_head_is_not_known_in() ->
     assert railroad.stops() == 1
 
 
+def test_a_far_occupied_just_before_the_head_comes_in_stops_it_and_the_move_ends_later() -> (
+    None
+):
+    """A hand over `b.B` just before the train enters: `b.B` reports, `b.A`
+    0.1 s later, and `b.B`'s `occupied` stands first. That is no arrival for
+    either app, so the train is stopped in that turn and stands. The clear
+    hold gives it its speed back, and the move completes when the train's
+    own `occupied` at `b.B` stands."""
+    railroad = Railroad()
+    railroad.requests("b.A")
+    steps(railroad, TO_GRANTED_S)
+    del railroad.written[:-1]
+
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.1)
+    reads(railroad.bus, "b.A", "occupied")
+    assert speeds(railroad.written) == [("3", GRANTED)]
+    passes(railroad, 0.2)
+    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert railroad.completed == []
+    assert railroad.moving() is True
+
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+    railroad.read("a.B", "clear")
+    steps(railroad, TO_GRANTED_S)
+    assert speeds(railroad.written)[2] == ("3", FIRST_STEP)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert railroad.completed == []
+
+    railroad.read("b.B")
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+    assert speeds(railroad.written)[-1] == STOPPED
+
+
 def test_an_occupied_that_did_not_stand_publishes_no_row_and_ends_no_move() -> None:
     railroad = running_into_b()
     settled = levels(railroad.bus)

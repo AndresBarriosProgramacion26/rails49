@@ -92,15 +92,14 @@ def test_the_limit_is_asked_at_the_entry_sensors_first_report_and_kept() -> None
     assert lowered == sorted(lowered, reverse=True)
     assert settled == []
 
-    # `layout` counts the head in from the entry sensor's first report, so
-    # the far sensor's arrival stops the train. The dispatcher heard no level
-    # stand on the entry sensor, so by the order of the move's sensors the
-    # far sensor's reading is not the train: it ends no move, and `b` is
-    # disputed (#1492).
+    # No level stood on the entry sensor, so the head is not in when the far
+    # sensor's `occupied` stands: no arrival for `layout` or the dispatcher,
+    # which disputes `b` (#1492). The entry report put the train in order,
+    # so `layout` stops it in that turn and it stands, its move outstanding.
     railroad.read("b.B")
-    railroad.arrives()
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     assert railroad.completed == []
+    assert railroad.moving() is True
     assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
 
 

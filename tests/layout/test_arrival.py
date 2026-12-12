@@ -274,20 +274,25 @@ def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
     assert caplog.messages == ["single arrived at x.B with no reading from x.A"]
 
 
-def test_an_arrival_with_an_entry_report_is_not_logged(
+def test_a_far_level_standing_after_an_entry_report_that_did_not_stand_stops_it(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """One report is enough, standing or not."""
+    """The entry sensor reads `occupied` and `clear` again inside the confirm
+    time, so the head is not in when the far sensor's `occupied` stands: that
+    is no arrival, and nothing is logged. The entry report puts the train in
+    order, so it is stopped in that turn and stands for the far sensor, its
+    move outstanding: the far sensor's `clear` gives it its speed back."""
     rig = crossing()
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(rig.bus, ENTRY, "occupied")
         reads(rig.bus, ENTRY, "clear")
         rig.read(FAR)
-    rig.arrives()
 
-    assert rig.wrote() == stopped()
+    assert rig.takes_out() == stopped()
     assert caplog.messages == []
+    rig.read(FAR, "clear")
+    assert rig.wrote() == given(STARTED)
 
 
 def test_an_entry_report_from_before_the_move_does_not_spare_the_log_line(
