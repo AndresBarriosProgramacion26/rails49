@@ -8,6 +8,7 @@ import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails4
 import { archiveOf as fixtureArchive } from './archiveFixture.js';
 import { jsonBytes, serveArchive, textOf, type StandIn } from './serviceStandIn.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
+import { NEW_ARCHIVE_MESSAGE } from '../src/editSession.js';
 import type { EditHistory } from '../src/history.js';
 import type { ServiceFiles } from '../src/serviceArchive.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
@@ -1316,6 +1317,68 @@ describe('rr-app', () => {
 
         expect(seen).toContain('DELETE /live/archive/images/img_1.jpg');
         expect(session(el)!.history.isDirty).toBe(false);
+      });
+    });
+
+    describe('a layout change on the box (#460)', () => {
+      const newArchiveLine = (el: RRApp) =>
+        el.renderRoot.querySelector('rr-editor-view')!.shadowRoot!.querySelector('.new-archive');
+      const servedId = () => (JSON.parse(textOf(standIn.files.get('manifest.json')!)) as ManifestData).id;
+
+      it('saves the manifest under a new id, keeps the images, and Setup says so', async () => {
+        servedImages = ['images/img_1.jpg'];
+        writable();
+        const { el } = await mounted();
+        await session(el)!.editLayout({ scale: 'HO' });
+
+        await save(el);
+        await el.updateComplete;
+
+        expect(servedId()).not.toBe('archive');
+        expect([...standIn.files.keys()].sort()).toEqual(['images/img_1.jpg', 'manifest.json', 'ref.jpg']);
+        expect(newArchiveLine(el)?.textContent).toBe(NEW_ARCHIVE_MESSAGE);
+      });
+
+      it('keeps the id after a sensor edit, and Setup says nothing', async () => {
+        writable();
+        const { el } = await mounted();
+        const s = session(el)!;
+        await s.history.record('add sensor', { kind: 'layout' }, () =>
+          s.archive.setSensors([{ id: 'abcdefghijk', x: 10, y: 10 }])
+        );
+
+        await save(el);
+        await el.updateComplete;
+
+        expect(standIn.files.has('sensors.json')).toBe(true);
+        expect(servedId()).toBe('archive');
+        expect(newArchiveLine(el)).toBeNull();
+      });
+
+      it("shows the service's layout/same-id refusal and keeps the edit", async () => {
+        serve(undefined, key =>
+          key === 'PUT /live/archive/manifest.json'
+            ? new Response(JSON.stringify({ error: 'layout/same-id' }), {
+                status: 422,
+                headers: { 'content-type': 'application/json' },
+              })
+            : undefined
+        );
+        const { el, notify } = await mounted();
+        await session(el)!.editLayout({ scale: 'HO' });
+
+        await save(el);
+        await el.updateComplete;
+
+        expect(notify).toHaveBeenCalledWith(
+          'The occupancy service refused the save: layout/same-id',
+          'danger',
+          'exclamation-diamond',
+          Infinity
+        );
+        expect(session(el)!.archive.getManifest().layout.scale).toBe('HO');
+        expect(session(el)!.history.isDirty).toBe(true);
+        expect(newArchiveLine(el)).toBeNull();
       });
     });
 

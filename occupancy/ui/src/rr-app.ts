@@ -335,7 +335,7 @@ export class RRApp extends LitElement {
       return;
     }
     const files = new ServiceFiles(LIVE_BASE, null, { creating: true });
-    this._open(await freshArchive(files, name, bytes, size));
+    this._open(await freshArchive(files, name, bytes, size), { saved: false });
     this._files = files;
   }
 
@@ -502,8 +502,8 @@ export class RRApp extends LitElement {
   }
 
   /** Starts editing `archive`, dropping the previous session and its history. */
-  private _open(archive: R49Archive) {
-    const session = new EditSession(archive);
+  private _open(archive: R49Archive, { saved = true }: { saved?: boolean } = {}) {
+    const session = new EditSession(archive, { saved });
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._seenPosition = session.history.position;
@@ -532,6 +532,9 @@ export class RRApp extends LitElement {
    * The save that creates a fresh archive on the service (#382) sends the
    * reference image, then the manifest, then the rest; the session goes on,
    * and later saves go file by file.
+   *
+   * A save that changes the layout goes under a new id, which the session
+   * mints (`EditSession.prepareSave`), and Setup then says so (#460).
    */
   private async _save() {
     const session = this._session;
@@ -541,6 +544,7 @@ export class RRApp extends LitElement {
     const position = session.history.position;
     const creating = files.creating;
     try {
+      const sent = session.prepareSave();
       const outcome = await saveToService(session.archive);
       if (outcome.kind === 'stale') {
         this._stale(creating ? CREATED_ELSEWHERE_MESSAGE : STALE_MESSAGE);
@@ -557,6 +561,7 @@ export class RRApp extends LitElement {
       // written is unaffected by anything undone afterwards, so undoing past a
       // save stays legitimate. The marker is what `isDirty` is measured from.
       session.history.markSaved(position);
+      session.layoutSaved(sent);
       this.requestUpdate();
     } catch (err) {
       console.error('Failed to save archive', err);

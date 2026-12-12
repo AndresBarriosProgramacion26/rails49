@@ -234,6 +234,17 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   with `If-None-Match: *`, then the files it held, with `If-Match` and the `ETag` the create answered
   with. The session goes on: nothing is reloaded, and later saves go file by file. A create that is
   refused keeps what it held, and the next save sends it all again.
+* **A layout change gets a new id** (#460). An archive id names one reference image with its
+  calibration, tracks, scale and resolution, and the service refuses a manifest that changes one of
+  them under the same id (`layout/same-id`, `LIVE.md`). Before each save `rr-app` calls
+  `EditSession.prepareSave`, which compares the manifest with the one the last save sent. Where one of
+  those five changed and the id is still the one that save sent, it mints a new id with `make_id`.
+  Two layout edits in one save mint one id, and a save that fails keeps the minted id for the next.
+  The new id is not a history entry, and undo does not take it back. A sensor edit and a change of
+  name, description or contact keep the id. The first save of a fresh archive mints nothing. Once a
+  save under a new id lands, `layoutSaved` sets `EditSession.newArchive`, and Setup says that images
+  from now on go to a new archive. The archive keeps its folder on the service and every image in it.
+  A `layout/same-id` refusal is shown like any other 422, and the edit stays.
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
   check's answer *before* the manifest is loaded, so a save landing between the two leaves this page
   holding the older version and **this page's** save refused — which is the right way round. A 412

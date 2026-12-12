@@ -12,6 +12,7 @@ import type {
   Reveal,
   RulerView,
 } from './editSession.js';
+import { NEW_ARCHIVE_MESSAGE } from './editSession.js';
 import {
   boundsOfPoints,
   isClick,
@@ -356,7 +357,7 @@ function unreadNotice(filenames: readonly string[]): string {
  * It shows what the session's view holds (#458): Setup the reference image
  * alone, with no thumbnail bar; Label every image, with the camera and file
  * buttons and the completeness control; Review every image, with the
- * findings queue.
+ * findings queue. Setup says so once a save gave the archive a new id (#460).
  *
  * The camera button asks `rr-app` for the occupancy service's next frame
  * (#381), and the file button adds images from files. `readOnly` turns authoring off: a
@@ -582,7 +583,8 @@ export class RREditorView extends LitElement {
 
     .track-hint,
     .ruler-bar,
-    .read-only {
+    .read-only,
+    .new-archive {
       flex-shrink: 0;
       padding: 0.5rem 1rem;
       font-size: var(--sl-font-size-small);
@@ -1786,6 +1788,10 @@ export class RREditorView extends LitElement {
           : html`
             ${this.readOnly
               ? html`<div class="read-only">${READ_ONLY_MESSAGE}</div>`
+              : ''}
+
+            ${view === 'setup' && this.session.newArchive
+              ? html`<div class="new-archive">${NEW_ARCHIVE_MESSAGE}</div>`
               : ''}
 
             ${this._renderDpt(manifest)}

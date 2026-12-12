@@ -4,6 +4,7 @@ import type {
   CarLabel,
   Image,
   Layout,
+  ManifestData,
   Click,
   Point,
   R49Archive,
@@ -84,6 +85,29 @@ function generatedFilename(name: string): string {
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot) : '.jpg';
   return `img_${make_id(IMAGE_NODE_ID)}${extension}`;
+}
+
+/** What Setup says once a save has given the archive a new id. */
+export const NEW_ARCHIVE_MESSAGE =
+  'The layout changed, so images from now on go to a new archive. The images already on the box stay with this one.';
+
+/**
+ * A manifest as a save sends it: its id, and the layout that id names (the
+ * calibration, the tracks, the scale, the resolution and the reference image),
+ * as one string to compare.
+ */
+export interface SavedLayout {
+  readonly id: string;
+  readonly layout: string;
+}
+
+/** The id and the layout of `manifest`. */
+function savedLayout(manifest: ManifestData): SavedLayout {
+  const { layout, camera, reference } = manifest;
+  return {
+    id: manifest.id,
+    layout: JSON.stringify([layout.calibration, layout.tracks ?? [], layout.scale, camera.resolution, reference]),
+  };
 }
 
 /** An image on its way into the archive, prepared by whoever picked it. */
@@ -220,11 +244,54 @@ export class EditSession {
     writeImage: (filename, changes) => this._writeImage(filename, changes),
   };
 
-  constructor(archive: R49Archive) {
+  /** The id and layout the service holds, or null before the archive is on it. */
+  private _saved: SavedLayout | null;
+  /** Whether a save of this session gave the archive a new id. */
+  private _newArchive = false;
+
+  /**
+   * A session on `archive`. `saved` is false for a fresh archive the first
+   * save creates on the service.
+   */
+  constructor(archive: R49Archive, { saved = true }: { saved?: boolean } = {}) {
     this.archive = archive;
     this.history.attach(archive);
     this._filename = archive.getImages()[0]?.filename ?? null;
     this._rulerHeight = archive.getManifest().layout.calibration.reference_height_mm ?? 0;
+    this._saved = saved ? savedLayout(archive.getManifest()) : null;
+  }
+
+  /**
+   * Readies the manifest for a save, and returns what goes. An archive id
+   * names one layout, so where the layout changed since the last save and the
+   * id is still the one that save sent, the manifest gets a new id first. It is
+   * not an edit, and undo does not take it back.
+   */
+  prepareSave(): SavedLayout {
+    const manifest = this.archive.getManifest();
+    const now = savedLayout(manifest);
+    if (this._saved && now.id === this._saved.id && now.layout !== this._saved.layout) {
+      manifest.id = make_id();
+      return { ...now, id: manifest.id };
+    }
+    return now;
+  }
+
+  /**
+   * Marks `sent`, from {@link prepareSave}, as the manifest the service holds.
+   * Where its id is not the one saved before, {@link newArchive} turns true.
+   */
+  layoutSaved(sent: SavedLayout) {
+    const minted = this._saved !== null && sent.id !== this._saved.id;
+    this._saved = sent;
+    if (!minted || this._newArchive) return;
+    this._newArchive = true;
+    this._changed();
+  }
+
+  /** Whether a save gave the archive a new id, so images from now on go to a new archive. */
+  get newArchive(): boolean {
+    return this._newArchive;
   }
 
   /** Calls `listener` after every change. Returns a function that stops it. */

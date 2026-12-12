@@ -195,6 +195,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#441]: https://github.com/rails49/occupancy/issues/441
 > [#456]: https://github.com/rails49/occupancy/issues/456
 > [#458]: https://github.com/rails49/occupancy/issues/458
+> [#460]: https://github.com/rails49/occupancy/issues/460
 
 ## State and data flow
 
@@ -1093,7 +1094,8 @@ undo, and blob URLs, and re-renders on every change the session reports.
 
 What it shows follows the session's view ([#458]): in Setup the reference image with no thumbnail
 bar and no completeness control; in Label the thumbnail bar with its camera and file buttons, and
-the completeness control; in Review the thumbnail bar with `addable` false, and the findings queue.
+the completeness control; in Review the thumbnail bar with `addable` false, and the findings queue. Setup shows
+a `.new-archive` line once a save gave the archive a new id (`EditSession.newArchive`, [#460]).
 
 | Property | Type | Description |
 |---|---|---|

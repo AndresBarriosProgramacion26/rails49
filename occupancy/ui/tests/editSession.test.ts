@@ -2188,6 +2188,118 @@ describe('EditSession', () => {
     });
   });
 
+  describe('the archive id (#460)', () => {
+    /** Saves `s` as `rr-app` does, and returns the id the saved manifest holds. */
+    async function savedId(s: EditSession): Promise<string> {
+      const sent = s.prepareSave();
+      const reopened = await reopen(s.archive);
+      s.layoutSaved(sent);
+      return reopened.getManifest().id;
+    }
+
+    it('is new after a track edit', async () => {
+      const s = await session({ tool: 'track' });
+      await s.delete(s.rightClick({ x: 500, y: 100 }, SCALE)!);
+      expect(s.tracks).toHaveLength(ROWS.length - 1);
+
+      const id = await savedId(s);
+
+      expect(id).not.toBe('archive');
+      expect(s.newArchive).toBe(true);
+    });
+
+    it('is new after a moved calibration point', async () => {
+      const s = await session();
+      expect(await drag(s, [{ x: 0, y: 0 }, { x: 0, y: 20 }])).toBe(true);
+
+      expect(await savedId(s)).not.toBe('archive');
+    });
+
+    it('is new after a changed scale', async () => {
+      const s = await session();
+      await s.editLayout({ scale: 'HO' });
+
+      expect(await savedId(s)).not.toBe('archive');
+    });
+
+    it('stays after a moved sensor', async () => {
+      const s = await session({ tool: 'sensor' });
+      await clicks(s, { x: 600, y: 400 });
+      expect(await savedId(s)).toBe('archive');
+
+      expect(await drag(s, [{ x: 600, y: 400 }, { x: 900, y: 400 }])).toBe(true);
+      expect(sensors(s)[0].x).not.toBe(600);
+
+      expect(await savedId(s)).toBe('archive');
+      expect(s.newArchive).toBe(false);
+    });
+
+    it('stays after a changed name or description', async () => {
+      const s = await session();
+      await s.editLayout({ description: 'The yard' });
+      await s.editLayout({ name: 'Riverton' });
+
+      expect(await savedId(s)).toBe('archive');
+      expect(s.newArchive).toBe(false);
+    });
+
+    it('is minted once for two layout edits in one save', async () => {
+      const s = await session({ tool: 'track' });
+      await s.delete(s.rightClick({ x: 500, y: 100 }, SCALE)!);
+      s.selectTool('calibration');
+      await drag(s, [{ x: 0, y: 0 }, { x: 0, y: 20 }]);
+
+      const sent = s.prepareSave();
+      expect(s.prepareSave()).toEqual(sent);
+      const reopened = await reopen(s.archive);
+      s.layoutSaved(sent);
+
+      expect(reopened.getManifest().id).toBe(sent.id);
+      expect(await savedId(s)).toBe(sent.id);
+    });
+
+    it('is minted again for a layout edit after a save under the new id', async () => {
+      const s = await session();
+      await s.editLayout({ scale: 'HO' });
+      const first = await savedId(s);
+
+      await s.editLayout({ scale: 'O' });
+
+      expect(await savedId(s)).not.toBe(first);
+    });
+
+    it('keeps the id a save that failed minted, for the next save', async () => {
+      const s = await session();
+      await s.editLayout({ scale: 'HO' });
+      const minted = s.prepareSave().id;
+
+      expect(await savedId(s)).toBe(minted);
+    });
+
+    it('is not minted on the save that creates a fresh archive', async () => {
+      const archive = await archiveOf({ manifest: manifest('frame1.jpg', false), images: ['frame1.jpg'] });
+      const s = new EditSession(archive, { saved: false });
+      await s.setCameraHeight(1200);
+
+      const sent = s.prepareSave();
+      s.layoutSaved(sent);
+
+      expect(sent.id).toBe('archive');
+      expect(s.newArchive).toBe(false);
+    });
+
+    it('tells the listeners when the archive is new', async () => {
+      const s = await session();
+      await s.editLayout({ scale: 'HO' });
+      const listener = vi.fn();
+      s.subscribe(listener);
+
+      await savedId(s);
+
+      expect(listener).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('listeners', () => {
     it('hear every change, and stop when unsubscribed', async () => {
       const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'] });
