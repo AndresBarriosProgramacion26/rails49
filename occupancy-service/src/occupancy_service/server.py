@@ -12,6 +12,7 @@ import mimetypes
 import os
 import secrets
 import socket
+import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -43,6 +44,7 @@ from occupancy_service.archive_writer import (
 )
 from occupancy_service.camera_delay import CameraDelay, CameraDelays, camera_delay_in
 from occupancy_service.capture import CaptureStatus, Frame
+from occupancy_service.corpus import Corpus
 from occupancy_service.delays import Delays
 from occupancy_service.drift import (
     DriftReading,
@@ -67,6 +69,7 @@ _LATEST = f"{_BASE}/latest"
 _EVENTS = f"{_BASE}/events"
 _ARCHIVE = f"{_BASE}/archive/"
 _REFERENCE = f"{_BASE}/reference"
+_CORPUS = f"{_BASE}/corpus/"
 _ALIGN = f"{_BASE}/align"
 _FLIP = f"{_BASE}/flip"
 _CAMERA_DELAY = f"{_BASE}/camera-delay"
@@ -81,6 +84,7 @@ _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop
 _IDLE_TIMEOUT = 30.0  # Seconds an idle connection stays open, and any one write may take.
 _BODY_CHUNK = 1 << 16  # Bytes of a request's body read at a time.
 _NO_ARCHIVE = "archive/none"
+_NO_CORPUS = "corpus/none"
 _NOT_JPEG = "frame/jpeg"
 _WRONG_SIZE = "frame/size"
 _NOT_JSON = "body/json"
@@ -123,6 +127,7 @@ class LiveServer:
         processor: Processor | None = None,
         setup: Path | None = None,
         frames: Path | None = None,
+        corpus: Corpus | None = None,
     ) -> None:
         """Binds the address, and raises the ``OSError`` when it cannot.
 
@@ -136,9 +141,10 @@ class LiveServer:
         such field. ``setup`` is the folder of stored results: a camera delay and a bench
         result. Without it, or without ``processor``, there is no ``camera-delay`` and no
         ``setup``. ``frames`` is the folder a row's frame is saved in, and without it there is no
-        ``row``.
+        ``row``. ``corpus`` is the box's copy of the corpus, and without it there is none.
         """
         self.settings = settings
+        self.corpus = corpus
         self.loop = loop
         self.last_messages = last_messages
         self.railroad = railroad
@@ -224,9 +230,24 @@ class _Handler(BaseHTTPRequestHandler):
             ):
                 self._setup(self.live.camera_delays, self.live.benches)
             elif path == _ARCHIVE:
-                self._archive_list()
+                archive = self.live.loop.archive
+                if archive is None:
+                    self._no_archive()
+                else:
+                    self._archive_list(Path(archive))
             elif path.startswith(_ARCHIVE):
-                self._archive_file(unquote(path.removeprefix(_ARCHIVE)))
+                archive = self.live.loop.archive
+                folder = None if archive is None else Path(archive)
+                name = unquote(path.removeprefix(_ARCHIVE))
+                self._archive_file(folder, self.live.writer, name)
+            elif path == _CORPUS:
+                self._corpus()
+            elif (found := self._corpus_archive(path)) is not None:
+                folder, writer, name = found
+                if name:
+                    self._archive_file(folder, writer, name)
+                else:
+                    self._archive_list(folder)
             else:
                 self.send_error(404)
         except OSError:
@@ -341,15 +362,42 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             subscription.close()
 
-    def _archive_list(self) -> None:
-        """Every file of the archive, in order of path, with its size and the SHA-256 of its
-        bytes. A file being written has a dot name until it is renamed, and is not listed."""
-        archive = self.live.loop.archive
-        if archive is None:
-            self._no_archive()
+    def _corpus(self) -> None:
+        """The commit the box's copy of the corpus is at, and each archive of it."""
+        corpus = self.live.corpus
+        if corpus is None or not corpus.ready():
+            self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
             return
         try:
-            folder = Path(archive)
+            answer = {
+                "commit": corpus.commit(),
+                "archives": [dataclasses.asdict(archive) for archive in corpus.archives()],
+            }
+        except (r49.R49Error, OSError, subprocess.CalledProcessError):
+            _log.exception("reading the copy of the corpus failed")
+            self.send_error(500)
+            return
+        self._reply(_json(answer), "application/json", no_store=True)
+
+    def _corpus_archive(self, path: str) -> tuple[Path, ArchiveWriter, str] | None:
+        """For a path under an archive of the box's copy of the corpus, the archive's folder, its
+        writer and the file's name in it, empty for the archive's own path. None for any other
+        path."""
+        corpus = self.live.corpus
+        if corpus is None or not corpus.ready() or not path.startswith(_CORPUS):
+            return None
+        parts = unquote(path.removeprefix(_CORPUS)).split("/", 2)
+        if len(parts) < 3:
+            return None
+        handle, slug, name = parts
+        found = corpus.archive(f"{handle}/{slug}")
+        return None if found is None else (*found, name)
+
+    def _archive_list(self, folder: Path) -> None:
+        """Every file of the archive in ``folder``, in order of path, with its size and the
+        SHA-256 of its bytes. A file being written has a dot name until it is renamed, and is not
+        listed."""
+        try:
             files = []
             for name in r49.load(folder).entries():
                 with (folder / name).open("rb") as file:
@@ -361,12 +409,13 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._reply(_json({"files": files}), "application/json", no_store=True)
 
-    def _archive_file(self, name: str) -> None:
+    def _archive_file(self, archive: Path | None, writer: ArchiveWriter, name: str) -> None:
+        """The file ``name`` of the archive in ``archive``, the manifest with its ETag where
+        ``writer`` can save. With no archive, the manifest's answer says so."""
         # This is a direct request: the server refuses every dot path, as a folder ignores them.
         if any(segment.startswith(".") for segment in name.split("/")):
             self.send_error(404)
             return
-        archive = self.live.loop.archive
         if archive is None:
             if name == _MANIFEST:
                 self._no_archive()
@@ -382,7 +431,7 @@ class _Handler(BaseHTTPRequestHandler):
         if body is None:
             self.send_error(404)
         elif name == _MANIFEST:
-            etag = etag_of(body) if self.live.writer.offered() else None
+            etag = etag_of(body) if writer.offered() else None
             self._reply(body, "application/json", no_store=True, etag=etag)
         else:
             content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -394,23 +443,29 @@ class _Handler(BaseHTTPRequestHandler):
             answer["railroad"] = None if self.live.railroad is None else self.live.railroad()
         self._reply(_json(answer), "application/json", no_store=True, status=404)
 
-    def _write(self, route: Callable[[str, str], None]) -> None:
+    def _write(self, route: Callable[[ArchiveWriter, str, str], None]) -> None:
         """Make the checks of every write, in the order LIVE.md lists them, and then ``route``,
-        which takes the file's name and the ``If-Match`` value. A ``PUT`` with
-        ``If-None-Match: *`` creates the archive instead."""
+        which takes the archive's writer, the file's name and the ``If-Match`` value. On the box's
+        archive, a ``PUT`` with ``If-None-Match: *`` creates the archive instead."""
         self._unread = _body_length(self.headers)
         path = self.path.partition("?")[0]
-        creator = self.live.creator if self.live.loop.archive is None else None
+        creator = None
         try:
             try:
-                if not path.startswith(_ARCHIVE):
+                if path.startswith(_ARCHIVE):
+                    writer = self.live.writer
+                    name = unquote(path.removeprefix(_ARCHIVE))
+                    if self.live.loop.archive is None:
+                        creator = self.live.creator
+                elif (found := self._corpus_archive(path)) is not None:
+                    _, writer, name = found
+                else:
                     raise Refused(404)
-                if not (self.live.writer.offered() or (creator is not None and creator.offered())):
+                if not (writer.offered() or (creator is not None and creator.offered())):
                     self._refuse(405, allow="GET")
                     return
                 if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
                     raise Refused(403)
-                name = unquote(path.removeprefix(_ARCHIVE))
                 if self.command == "PUT" and self.headers.get("If-None-Match") == "*":
                     if creator is None:
                         raise Refused(412)
@@ -419,10 +474,10 @@ class _Handler(BaseHTTPRequestHandler):
                 if_match = self.headers.get("If-Match")
                 if if_match is None:
                     raise Refused(428)
-                self.live.writer.check_copy(if_match)
+                writer.check_copy(if_match)
                 if not can_name(name):
                     raise Refused(404)
-                route(name, if_match)
+                route(writer, name, if_match)
             except Refused as refused:
                 self._refuse(refused.status, refused.rule)
             except (r49.R49Error, OSError):
@@ -615,19 +670,19 @@ class _Handler(BaseHTTPRequestHandler):
             answer["bench"] = bench_json(bench)
         self._reply(_json(answer), "application/json", no_store=True)
 
-    def _put(self, name: str, if_match: str) -> None:
+    def _put(self, writer: ArchiveWriter, name: str, if_match: str) -> None:
         self._need_length()
         if name == _MANIFEST:
-            etag = self.live.writer.put_manifest(if_match, b"".join(self._body()))
+            etag = writer.put_manifest(if_match, b"".join(self._body()))
         else:
-            self.live.writer.put_file(if_match, name, self._body())
+            writer.put_file(if_match, name, self._body())
             etag = None
         self._no_content(etag)
 
-    def _delete(self, name: str, if_match: str) -> None:
+    def _delete(self, writer: ArchiveWriter, name: str, if_match: str) -> None:
         if self._unread is None:
             raise Refused(411)  # A body of no known length; with no body, none is needed.
-        self.live.writer.delete(if_match, name)
+        writer.delete(if_match, name)
         self._no_content()
 
     def _need_length(self) -> None:
