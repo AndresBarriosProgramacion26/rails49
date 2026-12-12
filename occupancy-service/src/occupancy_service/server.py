@@ -377,11 +377,18 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             subscription.close()
 
-    def _corpus(self) -> None:
-        """The commit the box's copy of the corpus is at, and each archive of it."""
+    def _ready_corpus(self) -> Corpus | None:
+        """The box's copy of the corpus, or None after answering 404 when there is none."""
         corpus = self.live.corpus
         if corpus is None or not corpus.ready():
             self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
+            return None
+        return corpus
+
+    def _corpus(self) -> None:
+        """The commit the box's copy of the corpus is at, and each archive of it."""
+        corpus = self._ready_corpus()
+        if corpus is None:
             return
         try:
             answer = {
@@ -396,9 +403,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _corpus_statistics(self) -> None:
         """Every archive of the box's copy of the corpus with its statistics."""
-        corpus = self.live.corpus
-        if corpus is None or not corpus.ready():
-            self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
+        corpus = self._ready_corpus()
+        if corpus is None:
             return
         try:
             answer = {"archives": [dataclasses.asdict(archive) for archive in corpus.statistics()]}
@@ -422,9 +428,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _corpus_changes(self) -> None:
         """The files of the box's copy of the corpus that differ from the commit it is at."""
-        corpus = self.live.corpus
-        if corpus is None or not corpus.ready():
-            self._reply(_json({"error": _NO_CORPUS}), "application/json", no_store=True, status=404)
+        corpus = self._ready_corpus()
+        if corpus is None:
             return
         try:
             answer = dataclasses.asdict(corpus.changes())

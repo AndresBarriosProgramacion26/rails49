@@ -116,19 +116,15 @@ class Corpus:
     def archives(self) -> list[CorpusArchive]:
         """Every archive under ``archives/``, in order of path."""
         found = []
-        root = self.folder / _ARCHIVES
-        for manifest_file in sorted(root.glob(f"*/*.r49/{MANIFEST}")):
-            manifest = r49.parse_manifest(manifest_file.read_bytes())
-            path = manifest_file.parent.relative_to(root).as_posix()
+        for path, folder in self._folders():
+            manifest = r49.parse_manifest((folder / MANIFEST).read_bytes())
             found.append(CorpusArchive(path, manifest.id, manifest.layout.name))
         return found
 
     def statistics(self) -> list[ArchiveStatistics]:
         """Every archive under ``archives/``, in order of path, with its statistics."""
         found = []
-        root = self.folder / _ARCHIVES
-        for manifest_file in sorted(root.glob(f"*/*.r49/{MANIFEST}")):
-            folder = manifest_file.parent
+        for path, folder in self._folders():
             archive = r49.load(folder)
             reference = archive.image(archive.manifest.reference)
             checked = [
@@ -138,13 +134,21 @@ class Corpus:
             ]
             found.append(
                 ArchiveStatistics(
-                    folder.relative_to(root).as_posix(),
+                    path,
                     r49.calibration_fit(archive.manifest).dpt,
                     None if reference is None else hashlib.sha256(reference).hexdigest(),
                     checked,
                 )
             )
         return found
+
+    def _folders(self) -> list[tuple[str, Path]]:
+        """Each archive under ``archives/``, in order of path: its path there and its folder."""
+        root = self.folder / _ARCHIVES
+        return [
+            (manifest.parent.relative_to(root).as_posix(), manifest.parent)
+            for manifest in sorted(root.glob(f"*/*.r49/{MANIFEST}"))
+        ]
 
     def changes(self) -> Changes:
         """The files under ``archives/`` that differ from the commit the copy is at. A dot path,
