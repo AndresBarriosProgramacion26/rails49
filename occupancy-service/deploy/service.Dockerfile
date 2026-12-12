@@ -12,7 +12,7 @@
 # DETECTOR_ONNX needs DETECTOR_VERSION set: the detector model's license, in
 # /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
 # rails49-detector carries.
-ARG DETECTOR_VERSION=0.0.3
+ARG DETECTOR_VERSION=0.0.4
 ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-10/classifier.onnx#sha256=a0ed236e7ec3fae075c566d929dacdb9010aee2d51a09cb20c7d9c78472f76db
 ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-10/classifier.json#sha256=0bf80caf114c0358d56ac39c3016d1132cf204c9285ba631355e34adf536dda0
 ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-10b/detector.onnx#sha256=c26f900f8331eb83f0d4df8c0a63fbe6c295b43beaec2bcad83105ca8a45343f

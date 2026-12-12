@@ -42,6 +42,7 @@ services:
       - --address=0.0.0.0
       - --port=8000
       # The detector runs when the image holds its model (deploy/service.Dockerfile).
+      - --detector-threads=${OCCUPANCY_DETECTOR_THREADS:-2}
       - --detect-every=${OCCUPANCY_DETECT_EVERY:-10}
     labels:
       - traefik.enable=true

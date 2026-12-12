@@ -439,7 +439,7 @@ def fake_package(monkeypatch: pytest.MonkeyPatch, make: Any) -> None:
 def test_a_model_that_does_not_load_fails_and_l1_comes_from_the_classifier_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(model: Path, engine: str, device: str | None) -> None:
+    def refuse(model: Path, engine: str, device: str | None, threads: int) -> None:
         raise ValueError(f"no model at {model}")
 
     fake_package(monkeypatch, refuse)
@@ -482,11 +482,11 @@ def test_a_model_path_with_the_package_not_installed_fails(
 def test_the_package_is_used_through_its_detector_with_the_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    made: list[tuple[Path, str, str | None]] = []
+    made: list[tuple[Path, str, str | None, int]] = []
 
     class PackageDetector:
-        def __init__(self, model: Path, engine: str, device: str | None) -> None:
-            made.append((model, engine, device))
+        def __init__(self, model: Path, engine: str, device: str | None, threads: int) -> None:
+            made.append((model, engine, device, threads))
 
         def detect(self, frame: Any, dpt: float) -> list[dict[str, Any]]:
             assert frame.shape == (240, 320, 3)
@@ -502,6 +502,7 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
         detector_model=model,
         detector_engine="openvino",
         detector_device="GPU",
+        detector_threads=3,
         combine_l0=True,
     )
 
@@ -509,7 +510,7 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
         result = newest(loop, lambda r: r.frame is not None and r.l0 is not None)
         stats = loop.stats()
 
-    assert made == [(model, "openvino", "GPU")]
+    assert made == [(model, "openvino", "GPU", 3)]
     assert stats.detector == DetectorState(
         "ok", engine="openvino", device="GPU", model="model.onnx", every_s=10
     )
@@ -532,7 +533,7 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
     made: list[tuple[str, str | None]] = []
 
     class PackageDetector:  # As rails49-detector's: onnxruntime refuses a device.
-        def __init__(self, model: Path, engine: str, device: str | None) -> None:
+        def __init__(self, model: Path, engine: str, device: str | None, threads: int) -> None:
             if engine == "onnxruntime" and device is not None:
                 raise ValueError("onnxruntime takes no device")
             made.append((engine, device))

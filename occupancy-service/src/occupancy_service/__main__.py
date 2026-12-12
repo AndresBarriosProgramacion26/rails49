@@ -67,6 +67,13 @@ def _seconds(text: str) -> float:
     return seconds
 
 
+def _threads(text: str) -> int:
+    """A whole number above 0."""
+    if not text.isdecimal() or int(text) == 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number above 0")
+    return int(text)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m occupancy_service",
@@ -108,6 +115,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--detector-engine", help="what runs the detector's model, or auto")
     parser.add_argument("--detector-device", help="the device that engine runs it on, or auto")
     parser.add_argument(
+        "--detector-threads",
+        type=_threads,
+        metavar="N",
+        help="the most threads a detector run uses",
+    )
+    parser.add_argument(
         "--detect-every",
         type=_seconds,
         metavar="SECONDS",
@@ -140,6 +153,7 @@ def _l1_settings(args: argparse.Namespace) -> L1Settings:
         detector_model=models.DETECTOR if models.DETECTOR.exists() else None,
         detector_engine=args.detector_engine,
         detector_device=args.detector_device,
+        detector_threads=args.detector_threads,
         detect_every=args.detect_every,
     )
     archive = None if PLACEHOLDER in args.archive else args.archive

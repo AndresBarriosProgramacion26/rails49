@@ -186,16 +186,22 @@ def test_a_build_at_a_commit_is_named_by_it_and_carries_it(role: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("every", "flag"), [(None, "--detect-every=10"), ("1", "--detect-every=1")]
+    ("detector", "flags"),
+    [
+        ({}, ["--detector-threads=2", "--detect-every=10"]),
+        (
+            {"OCCUPANCY_DETECTOR_THREADS": "3", "OCCUPANCY_DETECT_EVERY": "1"},
+            ["--detector-threads=3", "--detect-every=1"],
+        ),
+    ],
 )
-def test_the_detector_gets_only_its_interval_and_its_model_is_the_images(
-    every: str | None, flag: str
+def test_the_detector_gets_only_its_threads_and_interval_and_its_model_is_the_images(
+    detector: dict[str, str], flags: list[str]
 ) -> None:
-    detector = {} if every is None else {"OCCUPANCY_DETECT_EVERY": every}
     done = config(SETTINGS | detector)
     assert done.returncode == 0, done.stderr
     command = json.loads(done.stdout)["services"]["service"]["command"]
-    assert [c for c in command if c.startswith("--detect")] == [flag]
+    assert [c for c in command if c.startswith("--detect")] == flags
 
 
 def test_compose_leaves_the_detector_version_to_the_dockerfile(project: dict[str, Any]) -> None:

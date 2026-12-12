@@ -278,7 +278,7 @@ def test_a_model_that_does_not_load_does_not_refuse_the_process(
 
 FAKE_PACKAGE = """
 class Detector:
-    def __init__(self, model, engine="onnxruntime", device=None):
+    def __init__(self, model, engine="onnxruntime", device=None, threads=None):
         if model.read_bytes() != b"fake":
             raise ValueError(f"{model.name} is not a fake model")
         self.engine = engine
@@ -376,6 +376,22 @@ def test_no_flag_names_a_detector_model() -> None:
 def test_detect_every_sets_the_detectors_interval(flags: tuple[str, ...], seconds: float) -> None:
     args = _parser().parse_args(["--archive", "a", "--camera", "c", "--broker", "b:1", *flags])
     assert _l1_settings(args).detect_every == seconds
+
+
+@pytest.mark.parametrize(("flags", "threads"), [((), 2), (("--detector-threads", "3"), 3)])
+def test_detector_threads_sets_the_detectors_thread_count(
+    flags: tuple[str, ...], threads: int
+) -> None:
+    args = _parser().parse_args(["--archive", "a", "--camera", "c", "--broker", "b:1", *flags])
+    assert _l1_settings(args).detector_threads == threads
+
+
+@pytest.mark.parametrize("threads", ["0", "-1", "1.5", "x"])
+def test_detector_threads_refuses_what_is_not_a_whole_number_above_0(threads: str) -> None:
+    with pytest.raises(SystemExit):
+        _parser().parse_args(
+            ["--archive", "a", "--camera", "c", "--broker", "b:1", "--detector-threads", threads]
+        )
 
 
 @pytest.mark.parametrize("seconds", ["0", "-1", "inf", "nan", "x"])

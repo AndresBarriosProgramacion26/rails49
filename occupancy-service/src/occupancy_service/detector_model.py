@@ -2,9 +2,9 @@
 not a dependency of this package. Nothing imports it unless a detector model path is set.
 
 It uses the interface rails49/detector's SPEC gives: ``detector.Detector(model_path, engine,
-device)``, whose ``detect(frame, dpt)`` takes a frame as height × width × RGB, 8 bits, and the DPT,
-and returns one dict per detection with ``centre`` (``x`` and ``y``), ``length``, ``width``,
-``angle`` (in radians), ``class`` and ``confidence``, in the frame's pixels.
+device, threads)``, whose ``detect(frame, dpt)`` takes a frame as height × width × RGB, 8 bits,
+and the DPT, and returns one dict per detection with ``centre`` (``x`` and ``y``), ``length``,
+``width``, ``angle`` (in radians), ``class`` and ``confidence``, in the frame's pixels.
 """
 
 import importlib
@@ -24,15 +24,15 @@ class DetectorUnavailable(Exception):
     """The detector cannot run. The message is the reason ``latest`` gives."""
 
 
-def load(model: Path, engine: str, device: str | None) -> Detector:
-    """The model at ``model``. Raises ``DetectorUnavailable`` when the package is not installed
-    or the model does not load."""
+def load(model: Path, engine: str, device: str | None, threads: int) -> Detector:
+    """The model at ``model``, whose ``detect`` uses at most ``threads`` threads. Raises
+    ``DetectorUnavailable`` when the package is not installed or the model does not load."""
     try:
         package: Any = importlib.import_module(PACKAGE)
     except ImportError as error:
         raise DetectorUnavailable("rails49-detector is not installed") from error
     try:
-        return _Adapter(package.Detector(model, engine, device))
+        return _Adapter(package.Detector(model, engine, device, threads))
     except Exception as error:  # What a model or an engine raises is theirs to choose.
         text = " ".join(str(error).split()) or type(error).__name__
         raise DetectorUnavailable(f"the detector model did not load: {text}") from error

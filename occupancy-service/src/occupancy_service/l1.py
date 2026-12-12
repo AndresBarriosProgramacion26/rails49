@@ -92,11 +92,11 @@ class L1Settings:
 
     With ``detector_model`` set, the detector loads from that path (the command line sets
     ``models.DETECTOR`` when the image holds a file there), runs on ``detector_engine``
-    and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s), and waits
-    ``detect_every`` seconds after each run. ``detector_model`` None, the default, imports no
-    detector. With ``combine_l0``, a result is combined with the newest L0 no older than
-    ``l0_limit`` seconds, and a box is ``margin_g`` gauges longer than its detection at both ends.
-    Without it, L1 is the classifier's alone.
+    and ``detector_device`` (None for no device, ``auto`` for ``engine_choice``'s) with at most
+    ``detector_threads`` threads, and waits ``detect_every`` seconds after each run.
+    ``detector_model`` None, the default, imports no detector. With ``combine_l0``, a result is
+    combined with the newest L0 no older than ``l0_limit`` seconds, and a box is ``margin_g``
+    gauges longer than its detection at both ends. Without it, L1 is the classifier's alone.
     """
 
     archive: str | os.PathLike[str] | None
@@ -113,6 +113,7 @@ class L1Settings:
     detector_model: Path | None = None
     detector_engine: str = "auto"
     detector_device: str | None = "auto"
+    detector_threads: int = 2
     detect_every: float = 10.0
     combine_l0: bool = False
     l0_limit: float = 5.0
@@ -772,7 +773,9 @@ class L1Loop:
         if given is not None:
             load = functools.partial(_stand_in, given)
         elif model is not None:
-            load = functools.partial(detector_model.load, model)
+            load = functools.partial(
+                detector_model.load, model, threads=self._settings.detector_threads
+            )
         else:
             return
         try:
