@@ -46,8 +46,9 @@ DPT = 1435 / 87  # The test archive's: one mm is one pixel.
 
 def manifest(
     tmp_path: Path, sensors: dict[str, tuple[float, float]], **replaced: Any
-) -> r49.Manifest:
-    return r49.load(write_archive(tmp_path / "a", sensors, **replaced)).manifest
+) -> tuple[r49.Manifest, list[r49.Sensor]]:
+    archive = r49.load(write_archive(tmp_path / "a", sensors, **replaced))
+    return archive.manifest, archive.sensors
 
 
 def inside(sensor: classifier.Sensor) -> bool:
@@ -70,8 +71,8 @@ def test_the_row_runs_away_from_the_other_sensor(tmp_path: Path) -> None:
     }
     on = manifest(tmp_path, sensors)
 
-    east = place(on, "B", "west", 2, 10, 0.3, DPT, everywhere)
-    west = place(on, "B", "east", 2, 10, 0.3, DPT, everywhere)
+    east = place(*on, "B", "west", 2, 10, 0.3, DPT, everywhere)
+    west = place(*on, "B", "east", 2, 10, 0.3, DPT, everywhere)
 
     assert [mm for mm, _ in east] == [0, 2, 4, 6, 8, 10]
     assert xs(east) == [160, 162, 164, 166, 168, 170]
@@ -85,7 +86,7 @@ def test_the_row_runs_away_from_the_other_sensor(tmp_path: Path) -> None:
 def test_point_0_is_the_point_on_the_track_nearest_the_sensor(tmp_path: Path) -> None:
     on = manifest(tmp_path, {"B": (160, 122), "A": (100, 118)})
 
-    points = place(on, "B", "A", 1, 2, 0.3, DPT, everywhere)
+    points = place(*on, "B", "A", 1, 2, 0.3, DPT, everywhere)
 
     assert [(round(s.x, 6), round(s.y, 6)) for _, s in points] == [
         (160, 120),
@@ -105,7 +106,7 @@ def test_on_a_bend_the_points_follow_the_track_and_mm_is_along_it(tmp_path: Path
     }
     on = manifest(tmp_path, {"B": (90, 20), "A": (50, 20)}, tracks=[bend])
 
-    points = place(on, "B", "A", 5, 400, 0.3, DPT, everywhere)
+    points = place(*on, "B", "A", 5, 400, 0.3, DPT, everywhere)
 
     mm, last = points[-1]
     # Along the track: 10 straight, then a curve close to a quarter circle, 157 long.
@@ -122,7 +123,7 @@ def test_on_a_bend_the_points_follow_the_track_and_mm_is_along_it(tmp_path: Path
 def test_the_row_ends_at_the_end_of_the_track(tmp_path: Path) -> None:
     on = manifest(tmp_path, {"B": (160, 120), "A": (100, 120)})
 
-    points = place(on, "B", "A", 2, 1000, 0.3, DPT, everywhere)
+    points = place(*on, "B", "A", 2, 1000, 0.3, DPT, everywhere)
 
     assert points[-1][0] == 160
     assert xs(points)[-1] == WIDTH
@@ -134,7 +135,7 @@ def test_the_row_ends_at_the_first_point_whose_patch_crosses_a_frame_edge(
     # A patch reaches 3 G, 49.5 pixels, each way along the track. The frame is 320 wide.
     on = manifest(tmp_path, {"B": (160, 120), "A": (100, 120)})
 
-    points = place(on, "B", "A", 2, 150, 0.3, DPT, inside)
+    points = place(*on, "B", "A", 2, 150, 0.3, DPT, inside)
 
     assert points[-1][0] == 110
     assert xs(points)[-1] == 270
@@ -143,10 +144,10 @@ def test_the_row_ends_at_the_first_point_whose_patch_crosses_a_frame_edge(
 def test_the_row_stops_at_its_length(tmp_path: Path) -> None:
     on = manifest(tmp_path, {"B": (160, 120), "A": (100, 120)})
 
-    assert [mm for mm, _ in place(on, "B", "A", 0.5, 1.2, 0.3, DPT, everywhere)] == [0, 0.5, 1]
-    assert [mm for mm, _ in place(on, "B", "A", 2, 0, 0.3, DPT, everywhere)] == [0]
+    assert [mm for mm, _ in place(*on, "B", "A", 0.5, 1.2, 0.3, DPT, everywhere)] == [0, 0.5, 1]
+    assert [mm for mm, _ in place(*on, "B", "A", 2, 0, 0.3, DPT, everywhere)] == [0]
     # 3 × 1.1 is 3.3000000000000003 as a float, and still a point of the row, at 3.3.
-    assert [mm for mm, _ in place(on, "B", "A", 1.1, 3.3, 0.3, DPT, everywhere)] == [
+    assert [mm for mm, _ in place(*on, "B", "A", 1.1, 3.3, 0.3, DPT, everywhere)] == [
         0,
         1.1,
         2.2,
@@ -171,7 +172,7 @@ def test_a_sensor_on_another_track_or_off_the_track_is_refused(
     on = manifest(tmp_path, sensors, tracks=[TRACK, other])
 
     with pytest.raises(RowRefused) as refused:
-        place(on, "B", away_from, 2, 10, 0.3, DPT, everywhere)
+        place(*on, "B", away_from, 2, 10, 0.3, DPT, everywhere)
 
     assert (refused.value.status, refused.value.rule) == (422, "sensor/track")
 
@@ -289,7 +290,6 @@ def test_a_row_is_scored_where_the_alignment_puts_its_points(tmp_path: Path) -> 
     archive = write_archive(
         tmp_path / "a",
         {"east.B": (60.0, 120.0), "east.A": (20.0, 120.0)},
-        images=[{"filename": "first.png"}],
     )
     (archive / "first.png").write_bytes(picture())
     checks = FakeChecks(aligned(dx=100))
@@ -422,7 +422,7 @@ def test_a_row_on_a_frame_of_the_wrong_size_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_row_past_the_drift_tolerance_is_refused(tmp_path: Path) -> None:
-    archive = write_archive(tmp_path / "a", SENSORS, images=[{"filename": "first.png"}])
+    archive = write_archive(tmp_path / "a", SENSORS)
     (archive / "first.png").write_bytes(picture())
     checks = FakeChecks(aligned(error_px=10))  # The tolerance is 0.25 G, 4.1 pixels.
     with serving(tmp_path, archive, checks=checks, drift_every=0.01) as service:

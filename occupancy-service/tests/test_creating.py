@@ -20,6 +20,12 @@ from occupancy_service.live_check import check
 from occupancy_service.server import LiveServer, ServerSettings
 
 CREATE = "/live/archive.r49"
+CREATED = {
+    "layout.r49",
+    "layout.r49/manifest.json",
+    "layout.r49/sensors.json",
+    "layout.r49/first.png",
+}
 MANIFEST = "/live/archive/manifest.json"
 ONE_SENSOR = {"s1": (160.0, 120.0)}
 
@@ -69,11 +75,13 @@ def serving(folder: Path, name: str, opened: str | None = None) -> Iterator[Serv
 
 
 def zipped(tmp_path: Path, files: dict[str, bytes] | None = None, **replaced: object) -> bytes:
-    """A ``.r49`` zip of a one-sensor archive, with ``files`` added."""
+    """A ``.r49`` zip of a one-sensor archive with its reference image, with ``files`` added."""
     folder = write_archive(tmp_path / "source", ONE_SENSOR, **replaced)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         archive.write(folder / "manifest.json", "manifest.json")
+        archive.write(folder / "sensors.json", "sensors.json")
+        archive.writestr("first.png", b"reference")
         for name, body in (files or {}).items():
             archive.writestr(name, body)
     return out.getvalue()
@@ -94,15 +102,11 @@ def folder(tmp_path: Path) -> Path:
 def test_a_create_puts_the_archive_in_place_and_the_loop_uses_it(
     tmp_path: Path, folder: Path
 ) -> None:
-    body = zipped(tmp_path, {"photo.jpg": b"photo"}, images=[{"filename": "photo.jpg"}])
+    body = zipped(tmp_path, {"images/photo.jpg": b"photo"})
     with serving(folder, "layout.r49") as service:
         status, headers, _ = service.create(body)
         assert status == 204
-        assert files_in(folder) == {
-            "layout.r49",
-            "layout.r49/manifest.json",
-            "layout.r49/photo.jpg",
-        }
+        assert files_in(folder) == CREATED | {"layout.r49/images", "layout.r49/images/photo.jpg"}
         assert headers["ETag"] == service.send("GET", MANIFEST)[1]["ETag"]
         service.source.show()
         wait_for(lambda: set(service.loop.latest().l1) == {"s1"})
@@ -130,7 +134,7 @@ def test_a_second_create_is_412_and_leaves_the_first(tmp_path: Path, folder: Pat
         before = (folder / "layout.r49" / "manifest.json").read_bytes()
         assert service.create(zipped(tmp_path, layout_name="other"))[0] == 412
         assert (folder / "layout.r49" / "manifest.json").read_bytes() == before
-        assert files_in(folder) == {"layout.r49", "layout.r49/manifest.json"}
+        assert files_in(folder) == CREATED
 
 
 def test_a_create_where_an_archive_was_opened_is_412(tmp_path: Path, folder: Path) -> None:
@@ -155,7 +159,7 @@ def test_of_two_creates_at_once_one_succeeds(tmp_path: Path, folder: Path) -> No
         for thread in threads:
             thread.join()
         assert sorted(statuses) == [204, 412]
-        assert files_in(folder) == {"layout.r49", "layout.r49/manifest.json"}
+        assert files_in(folder) == CREATED
 
 
 def test_a_create_with_no_if_none_match_star_is_428(tmp_path: Path, folder: Path) -> None:
@@ -243,13 +247,10 @@ def no_manifest(tmp_path: Path) -> bytes:
         (lambda _: b"not a zip", "archive/not-zip"),
         (lambda _: b"", "archive/empty"),
         (no_manifest, "archive/no-manifest"),
-        (lambda tmp: zipped(tmp, version=5), "manifest/version"),
+        (lambda tmp: zipped(tmp, version=4), "manifest/version"),
         (lambda tmp: zipped(tmp, surprise=1), "manifest/unknown-key"),
-        (lambda tmp: zipped(tmp, images=[{"filename": "photo.jpg"}]), "images/missing"),
-        (
-            lambda tmp: zipped(tmp, {".hidden.jpg": b"x"}, images=[{"filename": ".hidden.jpg"}]),
-            "images/missing",
-        ),
+        (lambda tmp: zipped(tmp, reference="photo.jpg"), "images/missing"),
+        (lambda tmp: zipped(tmp, {".hidden.jpg": b"x"}, reference=".hidden.jpg"), "images/missing"),
     ],
 )
 def test_a_refused_zip_is_422_with_its_rule_and_leaves_nothing(
@@ -309,7 +310,7 @@ def test_a_body_cut_short_creates_nothing(tmp_path: Path, folder: Path) -> None:
         connection.endheaders(zipped(tmp_path)[:50])
         connection.close()
         wait_for(lambda: service.create(zipped(tmp_path))[0] == 204)
-    assert files_in(folder) == {"layout.r49", "layout.r49/manifest.json"}
+    assert files_in(folder) == CREATED
 
 
 @pytest.mark.parametrize("name", ["layout.r49", "{railroad}.r49"])

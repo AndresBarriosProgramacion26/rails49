@@ -75,7 +75,11 @@ def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failur
         sensors: set[str] = set()
         size = None  # With no archive, a frame is at the camera's own size.
     else:
-        sensors = {sensor.id for sensor in manifest.layout.sensors}
+        found, broken = _read_sensors(f"{base}/archive/sensors.json", timeout)
+        if found is None:
+            return [*failures, *broken]
+        failures.extend(broken)
+        sensors = {sensor.id for sensor in found}
         resolution = manifest.camera.resolution
         size = (resolution.width, resolution.height)
 
@@ -135,6 +139,23 @@ def _read_manifest(url: str, timeout: float) -> tuple[Any, list[Failure]]:
         return r49.parse_manifest(body), failures
     except r49.R49Error as error:
         return None, [*failures, Failure("archive/manifest", f"{error.rule}: {error}")]
+
+
+def _read_sensors(url: str, timeout: float) -> tuple[list[r49.Sensor] | None, list[Failure]]:
+    """The archive's sensors, none when it has no sensors file, or None when the file cannot be
+    read, and what is wrong with the answer."""
+    try:
+        status, _, body = _get(url, timeout)
+    except _Broken as broken:
+        return None, [broken.failure]
+    if status == 404:
+        return [], []
+    if status != 200:
+        return None, [Failure("archive/status", f"GET {url} answered {status}")]
+    try:
+        return r49.parse_sensors_file(body).sensors, []
+    except r49.R49Error as error:
+        return None, [Failure("archive/sensors", f"{error.rule}: {error}")]
 
 
 def fetch_latest(url: str, timeout: float) -> tuple[dict[str, Any], dict[str, _Part]]:

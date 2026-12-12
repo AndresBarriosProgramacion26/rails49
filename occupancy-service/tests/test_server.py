@@ -10,7 +10,6 @@ import sys
 import threading
 import time
 import types
-import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -246,25 +245,13 @@ def folder_archive(path: Path, sensors: dict[str, tuple[float, float]] = ONE_SEN
     return folder
 
 
-def zip_archive(path: Path) -> Path:
-    """The same archive as a zip, which also holds a dot path a folder would ignore."""
-    folder = folder_archive(path)
-    zipped = path / "archive.r49"
-    with zipfile.ZipFile(zipped, "w") as out:
-        out.write(folder / "manifest.json", "manifest.json")
-        out.write(folder / "photo.jpg", "photo.jpg")
-        out.write(folder / "nested" / "photo 2.jpg", "nested/photo 2.jpg")
-        out.write(folder / ".git" / "config", ".git/config")
-    return zipped
+@pytest.fixture
+def served_archive(tmp_path: Path) -> Path:
+    return folder_archive(tmp_path)
 
 
-@pytest.fixture(params=[folder_archive, zip_archive], ids=["folder", "zip"])
-def any_archive(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
-    return request.param(tmp_path)
-
-
-def test_serves_each_file_of_the_archive(any_archive: Path) -> None:
-    with live(any_archive) as service:
+def test_serves_each_file_of_the_archive(served_archive: Path) -> None:
+    with live(served_archive) as service:
         photo = service.get("/live/archive/photo.jpg")
         assert (photo.status, photo.read()) == (200, b"photo bytes")
         assert photo.headers["Content-Type"] == "image/jpeg"
@@ -272,8 +259,8 @@ def test_serves_each_file_of_the_archive(any_archive: Path) -> None:
         assert (nested.status, nested.read()) == (200, b"nested bytes")
 
 
-def test_the_manifest_is_json_and_not_stored(any_archive: Path) -> None:
-    with live(any_archive) as service:
+def test_the_manifest_is_json_and_not_stored(served_archive: Path) -> None:
+    with live(served_archive) as service:
         manifest = service.get("/live/archive/manifest.json")
         assert manifest.status == 200
         assert b'"archive-1"' in manifest.read()
@@ -302,8 +289,8 @@ def test_the_manifest_is_json_and_not_stored(any_archive: Path) -> None:
         "/latest",
     ],
 )
-def test_anything_else_is_a_404(any_archive: Path, path: str) -> None:
-    with live(any_archive) as service:
+def test_anything_else_is_a_404(served_archive: Path, path: str) -> None:
+    with live(served_archive) as service:
         response = service.get(path)
         assert response.status == 404, response.read()
 
@@ -736,12 +723,12 @@ def test_a_put_detect_every_with_a_detector_that_failed_to_load_is_a_409(
 
 def test_latest_says_why_drift_is_unmeasured_with_a_frame_and_with_none(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:
-        assert read_latest(service).fields["drift"] == {"unmeasured": "no first image"}
+        assert read_latest(service).fields["drift"] == {"unmeasured": "no reference image"}
         wait_until_served(service, service.source.show())
         fields = read_latest(service).fields
         assert check(service.base) == []
 
-    assert fields["drift"] == {"unmeasured": "no first image"}
+    assert fields["drift"] == {"unmeasured": "no reference image"}
     assert fields["l1"] == {"s1": {"state": "occupied", "confidence": 0.9}}
 
 
@@ -750,7 +737,7 @@ def test_latest_carries_the_alignment_and_every_sensor_refuses_a_failed_fit(
 ) -> None:
     archive = folder_archive(tmp_path)
     (archive / "first.png").write_bytes(picture())
-    write_archive(archive, ONE_SENSOR, images=[{"filename": "first.png"}])
+    write_archive(archive, ONE_SENSOR)
     # The test picture holds 8 blocks, fewer than the check needs by default.
     settings = {"drift_every": 0.01, "drift_min_blocks": 4}
     tolerance: Any = pytest.approx(4.1235, abs=1e-3)  # 0.25 G at DPT 16.494.
@@ -1502,7 +1489,7 @@ def test_patches_are_one_png_part_per_sensor_with_a_patch(
 def test_a_patch_is_cut_where_the_alignment_puts_its_sensor(tmp_path: Path) -> None:
     archive = folder_archive(tmp_path)
     (archive / "first.png").write_bytes(picture())
-    write_archive(archive, ONE_SENSOR, images=[{"filename": "first.png"}])
+    write_archive(archive, ONE_SENSOR)
     view = np.zeros((HEIGHT, WIDTH, 3), np.uint8)
     view[110:130, 250:270] = 255  # White around (260, 120), where the alignment puts s1.
     checks = FakeChecks(aligned(dx=100))
@@ -1750,8 +1737,8 @@ def test_the_checker_passes_with_the_camera_on_and_off(tmp_path: Path) -> None:
         assert check(service.base, timeout=5) == []  # A frame it cannot serve.
 
 
-def test_the_checker_passes_on_a_zip_with_the_pinned_model(tmp_path: Path) -> None:
-    archive = zip_archive(tmp_path)
+def test_the_checker_passes_with_the_pinned_model(tmp_path: Path) -> None:
+    archive = folder_archive(tmp_path)
     source = FakeSource()
     with running(L1Loop(L1Settings(archive), source)) as loop:
         server = LiveServer(ServerSettings(port=0), loop)

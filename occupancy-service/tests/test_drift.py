@@ -41,11 +41,9 @@ TOO_FEW = FailedFit("too few usable blocks")
 
 
 def _archive(tmp_path: Path, **replaced: Any) -> Path:
-    """An archive whose first image is ``first.png``, and which also holds ``second.png``, the
+    """An archive whose reference image is ``first.png``, and which also holds ``second.png``, the
     camera's view from 20 pixels away."""
-    folder = write_archive(
-        tmp_path / "archive", SENSORS, **{"images": [{"filename": "first.png"}], **replaced}
-    )
+    folder = write_archive(tmp_path / "archive", SENSORS, **replaced)
     (folder / "first.png").write_bytes(picture())
     (folder / "second.png").write_bytes(picture(dx=20))
     return folder
@@ -259,7 +257,7 @@ def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
     [
         ({"drift_tolerance_g": None}, aligned(dx=30), None),
         ({}, RuntimeError("the check failed"), DriftUnmeasured("check failed")),
-        ({"images": []}, aligned(dx=30), DriftUnmeasured("no first image")),
+        ({"reference": "absent.png"}, aligned(dx=30), DriftUnmeasured("no reference image")),
     ],
     ids=["check off", "unmeasured", "nothing to measure against"],
 )
@@ -269,12 +267,12 @@ def test_with_no_alignment_frames_are_used_as_if_the_camera_had_not_moved(
     fit: Alignment | Exception,
     drift: DriftUnmeasured | None,
 ) -> None:
-    images = settings.pop("images", [{"filename": "first.png"}])
+    reference = settings.pop("reference", "first.png")
     source = FakeSource()
     scorer = FakeScorer(SCORES)
     detector = FakeDetector([detection(160, 120)])
     l1 = L1Settings(
-        _archive(tmp_path, images=images),
+        _archive(tmp_path, reference=reference),
         drift_every=0.01,
         stalled_after=60.0,
         detect_every=0.01,
@@ -300,7 +298,6 @@ def test_the_detector_says_nothing_of_a_sensor_the_alignment_puts_outside_the_fr
     archive = write_archive(
         tmp_path / "archive",
         {"s1": (160.0, 120.0), "far": (300.0, 20.0)},
-        images=[{"filename": "first.png"}],
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
@@ -326,7 +323,6 @@ def test_a_result_keeps_the_alignment_its_frame_was_scored_through(tmp_path: Pat
     archive = write_archive(
         tmp_path / "archive",
         {"s1": (160.0, 120.0), "far": (300.0, 20.0)},
-        images=[{"filename": "first.png"}],
     )
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
@@ -439,23 +435,14 @@ def test_before_any_reading_l1_reports_and_drift_says_so(tmp_path: Path) -> None
         assert _served(loop, frame).l1 == REPORTING
 
 
-def test_with_no_first_image_l1_reports_and_drift_says_why(tmp_path: Path) -> None:
+def test_with_no_reference_image_l1_reports_and_drift_says_why(tmp_path: Path) -> None:
     source = FakeSource()
     checks = FakeChecks(PAST)
-    with running(_loop(_archive(tmp_path, images=[]), source, checks)) as loop:
+    with running(_loop(_archive(tmp_path, reference="absent.png"), source, checks)) as loop:
         result = _served(loop, source.show())
     assert result.l1 == REPORTING
-    assert result.drift == DriftUnmeasured("no first image")
+    assert result.drift == DriftUnmeasured("no reference image")
     assert checks.built == 0
-
-
-def test_with_a_first_image_the_archive_does_not_hold_l1_reports(tmp_path: Path) -> None:
-    source = FakeSource()
-    archive = _archive(tmp_path, images=[{"filename": "absent.png"}])
-    with running(_loop(archive, source, FakeChecks(PAST))) as loop:
-        frame = source.show()
-        wait_for(lambda: loop.latest().drift == DriftUnmeasured("no first image"))
-        assert _served(loop, frame).l1 == REPORTING
 
 
 def test_with_no_dpt_drift_says_why_and_never_refuses(tmp_path: Path) -> None:
@@ -522,20 +509,33 @@ def test_turned_off_there_is_no_reading_and_no_refusal(tmp_path: Path) -> None:
     assert (checks.built, checks.reads) == (0, 0)
 
 
-def test_a_reload_measures_against_the_new_first_image(tmp_path: Path) -> None:
+def test_a_reload_measures_against_the_new_reference_image(tmp_path: Path) -> None:
     archive = _archive(tmp_path)
     source = FakeSource()
     source.show(picture())
     with running(_loop(archive, source)) as loop:
         assert _alignment_where(loop, lambda _: True).px == pytest.approx(0, abs=0.1)
-        write_archive(archive, SENSORS, images=[{"filename": "second.png"}])
+        write_archive(archive, SENSORS, reference="second.png")
         loop.reload()
         moved = _alignment_where(loop, lambda fit: fit.px > 10)
         assert moved.homography[2] == pytest.approx(20, abs=0.5)
 
 
+def test_the_check_measures_against_the_image_the_manifest_names(tmp_path: Path) -> None:
+    # images/first.png comes before z.png in order of path, and is the camera's view now.
+    archive = write_archive(tmp_path / "archive", SENSORS, reference="z.png")
+    (archive / "images").mkdir()
+    (archive / "images" / "first.png").write_bytes(picture())
+    (archive / "z.png").write_bytes(picture(dx=20))
+    source = FakeSource()
+    source.show(picture())
+    with running(_loop(archive, source)) as loop:
+        moved = _alignment_where(loop, lambda _: True)
+    assert moved.homography[2] == pytest.approx(20, abs=0.5)
+
+
 @pytest.mark.parametrize("fit", [aligned(dx=5), PAST], ids=["alignment", "refusal"])
-def test_a_reload_that_removes_the_first_image_drops_the_fit_at_once(
+def test_a_reload_that_names_an_absent_reference_image_drops_the_fit_at_once(
     tmp_path: Path, fit: Alignment
 ) -> None:
     archive = _archive(tmp_path)
@@ -544,9 +544,9 @@ def test_a_reload_that_removes_the_first_image_drops_the_fit_at_once(
     with running(_loop(archive, source, checks)) as loop:
         source.show()
         _alignment_where(loop, lambda found: found == fit)
-        write_archive(archive, SENSORS, images=[])
+        write_archive(archive, SENSORS, reference="absent.png")
         loop.reload()
-        assert loop.latest().drift == DriftUnmeasured("no first image")
+        assert loop.latest().drift == DriftUnmeasured("no reference image")
 
 
 @pytest.mark.parametrize("fit", [aligned(dx=5), PAST], ids=["alignment", "refusal"])
@@ -578,7 +578,7 @@ def test_a_fit_kept_through_a_reload_takes_the_new_tolerance(tmp_path: Path) -> 
     with running(_loop(archive, source, checks, drift_every=60)) as loop:
         source.show()
         _alignment_where(loop, lambda _: True)
-        write_archive(archive, SENSORS, images=[{"filename": "first.png"}], calibration=half_dpt)
+        write_archive(archive, SENSORS, calibration=half_dpt)
         loop.reload()
         reading = loop.latest().drift
     tolerance: Any = pytest.approx(2.0617, abs=1e-3)
@@ -594,12 +594,12 @@ def test_a_reading_begun_before_a_reload_is_not_taken(tmp_path: Path) -> None:
     with running(_loop(archive, source, checks)) as loop:
         source.show()
         assert checks.reading.wait(5)
-        write_archive(archive, SENSORS, images=[])
+        write_archive(archive, SENSORS, reference="absent.png")
         loop.reload()
         reads = checks.reads
         checks.gate.set()
         time.sleep(0.05)
-        assert loop.latest().drift == DriftUnmeasured("no first image")
+        assert loop.latest().drift == DriftUnmeasured("no reference image")
         assert checks.reads == reads
 
 

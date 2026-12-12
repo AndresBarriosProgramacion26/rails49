@@ -1,10 +1,12 @@
 """Write to an archive that is a folder. ``rails49-r49`` only reads (org ADR-0022)."""
 
 import hashlib
+import io
 import os
 import secrets
 import shutil
 import threading
+import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,8 +17,11 @@ from r49.manifest import stays_in_archive
 from occupancy_service.railroad import PLACEHOLDER, archive_for
 
 MANIFEST = "manifest.json"
+SENSORS = "sensors.json"
 _ID_CHANGED = "manifest/id"
 _IMAGE_MISSING = "images/missing"
+_NOT_ZIP = "archive/not-zip"
+_EMPTY = "archive/empty"
 
 
 class Refused(Exception):
@@ -44,7 +49,8 @@ def etag_of(manifest: bytes) -> str:
 
 
 class ArchiveWriter:
-    """Saves to the archive at ``archive()``, and calls ``reload`` once a new manifest is in place.
+    """Saves to the archive at ``archive()``, and calls ``reload`` once a new manifest, or a new or
+    deleted sensors file, is in place.
     A save that finds no archive there is refused with 412, as one from an older copy is.
 
     One lock covers each look at the current manifest and the rename that depends on it, so that of
@@ -76,14 +82,25 @@ class ArchiveWriter:
         if if_match != self.etag():
             raise Refused(412)
 
-    def put_image(self, if_match: str, name: str, body: Iterable[bytes]) -> None:
-        """Store ``body`` at ``name``, replacing a file already there."""
-        target = self._folder() / name
+    def put_file(self, if_match: str, name: str, body: Iterable[bytes]) -> None:
+        """Store ``body`` at ``name``, replacing a file already there: an image, a label file or
+        the sensors file. At the archive's root only the reference image, its label file and the
+        sensors file go, and every other image under ``images/``. A label file or a sensors file
+        is refused with 422 and its rule when ``rails49-r49`` refuses it. A sensors file reloads."""
+        folder = self._folder()
+        target = folder / name
         try:
             with temp_beside(target, body) as temp:
                 with self._lock:
                     self.check_copy(if_match)
+                    reference = r49.load(folder).manifest.reference
+                    if "/" not in name and name not in (SENSORS, reference, f"{reference}.json"):
+                        raise Refused(409)
+                    if name.endswith(".json"):
+                        _check_json(name, temp.read_bytes())
                     os.replace(temp, target)
+                    if name == SENSORS:
+                        self._reload()
         except (FileExistsError, IsADirectoryError, NotADirectoryError):
             raise Refused(409) from None  # A folder is at the name, or a file on the way to it.
 
@@ -100,8 +117,7 @@ class ArchiveWriter:
             current = r49.load(folder)
             if manifest.id != current.manifest.id:
                 raise Refused(422, _ID_CHANGED)
-            held = set(current.entries())
-            if any(image.filename not in held for image in manifest.images):
+            if manifest.reference not in current.entries():
                 raise Refused(422, _IMAGE_MISSING)
             with temp_beside(target, [body]) as temp:
                 os.replace(temp, target)
@@ -109,17 +125,19 @@ class ArchiveWriter:
         return etag_of(body)
 
     def delete(self, if_match: str, name: str) -> None:
-        """Remove the file at ``name``, which the manifest must not name."""
+        """Remove the file at ``name``, which is neither the manifest nor the reference image. A
+        sensors file's removal reloads."""
         folder = self._folder()
         target = folder / name
         with self._lock:
             self.check_copy(if_match)
-            named = {image.filename for image in r49.load(folder).manifest.images}
-            if name == MANIFEST or name in named:
+            if name in (MANIFEST, r49.load(folder).manifest.reference):
                 raise Refused(409)
             if not target.is_file():
                 raise Refused(404)
             target.unlink()
+            if name == SENSORS:
+                self._reload()
 
     def _folder(self) -> Path:
         archive = self._archive()
@@ -149,8 +167,8 @@ class ArchiveCreator:
     """Creates the archive at ``pattern``, with the name ``railroad()`` gives in place of any
     ``{railroad}``, and calls ``opened`` with its path once it is in place.
 
-    The zip is checked as a saved manifest is, unpacked into a dot-named folder beside the
-    archive's path, each file flushed to disk, and renamed to that path. An ``OSError`` or
+    The zip is unpacked into a dot-named folder beside the archive's path, each file flushed to
+    disk, checked as ``rails49-r49`` loads a folder, and renamed to that path. An ``OSError`` or
     ``R49Error`` raised before the rename leaves neither behind. One raised by ``opened`` comes
     after it: the archive stays on disk, and the create still answers 500. One lock covers the
     look for an archive at the path and the rename, so that of two creates only the first
@@ -186,8 +204,8 @@ class ArchiveCreator:
         unpacked = target.parent / f".{secrets.token_hex(8)}.new"
         try:
             with temp_beside(target, body) as zipped:
+                _unpack(zipped, unpacked)
                 try:
-                    _unpack(r49.load(zipped), unpacked)
                     mismatches = r49.load(unpacked).image_mismatches()
                 except r49.R49Error as error:
                     raise Refused(422, error.rule) from None
@@ -211,13 +229,31 @@ class ArchiveCreator:
         return None if path is None else Path(path)
 
 
-def _unpack(archive: r49.R49Archive, folder: Path) -> None:
-    """Write each of ``archive``'s files that a folder can hold into ``folder``, made here."""
+def _check_json(name: str, body: bytes) -> None:
+    """Refuse a sensors file or a label file that ``rails49-r49`` refuses, with 422 and its rule."""
+    try:
+        if name == SENSORS:
+            r49.parse_sensors_file(body)
+        else:
+            r49.parse_label_file(body, name)
+    except r49.R49Error as error:
+        raise Refused(422, error.rule) from None
+
+
+def _unpack(zipped: Path, folder: Path) -> None:
+    """Write each file of the zip at ``zipped`` that a folder can hold into ``folder``, made here.
+    Refused with 422 and ``archive/empty`` or ``archive/not-zip`` for a body that is no zip."""
+    body = zipped.read_bytes()
+    if not body:
+        raise Refused(422, _EMPTY)
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(body))
+    except zipfile.BadZipFile:
+        raise Refused(422, _NOT_ZIP) from None
     folder.mkdir()
-    for name in archive.entries():
-        if can_name(name):
-            body = archive.image(name)
-            assert body is not None  # It is one of the entries.
+    for name in archive.namelist():
+        if can_name(name) and not name.endswith("/"):
+            body = archive.read(name)
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
             with (folder / name).open("xb") as out:
                 out.write(body)

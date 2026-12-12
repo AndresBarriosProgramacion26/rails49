@@ -291,8 +291,8 @@ def _no_geometry() -> _Geometry:
     return _Geometry((), {}, "", None, None, (), {})
 
 
-def _geometry_of(manifest: r49.Manifest, no_track_limit_g: float, has_model: bool) -> _Geometry:
-    sensors = manifest.layout.sensors
+def _geometry_of(archive: r49.R49Archive, no_track_limit_g: float, has_model: bool) -> _Geometry:
+    manifest, sensors = archive.manifest, archive.sensors
     resolution = manifest.camera.resolution
     dpt = r49.calibration_fit(manifest).dpt
     to_score: list[classifier.Sensor] = []
@@ -520,7 +520,7 @@ class L1Loop:
             )
         )
         self._archive_path, archive = _opened(settings.archive)
-        self._manifest = None if archive is None else archive.manifest
+        self._archive = archive
         self._geometry = self._geometry_from(archive)
         if self._drift is not None:
             self._drift.use(archive, self._geometry.dpt)
@@ -548,8 +548,8 @@ class L1Loop:
             with self._lock:
                 self._scorer = scorer
                 self._model_to_load = False
-                if scorer is None and self._manifest is not None:
-                    self._geometry = self._geometry_of(self._manifest)
+                if scorer is None and self._archive is not None:
+                    self._geometry = self._geometry_of(self._archive)
                     self._advance()
         self._start_detector()
         self._stopping.clear()
@@ -629,7 +629,7 @@ class L1Loop:
             return self._archive_path
 
     def reload(self) -> None:
-        """Read the manifest again, for the next frame to use, and rebuild the drift check. The
+        """Read the archive again, for the next frame to use, and rebuild the drift check. The
         frame in progress finishes under the old one. When this raises, as ``r49.load`` does,
         nothing has changed."""
         with self._opening:
@@ -646,7 +646,7 @@ class L1Loop:
         geometry = self._geometry_from(opened)
         with self._lock:
             self._archive_path = path
-            self._manifest = None if opened is None else opened.manifest
+            self._archive = opened
             self._geometry = geometry
             if self._l0_loop is not None:
                 self._l0_loop.clear()
@@ -666,7 +666,7 @@ class L1Loop:
             return self._geometry.size
 
     def fit(self, frame: Gray) -> DriftReading | None:
-        """A fit of ``frame`` against the archive's first image, of its own: the drift check's
+        """A fit of ``frame`` against the archive's reference image, of its own: the drift check's
         newest reading stays as it is. None with nothing to measure against, the check turned off
         among them."""
         return None if self._drift is None else self._drift.fit(frame)
@@ -680,11 +680,11 @@ class L1Loop:
         ``unknown``, there is no frame, or the frame is not at ``camera.resolution``, and as
         ``place`` refuses."""
         with self._lock:
-            manifest, geometry, scorer = self._manifest, self._geometry, self._scorer
+            archive, geometry, scorer = self._archive, self._geometry, self._scorer
             homography = _homography(self._drift_reading())
             l1 = self._advance().l1
         for id in (sensor, away_from):
-            if manifest is None or id not in geometry.sensor_ids:
+            if archive is None or id not in geometry.sensor_ids:
                 raise RowRefused(422, SENSOR_UNKNOWN, id)
         if scorer is None:
             raise RowRefused(409, UNSCORED, _NO_MODEL)
@@ -707,7 +707,8 @@ class L1Loop:
             return patch_inside(_moved([point], homography)[0], scorer.shape, dpt, size)
 
         placed = place(
-            manifest,
+            archive.manifest,
+            archive.sensors,
             sensor,
             away_from,
             step_mm,
@@ -845,11 +846,11 @@ class L1Loop:
         return scorer
 
     def _geometry_from(self, archive: r49.R49Archive | None) -> _Geometry:
-        return _no_geometry() if archive is None else self._geometry_of(archive.manifest)
+        return _no_geometry() if archive is None else self._geometry_of(archive)
 
-    def _geometry_of(self, manifest: r49.Manifest) -> _Geometry:
+    def _geometry_of(self, archive: r49.R49Archive) -> _Geometry:
         has_model = self._scorer is not None or self._model_to_load
-        return _geometry_of(manifest, self._settings.no_track_limit_g, has_model)
+        return _geometry_of(archive, self._settings.no_track_limit_g, has_model)
 
     def _handle(self, frame: Frame) -> None:
         with self._lock:
@@ -999,7 +1000,7 @@ class L1Loop:
         else:
             live_reason = None
         geometry = scored.geometry if scored is not None else self._geometry
-        l0 = None if self._manifest is None else self._newest_l0()
+        l0 = None if self._archive is None else self._newest_l0()
         drift = self._drift_reading()
         if live_reason is None and scored is not None:
             l1 = self._combined(scored, self._l0_to_combine(scored, l0))

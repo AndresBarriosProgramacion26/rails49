@@ -336,8 +336,7 @@ class _Handler(BaseHTTPRequestHandler):
             subscription.close()
 
     def _archive_file(self, name: str) -> None:
-        # A folder or a zip would not refuse every dot path by itself, and this is a direct
-        # request: the server refuses them for every archive.
+        # This is a direct request: the server refuses every dot path, as a folder ignores them.
         if any(segment.startswith(".") for segment in name.split("/")):
             self.send_error(404)
             return
@@ -567,7 +566,7 @@ class _Handler(BaseHTTPRequestHandler):
         if name == _MANIFEST:
             etag = self.live.writer.put_manifest(if_match, b"".join(self._body()))
         else:
-            self.live.writer.put_image(if_match, name, self._body())
+            self.live.writer.put_file(if_match, name, self._body())
             etag = None
         self._no_content(etag)
 

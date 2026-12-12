@@ -3,7 +3,7 @@ scored. The README's Scoring a row section says what the service does with it be
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import TypeGuard
@@ -135,6 +135,7 @@ class _Line:
 
 def place(
     manifest: r49.Manifest,
+    sensors: Sequence[r49.Sensor],
     sensor: str,
     away_from: str,
     step_mm: float,
@@ -153,7 +154,7 @@ def place(
     and for either farther than ``no_track_limit_g`` gauges from its track."""
     if sensor == away_from:
         raise RowRefused(422, TRACK)
-    positions = {s.id: r49.Point(x=s.x, y=s.y) for s in manifest.layout.sensors}
+    positions = {s.id: r49.Point(x=s.x, y=s.y) for s in sensors}
     tracks = manifest.layout.tracks
     start = r49.nearest_on_track(tracks, positions[sensor])
     away = r49.nearest_on_track(tracks, positions[away_from])

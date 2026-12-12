@@ -248,9 +248,7 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
 def test_every_profile_carries_a_drift_refusal_as_any_unknown(
     broker: Broker, tmp_path: Path
 ) -> None:
-    archive = write_archive(
-        tmp_path / "archive", {"s1": (160.0, 120.0)}, images=[{"filename": "first.png"}]
-    )
+    archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()
     checks = FakeChecks()

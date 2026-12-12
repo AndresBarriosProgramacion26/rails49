@@ -26,18 +26,18 @@ def jpeg(width: int = WIDTH, height: int = HEIGHT) -> bytes:
     return out.getvalue()
 
 
-def manifest(
-    sensors: list[str] = SENSORS, width: int = WIDTH, height: int = HEIGHT
-) -> dict[str, Any]:
+def manifest(width: int = WIDTH, height: int = HEIGHT) -> dict[str, Any]:
     return {
         "version": r49.MANIFEST_VERSION,
         "id": "stub",
-        "layout": {
-            "scale": "N",
-            "sensors": [{"id": sensor, "x": 1, "y": 2} for sensor in sensors],
-        },
+        "layout": {"scale": "N"},
         "camera": {"resolution": {"width": width, "height": height}},
+        "reference": "reference.jpg",
     }
+
+
+def sensors_file(sensors: list[str] = SENSORS) -> bytes:
+    return json.dumps({"sensors": [{"id": sensor, "x": 1, "y": 2} for sensor in sensors]}).encode()
 
 
 def answer() -> dict[str, Any]:
@@ -96,6 +96,7 @@ class Stub:
     manifest: bytes = field(default_factory=lambda: json.dumps(manifest()).encode())
     manifest_type: str = "application/json"
     manifest_status: int = 200
+    sensors: bytes = field(default_factory=sensors_file)
     events: list[dict[str, Any]] = field(default_factory=events)
     events_type: str = "text/event-stream"
     raw_events: bytes | None = None
@@ -178,6 +179,8 @@ def serving(stub: Stub) -> Iterator[str]:
                 self.reply_events()
             elif path == "/base/archive/manifest.json":
                 self.reply_manifest()
+            elif path == "/base/archive/sensors.json":
+                self.reply(stub.sensors, "application/json")
             elif path == "/base/setup":
                 time.sleep(stub.hold_setup)
                 self.reply(json.dumps(stub.setup).encode(), "application/json")

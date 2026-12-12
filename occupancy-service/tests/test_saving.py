@@ -6,7 +6,6 @@ import json
 import os
 import socket
 import threading
-import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -23,7 +22,10 @@ from occupancy_service.server import LiveServer, ServerSettings
 
 ONE_SENSOR = {"s1": (160.0, 120.0)}
 MANIFEST = "/live/archive/manifest.json"
-PHOTO = "/live/archive/photo.jpg"
+PHOTO = "/live/archive/images/photo.jpg"
+LABELS = "/live/archive/images/photo.jpg.json"
+SENSORS = "/live/archive/sensors.json"
+FIXTURE_FILES = {"manifest.json", "sensors.json", "first.png", "images/photo.jpg"}
 
 
 @dataclass
@@ -88,7 +90,9 @@ def serving(archive: Path, scores: dict[str, float] | None = None) -> Iterator[S
 @pytest.fixture
 def service(tmp_path: Path) -> Iterator[Service]:
     folder = write_archive(tmp_path / "archive", ONE_SENSOR)
-    (folder / "photo.jpg").write_bytes(b"photo bytes")
+    (folder / "first.png").write_bytes(b"reference bytes")
+    (folder / "images").mkdir()
+    (folder / "images" / "photo.jpg").write_bytes(b"photo bytes")
     with serving(folder) as running_service:
         yield running_service
 
@@ -108,33 +112,108 @@ def test_only_the_manifest_has_an_etag(service: Service) -> None:
 
 
 def test_a_pages_sequence_leaves_a_folder_with_no_image_mismatches(service: Service) -> None:
-    # The fixture's photo.jpg starts as an orphan. The page names it, then replaces it.
-    new_image = "/live/archive/new%20folder/deep/photo%202.jpg"
+    new_image = "/live/archive/images/new%20folder/photo%202.jpg"
     assert service.send("PUT", new_image, b"new", If_Match=service.etag())[0] == 204
-    assert (service.folder / "new folder/deep/photo 2.jpg").read_bytes() == b"new"
+    assert (service.folder / "images/new folder/photo 2.jpg").read_bytes() == b"new"
+    labels = json.dumps({"labeled_complete": True}).encode()
+    status = service.send("PUT", f"{new_image}.json", labels, If_Match=service.etag())[0]
+    assert status == 204
 
     manifest = service.manifest()
-    manifest["images"] = [{"filename": "new folder/deep/photo 2.jpg"}]
+    manifest["layout"]["name"] = "renamed"
     status, headers, _ = service.put_manifest(manifest)
     assert status == 204
     assert headers["ETag"] == service.etag()
 
     assert service.send("DELETE", PHOTO, If_Match=service.etag())[0] == 204
-    assert not (service.folder / "photo.jpg").exists()
+    assert not (service.folder / "images/photo.jpg").exists()
 
-    assert r49.load(service.folder).image_mismatches() == []
-    assert files_in(service.folder) == {"manifest.json", "new folder/deep/photo 2.jpg"}
+    archive = r49.load(service.folder)
+    assert archive.image_mismatches() == []
+    assert files_in(service.folder) == {
+        "manifest.json",
+        "sensors.json",
+        "first.png",
+        "images/new folder/photo 2.jpg",
+        "images/new folder/photo 2.jpg.json",
+    }
+    assert [image.labeled_complete for image in archive.images] == [False, True]
 
 
 def test_an_image_already_there_is_replaced(service: Service) -> None:
     assert service.send("PUT", PHOTO, b"again", If_Match=service.etag())[0] == 204
-    assert (service.folder / "photo.jpg").read_bytes() == b"again"
+    assert (service.folder / "images/photo.jpg").read_bytes() == b"again"
 
 
-def test_a_saved_image_is_served(service: Service) -> None:
-    service.send("PUT", "/live/archive/nested/new.jpg", b"new", If_Match=service.etag())
-    status, _, body = service.send("GET", "/live/archive/nested/new.jpg")
+def test_an_image_saved_under_images_lands_there_and_is_served(service: Service) -> None:
+    path = "/live/archive/images/nested/new.jpg"
+    assert service.send("PUT", path, b"new", If_Match=service.etag())[0] == 204
+    assert (service.folder / "images/nested/new.jpg").read_bytes() == b"new"
+    status, _, body = service.send("GET", path)
     assert (status, body) == (200, b"new")
+
+
+@pytest.mark.parametrize("name", ["photo.jpg", "first.jpg", "other.json", "photo.jpg.json"])
+def test_a_file_at_the_root_that_is_not_the_reference_images_is_409(
+    service: Service, name: str
+) -> None:
+    before = files_in(service.folder)
+    status = service.send("PUT", f"/live/archive/{name}", b"{}", If_Match=service.etag())[0]
+    assert status == 409
+    assert files_in(service.folder) == before
+
+
+def test_the_reference_image_and_its_label_file_are_saved_at_the_root(service: Service) -> None:
+    labels = json.dumps({"labels": []}).encode()
+    assert service.send("PUT", "/live/archive/first.png", b"new", If_Match=service.etag())[0] == 204
+    status = service.send("PUT", "/live/archive/first.png.json", labels, If_Match=service.etag())[0]
+    assert status == 204
+    assert (service.folder / "first.png").read_bytes() == b"new"
+    assert (service.folder / "first.png.json").read_bytes() == labels
+
+
+def test_a_label_file_is_saved_and_deleted(service: Service) -> None:
+    labels = json.dumps({"labeled_complete": True}).encode()
+    assert service.send("PUT", LABELS, labels, If_Match=service.etag())[0] == 204
+    assert r49.load(service.folder).images[1].labeled_complete
+    assert service.send("DELETE", LABELS, If_Match=service.etag())[0] == 204
+    assert not (service.folder / "images/photo.jpg.json").exists()
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+def test_a_label_file_write_from_an_older_copy_or_another_origin_is_refused(
+    service: Service, method: str
+) -> None:
+    (service.folder / "images/photo.jpg.json").write_text("{}")
+    body = b'{"labeled_complete": true}' if method == "PUT" else None
+    assert service.send(method, LABELS, body, If_Match='"stale"')[0] == 412
+    foreign = {"Origin": "http://elsewhere.example", "If_Match": service.etag()}
+    assert service.send(method, LABELS, body, **foreign)[0] == 403
+    assert (service.folder / "images/photo.jpg.json").read_text() == "{}"
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "rule"),
+    [
+        (LABELS, b"not json", "manifest/not-json"),
+        (LABELS, b'{"surprise": 1}', "manifest/unknown-key"),
+        (SENSORS, b'{"sensors": "many"}', "manifest/schema"),
+        (
+            SENSORS,
+            b'{"sensors": [{"id": "a", "x": 1, "y": 2}, {"id": "a", "x": 3, "y": 4}]}',
+            "manifest/duplicate-id",
+        ),
+    ],
+)
+def test_a_label_file_or_sensors_file_the_reader_refuses_is_422_with_its_rule(
+    service: Service, path: str, body: bytes, rule: str
+) -> None:
+    before = files_in(service.folder)
+    sensors = (service.folder / "sensors.json").read_bytes()
+    status, _, answer = service.send("PUT", path, body, If_Match=service.etag())
+    assert (status, json.loads(answer)) == (422, {"error": rule})
+    assert files_in(service.folder) == before
+    assert (service.folder / "sensors.json").read_bytes() == sensors
 
 
 def test_a_refused_write_answers_on_a_connection_that_stays_usable(service: Service) -> None:
@@ -161,12 +240,14 @@ def test_a_write_with_no_if_match_is_428_and_any_other_value_412(
     for stale in ('"stale"', "*", f"W/{service.etag()}", service.etag().strip('"')):
         assert service.send(method, path, body, If_Match=stale)[0] == 412
     assert files_in(service.folder) == before
-    assert (service.folder / "photo.jpg").read_bytes() == b"photo bytes"
+    assert (service.folder / "images/photo.jpg").read_bytes() == b"photo bytes"
 
 
 def test_a_save_based_on_an_older_copy_is_refused(service: Service) -> None:
     old = service.etag()
-    assert service.put_manifest(service.manifest() | {"images": []})[0] == 204
+    manifest = service.manifest()
+    manifest["layout"]["name"] = "renamed"
+    assert service.put_manifest(manifest)[0] == 204
     assert service.send("PUT", PHOTO, b"x", If_Match=old)[0] == 412
     assert service.send("DELETE", PHOTO, If_Match=old)[0] == 412
 
@@ -175,7 +256,7 @@ def test_a_hand_edit_refuses_a_page_holding_the_earlier_copy_and_waits_for_a_res
     service: Service,
 ) -> None:
     old = service.etag()
-    write_archive(service.folder, {"hand": (160.0, 120.0)})
+    write_archive(service.folder, {"hand": (160.0, 120.0)}, id="hand-edit")
     assert service.send("PUT", PHOTO, b"x", If_Match=old)[0] == 412
     assert set(service.served().l1) == {"s1"}
 
@@ -194,7 +275,7 @@ def test_a_hand_edit_refuses_a_page_holding_the_earlier_copy_and_waits_for_a_res
         "/live/archive/%2ehidden",
         "/live/archive/.git/config",
         "/live/archive/nested/.hidden/x.jpg",
-        "/live/archive/photo.jpg%00",
+        "/live/archive/images/photo.jpg%00",
     ],
 )
 @pytest.mark.parametrize("method", ["PUT", "DELETE"])
@@ -224,7 +305,7 @@ def test_a_body_with_no_content_length_is_411(service: Service, method: str, pat
             answer += chunk
     assert answer.startswith(b"HTTP/1.1 411 ")
     assert b"\r\nConnection: close\r\n" in answer
-    assert (service.folder / "photo.jpg").read_bytes() == b"photo bytes"
+    assert (service.folder / "images/photo.jpg").read_bytes() == b"photo bytes"
 
 
 @pytest.mark.parametrize("length", ["-1", "many", "1_0"])
@@ -236,15 +317,16 @@ def test_a_content_length_that_is_no_length_is_411(service: Service, length: str
 def test_a_delete_with_no_body_and_no_content_length_is_carried_out(service: Service) -> None:
     status, _, _ = service.send("DELETE", PHOTO, If_Match=service.etag())
     assert status == 204
-    assert not (service.folder / "photo.jpg").exists()
+    assert not (service.folder / "images/photo.jpg").exists()
 
 
 def test_a_folder_in_the_way_of_an_image_is_409(service: Service) -> None:
-    (service.folder / "nested").mkdir()
-    (service.folder / "nested" / "photo.jpg").write_bytes(b"nested")
+    (service.folder / "images" / "nested").mkdir()
+    (service.folder / "images" / "nested" / "photo.jpg").write_bytes(b"nested")
     before = files_in(service.folder)
-    assert service.send("PUT", "/live/archive/nested", b"x", If_Match=service.etag())[0] == 409
-    assert service.send("PUT", "/live/archive/photo.jpg/x", b"x", If_Match=service.etag())[0] == 409
+    nested = "/live/archive/images/nested"
+    assert service.send("PUT", nested, b"x", If_Match=service.etag())[0] == 409
+    assert service.send("PUT", f"{PHOTO}/x", b"x", If_Match=service.etag())[0] == 409
     assert files_in(service.folder) == before
 
 
@@ -254,9 +336,9 @@ def test_a_folder_in_the_way_of_an_image_is_409(service: Service) -> None:
         ({"version": 3}, "manifest/version"),
         ({"surprise": 1}, "manifest/unknown-key"),
         ({"layout": "no"}, "manifest/schema"),
-        ({"images": [{"filename": "../up.jpg"}]}, "manifest/filename"),
-        ({"images": [{"filename": "not-there.jpg"}]}, "images/missing"),
-        ({"images": [{"filename": ".hidden.jpg"}]}, "images/missing"),
+        ({"reference": "../up.jpg"}, "manifest/filename"),
+        ({"reference": "not-there.jpg"}, "images/missing"),
+        ({"reference": ".hidden.jpg"}, "images/missing"),
         ({"id": "another"}, "manifest/id"),
     ],
 )
@@ -282,14 +364,13 @@ def test_a_manifest_that_drops_its_id_is_422(service: Service) -> None:
     assert service.refusal(manifest) == (422, "manifest/schema")
 
 
-def test_a_named_file_or_the_manifest_cannot_be_deleted_and_an_absent_file_is_404(
+def test_the_reference_image_or_the_manifest_cannot_be_deleted_and_an_absent_file_is_404(
     service: Service,
 ) -> None:
-    manifest = service.manifest() | {"images": [{"filename": "photo.jpg"}]}
-    assert service.put_manifest(manifest)[0] == 204
-    assert service.send("DELETE", PHOTO, If_Match=service.etag())[0] == 409
+    reference = "/live/archive/first.png"
+    assert service.send("DELETE", reference, If_Match=service.etag())[0] == 409
     assert service.send("DELETE", MANIFEST, If_Match=service.etag())[0] == 409
-    assert (service.folder / "photo.jpg").exists()
+    assert (service.folder / "first.png").exists()
     assert (service.folder / "manifest.json").exists()
 
     absent = "/live/archive/not-there.jpg"
@@ -297,9 +378,10 @@ def test_a_named_file_or_the_manifest_cannot_be_deleted_and_an_absent_file_is_40
 
 
 def test_a_folder_is_not_a_file_to_delete(service: Service) -> None:
-    (service.folder / "nested").mkdir()
-    assert service.send("DELETE", "/live/archive/nested", If_Match=service.etag())[0] == 404
-    assert (service.folder / "nested").is_dir()
+    (service.folder / "images" / "nested").mkdir()
+    nested = "/live/archive/images/nested"
+    assert service.send("DELETE", nested, If_Match=service.etag())[0] == 404
+    assert (service.folder / "images" / "nested").is_dir()
 
 
 def save_at_once(service: Service, etag: str, bodies: list[bytes]) -> list[int]:
@@ -336,7 +418,8 @@ def test_a_failed_manifest_write_leaves_the_old_manifest_and_no_orphan(
     service: Service, monkeypatch: pytest.MonkeyPatch, target: str
 ) -> None:
     before = (service.folder / "manifest.json").read_bytes()
-    manifest = service.manifest() | {"images": [{"filename": "photo.jpg"}]}
+    manifest = service.manifest()
+    manifest["layout"]["name"] = "renamed"
     etag = service.etag()
 
     def fail(*_: Any) -> None:
@@ -348,7 +431,7 @@ def test_a_failed_manifest_write_leaves_the_old_manifest_and_no_orphan(
 
     assert status == 500
     assert (service.folder / "manifest.json").read_bytes() == before
-    assert files_in(service.folder) == {"manifest.json", "photo.jpg"}
+    assert files_in(service.folder) == FIXTURE_FILES
     assert service.etag() == etag
 
 
@@ -365,8 +448,8 @@ def test_a_failed_image_write_leaves_the_old_image(
         status, _, _ = service.send("PUT", PHOTO, b"new", If_Match=etag)
 
     assert status == 500
-    assert (service.folder / "photo.jpg").read_bytes() == b"photo bytes"
-    assert files_in(service.folder) == {"manifest.json", "photo.jpg"}
+    assert (service.folder / "images/photo.jpg").read_bytes() == b"photo bytes"
+    assert files_in(service.folder) == FIXTURE_FILES
 
 
 def test_a_body_cut_short_stores_nothing(service: Service) -> None:
@@ -376,8 +459,8 @@ def test_a_body_cut_short_stores_nothing(service: Service) -> None:
     connection.putheader("Content-Length", "100")
     connection.endheaders(b"short")
     connection.close()
-    wait_for(lambda: files_in(service.folder) == {"manifest.json", "photo.jpg"})
-    assert (service.folder / "photo.jpg").read_bytes() == b"photo bytes"
+    wait_for(lambda: files_in(service.folder) == FIXTURE_FILES)
+    assert (service.folder / "images/photo.jpg").read_bytes() == b"photo bytes"
 
 
 NAMED = "layout.example:8000"
@@ -410,10 +493,10 @@ def test_the_origin_rule_on_a_named_host(
     headers = {"Host": NAMED, "If_Match": service.etag()}
     if origin is not None:
         headers["Origin"] = origin
-    before = (service.folder / "photo.jpg").read_bytes()
+    before = (service.folder / "images/photo.jpg").read_bytes()
     assert service.send(method, path, body, **headers)[0] == status
     if status == 403:
-        assert (service.folder / "photo.jpg").read_bytes() == before
+        assert (service.folder / "images/photo.jpg").read_bytes() == before
 
 
 @pytest.fixture
@@ -426,22 +509,8 @@ def read_only_folder(tmp_path: Path) -> Iterator[Path]:
     folder.chmod(0o755)  # So that pytest can clean it up.
 
 
-@pytest.fixture
-def zipped(tmp_path: Path) -> Path:
-    folder = write_archive(tmp_path / "folder", ONE_SENSOR)
-    archive = tmp_path / "archive.r49"
-    with zipfile.ZipFile(archive, "w") as out:
-        out.write(folder / "manifest.json", "manifest.json")
-    return archive
-
-
-@pytest.fixture(params=["read_only_folder", "zipped"])
-def unwritable(request: pytest.FixtureRequest) -> Path:
-    return request.getfixturevalue(request.param)
-
-
-def test_with_no_way_to_write_there_is_no_etag_and_a_write_is_405(unwritable: Path) -> None:
-    with serving(unwritable) as service:
+def test_with_no_way_to_write_there_is_no_etag_and_a_write_is_405(read_only_folder: Path) -> None:
+    with serving(read_only_folder) as service:
         assert service.send("GET", MANIFEST)[1]["ETag"] is None
         for method, path in (("PUT", PHOTO), ("PUT", MANIFEST), ("DELETE", PHOTO)):
             status, headers, _ = service.send(method, path, b"x" if method == "PUT" else None)
@@ -449,18 +518,36 @@ def test_with_no_way_to_write_there_is_no_etag_and_a_write_is_405(unwritable: Pa
             assert headers["Allow"] == "GET"
 
 
-def test_after_a_save_the_next_result_has_the_new_sensors(tmp_path: Path) -> None:
+def test_the_loop_scores_the_sensors_of_the_sensors_file(tmp_path: Path) -> None:
+    folder = write_archive(tmp_path / "archive", {"a": (160.0, 120.0), "b": (170.0, 120.0)})
+    with serving(folder, {"a": 0.9, "b": 0.1}) as service:
+        l1 = service.served().l1
+    assert {id: entry.state for id, entry in l1.items()} == {"a": "occupied", "b": "clear"}
+
+
+def test_with_no_sensors_file_no_sensor_is_scored(tmp_path: Path) -> None:
+    folder = write_archive(tmp_path / "archive", None)
+    with serving(folder) as service:
+        assert service.served().l1 == {}
+
+
+def test_after_a_save_of_the_sensors_file_the_next_result_has_the_new_sensors(
+    tmp_path: Path,
+) -> None:
     folder = write_archive(tmp_path / "archive", {"kept": (160.0, 120.0), "old": (170.0, 120.0)})
     with serving(folder, {"kept": 0.9, "old": 0.9, "new": 0.9}) as service:
         assert service.served().l1["kept"].state == "occupied"
         changes = service.loop.subscribe()
 
-        manifest = service.manifest()
-        manifest["layout"]["sensors"] = [
-            {"id": "kept", "x": 160.0, "y": 120.0},
-            {"id": "new", "x": 180.0, "y": 120.0},
-        ]
-        assert service.put_manifest(manifest)[0] == 204
+        sensors = {
+            "sensors": [
+                {"id": "kept", "x": 160.0, "y": 120.0},
+                {"id": "new", "x": 180.0, "y": 120.0},
+            ]
+        }
+        body = json.dumps(sensors).encode()
+        status, headers, _ = service.send("PUT", SENSORS, body, If_Match=service.etag())
+        assert (status, headers["ETag"]) == (204, None)
 
         result = service.served()
         assert set(result.l1) == {"kept", "new"}
@@ -468,6 +555,23 @@ def test_after_a_save_the_next_result_has_the_new_sensors(tmp_path: Path) -> Non
         change = changes.get(5)
         assert change is not None and change.sensor == "new"
         assert changes.get(0.05) is None  # So no unknown for the sensor that stayed.
+
+
+def test_after_a_save_of_one_sensor_more_the_next_result_scores_it(service: Service) -> None:
+    assert set(service.served().l1) == {"s1"}
+    sensors = {
+        "sensors": [{"id": "s1", "x": 160.0, "y": 120.0}, {"id": "s2", "x": 170.0, "y": 120.0}]
+    }
+    body = json.dumps(sensors).encode()
+    assert service.send("PUT", SENSORS, body, If_Match=service.etag())[0] == 204
+    assert set(service.served().l1) == {"s1", "s2"}
+
+
+def test_after_the_sensors_file_is_deleted_no_sensor_is_scored(service: Service) -> None:
+    assert set(service.served().l1) == {"s1"}
+    assert service.send("DELETE", SENSORS, If_Match=service.etag())[0] == 204
+    assert not (service.folder / "sensors.json").exists()
+    assert service.served().l1 == {}
 
 
 def test_the_checker_with_save_passes_on_a_folder_and_leaves_it_as_it_was(
@@ -480,8 +584,8 @@ def test_the_checker_with_save_passes_on_a_folder_and_leaves_it_as_it_was(
     assert (service.folder / "manifest.json").read_bytes() == before
 
 
-def test_the_checker_with_save_passes_with_no_way_to_write(unwritable: Path) -> None:
-    with serving(unwritable) as service:
+def test_the_checker_with_save_passes_with_no_way_to_write(read_only_folder: Path) -> None:
+    with serving(read_only_folder) as service:
         service.served()
         base = f"http://127.0.0.1:{service.server.port}/live"
         assert check(base, timeout=5, save=True) == []

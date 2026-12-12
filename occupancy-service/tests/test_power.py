@@ -32,8 +32,8 @@ SETTLE = 0.1  # Seconds for a call already under way to finish.
 
 
 def _archive(tmp_path: Path) -> Path:
-    """An archive with a first image, so that the drift check reads frames."""
-    folder = write_archive(tmp_path / "archive", SENSORS, images=[{"filename": "first.png"}])
+    """An archive with a reference image, so that the drift check reads frames."""
+    folder = write_archive(tmp_path / "archive", SENSORS)
     (folder / "first.png").write_bytes(picture())
     return folder
 

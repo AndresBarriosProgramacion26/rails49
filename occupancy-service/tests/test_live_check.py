@@ -19,6 +19,7 @@ from stub import (
     jpeg,
     manifest,
     no_frame_answer,
+    sensors_file,
     serving,
 )
 
@@ -80,6 +81,19 @@ def test_refuses_a_missing_sensor() -> None:
 def test_refuses_a_sensor_not_in_the_manifest() -> None:
     l1 = answer()["l1"] | {"ghost": {"state": "clear"}}
     assert failures(Stub(latest=latest_with(l1=l1))) == ["l1/extra-sensor"]
+
+
+def test_the_sensors_come_from_the_sensors_file() -> None:
+    assert failures(Stub(sensors=sensors_file(["C3.A"]))) == ["l1/extra-sensor"]
+
+
+def test_an_archive_with_no_sensors_file_has_no_sensors() -> None:
+    stub = Stub(not_found={"/base/archive/sensors.json"})
+    assert set(failures(stub)) == {"l1/extra-sensor", "events/extra-sensor"}
+
+
+def test_refuses_a_sensors_file_the_published_reader_refuses() -> None:
+    assert failures(Stub(sensors=b'{"sensors": "many"}')) == ["archive/sensors"]
 
 
 def test_refuses_l1_that_is_not_an_object() -> None:
@@ -516,7 +530,7 @@ def test_refuses_a_malformed_optional_field(field: str, value: Any) -> None:
 @pytest.mark.parametrize(
     "drift",
     [
-        {"unmeasured": "no first image"},
+        {"unmeasured": "no reference image"},
         ALIGNED,
         {**ALIGNED, "error_px": 2},
         {**ALIGNED, "error_px": 3, "past": True},
@@ -569,15 +583,24 @@ def test_the_worked_examples_in_live_md_conform() -> None:
     latest, stream = re.findall(r"```http\n(.*?)```", LIVE_MD, re.DOTALL)
     head, _, body = latest.partition("\n\n")
     no_frame = re.findall(r"```json\n(.*?)```", LIVE_MD, re.DOTALL)[0]
-    archive = json.dumps(manifest(["C3.A", "C3.B"], 1920, 1080)).encode()
+    archive = json.dumps(manifest(1920, 1080)).encode()
+    sensors = sensors_file(["C3.A", "C3.B"])
     raw_events = stream.partition("\n\n")[2].encode()
     raw_latest = body.replace("\n", "\r\n").encode().replace(b"<JPEG bytes>", jpeg(1920, 1080))
     latest_type = head.splitlines()[1].removeprefix("Content-Type: ")
     with_frame = Stub(
-        manifest=archive, raw_latest=raw_latest, latest_type=latest_type, raw_events=raw_events
+        manifest=archive,
+        sensors=sensors,
+        raw_latest=raw_latest,
+        latest_type=latest_type,
+        raw_events=raw_events,
     )
     without_frame = Stub(
-        manifest=archive, latest=json.loads(no_frame), frame=None, raw_events=raw_events
+        manifest=archive,
+        sensors=sensors,
+        latest=json.loads(no_frame),
+        frame=None,
+        raw_events=raw_events,
     )
     assert failures(with_frame) == []
     assert failures(without_frame) == []

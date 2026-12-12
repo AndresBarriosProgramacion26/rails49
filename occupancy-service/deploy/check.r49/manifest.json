@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "id": "check",
   "layout": {
     "scale": "HO",
@@ -9,10 +9,6 @@
         { "px": { "x": 110, "y": 10 }, "world": { "x": 100, "y": 0, "z": 0 } }
       ]
     },
-    "sensors": [
-      { "id": "s1", "x": 160, "y": 120 },
-      { "id": "s2", "x": 200, "y": 120 }
-    ],
     "tracks": [
       {
         "nodes": [
@@ -22,5 +18,6 @@
       }
     ]
   },
-  "camera": { "resolution": { "width": 320, "height": 240 } }
+  "camera": { "resolution": { "width": 320, "height": 240 } },
+  "reference": "reference.jpg"
 }

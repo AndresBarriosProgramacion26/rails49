@@ -1,4 +1,4 @@
-"""How the camera has moved since the archive's first image, sampled on its own thread.
+"""How the camera has moved since the archive's reference image, sampled on its own thread.
 
 The check fits an alignment: the homography that takes a point of the reference image to the same
 point of the layout in a frame. Both images go to Rec. 601 luma at a working width and are cut into
@@ -49,7 +49,7 @@ _POLL = 0.05  # Seconds between looks for a first frame, or for a reload to give
 _JOIN_WAIT = 2.0  # Seconds stop() waits for the thread, which may be in the middle of a reading.
 
 _NO_READING_YET = "no reading yet"
-_NO_FIRST_IMAGE = "no first image"
+_NO_REFERENCE_IMAGE = "no reference image"
 _NO_ARCHIVE = "no archive"
 _DPT_UNRESOLVED = "DPT unresolved"
 _CHECK_FAILED = "check failed"
@@ -370,7 +370,7 @@ class Check(Protocol):
 
 @dataclass(frozen=True)
 class DriftReading:
-    """A fit, or a failed one, and the drift tolerance, in pixels of the first image. Exactly at
+    """A fit, or a failed one, and the drift tolerance, in pixels of the reference image. Exactly at
     the tolerance is not past it."""
 
     fit: Alignment | FailedFit
@@ -427,17 +427,18 @@ class DriftMonitor:
         self._thread: threading.Thread | None = None
 
     def use(self, archive: r49.R49Archive | None, dpt: float | None) -> None:
-        """Measure against this archive's first image from now on, with its DPT. The thread builds
-        the check, so this does not wait for the image to decode. None is no archive."""
-        images = () if archive is None else archive.manifest.images
-        if archive is None or not images or dpt is None:
+        """Measure against the image this archive's manifest names as its reference from now on,
+        with its DPT. The thread builds the check, so this does not wait for the image to decode.
+        None is no archive."""
+        held = archive is not None and archive.manifest.reference in archive.entries()
+        if archive is None or not held or dpt is None:
             reason = (
-                _NO_ARCHIVE if archive is None else _DPT_UNRESOLVED if images else _NO_FIRST_IMAGE
+                _NO_ARCHIVE if archive is None else _DPT_UNRESOLVED if held else _NO_REFERENCE_IMAGE
             )
             with self._lock:
                 self._reference, self._reading = None, DriftUnmeasured(reason)
             return
-        reference = _Reference(archive, images[0].filename, self._tolerance_g * dpt)
+        reference = _Reference(archive, archive.manifest.reference, self._tolerance_g * dpt)
         with self._lock:
             self._reference = reference
             if isinstance(self._reading, DriftUnmeasured):
@@ -496,9 +497,9 @@ class DriftMonitor:
         try:
             image = reference.archive.image(reference.filename)
             if image is not None:
-                sensors = [(s.x, s.y) for s in reference.archive.manifest.layout.sensors]
+                sensors = [(s.x, s.y) for s in reference.archive.sensors]
                 return self._make_check(gray_of(image), sensors)
-            self._settle(reference, DriftUnmeasured(_NO_FIRST_IMAGE))
+            self._settle(reference, DriftUnmeasured(_NO_REFERENCE_IMAGE))
         except Exception:  # A failed check is reported, whatever an image or an archive raises.
             _log.exception("building the drift check on %r failed", reference.filename)
             self._settle(reference, DriftUnmeasured(_CHECK_FAILED))

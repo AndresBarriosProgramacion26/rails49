@@ -23,6 +23,13 @@ from occupancy_service.railroad import (
 )
 
 TOPIC = "tc49/layout/state/railroad"
+VERSION_4 = {
+    "version": 4,
+    "id": "old",
+    "layout": {"scale": "HO", "sensors": [{"id": "s1", "x": 160, "y": 120}]},
+    "camera": {"resolution": {"width": 320, "height": 240}},
+    "images": [],
+}
 SOURCE = RailroadTopic(TOPIC, "name", "at")
 
 
@@ -176,6 +183,21 @@ def test_an_archive_that_cannot_be_read_leaves_the_service_with_none(
 
     assert (railroad.name(), loop.archive) == ("C", None)
     assert sensors(loop, source) == set()
+
+
+def test_a_version_4_archive_is_one_it_cannot_read(
+    archives: Path, loop: L1Loop, source: FakeSource, caplog: pytest.LogCaptureFixture
+) -> None:
+    (archives / "D.r49").mkdir()
+    (archives / "D.r49" / "manifest.json").write_text(json.dumps(VERSION_4))
+    railroad = follower(archives, loop)
+    railroad.take(row("A"))
+
+    railroad.take(row("D"))
+
+    assert (railroad.name(), loop.archive) == ("D", None)
+    assert sensors(loop, source) == set()
+    assert f"cannot read the archive of railroad 'D' at {archives / 'D.r49'}" in caplog.text
 
 
 def test_with_no_placeholder_only_the_name_is_kept(archives: Path, loop: L1Loop) -> None:

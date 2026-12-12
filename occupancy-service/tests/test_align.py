@@ -4,7 +4,6 @@ import http.client
 import io
 import json
 import socket
-import zipfile
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -80,8 +79,8 @@ def serving(
 
 
 def with_first_image(folder: Path) -> Path:
-    """A folder archive whose first image is the test picture."""
-    write_archive(folder, ONE_SENSOR, images=[{"filename": "first.png"}])
+    """A folder archive whose reference image is the test picture."""
+    write_archive(folder, ONE_SENSOR)
     (folder / "first.png").write_bytes(picture())
     return folder
 
@@ -112,7 +111,7 @@ def test_a_frame_comes_back_at_its_own_size_when_the_reference_image_is_another(
     # The reference image is the test picture at twice its size, so the frame, the picture
     # itself, is already in the reference image's pose.
     folder = tmp_path / "archive"
-    write_archive(folder, ONE_SENSOR, images=[{"filename": "first.png"}])
+    write_archive(folder, ONE_SENSOR)
     with Image.open(io.BytesIO(picture())) as opened:
         opened.resize((2 * WIDTH, 2 * HEIGHT), Image.Resampling.BILINEAR).save(folder / "first.png")
     frame = picture(format="JPEG")
@@ -155,7 +154,7 @@ def no_first_image(tmp_path: Path) -> tuple[Path | None, dict[str, Any]]:
 
 def dpt_unresolved(tmp_path: Path) -> tuple[Path | None, dict[str, Any]]:
     folder = with_first_image(tmp_path / "archive")
-    write_archive(folder, ONE_SENSOR, images=[{"filename": "first.png"}], calibration={})
+    write_archive(folder, ONE_SENSOR, calibration={})
     return folder, {}
 
 
@@ -233,12 +232,13 @@ def test_a_body_of_no_known_length_is_refused(tmp_path: Path) -> None:
 
 def test_a_read_only_service_answers_it(tmp_path: Path) -> None:
     folder = with_first_image(tmp_path / "archive")
-    zipped = tmp_path / "archive.r49"
-    with zipfile.ZipFile(zipped, "w") as out:
-        out.write(folder / "manifest.json", "manifest.json")
-        out.write(folder / "first.png", "first.png")
-    with serving(zipped) as service:
-        status, _, body = service.align(picture(dx=20, format="JPEG"))
+    folder.chmod(0o555)
+    try:
+        with serving(folder) as service:
+            assert not service.server.writer.offered()
+            status, _, body = service.align(picture(dx=20, format="JPEG"))
+    finally:
+        folder.chmod(0o755)
 
     assert status == 200
     assert np.abs(pixels(body)[:, :19]).max() < 16

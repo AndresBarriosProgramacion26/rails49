@@ -124,8 +124,7 @@ def test_a_sensors_heading_is_the_nearest_tracks_and_its_position_its_own(tmp_pa
 
 
 def test_the_loop_reads_no_image(tmp_path: Path) -> None:
-    named = [{"filename": "not-in-the-archive.jpg"}]
-    archive = write_archive(tmp_path / "a", {"s1": (160, 120)}, images=named)
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)}, reference="not-there.jpg")
     source = FakeSource()
     frame = source.show()
 
@@ -709,8 +708,8 @@ def test_the_detector_flag_is_set_only_on_a_result_a_detector_run_overlapped(
 
 
 def with_first_image(folder: Path) -> Path:
-    """An archive whose first image is ``first.png``, so the drift check runs."""
-    write_archive(folder, {"s1": (160, 120)}, images=[{"filename": "first.png"}])
+    """An archive whose reference image is ``first.png``, so the drift check runs."""
+    write_archive(folder, {"s1": (160, 120)})
     (folder / "first.png").write_bytes(picture())
     return folder
 

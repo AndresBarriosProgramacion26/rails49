@@ -64,15 +64,15 @@ def picture(dx: int = 0, format: str = "PNG") -> bytes:
 
 def write_archive(
     folder: Path,
-    sensors: dict[str, tuple[float, float]],
+    sensors: dict[str, tuple[float, float]] | None,
     **replaced: Any,
 ) -> Path:
-    """A folder archive holding a manifest and no image. ``replaced`` overrides manifest keys,
+    """A folder archive holding a manifest whose reference image is ``first.png``, not written,
+    and a sensors file of ``sensors``, with none for None. ``replaced`` overrides manifest keys,
     with ``None`` leaving one out."""
     layout: dict[str, Any] = {
         "scale": "HO",
         "calibration": replaced.pop("calibration", CALIBRATION),
-        "sensors": [{"id": id, "x": x, "y": y} for id, (x, y) in sensors.items()],
         "tracks": replaced.pop("tracks", [TRACK]),
     }
     manifest = {
@@ -80,11 +80,15 @@ def write_archive(
         "id": "archive-1",
         "layout": layout,
         "camera": {"resolution": {"width": WIDTH, "height": HEIGHT}},
+        "reference": "first.png",
         **replaced,
     }
     manifest = {key: value for key, value in manifest.items() if value is not None}
     folder.mkdir(exist_ok=True)
     (folder / "manifest.json").write_text(json.dumps(manifest))
+    if sensors is not None:
+        listed = [{"id": id, "x": x, "y": y} for id, (x, y) in sensors.items()]
+        (folder / "sensors.json").write_text(json.dumps({"sensors": listed}))
     return folder
 
 

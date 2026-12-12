@@ -472,8 +472,20 @@ def test_with_nothing_at_the_path_it_runs_with_no_archive_at_the_cameras_largest
 
 @pytest.mark.parametrize(
     "manifest",
-    ["{ not json", json.dumps({"version": 4, "layout": {"sensors": "many"}})],
-    ids=["not JSON", "against the schema"],
+    [
+        "{ not json",
+        json.dumps({"version": 5, "layout": {"sensors": "many"}}),
+        json.dumps(
+            {
+                "version": 4,
+                "id": "old",
+                "layout": {"scale": "HO", "sensors": [{"id": "s1", "x": 160, "y": 120}]},
+                "camera": {"resolution": {"width": 320, "height": 240}},
+                "images": [],
+            }
+        ),
+    ],
+    ids=["not JSON", "against the schema", "version 4"],
 )
 def test_a_broken_manifest_refuses_the_process(tmp_path: Path, manifest: str) -> None:
     archive = tmp_path / "archive"
@@ -733,6 +745,8 @@ def test_a_create_at_the_archives_path_is_opened(tmp_path: Path, camera: FakeFfm
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as zipped:
         zipped.write(source / "manifest.json", "manifest.json")
+        zipped.write(source / "sensors.json", "sensors.json")
+        zipped.writestr("first.png", b"reference")
     (tmp_path / "archives").mkdir()
     with started(tmp_path, camera, tmp_path / "archives" / "layout.r49") as service:
         request = urllib.request.Request(

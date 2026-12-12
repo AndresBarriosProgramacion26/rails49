@@ -10,6 +10,7 @@ import math
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -38,6 +39,8 @@ from occupancy_service.l1 import L1Settings
 from occupancy_service.live_check import fetch_latest
 
 type Matrix = npt.NDArray[np.float64]
+
+_NO_SENSORS = b'{"sensors": []}'  # What an archive with no sensors file has.
 
 # Each kind of move as a direction in pan, tilt and roll, in pixels at the frame's centre for pan
 # and tilt and at its corners for roll, and a slide in x and y.
@@ -233,10 +236,17 @@ def score(
                     )
 
 
-def _fetch(base: str, seconds: float, every: float) -> tuple[bytes, list[bytes]]:
-    """The manifest, and a frame about every ``every`` seconds for ``seconds``."""
+def _fetch(base: str, seconds: float, every: float) -> tuple[bytes, bytes, list[bytes]]:
+    """The manifest, the sensors file, and a frame about every ``every`` seconds for ``seconds``."""
     with urllib.request.urlopen(f"{base}/archive/manifest.json", timeout=10) as answer:
         manifest = answer.read()
+    try:
+        with urllib.request.urlopen(f"{base}/archive/sensors.json", timeout=10) as answer:
+            sensors = answer.read()
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        sensors = _NO_SENSORS
     frames: list[bytes] = []
     last: str | None = None
     end = time.monotonic() + seconds
@@ -249,17 +259,20 @@ def _fetch(base: str, seconds: float, every: float) -> tuple[bytes, list[bytes]]
             last = frame_id
             print(f"frame {len(frames)}", file=sys.stderr)
         time.sleep(every)
-    return manifest, frames
+    return manifest, sensors, frames
 
 
-def _load(folder: Path) -> tuple[bytes, list[bytes]]:
+def _load(folder: Path) -> tuple[bytes, bytes, list[bytes]]:
     frames = [path.read_bytes() for path in sorted(folder.glob("frame-*.jpg"))]
-    return (folder / "manifest.json").read_bytes(), frames
+    sensors = folder / "sensors.json"
+    listed = sensors.read_bytes() if sensors.is_file() else _NO_SENSORS
+    return (folder / "manifest.json").read_bytes(), listed, frames
 
 
-def _save(folder: Path, manifest: bytes, frames: Sequence[bytes]) -> None:
+def _save(folder: Path, manifest: bytes, sensors: bytes, frames: Sequence[bytes]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "manifest.json").write_bytes(manifest)
+    (folder / "sensors.json").write_bytes(sensors)
     for index, frame in enumerate(frames):
         (folder / f"frame-{index:03d}.jpg").write_bytes(frame)
 
@@ -344,14 +357,17 @@ def main(argv: list[str] | None = None) -> None:
 
     folder = Path(args.source)
     if folder.is_dir():
-        manifest_bytes, jpegs = _load(folder)
+        manifest_bytes, sensors_bytes, jpegs = _load(folder)
     else:
-        manifest_bytes, jpegs = _fetch(args.source.rstrip("/"), args.seconds, args.every)
+        manifest_bytes, sensors_bytes, jpegs = _fetch(
+            args.source.rstrip("/"), args.seconds, args.every
+        )
     if args.save:
-        _save(args.save, manifest_bytes, jpegs)
+        _save(args.save, manifest_bytes, sensors_bytes, jpegs)
     if not jpegs:
         sys.exit("no frames")
     manifest = r49.parse_manifest(manifest_bytes)
+    sensors = r49.parse_sensors_file(sensors_bytes).sensors
     dpt = args.dpt or r49.calibration_fit(manifest).dpt
     if dpt is None:
         sys.exit("the archive's calibration gives no DPT: pass --dpt")
@@ -366,14 +382,14 @@ def main(argv: list[str] | None = None) -> None:
     ]
     print(
         f"{len(frames)} frames at {width} x {height}, DPT {dpt:g}, "
-        f"{len(manifest.layout.sensors)} sensors, focal length {focal:.0f} px",
+        f"{len(sensors)} sensors, focal length {focal:.0f} px",
         file=sys.stderr,
     )
     records: list[Record] = []
     for record in score(
         frames[0],
         frames[1:] or frames,
-        [(s.x, s.y) for s in manifest.layout.sensors],
+        [(s.x, s.y) for s in sensors],
         dpt,
         focal,
         args.gauges,
