@@ -18,13 +18,13 @@ import { matteTokens } from './matte.js';
  * aimed at selecting an image assert completeness by landing a few pixels off,
  * and this is the one flag in the format nothing else may set.
  *
- * On a service page (#381) the camera button takes the service's camera, the
- * file button is absent (`files`), and the camera button is disabled while the
- * service sends no frame (`cameraDisabled`). `readOnly` drops the add, delete
- * and reorder controls, for a service that does not accept changes.
+ * The camera button takes the occupancy service's camera (#381), and is
+ * disabled while the service sends no frame (`cameraDisabled`). The file button
+ * adds images from files. `readOnly` drops the add, delete and reorder
+ * controls, for a service that does not accept changes.
  *
- * **Properties:** `images`, `complete`, `selectedIndex`, `files`,
- * `cameraDisabled`, `readOnly`.
+ * **Properties:** `images`, `complete`, `selectedIndex`, `cameraDisabled`,
+ * `readOnly`.
  *
  * @fires rr-image-select - When a thumbnail is clicked. Detail: { index: number }
  * @fires rr-image-delete - When the delete button on a thumbnail is clicked. Detail: { index: number }
@@ -44,8 +44,6 @@ export class RRThumbnailBar extends LitElement {
    */
   @property({ type: Array }) complete: boolean[] = [];
   @property({ type: Number }) selectedIndex = -1;
-  /** Whether to offer Add Images from Files. */
-  @property({ attribute: false }) files = true;
   /** Whether the camera button is disabled. */
   @property({ attribute: false }) cameraDisabled = false;
   /** Whether to offer no add, delete or reorder. */
@@ -304,13 +302,11 @@ export class RRThumbnailBar extends LitElement {
         </div>
       </sl-tooltip>
 
-      ${this.files
-        ? html`<sl-tooltip content="Add Images from Files">
-            <div class="add-btn" @click=${() => this._onAdd('file')}>
-              <sl-icon name="folder-plus"></sl-icon>
-            </div>
-          </sl-tooltip>`
-        : ''}
+      <sl-tooltip content="Add Images from Files">
+        <div class="add-btn" @click=${() => this._onAdd('file')}>
+          <sl-icon name="folder-plus"></sl-icon>
+        </div>
+      </sl-tooltip>
     `;
   }
 }

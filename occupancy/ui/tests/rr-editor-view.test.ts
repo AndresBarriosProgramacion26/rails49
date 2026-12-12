@@ -24,18 +24,11 @@ import { MIDDLE_CLICK } from '../src/trackChain.js';
 import { refusalText } from '../src/trackHint.js';
 
 
-// The camera, the image size and the thumbnail are mocked: one needs
-// `getUserMedia` and the others `createImageBitmap` and `OffscreenCanvas`, and
-// jsdom has none of them. `imageSize.test.ts` and `thumbnail.test.ts` cover those two.
-const captureFromCamera = vi.fn(async () => new Uint8Array([1, 2, 3]));
+// The image size and the thumbnail are mocked: they need `createImageBitmap`
+// and `OffscreenCanvas`, and jsdom has neither. `imageSize.test.ts` and
+// `thumbnail.test.ts` cover them.
 const THUMBNAIL = new Blob(['thumbnail'], { type: 'image/jpeg' });
 const makeThumbnail = vi.fn(async (_image: Blob) => THUMBNAIL);
-
-vi.mock('../src/capture.js', () => ({
-  DEFAULT_CAMERA_CONSTRAINTS: { video: true, audio: false },
-  getCameraStream: async () => ({ getTracks: () => [] }),
-  captureFromCamera: () => captureFromCamera(),
-}));
 
 // The size `imageSize` reports is the resolution the test archive declares, so
 // an add is accepted; a test about an image of another size says so with
@@ -1698,23 +1691,21 @@ describe('rr-editor-view', () => {
     });
   });
 
-  // The service page (#381): its pictures come from the service's camera, and
-  // a service that does not accept changes turns editing off.
-  describe('on a service page', () => {
+  // The pictures come from the service's camera (#381), and a service that
+  // does not accept changes turns editing off.
+  describe('the occupancy service', () => {
     const bar = (el: RREditorView) => el.shadowRoot!.querySelector('rr-thumbnail-bar')!;
 
     async function mountOnService(props: { cameraReady?: boolean; readOnly?: boolean }) {
       const el = await mount();
-      el.service = true;
       el.cameraReady = props.cameraReady ?? true;
       el.readOnly = props.readOnly ?? false;
       await el.updateComplete;
       return el;
     }
 
-    it('asks for the service\'s frame rather than opening the device camera', async () => {
+    it('asks for the service\'s frame', async () => {
       const el = await mountOnService({});
-      captureFromCamera.mockClear();
       const asked: Event[] = [];
       el.addEventListener('rr-frame-capture', e => asked.push(e));
 
@@ -1722,22 +1713,13 @@ describe('rr-editor-view', () => {
       await flush();
 
       expect(asked).to.have.length(1);
-      expect(captureFromCamera).not.toHaveBeenCalled();
       expect(archive.getManifest().images).to.have.length(1);
     });
 
-    it('offers no file button, and disables the camera with no frame', async () => {
+    it('disables the camera with no frame', async () => {
       const el = await mountOnService({ cameraReady: false });
 
-      expect(bar(el).files).to.be.false;
       expect(bar(el).cameraDisabled).to.be.true;
-    });
-
-    it('keeps the device camera and the files on the cloud page', async () => {
-      const el = await mount();
-
-      expect(bar(el).files).to.be.true;
-      expect(bar(el).cameraDisabled).to.be.false;
     });
 
     describe('read-only', () => {
@@ -1823,12 +1805,10 @@ describe('rr-editor-view', () => {
       expect(archive.getManifest().images).to.have.length(0);
     });
 
-    it('adds a captured image and shows it', async () => {
+    it('adds a picked image and shows it', async () => {
       const el = await mount();
 
-      bar(el).dispatchEvent(new CustomEvent('rr-image-add', { detail: { source: 'camera' } }));
-      await flush();
-      await el.updateComplete;
+      await pickFile(el, 'IMG_0042.jpg', jpeg());
 
       expect(archive.getManifest().images).to.have.length(2);
       expect(bar(el).selectedIndex).to.equal(1);
@@ -1839,11 +1819,8 @@ describe('rr-editor-view', () => {
       const el = await mount();
 
       imageSize.mockResolvedValueOnce({ width: 8064, height: 6048 });
-      bar(el).dispatchEvent(new CustomEvent('rr-image-add', { detail: { source: 'camera' } }));
-      await flush();
-      await el.updateComplete;
+      await pickFile(el, 'IMG_0042.jpg', jpeg());
 
-      expect(imageSize).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
       expect(archive.getManifest().camera.resolution).toEqual({ width: 8064, height: 6048 });
     });
 
@@ -1918,19 +1895,6 @@ describe('rr-editor-view', () => {
         expect(notices).to.deep.equal([]);
       });
 
-      it('refuses a portrait capture the same way', async () => {
-        imageSize.mockResolvedValueOnce({ width: 1080, height: 1920 });
-        const el = await mount();
-        const notices = noticesOf(el);
-
-        bar(el).dispatchEvent(new CustomEvent('rr-image-add', { detail: { source: 'camera' } }));
-        await flush();
-        await el.updateComplete;
-
-        expect(archive.getManifest().images).to.have.length(1);
-        expect(notices).to.have.length(1);
-        expect(notices[0]).to.contain('1080×1920');
-      });
     });
 
     describe('an added image is the size the archive declares (#260)', () => {
@@ -1959,22 +1923,6 @@ describe('rr-editor-view', () => {
 
         expect(archive.getManifest().images).to.have.length(2);
         expect(notices).to.deep.equal([]);
-      });
-
-      it('refuses a capture of another size, naming the capture it would have stored', async () => {
-        imageSize.mockResolvedValueOnce(HALF);
-        const el = await mount();
-        const notices = noticesOf(el);
-
-        bar(el).dispatchEvent(new CustomEvent('rr-image-add', { detail: { source: 'camera' } }));
-        await flush();
-        await el.updateComplete;
-
-        expect(archive.getManifest().images).to.have.length(1);
-        expect(notices).to.have.length(1);
-        expect(notices[0]).to.match(/^capture_/);
-        expect(notices[0]).to.contain('5504×4128');
-        expect(notices[0]).to.contain('100×100');
       });
 
       it('takes any size while nothing is positioned, and that image sets the resolution', async () => {

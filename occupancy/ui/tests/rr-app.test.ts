@@ -7,18 +7,26 @@ import { RRApp } from '../src/rr-app.js';
 import { R49Archive, getDPT, type ManifestData } from '@rails49/r49';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
 import type { EditHistory } from '../src/history.js';
-import type { FileBinding } from '../src/persistence.js';
+import type { ServiceBinding } from '../src/persistence.js';
 import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 import { jpeg } from './jpegFixture.js';
 import type { LookCommand, LookView } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
-import { AUTOSAVE_MS, LOST_EDIT_MESSAGE, NO_FRAME_MESSAGE, NO_RAILROAD_MESSAGE } from '../src/rr-app.js';
+import {
+  AUTOSAVE_MS,
+  LOST_EDIT_MESSAGE,
+  NO_FRAME_MESSAGE,
+  NO_RAILROAD_MESSAGE,
+  NO_SERVICE_MESSAGE,
+} from '../src/rr-app.js';
 import type { RRSettingsDialog } from '../src/rr-settings-dialog.js';
 import type SlIcon from '@shoelace-style/shoelace/dist/components/icon/icon.js';
 
-// Mock global fetch
-global.fetch = vi.fn().mockResolvedValue({ ok: false });
+// The service check at page start never answers here, so a test that opens an
+// archive itself is the only one that opens one. The service's own tests below
+// stand a service in.
+global.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
 
 describe('rr-app', () => {
   let archive: R49Archive;
@@ -33,7 +41,6 @@ describe('rr-app', () => {
       images: []
     });
     vi.spyOn(window, 'alert').mockImplementation(() => {});
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
   // `fixture` does not tear down on its own under vitest, and `rr-app` listens
@@ -59,81 +66,6 @@ describe('rr-app', () => {
     fixtureCleanup();
 
     expect(document.body.querySelector('sl-alert')).toBeNull();
-  });
-
-  // Save no longer validates calibration. The v3 check read {p0, p1, size_mm}
-  // structurally, which v4 does not have: calibration is a list of points that
-  // legitimately starts empty, so "uncalibrated" is a state to report, not an
-  // error to refuse a save over (#19, SPEC.md § Reference points).
-  it('saves an uncalibrated archive without complaint', async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-
-    const exportSpy = vi.spyOn(archive, 'export').mockResolvedValue(new Uint8Array());
-    const notifySpy = vi.spyOn(el as any, '_notify').mockImplementation(() => {});
-
-    await (el as any)._onFileSave();
-
-    expect(exportSpy).toHaveBeenCalled();
-    // jsdom has no File System Access API, so this is the fallback path — the
-    // one Safari and every phone take. The toast names the file because the
-    // two paths land in different places (#48).
-    expect(notifySpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^Downloaded Test-\d{8}-\d{4}\.r49$/),
-      'success',
-      'download'
-    );
-  });
-
-  // The stem is the file's identity, taken from the file that was opened. The
-  // fallback binds no handle, so the layout name is only a starting point for
-  // an archive that has never been saved.
-  it('names the download after the opened file, not the layout', async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-    (el as any)._binding = { stem: 'west-yard' };
-
-    vi.spyOn(archive, 'export').mockResolvedValue(new Uint8Array());
-    const notifySpy = vi.spyOn(el as any, '_notify').mockImplementation(() => {});
-
-    await (el as any)._onFileSave();
-
-    expect(notifySpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^Downloaded west-yard-\d{8}-\d{4}\.r49$/),
-      'success',
-      'download'
-    );
-  });
-
-  // A download did write a file. Refusing to mark it saved would leave a phone
-  // permanently dirty and make the discard gate cry wolf on every New.
-  it('marks the history saved on the fallback path', async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-    vi.spyOn(archive, 'export').mockResolvedValue(new Uint8Array());
-    const markSaved = vi.spyOn((el as any)._session.history as EditHistory, 'markSaved');
-
-    await (el as any)._onFileSave();
-
-    expect(markSaved).toHaveBeenCalled();
-  });
-
-  it('leaves the history dirty when the save picker is dismissed', async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-    vi.spyOn(archive, 'export').mockResolvedValue(new Uint8Array());
-    (window as any).showSaveFilePicker = vi
-      .fn()
-      .mockRejectedValue(new DOMException('dismissed', 'AbortError'));
-
-    const markSaved = vi.spyOn((el as any)._session.history as EditHistory, 'markSaved');
-    const notifySpy = vi.spyOn(el as any, '_notify').mockImplementation(() => {});
-
-    await (el as any)._onFileSave();
-
-    expect(markSaved).not.toHaveBeenCalled();
-    expect(notifySpy).not.toHaveBeenCalled();
-    delete (window as any).showSaveFilePicker;
   });
 
   it('toasts a notice the editor sends up, kept until closed', async () => {
@@ -274,28 +206,6 @@ describe('rr-app', () => {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
       return { el, alerts: () => [...el.renderRoot.querySelectorAll('sl-alert')] };
     }
-
-    it('shows an opened file name as literal text', async () => {
-      const { el, alerts } = await mountWithToasts();
-      const file = new File([], `${MARKUP}.r49`);
-      (window as any).showOpenFilePicker = vi.fn().mockResolvedValue([{ getFile: async () => file }]);
-      onTestFinished(() => {
-        delete (window as any).showOpenFilePicker;
-      });
-      const load = vi.spyOn(R49Archive, 'load').mockResolvedValue(archive);
-      onTestFinished(() => load.mockRestore());
-
-      await (el as any)._onFileOpen();
-
-      const [loading, loaded] = alerts();
-      expect(loading.textContent!.trim()).toBe(`Loading ${MARKUP}.r49…`);
-      expect(loading.querySelector('img')).toBeNull();
-      expect(loading.variant).toBe('primary');
-      expect(loading.closable).toBe(true);
-      expect(loading.duration).toBe(3000);
-      expect(loading.querySelector<SlIcon>('sl-icon[slot="icon"]')!.name).toBe('hourglass-split');
-      expect(loaded.querySelector('img')).toBeNull();
-    });
 
     it('shows a notice from a child as literal text', async () => {
       const { el, alerts } = await mountWithToasts();
@@ -475,81 +385,8 @@ describe('rr-app', () => {
   });
 
   // These prove the listener is registered and reads `isDirty`, and nothing
-  // more. No browser here renders a leave-site dialog — jsdom dispatches the
-  // event and records `defaultPrevented`, exactly as the viewer's CTM stub and
-  // the File System Access fakes prove routing rather than behaviour.
-  describe('unsaved changes before New', () => {
-    async function mountDirty() {
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as any)._open(archive);
-      const history = (el as any)._session.history as EditHistory;
-      await history.record('rename layout', { kind: 'layout' }, () => {
-        archive.getManifest().layout.name = 'Renamed';
-      });
-      return el;
-    }
-
-    function answer(el: RRApp, choice: 'save' | 'discard' | 'cancel') {
-      return vi.spyOn((el as any)._discardDialog, 'ask').mockResolvedValue(choice);
-    }
-
-    function currentArchive(el: RRApp): R49Archive {
-      return (el as any)._session.archive;
-    }
-
-    it('stays on the layout when the person cancels', async () => {
-      const el = await mountDirty();
-      answer(el, 'cancel');
-      await (el as any)._onFileNew();
-      expect(currentArchive(el)).toBe(archive);
-    });
-
-    it('drops the changes when the person discards them', async () => {
-      const el = await mountDirty();
-      const save = vi.spyOn(el as any, '_onFileSave');
-      answer(el, 'discard');
-      await (el as any)._onFileNew();
-      expect(currentArchive(el)).not.toBe(archive);
-      expect(save).not.toHaveBeenCalled();
-    });
-
-    it('saves, then goes ahead, when the person saves', async () => {
-      const el = await mountDirty();
-      vi.spyOn(el as any, '_onFileSave').mockImplementation(async () => {
-        (el as any)._session.history.markSaved();
-      });
-      answer(el, 'save');
-      await (el as any)._onFileNew();
-      expect(currentArchive(el)).not.toBe(archive);
-    });
-
-    it('stays when the save does not happen', async () => {
-      const el = await mountDirty();
-      vi.spyOn(el as any, '_onFileSave').mockResolvedValue(undefined);
-      answer(el, 'save');
-      await (el as any)._onFileNew();
-      expect(currentArchive(el)).toBe(archive);
-    });
-
-    it('asks nothing of a clean session', async () => {
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as any)._open(archive);
-      const ask = answer(el, 'cancel');
-      await (el as any)._onFileNew();
-      expect(ask).not.toHaveBeenCalled();
-      expect(currentArchive(el)).not.toBe(archive);
-    });
-
-    it('gives each new archive an id of its own (#428)', async () => {
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      await (el as any)._onFileNew();
-      const first = currentArchive(el).getManifest().id;
-      await (el as any)._onFileNew();
-      expect(first).to.be.a('string').and.not.be.empty;
-      expect(currentArchive(el).getManifest().id).not.toBe(first);
-    });
-  });
-
+  // more. No browser here renders a leave-site dialog: jsdom dispatches the
+  // event and records `defaultPrevented`.
   describe('the guard on closing the tab (#49)', () => {
     /** An app whose history has one unsaved edit on it. */
     async function mountDirty() {
@@ -597,7 +434,7 @@ describe('rr-app', () => {
     async function mount() {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
       (el as any)._open(archive);
-      const save = vi.spyOn(el as any, '_onFileSave').mockResolvedValue(undefined);
+      const save = vi.spyOn(el as any, '_saveNow').mockResolvedValue(undefined);
       return { el, save };
     }
 
@@ -613,13 +450,13 @@ describe('rr-app', () => {
       const { save } = await mount();
       expect(press({ metaKey: true }).defaultPrevented).toBe(true);
       expect(press({ ctrlKey: true }).defaultPrevented).toBe(true);
-      expect(save.mock.calls).toEqual([[false], [false]]);
+      expect(save).toHaveBeenCalledTimes(2);
     });
 
-    it('does Save As on Cmd+Shift+S', async () => {
+    it('saves on Cmd+Shift+S too', async () => {
       const { save } = await mount();
       expect(press({ key: 'S', metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
-      expect(save).toHaveBeenCalledWith(true);
+      expect(save).toHaveBeenCalledTimes(1);
     });
 
     it('saves while a field has focus', async () => {
@@ -628,7 +465,7 @@ describe('rr-app', () => {
       document.body.append(input);
       onTestFinished(() => input.remove());
       press({ metaKey: true }, input);
-      expect(save).toHaveBeenCalledWith(false);
+      expect(save).toHaveBeenCalledTimes(1);
     });
 
     it('saves nothing from inside an open dialog, and still cancels the browser', async () => {
@@ -692,7 +529,6 @@ describe('rr-app', () => {
       fixtureCleanup();
       global.fetch = originalFetch;
       vi.unstubAllGlobals();
-      delete (window as any).showSaveFilePicker;
     });
 
     /** The manifest the service serves. One test gives it an image to delete. */
@@ -789,11 +625,10 @@ describe('rr-app', () => {
     };
 
     const binding = (el: RRApp) =>
-      (el as unknown as { _binding: FileBinding | null })._binding;
+      (el as unknown as { _binding: ServiceBinding | null })._binding;
     const session = (el: RRApp) =>
       (el as unknown as { _session: { history: EditHistory; archive: R49Archive; editLayout(l: unknown): Promise<void> } | null })._session;
-    const save = (el: RRApp, rebind = false) =>
-      (el as unknown as { _onFileSave(rebind?: boolean): Promise<void> })._onFileSave(rebind);
+    const save = (el: RRApp) => (el as unknown as { _save(): Promise<void> })._save();
 
     it('hands a service it found to the live view, as both of its sources', async () => {
       writable();
@@ -823,7 +658,7 @@ describe('rr-app', () => {
       const { el, notify } = await mounted();
 
       expect(session(el)).to.not.be.null;
-      expect(binding(el)).toEqual({ stem: '', service: { base: '/live', etag: '"v1"' } });
+      expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
       expect(notify).toHaveBeenCalledWith(
         expect.stringContaining('occupancy service'),
         'success',
@@ -842,7 +677,7 @@ describe('rr-app', () => {
       const { el } = await mounted();
 
       expect(session(el)).to.not.be.null;
-      expect(binding(el)).toEqual({ stem: '', service: { base: '/live', etag: null } });
+      expect(binding(el)).toEqual({ base: '/live', etag: null });
       // Nothing writable is named in the band.
       expect(el.shadowRoot!.querySelector('look-reading')).to.be.null;
     });
@@ -860,29 +695,28 @@ describe('rr-app', () => {
         'GET /live/archive/manifest.json',
         'GET /live/archive/manifest.json',
       ]);
-      expect(binding(el)!.service!.etag).toBe('"v1"');
+      expect(binding(el)!.etag).toBe('"v1"');
     });
 
     const noService: [string, () => Response | Error][] = [
-      // The cloud copy of this page answers every unknown path with its own
-      // HTML, so `response.ok` alone would find a service on a static host.
+      // A static host answers every unknown path with its own HTML, so
+      // `response.ok` alone would find a service there.
       ['a 200 text/html answer', () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })],
       ['a 404', () => new Response('nope', { status: 404, headers: { 'content-type': 'application/json' } })],
       ['a request that failed', () => new TypeError('Failed to fetch')],
     ];
 
     for (const [what, answer] of noService) {
-      it(`finds no service in ${what}, opens nothing, and says nothing about it`, async () => {
+      it(`finds no service in ${what}, says so, and shows no editor`, async () => {
         serve(answer);
-        const { el, notify } = await mounted();
+        const { el } = await mounted();
 
         expect(session(el)).to.be.null;
-        expect(binding(el)).to.be.null;
-        const view = (await liveSources(el))!;
-        expect(view.sources).to.be.null;
-        // Silent: a page with no service is the page as it has always been,
-        // and a toast on every load of the deployed site would be noise.
-        expect(notify).not.toHaveBeenCalled();
+        expect(el.shadowRoot!.querySelector('.no-service')!.textContent!.trim()).toBe(NO_SERVICE_MESSAGE);
+        expect(el.shadowRoot!.querySelector('rr-editor-view')).toBeNull();
+        expect(el.shadowRoot!.querySelector('rr-live-view')).toBeNull();
+        expect(el.shadowRoot!.querySelector('look-rail')).toBeNull();
+        expect(el.shadowRoot!.querySelector('look-gear')).toBeNull();
       });
     }
 
@@ -915,60 +749,27 @@ describe('rr-app', () => {
       [...el.shadowRoot!.querySelectorAll('look-rail look-group')].map(g => g.getAttribute('label'));
     const editor = (el: RRApp) => el.shadowRoot!.querySelector('rr-editor-view')!;
 
-    // The service page holds only the service's archive (#381).
-    it('offers Download alone in File: no New, Open or Save', async () => {
+    // The page holds only the service's archive (#381), and no command opens,
+    // saves or downloads an archive file.
+    it('has no File group', async () => {
       writable();
       const { el } = await mounted();
 
-      for (const id of ['file-new', 'file-open', 'file-save']) {
+      for (const id of ['file-new', 'file-open', 'file-save', 'file-download']) {
         expect(command(el, id), id).toBeNull();
       }
-      expect(command(el, 'file-download')).not.toBeNull();
-      expect(groups(el)).toEqual(['File', 'History', 'Tools', 'Review']);
-      expect(editor(el).service).toBe(true);
+      expect(groups(el)).toEqual(['History', 'Tools', 'Review']);
       expect(editor(el).readOnly).toBe(false);
-    });
-
-    it('keeps New, Open and Save, and the device camera, on the cloud page', async () => {
-      serve(() => new TypeError('Failed to fetch'));
-      const { el } = await mounted();
-
-      for (const id of ['file-new', 'file-open', 'file-save']) {
-        expect(command(el, id), id).not.toBeNull();
-      }
-      expect(command(el, 'file-download')).toBeNull();
-      expect(editor(el).service).toBe(false);
-    });
-
-    it('downloads the archive as a file, and sends nothing to the service', async () => {
-      writable();
-      const { el, notify } = await mounted();
-      vi.spyOn(session(el)!.archive, 'export').mockResolvedValue(new Uint8Array());
-      await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-
-      pressCommand(command(el, 'file-download')!);
-      await vi.waitFor(() =>
-        expect(notify).toHaveBeenCalledWith(
-          expect.stringMatching(/^Downloaded Renamed-\d{8}-\d{4}\.r49$/),
-          'success',
-          'download'
-        )
-      );
-
-      expect(seen.filter(call => call.startsWith('PUT'))).toHaveLength(0);
-      // A download is not the save: the edit still goes to the service.
-      expect(session(el)!.history.isDirty).toBe(true);
     });
 
     // A service with no `ETag` serves the archive and takes no writes.
     describe('read-only', () => {
-      it('turns editing off and leaves the views and Download', async () => {
+      it('turns editing off and leaves the views', async () => {
         serve(() => jsonManifest());
         const { el } = await mounted();
 
         expect(editor(el).readOnly).toBe(true);
-        expect(groups(el)).toEqual(['File']);
-        expect(command(el, 'file-download')).not.toBeNull();
+        expect(groups(el)).toEqual([]);
       });
 
       it('takes no settings edit, and says why', async () => {
@@ -1063,23 +864,6 @@ describe('rr-app', () => {
         document.dispatchEvent(new Event('visibilitychange'));
 
         await vi.waitFor(() => expect(puts()).toHaveLength(1));
-      });
-
-      it('saves nothing on the cloud page', async () => {
-        serve(() => new TypeError('Failed to fetch'));
-        const { el } = await mounted();
-        (el as any)._open(archive);
-        vi.spyOn(archive, 'export').mockResolvedValue(new Uint8Array());
-        const click = vi.mocked(HTMLAnchorElement.prototype.click);
-        click.mockClear();
-        await session(el)!.editLayout({ name: 'One', scale: 'N' });
-
-        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(click).not.toHaveBeenCalled();
-        expect(session(el)!.history.isDirty).toBe(true);
       });
 
       it('still asks before the tab closes on an unsaved edit', async () => {
@@ -1250,7 +1034,7 @@ describe('rr-app', () => {
         expect(manifest.layout.scale).toBe('N');
         expect(manifest.camera.resolution).toEqual({ width: 1280, height: 720 });
         expect(manifest.images).toEqual([]);
-        expect(binding(el)).toEqual({ stem: '', service: { base: '/live', etag: null, create: true } });
+        expect(binding(el)).toEqual({ base: '/live', etag: null, create: true });
         expect(settings(el).requiredMissing.map(r => r.field)).toEqual(['camera_height_mm']);
         expect(writes()).toEqual([]);
       });
@@ -1278,13 +1062,13 @@ describe('rr-app', () => {
 
         await enterHeight(el);
         await closeDialog(el);
-        await vi.waitFor(() => expect(binding(el)!.service!.etag).toBe('"v1"'));
+        await vi.waitFor(() => expect(binding(el)!.etag).toBe('"v1"'));
 
         expect(writes()).toEqual(['PUT /live/archive.r49']);
         expect(creates[0]['If-None-Match']).toBe('*');
         expect(created!.layout.name).toBe('Riverton');
         expect(created!.layout.calibration.camera_height_mm).toBe(1150);
-        expect(binding(el)!.service).toEqual({ base: '/live', etag: '"v1"' });
+        expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
         // Reopened from the service, so the next save is #333's.
         expect(session(el)).not.toBe(fresh);
         expect(session(el)!.history.isDirty).toBe(false);
@@ -1306,7 +1090,7 @@ describe('rr-app', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
 
         expect(writes()).toEqual([]);
-        expect(binding(el)!.service!.create).toBe(true);
+        expect(binding(el)!.create).toBe(true);
       });
 
       it('creates nothing while the dialog stays open, even after the autosave time', async () => {
@@ -1334,7 +1118,7 @@ describe('rr-app', () => {
         release();
 
         await vi.waitFor(() => expect(manifestOf(el).images).toHaveLength(1));
-        expect(binding(el)!.service!.etag).toBe('"v1"');
+        expect(binding(el)!.etag).toBe('"v1"');
         expect(notify).not.toHaveBeenCalledWith(LOST_EDIT_MESSAGE, expect.anything(), expect.anything(), expect.anything());
       });
 
@@ -1390,7 +1174,7 @@ describe('rr-app', () => {
           'exclamation-diamond',
           Infinity
         );
-        expect(binding(el)!.service!.create).toBe(true);
+        expect(binding(el)!.create).toBe(true);
         expect(session(el)!.history.isDirty).toBe(true);
       });
 
@@ -1420,49 +1204,6 @@ describe('rr-app', () => {
       });
     });
 
-    it('ignores a service that answers after an archive has been created', async () => {
-      // The race the check's own latency opens: the person pressed New before
-      // the manifest came back.
-      let answer!: (response: Response) => void;
-      global.fetch = vi.fn(
-        async () => new Promise<Response>(resolve => (answer = resolve))
-      ) as unknown as typeof fetch;
-
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      await (el as unknown as { _onFileNew(): Promise<void> })._onFileNew();
-      answer(jsonManifest('"v1"'));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      await el.updateComplete;
-
-      expect((await liveSources(el))!.sources).to.be.null;
-      // And the archive on screen is the one the person made.
-      expect(binding(el)).to.be.null;
-      expect(session(el)!.history.isDirty).toBe(false);
-    });
-
-    it('ignores a manifest that loads after an archive has been created', async () => {
-      // The second half of the same race: the check answered, and the load it
-      // started was still in flight when the person pressed New.
-      let answer!: (response: Response) => void;
-      let reads = 0;
-      global.fetch = vi.fn(async (url: string) => {
-        if (!String(url).includes('manifest.json')) return new Promise<Response>(() => {});
-        if (++reads === 1) return jsonManifest('"v1"');
-        return new Promise<Response>(resolve => (answer = resolve));
-      }) as unknown as typeof fetch;
-
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      await new Promise(resolve => setTimeout(resolve, 0));
-      await (el as unknown as { _onFileNew(): Promise<void> })._onFileNew();
-      answer(jsonManifest('"v1"'));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      await el.updateComplete;
-
-      expect(binding(el)).to.be.null;
-      expect((el as unknown as { _session: { archive: R49Archive } })._session.archive
-        .getManifest().layout.name).toBe('New Layout');
-    });
-
     describe('Save on a service binding (#333)', () => {
       it('writes to the service and marks the archive saved', async () => {
         writable();
@@ -1475,7 +1216,7 @@ describe('rr-app', () => {
         expect(seen).toContain('PUT /live/archive/manifest.json');
         expect(session(el)!.history.isDirty).toBe(false);
         // The new version, so the next save is not refused as stale.
-        expect(binding(el)!.service!.etag).toBe('"v2"');
+        expect(binding(el)!.etag).toBe('"v2"');
         // Quiet: it runs every few seconds while the person edits (#381).
         expect(notify).not.toHaveBeenCalledWith(
           'Saved to the occupancy service',
@@ -1507,7 +1248,7 @@ describe('rr-app', () => {
           await save(el);
 
           expect(session(el)!.history.isDirty).toBe(true);
-          expect(binding(el)).toEqual({ stem: '', service: { base: '/live', etag: '"v1"' } });
+          expect(binding(el)).toEqual({ base: '/live', etag: '"v1"' });
           expect(notify).toHaveBeenCalledWith(
             expect.stringMatching(says),
             'danger',
@@ -1529,7 +1270,7 @@ describe('rr-app', () => {
         await save(el);
 
         expect(session(el)!.history.isDirty).toBe(true);
-        expect(binding(el)!.service).to.not.be.undefined;
+        expect(binding(el)).to.not.be.null;
         expect(notify).toHaveBeenCalledWith(
           expect.stringContaining('Save failed'),
           'danger',
@@ -1600,72 +1341,7 @@ describe('rr-app', () => {
 
         expect(seen).toContain('DELETE /live/archive/img_1.jpg');
         expect(session(el)!.history.isDirty).toBe(false);
-        expect(binding(el)!.service!.etag).toBe('"v2"');
-      });
-    });
-
-    // A service save is several requests, and nothing holds New or Open shut
-    // while one runs — `_saving` stops only a second Save. The outcome belongs
-    // to the session that was saved (#354).
-    describe('Save on a session that was replaced while it ran (#354)', () => {
-      /** A writable service whose `PUT` waits for the returned release. */
-      function heldService() {
-        let release!: () => void;
-        const held = new Promise<void>(resolve => (release = resolve));
-        serve(
-          () => jsonManifest('"v1"'),
-          async () => {
-            await held;
-            return new Response(null, { status: 204, headers: { etag: '"v2"' } });
-          }
-        );
-        return () => release();
-      }
-
-      it('binds nothing to the archive New made, and keeps the next Save off the service', async () => {
-        const release = heldService();
-        const { el, notify } = await mounted();
-
-        const saving = save(el);
-        await (el as unknown as { _onFileNew(): Promise<void> })._onFileNew();
-        release();
-        await saving;
-
-        // The empty archive is this page's, not the service's.
-        expect(binding(el)).to.be.null;
-        expect((await liveSources(el))!.sources).to.be.null;
-
-        // Which is the harm: a second Save would otherwise put the empty
-        // manifest on the service, and the service deletes every image the
-        // real layout named.
-        (el as unknown as { _viewMode: string })._viewMode = 'editor';
-        await save(el);
-        expect(seen.filter(call => call.startsWith('PUT'))).toHaveLength(1);
-        expect(notify).toHaveBeenCalledWith(
-          expect.stringMatching(/^Downloaded New Layout-\d{8}-\d{4}\.r49$/),
-          'success',
-          'download'
-        );
-      });
-
-      it('leaves the binding Open set', async () => {
-        const release = heldService();
-        const { el } = await mounted();
-        const handle = { getFile: async () => new File([], 'west-yard.r49') };
-        (window as any).showOpenFilePicker = vi.fn().mockResolvedValue([handle]);
-        onTestFinished(() => {
-          delete (window as any).showOpenFilePicker;
-        });
-        const load = vi.spyOn(R49Archive, 'load').mockResolvedValue(archive);
-        onTestFinished(() => load.mockRestore());
-
-        const saving = save(el);
-        await (el as unknown as { _onFileOpen(): Promise<void> })._onFileOpen();
-        release();
-        await saving;
-
-        // The opened file, not the service: the next Save overwrites that file.
-        expect(binding(el)).toEqual({ stem: 'west-yard', handle });
+        expect(binding(el)!.etag).toBe('"v2"');
       });
     });
 
@@ -1908,7 +1584,7 @@ describe('rr-app', () => {
       it('adds nothing on a read-only service, and says why', async () => {
         serveFrames({ readOnly: true });
         const { el, notify } = await mounted();
-        expect(binding(el)).toEqual({ stem: '', service: { base: '/live', etag: null } });
+        expect(binding(el)).toEqual({ base: '/live', etag: null });
         const view = await live(el);
 
         freeze(view)!.click();
@@ -2035,19 +1711,5 @@ describe('rr-app', () => {
         );
       });
     });
-  });
-
-  it('reports a save failure', async () => {
-    const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-    (el as any)._open(archive);
-
-    vi.spyOn(archive, 'export').mockRejectedValue(new Error('disk full'));
-    const notifySpy = vi.spyOn(el as any, '_notify').mockImplementation(() => {});
-
-    await (el as any)._onFileSave();
-
-    expect(notifySpy).toHaveBeenCalledWith(
-      expect.stringContaining('Save failed'), 'danger', 'exclamation-diamond'
-    );
   });
 });

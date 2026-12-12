@@ -1,25 +1,22 @@
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { R49Archive } from '@rails49/r49';
 import type { LookAbout, LookBand, LookGear } from '@rails49/look';
 import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
-import * as persistence from '../src/persistence.js';
 
 /**
  * The band, as `rr-app` declares it on look's elements: the UI name, the
- * layout's name and scale, the file a save would land in, and the gear.
+ * layout's name and scale, where a save goes, and the gear.
  */
-
-vi.mock('../src/persistence.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../src/persistence.js')>()),
-  openArchive: vi.fn(),
-}));
 
 let archive: R49Archive;
 
 beforeEach(() => {
+  // The service check at page start never answers, so the archive each test
+  // opens is the page's.
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
   archive = new R49Archive();
   archive.setManifest({
     version: 4,
@@ -35,7 +32,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(fixtureCleanup);
+afterEach(() => {
+  fixtureCleanup();
+  vi.unstubAllGlobals();
+});
 
 async function mount(open: R49Archive | null = archive) {
   const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
@@ -88,15 +88,15 @@ describe('the band', () => {
     expect(about(el).detail).toBe('HO');
   });
 
-  it('shows the bound file only once a save can overwrite it', async () => {
+  it('names the occupancy service only where it takes writes', async () => {
     const el = await mount();
-    (el as any)._binding = { stem: 'west-yard' };
+    (el as any)._binding = { base: '/live', etag: null };
     await el.updateComplete;
     expect(reading(el)).toBeNull();
 
-    (el as any)._binding = { stem: 'west-yard', handle: {} as FileSystemFileHandle };
+    (el as any)._binding = { base: '/live', etag: '"v1"' };
     await el.updateComplete;
-    expect(reading(el)?.textContent).toBe('west-yard.r49');
+    expect(reading(el)?.textContent).toBe('occupancy service');
   });
 
   it('opens the settings dialog from the gear', async () => {
@@ -111,20 +111,5 @@ describe('the band', () => {
   it('links nowhere: the source link is gone', async () => {
     const el = await mount();
     expect(el.renderRoot.querySelector('[name="github"], a[href]')).toBeNull();
-  });
-
-  it('toasts loading rather than writing it on the band', async () => {
-    const file = new File([], 'west-yard.r49');
-    vi.mocked(persistence.openArchive).mockResolvedValue({ file, binding: { stem: 'west-yard' } });
-    const load = vi.spyOn(R49Archive, 'load').mockResolvedValue(archive);
-    onTestFinished(() => load.mockRestore());
-    const el = await mount(null);
-    const notify = vi.spyOn(el as any, '_notify');
-
-    await (el as any)._onFileOpen();
-    await el.updateComplete;
-
-    expect(notify).toHaveBeenCalledWith('Loading west-yard.r49…', 'primary', 'hourglass-split');
-    expect(about(el).name).toBe('Test');
   });
 });

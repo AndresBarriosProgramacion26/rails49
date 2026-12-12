@@ -137,14 +137,6 @@ describe('ORT wasm assets', () => {
     expect(assigners).toEqual([]);
   });
 
-  it('is named identically by the deploy guard, which cannot import it', () => {
-    // In `bin/check-deploy-dir.sh` since #122, where the presence check moved
-    // when the deploy directory's guards were gathered into one runnable
-    // script. Still a repeated literal, still for the same reason: a shell
-    // script cannot import TypeScript.
-    expect(read('bin/check-deploy-dir.sh')).toContain(ORT_WASM_BINARY);
-  });
-
   it('refuses to load a model before something says where the runtime is', async () => {
     // The library has no correct default — it cannot know the app's base — and
     // the emitted fallback is gone, so an unset wasmPaths would 404 on a hashed
@@ -162,27 +154,5 @@ describe('ORT wasm assets', () => {
     } finally {
       ort.env.wasm.wasmPaths = previous;
     }
-  });
-});
-
-describe('ui/public/_headers', () => {
-  const headers = fs.readFileSync(path.join(repoRoot, 'ui/public/_headers'), 'utf8');
-
-  it('cross-origin isolates the app', () => {
-    const rule = headers.split(/\n(?=\S)/).find(block => block.startsWith('/*'));
-    expect(rule).toBeDefined();
-    expect(rule).toMatch(/^\s+Cross-Origin-Opener-Policy:\s*same-origin$/m);
-    expect(rule).toMatch(/^\s+Cross-Origin-Embedder-Policy:\s*require-corp$/m);
-  });
-
-  it('isolates the whole origin, not a prefix under it', () => {
-    // The app owns occupancy.rails49.org outright (rails49/control#47). While
-    // it shared the apex with a landing page this had to be scoped to `/ui/*`,
-    // because require-corp on `/*` blocked that page's cross-origin Google
-    // Fonts. A rule that crept back under a prefix would silently un-isolate
-    // whatever the app moved to — and losing isolation throws no error, it
-    // just drops ORT to one thread.
-    const prefixed = headers.split(/\n(?=\S)/).filter(block => /^\/\S+/.test(block) && !block.startsWith('/*'));
-    expect(prefixed).toEqual([]);
   });
 });

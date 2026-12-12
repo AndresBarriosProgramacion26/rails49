@@ -195,8 +195,8 @@ describe('findService', () => {
   });
 
   it('finds none in a 200 text/html answer', async () => {
-    // The cloud copy of this page answers every unknown path with its own HTML,
-    // so `response.ok` alone would find a service on a static host.
+    // A static host answers every unknown path with its own HTML, so
+    // `response.ok` alone would find a service there.
     stubFetch(htmlAnswer());
     expect(await findService()).to.be.null;
   });

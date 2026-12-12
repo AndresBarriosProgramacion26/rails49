@@ -46,11 +46,10 @@ const dropUnfetchableOrtWasm = {
  * served at.
  *
  * **Deliberately not under `publicDir`** (#122). It lived in `ui/public/` and
- * that directory means one thing — copied verbatim into `dist/`, and from there
- * uploaded to production by `bin/deploy.sh`. Vite dereferences the symlink on
- * the way, so ~21 MB of `.r49` archives arrived at rails49.org as ordinary
- * files, under every per-file size check and indistinguishable from bundle
- * output. Gitignoring it (#108) stopped git from carrying it and did nothing
+ * that directory means one thing — copied verbatim into `dist/`. Vite
+ * dereferences the symlink on the way, so ~21 MB of `.r49` archives arrived in
+ * the published page as ordinary files, under every per-file size check and
+ * indistinguishable from bundle output. Gitignoring it (#108) stopped git from carrying it and did nothing
  * about the build, which reads the working tree.
  */
 const PROTO_FIXTURES_DIR = 'proto-fixtures';
@@ -61,8 +60,7 @@ const PROTO_FIXTURES_ROUTE = '/proto-fixtures';
  *
  * `apply: 'serve'` is the whole guarantee: there is no build hook, so no
  * arrangement of this plugin can put a fixture in `dist/`. The URL is unchanged
- * from when the symlink sat in `publicDir`, so an archive is fetched from
- * there without the file picker as before.
+ * from when the symlink sat in `publicDir`.
  */
 const serveProtoFixtures = {
   name: 'rr-serve-proto-fixtures',

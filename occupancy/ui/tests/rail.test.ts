@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { R49Archive } from '@rails49/r49';
 import type { LookCommand, LookView } from '@rails49/look';
@@ -9,14 +9,17 @@ import type { EditHistory } from '../src/history.js';
 import { GATE_REASON } from '../src/tools.js';
 
 /**
- * The rail, as `rr-app` declares it on look's elements: the views, then File,
- * History and Tools while the editor is shown. How the rail draws is look's;
- * these assert what this app puts on it and what a press does.
+ * The rail, as `rr-app` declares it on look's elements: the views, then
+ * History, Tools and Review while the editor is shown. How the rail draws is
+ * look's; these assert what this app puts on it and what a press does.
  */
 
 let archive: R49Archive;
 
 beforeEach(() => {
+  // The service check at page start never answers, so the archive each test
+  // opens is the page's.
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
   archive = new R49Archive();
   archive.setManifest({
     version: 4,
@@ -33,14 +36,10 @@ beforeEach(() => {
 
 // `rr-app` listens on `window`, so a mounted-and-forgotten app would answer a
 // later test's keystrokes.
-afterEach(fixtureCleanup);
-
-/** A spy on one of the app's handlers, taken before the template binds it. */
-function spyOnHandler(name: string) {
-  const spy = vi.spyOn(RRApp.prototype as any, name).mockResolvedValue(undefined);
-  onTestFinished(() => spy.mockRestore());
-  return spy;
-}
+afterEach(() => {
+  fixtureCleanup();
+  vi.unstubAllGlobals();
+});
 
 /** Lets the editor report its state and the app draw the rail from it. */
 async function settle(el: RRApp) {
@@ -98,58 +97,12 @@ describe('the views', () => {
 
   it('shows only the views outside the editor', async () => {
     const el = await mount();
-    expect(groups(el)).toEqual(['File', 'History', 'Tools', 'Review']);
+    expect(groups(el)).toEqual(['History', 'Tools', 'Review']);
 
     (el as any)._viewMode = 'live';
     await settle(el);
 
     expect(groups(el)).toEqual([]);
-  });
-});
-
-describe('File', () => {
-  it('offers New, Open and Save', async () => {
-    const el = await mount(null);
-    for (const id of ['file-new', 'file-open', 'file-save']) {
-      expect(command(el, id), id).not.toBeNull();
-    }
-    expect(groups(el)).toEqual(['File', 'History']);
-  });
-
-  it('starts a new layout on New', async () => {
-    const el = await mount(null);
-
-    press(command(el, 'file-new'));
-    await settle(el);
-
-    expect(el.renderRoot.querySelector('look-about')!.getAttribute('name')).toBe('New Layout');
-  });
-
-  it('opens the file picker on Open', async () => {
-    const open = spyOnHandler('_onFileOpen');
-    const el = await mount(null);
-
-    press(command(el, 'file-open'));
-
-    expect(open).toHaveBeenCalled();
-  });
-
-  // Save As is a modifier rather than a button: on a browser without the File
-  // System Access API it would do exactly what Save does (#48).
-  it('saves on a click, and saves as on a Shift-click', async () => {
-    const save = spyOnHandler('_onFileSave');
-    const el = await mount();
-
-    press(command(el, 'file-save'));
-    press(command(el, 'file-save'), { shiftKey: true });
-
-    expect(save.mock.calls).toEqual([[false], [true]]);
-  });
-
-  it('advertises Save As only where the browser can do it', async () => {
-    const el = await mount(null);
-    // jsdom has no File System Access API, so this is the fallback wording.
-    expect(command(el, 'file-save').label).toBe('Save .r49 Archive');
   });
 });
 

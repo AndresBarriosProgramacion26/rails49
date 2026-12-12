@@ -3,8 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { calibrationFit, getDPT } from '@rails49/r49';
 import type { Image, ManifestData, Point } from '@rails49/r49';
 import { MIN_DPT } from '@rails49/detector';
-import { captureFromCamera } from './capture.js';
-import { addPickedFiles, addPrepared, captureFilename } from './imageAdd.js';
+import { addPickedFiles } from './imageAdd.js';
 import type {
   ClickResult,
   Drag,
@@ -346,16 +345,16 @@ function unreadNotice(filenames: readonly string[]): string {
  * highlight after an undo, and blob URLs — and re-renders
  * whenever the session changes. See ADR 0017.
  *
- * Takes `session`, `service`, `cameraReady`, `readOnly` and `emptyMessage`, the
+ * Takes `session`, `cameraReady`, `readOnly` and `emptyMessage`, the
  * sentence shown with no archive in place of its own (#382). Takes
  * `findingsFiles` and `findingsRefusal`, and steps through the files' findings
  * (#439, #440, `findingsQueue.ts`). Emits `rr-notify` (`NotifyDetail`) when a
  * click is refused, and for `NOTICE_MS` with each notice the session sends
  * (`subscribeNotices`). Emits `rr-frame-capture` (no detail) when the camera
- * button is pressed on a service page.
+ * button is pressed.
  *
- * On a service page (#381) the camera button asks `rr-app` for the service's
- * next frame, and there is no file button. `readOnly` turns authoring off: a
+ * The camera button asks `rr-app` for the occupancy service's next frame
+ * (#381), and the file button adds images from files. `readOnly` turns authoring off: a
  * click, a drag of a point, a right-click, the completeness control and the
  * thumbnail bar's add, delete and reorder. Zoom and pan stay.
  *
@@ -376,13 +375,11 @@ export const READ_ONLY_MESSAGE = 'This occupancy service does not accept changes
 export class RREditorView extends LitElement {
   /** The archive being edited, with its rules and history. Created by `rr-app`. */
   @property({ attribute: false }) session: EditSession | null = null;
-  /** Whether the page is a service page: the camera is the service's and there are no files (#381). */
-  @property({ attribute: false }) service = false;
-  /** Whether the service's answer carries a frame. Read on a service page only. */
+  /** Whether the service's answer carries a frame, which enables the camera button (#381). */
   @property({ attribute: false }) cameraReady = false;
   /** Whether editing is off, for a service that does not accept changes (#381). */
   @property({ attribute: false }) readOnly = false;
-  /** What to say with no archive, in place of the cloud page's sentence, or `null` (#382). */
+  /** What to say with no archive, in place of the editor's own sentence, or `null` (#382). */
   @property({ attribute: false }) emptyMessage: string | null = null;
   /**
    * The findings files open beside the archive, from `rr-app` (#439, #440).
@@ -1202,10 +1199,10 @@ export class RREditorView extends LitElement {
   };
 
   /**
-   * Images are added, from the picker or from the camera. Both prepare and
-   * judge the same way — `imageAdd.ts` holds the three steps, which Live's
-   * Freeze takes too (#334) — and a refusal is toasted naming what the user
-   * chose: the picked files, or the capture that would have been stored.
+   * Images are added, from the picker or from the service's camera. The
+   * camera is `rr-app`'s to read (#381), so this asks it with
+   * `rr-frame-capture`. Picked files are prepared and judged by `imageAdd.ts`,
+   * as Live's Freeze is (#334), and a refusal is toasted naming the files.
    *
    * The picker takes **several files in one pick** (#262) — the photographs of
    * one session are chosen once, not once per photograph — and the whole pick
@@ -1216,7 +1213,7 @@ export class RREditorView extends LitElement {
     if (!session) return;
     const { source } = e.detail;
 
-    if (source === 'camera' && this.service) {
+    if (source === 'camera') {
       this.dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
     } else if (source === 'file') {
       const input = document.createElement('input');
@@ -1230,14 +1227,6 @@ export class RREditorView extends LitElement {
         if (refusal) this._notify(refusal);
       };
       input.click();
-    } else if (source === 'camera') {
-      try {
-        const filename = captureFilename();
-        const refusal = await addPrepared(session, filename, filename, await captureFromCamera());
-        if (refusal) this._notify(refusal);
-      } catch (err) {
-        console.error('Failed to capture from camera', err);
-      }
     }
   }
 
@@ -1786,7 +1775,7 @@ export class RREditorView extends LitElement {
       <div class="main-content">
         ${!this.session || !manifest
           ? html`<div class="placeholder">
-              ${this.emptyMessage ?? 'No archive loaded. Open an .r49 file from the rail.'}
+              ${this.emptyMessage ?? 'No archive loaded.'}
             </div>`
           : html`
             ${this.readOnly
@@ -1846,8 +1835,7 @@ export class RREditorView extends LitElement {
               .images=${manifest.images.map(img => this._imageUrls.get(img.filename)?.thumbnail || '')}
               .complete=${manifest.images.map(img => img.labeled_complete)}
               .selectedIndex=${this.session.imageIndex}
-              .files=${!this.service}
-              .cameraDisabled=${this.service && !this.cameraReady}
+              .cameraDisabled=${!this.cameraReady}
               .readOnly=${this.readOnly}
               @rr-image-select=${this._onImageSelect}
               @rr-image-add=${this._onImageAdd}

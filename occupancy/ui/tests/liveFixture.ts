@@ -128,7 +128,7 @@ export function jsonAnswer(payload: unknown, status = 200, etag?: string): Respo
 
 /**
  * The page's own HTML, which is what the door answers with when the service
- * behind it is down and what the cloud copy answers every unknown path with.
+ * behind it is down and what a static host answers every unknown path with.
  */
 export function htmlAnswer(status = 200): Response {
   return new Response('<!doctype html><title>occupancy</title>', {

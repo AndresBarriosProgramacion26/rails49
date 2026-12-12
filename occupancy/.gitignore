@@ -10,9 +10,7 @@ node_modules
 # Build artifacts
 dist/
 
-# Python bytecode, written by the `bin/*.py` checks in `bin/test.sh`. Tracking
-# it would leave `git status` dirty after the gate, which is what
-# `bin/check-deploy-source.sh` refuses to deploy from.
+# Python bytecode, written by the `bin/*.py` checks in `bin/test.sh`.
 __pycache__/
 
 # IDE files
@@ -27,11 +25,10 @@ __pycache__/
 # one (a sandboxed install will do this). Never a source artifact.
 .pnpm-store/
 
-# Local dev scaffolding: a symlink to a corpus checkout, served by `pnpm dev`
-# so an archive is fetched without the file picker. Machine-specific.
+# Local dev scaffolding: a symlink to a corpus checkout, served by `pnpm dev`.
+# Machine-specific.
 #
-# It must stay **out of `ui/public`**, which vite copies verbatim into `dist/`
-# and `bin/deploy.sh` rsyncs to production — dereferencing the symlink on the
-# way (#122). Ignoring it is not what keeps it out of the bundle; its location
+# It must stay **out of `ui/public`**, which vite copies verbatim into `dist/`,
+# dereferencing the symlink on the way (#122). Ignoring it is not what keeps it out of the bundle; its location
 # is. `ui/tests/publicDir.test.ts` is what holds that.
 ui/proto-fixtures

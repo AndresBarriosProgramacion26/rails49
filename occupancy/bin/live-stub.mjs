@@ -498,7 +498,7 @@ const TYPES = {
 /**
  * Serve the built page, falling back to `index.html`.
  *
- * The COOP/COEP headers are the ones the dev server sets and the deploy sets:
+ * The COOP/COEP headers are the ones the dev server sets:
  * ONNX Runtime's threaded WASM needs cross-origin isolation. Nothing in service
  * mode loads a model, but the editor in the same page does.
  */
@@ -692,7 +692,7 @@ const server = createServer((req, res) => {
   switch (url.pathname) {
     case '/live/archive/manifest.json':
       // No `ETag`: with no folder behind it this archive is read-only, and the
-      // page's Save says so and offers Save As.
+      // page turns editing off.
       writeJson(res, MANIFEST);
       return;
     case '/live/latest':

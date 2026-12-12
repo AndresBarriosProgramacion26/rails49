@@ -231,8 +231,8 @@ export type FoundService =
 /**
  * What this origin's occupancy service has, or `null` where there is none.
  *
- * A 2xx with a JSON content type is an archive: the cloud copy of this page
- * answers every unknown path with 200 `text/html`. A 404 with a JSON body whose
+ * A 2xx with a JSON content type is an archive: a static host answers every
+ * unknown path with 200 `text/html`. A 404 with a JSON body whose
  * `error` is {@link NO_ARCHIVE} is a service with no archive, and its
  * `railroad` says which kind (`LIVE.md` § No archive): a name, `null` for none
  * loaded, or absent. Any other answer, and any network failure, is no service,
