@@ -368,6 +368,33 @@ A service may run with no archive. Then `GET <base>/archive/manifest.json` and `
 
 `latest` answers with an empty `l1`, and still carries each frame, so a page can make the railroad's first archive from it. With no `camera.resolution`, a frame is at the camera's own size. `events` sends no event.
 
+## `<base>/corpus/`
+
+A service may keep a copy of the corpus: a clone of [r49](https://github.com/rails49/r49), for review. It serves the copy's archives beside its own. The camera, L1 and what the service publishes do not read the copy. It is not required, and [`live-check`](#conformance) does not test it.
+
+`GET <base>/corpus/` answers 200, `no-store`:
+
+```json
+{"commit": "<40 hex digits>", "archives": [{"path": "alice/yard.r49", "id": "yard-2026-03", "name": "Alice's Yard"}]}
+```
+
+- `commit` is the commit the copy is at.
+- `archives` holds every archive under the copy's `archives/`, in order of `path`. `path` is the archive's folder under `archives/`, `<handle>/<slug>.r49`. `id` is its manifest's `id`, and `name` its railroad's name, or `null` when the manifest has none.
+
+With no copy it answers 404 with `{"error": "corpus/none"}`. A service has no copy when it was given no folder for one, while it is cloning, and after a clone that failed.
+
+### A corpus archive
+
+Each archive of the copy has the face the service's own archive has, at `<base>/corpus/<path>/` in place of `<base>/archive/`:
+
+- `GET <base>/corpus/<path>/` [lists its files](#the-list-of-files).
+- `GET <base>/corpus/<path>/<file>` serves a file, the manifest with its `ETag`.
+- [Saving](#saving) works as on the service's own archive, with the same checks, against that archive's own manifest and `ETag`.
+
+On a corpus archive a manifest that keeps the `id` and changes the calibration, the tracks, the scale, `camera.resolution` or `reference` is accepted, and so is the reference image with other bytes. `layout/same-id` holds for the service's own archive alone. There is no [create](#creating-an-archive) under `<base>/corpus/`.
+
+Any other path under `<base>/corpus/` is 404, and so is every path with no copy.
+
 ## `POST <base>/align`
 
 Takes a frame and answers it in the reference image's pose, so that a picture added to the archive lines up with the sensors and tracks. The body is a JPEG at `camera.resolution`. A `POST` to a path the service does not offer answers 404.
