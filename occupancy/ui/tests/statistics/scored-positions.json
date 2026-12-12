@@ -1,0 +1,72 @@
+{
+  "format": "scored-positions-2",
+  "r49_commit": null,
+  "threshold": 0.5,
+  "patch": { "across_g": 3, "along_g": 6 },
+  "images": [
+    {
+      "archive": "yard",
+      "image": "images/a.jpg",
+      "tracks": [
+        {
+          "track": 0,
+          "along_g": [0, 1, 2, 3],
+          "x": [100, 116, 132, 148],
+          "y": [500, 500, 500, 500],
+          "occupied": [1, 1, 0, 0],
+          "score": [0.9, 0.3, 0.7, 0.1],
+          "end_g": [1.2, 0.2, 0.4, 1.4],
+          "car_class": ["stock.freight", "stock.freight", "stock.freight", "stock.freight"]
+        }
+      ]
+    },
+    {
+      "archive": "yard-b",
+      "image": "images/b.jpg",
+      "tracks": [
+        {
+          "track": 1,
+          "along_g": [0, 1],
+          "x": [100, 116],
+          "y": [600, 600],
+          "occupied": [0, 1],
+          "score": [0.6, 0.2],
+          "end_g": [null, 0.5],
+          "car_class": [null, "stock.loco"]
+        }
+      ]
+    },
+    {
+      "archive": "shed",
+      "image": "images/c.jpg",
+      "tracks": [
+        {
+          "track": 0,
+          "along_g": [0, 1],
+          "x": [200, 222],
+          "y": [300, 300],
+          "occupied": [1, 0],
+          "score": [0.4, 0.2],
+          "end_g": [3.0, null],
+          "car_class": ["stock.loco", null]
+        }
+      ]
+    },
+    {
+      "archive": "gone",
+      "image": "images/d.jpg",
+      "tracks": [
+        {
+          "track": 0,
+          "along_g": [0],
+          "x": [100],
+          "y": [100],
+          "occupied": [1],
+          "score": [0.1],
+          "end_g": [0.1],
+          "car_class": ["stock.freight"]
+        }
+      ]
+    }
+  ]
+}

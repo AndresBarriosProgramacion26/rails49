@@ -5,7 +5,8 @@
  * `POST <base>/reference`, a new reference image. Given a copy of the corpus,
  * it serves that too: `GET <base>/corpus/`, each archive's face under
  * `<base>/corpus/<path>/`, the two findings files, `GET <base>/corpus/changes`
- * and `POST <base>/corpus/main` (#463).
+ * and `POST <base>/corpus/main` (#463), and `GET <base>/corpus/statistics`
+ * (#464).
  *
  * It holds the archive's files in a map and answers `fetch` from it, with the
  * status codes and headers `LIVE.md` names. Every request is recorded, so a
@@ -14,7 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import { vi } from 'vitest';
-import { R49Archive, memoryFiles, type ManifestData } from '@rails49/r49';
+import { R49Archive, getDPT, memoryFiles, type CheckedPoint, type ManifestData } from '@rails49/r49';
 
 /** One request the stand-in answered. */
 export interface SeenRequest {
@@ -298,6 +299,9 @@ export function serveArchive(
       });
       return json(200, { commit: copy.commit, archives }, { 'cache-control': 'no-store' });
     }
+    if (method === 'GET' && rest === 'statistics') {
+      return json(200, { archives: statistics() }, { 'cache-control': 'no-store' });
+    }
     if (method === 'GET' && rest === 'changes') {
       return json(200, { commit: copy.commit, ...changes() }, { 'cache-control': 'no-store' });
     }
@@ -319,6 +323,27 @@ export function serveArchive(
     const path = [...copy.archives.keys()].find(key => rest === `${key}/` || rest.startsWith(`${key}/`));
     if (!path) return empty(404);
     return await face({ ...request, path: rest.slice(path.length + 1) }, copy.archives.get(path)!, false);
+  }
+
+  /**
+   * Each archive of the copy, in order of path: its DPT, the hash of its
+   * reference image, and the checked points of its label files in order of
+   * the image's path.
+   */
+  function statistics() {
+    return [...copy!.archives.keys()].sort().map(path => {
+      const files = copy!.archives.get(path)!;
+      const data = manifestOf(files);
+      const reference = files.get(data.reference);
+      const checked = [...files.keys()]
+        .filter(name => name !== 'manifest.json' && name !== 'sensors.json' && name.endsWith('.json'))
+        .sort()
+        .flatMap(name => {
+          const points = (JSON.parse(textOf(files.get(name)!)) as { checked: CheckedPoint[] }).checked;
+          return points.map(({ x, y, reason }) => ({ image: name.slice(0, -'.json'.length), x, y, reason: reason ?? null }));
+        });
+      return { path, dpt: getDPT(data), reference_sha256: reference ? sha256(reference) : null, checked };
+    });
   }
 
   /** The files of the copy added or changed, and removed, since its commit. */

@@ -1,0 +1,31 @@
+{
+  "archives": [
+    {
+      "path": "alice/yard-b.r49",
+      "dpt": 16.49,
+      "reference_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "checked": [
+        { "image": "images/b.jpg", "x": 100.0, "y": 600.0, "reason": null }
+      ]
+    },
+    {
+      "path": "alice/yard.r49",
+      "dpt": 16.49,
+      "reference_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "checked": [
+        { "image": "images/a.jpg", "x": 116.0, "y": 500.0, "reason": null },
+        { "image": "images/a.jpg", "x": 132.0, "y": 500.0, "reason": "car end" },
+        { "image": "images/e.jpg", "x": 40.5, "y": 20.0, "reason": null }
+      ]
+    },
+    {
+      "path": "bob/shed.r49",
+      "dpt": 22.1,
+      "reference_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "checked": [
+        { "image": "images/c.jpg", "x": 200.0, "y": 300.0, "reason": "shadow or light" },
+        { "image": "images/f.jpg", "x": 10.0, "y": 10.0, "reason": "shadow or light" }
+      ]
+    }
+  ]
+}

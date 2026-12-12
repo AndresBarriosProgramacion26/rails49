@@ -1,13 +1,14 @@
 /**
  * The box's copy of the corpus, as an occupancy service serves it for review
  * (#463): its archives, the findings files of the newest model tags, each
- * archive's count of findings, opening one, and bringing the copy to `main`.
- * No DOM. The routes are `liveContract.ts`'s.
+ * archive's count of findings, its statistics table (#464), opening one, and
+ * bringing the copy to `main`. No DOM. The routes are `liveContract.ts`'s.
  */
 
 import { R49Archive } from '@rails49/r49';
 import { readPredictions, readScoredPositions } from './findingsFiles.js';
 import { findingsQueue, type FindingsFiles } from './findingsQueue.js';
+import { statisticsTable, type StatisticsTable } from './statisticsTable.js';
 import {
   LIVE_BASE,
   MANIFEST_NAME,
@@ -15,13 +16,21 @@ import {
   corpusArchiveFolder,
   postCorpusMain,
   readEtag,
+  readCorpusStatistics,
   readFindingsFile,
   type CorpusArchive,
   type CorpusMain,
 } from './liveContract.js';
 import { ServiceFiles } from './serviceArchive.js';
 
-export { readCorpus, type Corpus, type CorpusArchive, type CorpusMain } from './liveContract.js';
+export {
+  readCorpus,
+  readCorpusStatistics,
+  type ArchiveStatistics,
+  type Corpus,
+  type CorpusArchive,
+  type CorpusMain,
+} from './liveContract.js';
 
 /** The findings files the service serves, read. */
 export interface ServedFindings {
@@ -100,6 +109,20 @@ export async function countFindings(
   return rows.sort(
     (a, b) => (b.findings ?? -1) - (a.findings ?? -1) || a.path.localeCompare(b.path)
   );
+}
+
+/**
+ * The statistics table (#464) of `archives` against the scored-positions file
+ * of `files`, from `GET <base>/corpus/statistics`.
+ *
+ * @throws where the service does not answer it.
+ */
+export async function loadStatistics(
+  base: string,
+  archives: readonly CorpusArchive[],
+  files: FindingsFiles
+): Promise<StatisticsTable> {
+  return statisticsTable(files.scoredPositions, archives, await readCorpusStatistics(base));
 }
 
 /**

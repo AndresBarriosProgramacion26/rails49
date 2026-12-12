@@ -63,6 +63,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
 │   └── rr-findings-queue       ← the open findings files' current finding, the step, the check and its reason (#439, #441, #462)
 ├── rr-corpus-list              ← Review: the box's copy of the corpus, its archives and their counts of findings (#463)
+│   └── rr-statistics-table     ← Review: where the classifier fails, by pose, track, DPT, car class and distance (#464)
 ├── rr-live-view                ← live mode; shows the service's frames, L0 and L1, over a frame and a result source
 │   ├── rr-stats-bar            ← the service delay overlay
 │   ├── rr-viewer               ← SAME component, the service's frame as its img
@@ -201,6 +202,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#461]: https://github.com/rails49/occupancy/issues/461
 > [#462]: https://github.com/rails49/occupancy/issues/462
 > [#463]: https://github.com/rails49/occupancy/issues/463
+> [#464]: https://github.com/rails49/occupancy/issues/464
 
 ## State and data flow
 
@@ -273,7 +275,8 @@ the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 `rr-reference-confirm`, `rr-corpus-open`, `rr-corpus-main`.
 
 In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
-copy of the corpus).
+copy of the corpus), with `rr-statistics-table` in it ([#464], `docs/UI.md` § Review shows the
+statistics table).
 
 The rail has no File group, and no command or key opens, saves or downloads an archive file
 ([#381]). The editor's camera button adds the service's next frame (`serviceCamera.ts`), and edits
@@ -1597,7 +1600,7 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 Review's list of the box's copy of the corpus ([#463]): the commit the copy is at, the model tag of
 each findings file, every archive with its count of findings in the order given, and the button
 that asks for the copy to be brought to `main`. After a refusal it lists the files not yet sent.
-What a pick and the button do is `rr-app`'s.
+Its children go under the archives ([#464]). What a pick and the button do is `rr-app`'s.
 
 | Property | Type | Description |
 |---|---|---|
@@ -1610,6 +1613,21 @@ What a pick and the button do is `rr-app`'s.
 
 **Emits:** `rr-corpus-open` (`{ path }`) when an archive is picked; `rr-corpus-main` (no detail) from
 the button.
+
+---
+
+### `rr-statistics-table`
+
+Review's statistics table ([#464]): the rows `statisticsTable.ts` computes, group by group, as the
+module gives them. Each group of positions shows, per row, the positions labeled occupied and clear,
+the false clears and the false occupieds; the last group shows checked points by reason. A group
+with no rows says `None`. It counts nothing itself.
+
+| Property | Type | Description |
+|---|---|---|
+| `table` | `StatisticsTable \| null` | The module's result. `null` while it is counted |
+
+**Emits:** nothing.
 
 ---
 

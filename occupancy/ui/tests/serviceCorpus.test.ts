@@ -6,6 +6,7 @@ import {
   loadFindings,
   openCorpusArchive,
   readCorpus,
+  readCorpusStatistics,
 } from '../src/serviceCorpus.js';
 import { jsonBytes, serveArchive, textOf } from './serviceStandIn.js';
 import {
@@ -47,6 +48,55 @@ describe('readCorpus', () => {
     serveArchive();
 
     expect(await readCorpus(BASE)).toBeNull();
+  });
+});
+
+describe('readCorpusStatistics', () => {
+  it("gives each archive's DPT, reference image hash and checked points", async () => {
+    const options = corpusOptions();
+    options.archives.get('bob/shed.r49')!.set(
+      'images/a.jpg.json',
+      jsonBytes({
+        labeled_complete: true,
+        labels: [],
+        checked: [
+          { x: 10, y: 20, reason: 'car end' },
+          { x: 30.5, y: 40 },
+        ],
+      })
+    );
+    options.archives.get('carol/loop.r49')!.set('ref.jpg', new Uint8Array([7]));
+    serveArchive(undefined, { corpus: options });
+
+    const archives = await readCorpusStatistics(BASE);
+
+    // 100 px for 10 mm, and N's gauge of about 8.97 mm.
+    const dpt = 89.6875;
+    const shared = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    expect(archives).toEqual([
+      { path: 'alice/yard.r49', dpt, referenceSha256: shared, checked: [] },
+      {
+        path: 'bob/shed.r49',
+        dpt,
+        referenceSha256: shared,
+        checked: [
+          { image: 'images/a.jpg', x: 10, y: 20, reason: 'car end' },
+          { image: 'images/a.jpg', x: 30.5, y: 40, reason: null },
+        ],
+      },
+      {
+        path: 'carol/loop.r49',
+        dpt,
+        referenceSha256: 'ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879',
+        checked: [],
+      },
+    ]);
+  });
+
+  it('throws where the service has no copy', async () => {
+    serveArchive();
+
+    await expect(readCorpusStatistics(BASE)).rejects.toThrow('404');
   });
 });
 

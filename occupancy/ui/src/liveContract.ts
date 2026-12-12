@@ -336,6 +336,53 @@ export async function readCorpus(base: string = LIVE_BASE): Promise<Corpus | nul
   };
 }
 
+/** A checked point of a corpus archive, as `GET <base>/corpus/statistics` gives it (#464). */
+export interface CorpusCheckedPoint {
+  /** The image's path in the archive. */
+  readonly image: string;
+  readonly x: number;
+  readonly y: number;
+  /** Its reason, or `null` where it has none. */
+  readonly reason: string | null;
+}
+
+/** What the statistics table needs of one corpus archive (#464). */
+export interface ArchiveStatistics {
+  /** Its folder under the copy's `archives/`, as `GET <base>/corpus/` names it. */
+  readonly path: string;
+  /** The DPT its calibration gives, or `null` where it gives none. */
+  readonly dpt: number | null;
+  /** The SHA-256 of its reference image, or `null` where it holds none. */
+  readonly referenceSha256: string | null;
+  /** The checked points of every image. */
+  readonly checked: readonly CorpusCheckedPoint[];
+}
+
+/** The answer of `GET <base>/corpus/statistics`, read. */
+export function corpusStatistics(data: unknown): ArchiveStatistics[] {
+  const { archives } = data as {
+    archives: { path: string; dpt: number | null; reference_sha256: string | null; checked: CorpusCheckedPoint[] }[];
+  };
+  return archives.map(archive => ({
+    path: archive.path,
+    dpt: archive.dpt,
+    referenceSha256: archive.reference_sha256,
+    checked: archive.checked.map(({ image, x, y, reason }) => ({ image, x, y, reason })),
+  }));
+}
+
+/**
+ * `GET <base>/corpus/statistics` (#464): what the statistics table needs of
+ * every archive of the box's copy of the corpus.
+ *
+ * @throws on an answer that is not a 2xx, and on a network failure.
+ */
+export async function readCorpusStatistics(base: string = LIVE_BASE): Promise<ArchiveStatistics[]> {
+  const answer = await fetch(`${base}/corpus/statistics`);
+  if (!answer.ok) throw new Error(`the occupancy service answered ${answer.status} to the corpus statistics`);
+  return corpusStatistics(await answer.json());
+}
+
 /** The two findings files a service with a copy of the corpus serves (#463). */
 export type FindingsFileName = 'predictions.json' | 'scored-positions.json';
 

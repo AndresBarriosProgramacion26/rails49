@@ -1,0 +1,8 @@
+{
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "archives": [
+    { "path": "alice/yard-b.r49", "id": "yard-b", "name": "Alice's Yard" },
+    { "path": "alice/yard.r49", "id": "yard", "name": "Alice's Yard" },
+    { "path": "bob/shed.r49", "id": "shed", "name": "Bob's Shed" }
+  ]
+}

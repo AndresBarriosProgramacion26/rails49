@@ -20,7 +20,8 @@ export interface FindingsModelTags {
  * at, the model tag of each findings file, every archive with its count of
  * findings in the order given, and a button that asks for the copy to be
  * brought to `main`. After a refusal it lists the files not yet sent. The
- * archive open is marked. `rr-app` decides what a pick and the button do.
+ * archive open is marked. What it is given as children goes under the
+ * archives (#464). `rr-app` decides what a pick and the button do.
  *
  * **Properties:** `commit`, `rows` (`CorpusRow[]`, or `null` while they are
  * counted), `modelTags`, `open` (the path of the archive open, or `null`),
@@ -46,7 +47,7 @@ export class RRCorpusList extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
-        width: 18rem;
+        width: 22rem;
         flex-shrink: 0;
         padding: 0.75rem;
         overflow-y: auto;
@@ -164,6 +165,7 @@ export class RRCorpusList extends LitElement {
               </button>`
             )}
           </div>`}
+      <slot></slot>
     `;
   }
 }

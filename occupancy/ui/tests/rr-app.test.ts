@@ -8,6 +8,7 @@ import { archiveOf as fixtureArchive } from './archiveFixture.js';
 import { jsonBytes, serveArchive, textOf, type CorpusOptions, type StandIn } from './serviceStandIn.js';
 import { CLASSIFIER_TAG, COMMIT, DETECTOR_TAG, MAIN_COMMIT, corpusOptions } from './corpusFixture.js';
 import type { RRCorpusList } from '../src/rr-corpus-list.js';
+import type { RRStatisticsTable } from '../src/rr-statistics-table.js';
 import type { RRFindingsQueue } from '../src/rr-findings-queue.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
 import { NEW_ARCHIVE_MESSAGE } from '../src/editSession.js';
@@ -1359,6 +1360,20 @@ describe('rr-app', () => {
           ["Alice's Yard", '1'],
           ["Carol's Loop", '0'],
         ]);
+      });
+
+      it('shows the statistics table of the copy beside the list (#464)', async () => {
+        corpus!.archives.get('alice/yard.r49')!.set(
+          'images/a.jpg.json',
+          jsonBytes({ labeled_complete: true, labels: [], checked: [{ x: 10, y: 20, reason: 'car end' }] })
+        );
+        const { el } = await inReview();
+        const table = el.renderRoot.querySelector<RRStatisticsTable>('rr-corpus-list rr-statistics-table')!;
+
+        await vi.waitFor(() => expect(table.table).not.toBeNull());
+        expect(seen).toContain('GET /live/corpus/statistics');
+        expect(table.table!.reasons).toEqual([{ label: 'car end', checked: 1 }]);
+        expect(table.table!.pose).toEqual([]);
       });
 
       it('shows the model tag of each file, and offers no button or input that opens a findings file', async () => {

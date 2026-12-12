@@ -107,4 +107,11 @@ describe('rr-corpus-list (#463)', () => {
       'bob/shed.r49/images/b.jpg',
     ]);
   });
+
+  it('puts its children under the archives (#464)', async () => {
+    const el = await mount();
+    const slot = el.shadowRoot!.querySelector('slot')!;
+
+    expect(slot.previousElementSibling!.classList.contains('archives')).toBe(true);
+  });
 });

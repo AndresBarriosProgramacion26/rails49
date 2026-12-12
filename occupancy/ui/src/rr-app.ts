@@ -12,6 +12,7 @@ import {
   bringToMain,
   countFindings,
   loadFindings,
+  loadStatistics,
   openCorpusArchive,
   readCorpus,
   type Corpus,
@@ -35,6 +36,8 @@ import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
 import type { FindingsFiles } from './findingsQueue.js';
 import './rr-corpus-list.js';
 import type { CorpusOpenDetail } from './rr-corpus-list.js';
+import './rr-statistics-table.js';
+import type { StatisticsTable } from './statisticsTable.js';
 import './rr-live-view.js';
 import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-settings-dialog.js';
@@ -160,6 +163,11 @@ export class RRApp extends LitElement {
   @state() private _corpus: Corpus | null = null;
   /** Its archives with their counts of findings, most first, or `null` while they are counted. */
   @state() private _corpusRows: CorpusRow[] | null = null;
+  /**
+   * The copy's statistics table (#464), `null` while it is counted, or
+   * `undefined` where the service did not answer for it.
+   */
+  @state() private _statistics: StatisticsTable | null | undefined = null;
   /** The path in the corpus of the corpus archive open, or `null` for the box's own archive. */
   @state() private _corpusOpen: string | null = null;
   /** The files the service named when it would not bring the copy to `main`, or `null`. */
@@ -344,7 +352,9 @@ export class RRApp extends LitElement {
 
   /**
    * Reads the box's copy of the corpus again, then counts each archive's
-   * findings (#463). A copy that will not read is logged and left as it was.
+   * findings (#463) and makes the statistics table (#464). A copy that will
+   * not read is logged and left as it was; a table that will not read is
+   * logged and left out.
    */
   private async _refreshCorpus() {
     let corpus: Corpus | null;
@@ -356,8 +366,18 @@ export class RRApp extends LitElement {
     }
     this._corpus = corpus;
     this._corpusRows = null;
+    this._statistics = null;
     if (corpus === null) return;
-    this._corpusRows = await countFindings(LIVE_BASE, corpus.archives, this._findings?.files ?? NO_FINDINGS_FILES);
+    const files = this._findings?.files ?? NO_FINDINGS_FILES;
+    const statistics = loadStatistics(LIVE_BASE, corpus.archives, files).then(
+      table => (this._statistics = table),
+      err => {
+        console.error('Failed to read the statistics of the copy of the corpus', err);
+        this._statistics = undefined;
+      }
+    );
+    this._corpusRows = await countFindings(LIVE_BASE, corpus.archives, files);
+    await statistics;
   }
 
   /**
@@ -1061,7 +1081,7 @@ export class RRApp extends LitElement {
     `;
   }
 
-  /** Review's list of the box's copy of the corpus (#463). */
+  /** Review's list of the box's copy of the corpus (#463), with the statistics table under it (#464). */
   private _renderCorpus() {
     return html`<rr-corpus-list
       .commit=${this._corpus?.commit ?? null}
@@ -1072,7 +1092,11 @@ export class RRApp extends LitElement {
       .busy=${this._bringing}
       @rr-corpus-open=${(e: CustomEvent<CorpusOpenDetail>) => void this._openCorpus(e.detail.path)}
       @rr-corpus-main=${() => void this._bringToMain()}
-    ></rr-corpus-list>`;
+    >
+      ${this._statistics === undefined
+        ? nothing
+        : html`<rr-statistics-table .table=${this._statistics}></rr-statistics-table>`}
+    </rr-corpus-list>`;
   }
 
   render() {
