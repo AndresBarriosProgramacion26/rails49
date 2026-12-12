@@ -165,11 +165,80 @@ def test_a_file_at_the_root_that_is_not_the_reference_images_is_409(
 
 def test_the_reference_image_and_its_label_file_are_saved_at_the_root(service: Service) -> None:
     labels = json.dumps({"labels": []}).encode()
-    assert service.send("PUT", "/live/archive/first.png", b"new", If_Match=service.etag())[0] == 204
+    same = b"reference bytes"
+    assert service.send("PUT", "/live/archive/first.png", same, If_Match=service.etag())[0] == 204
     status = service.send("PUT", "/live/archive/first.png.json", labels, If_Match=service.etag())[0]
     assert status == 204
-    assert (service.folder / "first.png").read_bytes() == b"new"
+    assert (service.folder / "first.png").read_bytes() == same
     assert (service.folder / "first.png.json").read_bytes() == labels
+
+
+def test_a_save_of_the_reference_image_with_other_bytes_is_422(service: Service) -> None:
+    reference = "/live/archive/first.png"
+    status, _, body = service.send("PUT", reference, b"new", If_Match=service.etag())
+    assert (status, json.loads(body)) == (422, {"error": "layout/same-id"})
+    assert (service.folder / "first.png").read_bytes() == b"reference bytes"
+
+
+LAYOUT_CHANGES = {
+    "calibration": lambda m: m["layout"]["calibration"]["points"][1]["px"].update(x=120),
+    "tracks": lambda m: m["layout"]["tracks"][0]["nodes"][0].update(y=130),
+    "scale": lambda m: m["layout"].update(scale="N"),
+    "resolution": lambda m: m["camera"]["resolution"].update(width=640),
+    "reference image": lambda m: m.update(reference="second.png"),
+}
+
+
+def changed(service: Service, what: str) -> dict[str, Any]:
+    """The manifest on disk, with ``what`` changed. A second image at the root stands by for a new
+    reference image."""
+    (service.folder / "second.png").write_bytes(b"second reference")
+    manifest = service.manifest()
+    LAYOUT_CHANGES[what](manifest)
+    return manifest
+
+
+@pytest.mark.parametrize("what", LAYOUT_CHANGES)
+def test_a_layout_change_under_the_same_id_is_422_and_leaves_the_manifest(
+    service: Service, what: str
+) -> None:
+    manifest = changed(service, what)
+    before = (service.folder / "manifest.json").read_bytes()
+    assert service.refusal(manifest) == (422, "layout/same-id")
+    assert (service.folder / "manifest.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("what", LAYOUT_CHANGES)
+def test_a_layout_change_under_a_new_id_is_accepted_and_keeps_the_folder(
+    service: Service, what: str
+) -> None:
+    manifest = changed(service, what) | {"id": "archive-2"}
+    before = {name: (service.folder / name).read_bytes() for name in files_in(service.folder)}
+    assert service.put_manifest(manifest)[0] == 204
+    assert service.manifest() == manifest
+    after = {name: (service.folder / name).read_bytes() for name in files_in(service.folder)}
+    assert after == before | {"manifest.json": after["manifest.json"]}
+    assert service.loop.archive == service.folder
+    assert service.served().archive_id == "archive-2"
+
+
+@pytest.mark.parametrize("key", ["name", "description", "contact"])
+def test_a_changed_name_description_or_contact_under_the_same_id_is_accepted(
+    service: Service, key: str
+) -> None:
+    manifest = service.manifest()
+    manifest["layout"][key] = "changed"
+    assert service.put_manifest(manifest)[0] == 204
+    assert service.manifest() == manifest
+
+
+def test_a_sensors_file_with_a_moved_sensor_is_accepted_under_the_same_id(
+    service: Service,
+) -> None:
+    sensors = json.dumps({"sensors": [{"id": "s1", "x": 200.0, "y": 120.0}]}).encode()
+    assert service.send("PUT", SENSORS, sensors, If_Match=service.etag())[0] == 204
+    assert (service.folder / "sensors.json").read_bytes() == sensors
+    assert service.manifest()["id"] == "archive-1"
 
 
 def test_a_label_file_is_saved_and_deleted(service: Service) -> None:
@@ -339,7 +408,6 @@ def test_a_folder_in_the_way_of_an_image_is_409(service: Service) -> None:
         ({"reference": "../up.jpg"}, "manifest/filename"),
         ({"reference": "not-there.jpg"}, "images/missing"),
         ({"reference": ".hidden.jpg"}, "images/missing"),
-        ({"id": "another"}, "manifest/id"),
     ],
 )
 def test_a_manifest_that_is_refused_is_422_with_its_rule(

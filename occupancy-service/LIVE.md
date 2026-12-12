@@ -471,7 +471,7 @@ Under `<base>/archive/<path>`, checked in this order:
 
 | Route | Answer |
 | :--- | :--- |
-| `PUT <path>` | 204. Stores an image, a label file or `sensors.json`, creating folders as needed, and replaces a file already there. At the archive's root only the reference image, its label file and `sensors.json` go: any other name there is 409. Every other image and its label file go under `images/`. 409 if a folder is at that name, or a file on the way to it. A label file, any name ending in `.json`, or `sensors.json` is 422 with the rule in a JSON `error` field when `parse_label_file` or `parse_sensors_file` refuses it. |
+| `PUT <path>` | 204. Stores an image, a label file or `sensors.json`, creating folders as needed, and replaces a file already there. At the archive's root only the reference image, its label file and `sensors.json` go: any other name there is 409. Every other image and its label file go under `images/`. The reference image with other bytes than the one there is 422 with `{"error": "layout/same-id"}`. 409 if a folder is at that name, or a file on the way to it. A label file, any name ending in `.json`, or `sensors.json` is 422 with the rule in a JSON `error` field when `parse_label_file` or `parse_sensors_file` refuses it. |
 | `PUT manifest.json` | 204 with the new `ETag`. 422 with the rule in a JSON `error` field if it is refused, as below. |
 | `DELETE <path>` | 204. 409 for `manifest.json` and for the reference image. 404 if there is no such file. |
 
@@ -479,7 +479,9 @@ Under `<base>/archive/<path>`, checked in this order:
 | :--- | :--- |
 | A rule of [r49's FORMAT.md](https://github.com/rails49/r49/blob/main/FORMAT.md) | `parse_manifest` refuses it, under that rule. |
 | `images/missing` | Its `reference` names an image that is absent. |
-| `manifest/id` | It changes the archive's `id`. |
+| `layout/same-id` | It keeps the archive's `id` and changes the calibration, the tracks, the scale, `camera.resolution` or `reference`. |
+
+An archive's `id` names one reference image with its calibration, tracks, scale and resolution, so a change to any of them is a new archive. A manifest with a new `id` is accepted with any of them changed. The archive stays in its folder, with every image in it. A manifest that changes only the name, the description, the contact or the camera's model may keep the `id`. `sensors.json` is not part of what the `id` names.
 
 ### After a save
 

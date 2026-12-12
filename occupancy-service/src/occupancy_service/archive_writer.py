@@ -18,7 +18,7 @@ from occupancy_service.railroad import PLACEHOLDER, archive_for
 
 MANIFEST = "manifest.json"
 SENSORS = "sensors.json"
-_ID_CHANGED = "manifest/id"
+_SAME_ID = "layout/same-id"
 _IMAGE_MISSING = "images/missing"
 _NOT_ZIP = "archive/not-zip"
 _EMPTY = "archive/empty"
@@ -86,7 +86,9 @@ class ArchiveWriter:
         """Store ``body`` at ``name``, replacing a file already there: an image, a label file or
         the sensors file. At the archive's root only the reference image, its label file and the
         sensors file go, and every other image under ``images/``. A label file or a sensors file
-        is refused with 422 and its rule when ``rails49-r49`` refuses it. A sensors file reloads."""
+        is refused with 422 and its rule when ``rails49-r49`` refuses it. A reference image with
+        other bytes than the one there is refused with 422, as its id names it. A sensors file
+        reloads."""
         folder = self._folder()
         target = folder / name
         try:
@@ -96,6 +98,12 @@ class ArchiveWriter:
                     reference = r49.load(folder).manifest.reference
                     if "/" not in name and name not in (SENSORS, reference, f"{reference}.json"):
                         raise Refused(409)
+                    if (
+                        name == reference
+                        and target.exists()
+                        and temp.read_bytes() != target.read_bytes()
+                    ):
+                        raise Refused(422, _SAME_ID)
                     if name.endswith(".json"):
                         _check_json(name, temp.read_bytes())
                     os.replace(temp, target)
@@ -105,7 +113,9 @@ class ArchiveWriter:
             raise Refused(409) from None  # A folder is at the name, or a file on the way to it.
 
     def put_manifest(self, if_match: str, body: bytes) -> str:
-        """Put ``body`` in place as the manifest, and reload. The new manifest's ETag."""
+        """Put ``body`` in place as the manifest, and reload. The new manifest's ETag. A manifest
+        that changes what the id names under the same id is refused with 422. One with a new id
+        stays in the same folder."""
         try:
             manifest = r49.parse_manifest(body)
         except r49.R49Error as error:
@@ -115,10 +125,12 @@ class ArchiveWriter:
         with self._lock:
             self.check_copy(if_match)
             current = r49.load(folder)
-            if manifest.id != current.manifest.id:
-                raise Refused(422, _ID_CHANGED)
             if manifest.reference not in current.entries():
                 raise Refused(422, _IMAGE_MISSING)
+            if manifest.id == current.manifest.id and _what_an_id_names(
+                manifest
+            ) != _what_an_id_names(current.manifest):
+                raise Refused(422, _SAME_ID)
             with temp_beside(target, [body]) as temp:
                 os.replace(temp, target)
             self._reload()
@@ -227,6 +239,18 @@ class ArchiveCreator:
         name = self._railroad()
         path = None if name is None else archive_for(self._pattern, name)
         return None if path is None else Path(path)
+
+
+def _what_an_id_names(manifest: r49.Manifest) -> object:
+    """The calibration, tracks, scale, resolution and reference image a manifest's id names."""
+    layout = manifest.layout
+    return (
+        layout.calibration,
+        layout.tracks,
+        layout.scale,
+        manifest.camera.resolution,
+        manifest.reference,
+    )
 
 
 def _check_json(name: str, body: bytes) -> None:
