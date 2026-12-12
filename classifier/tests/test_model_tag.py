@@ -40,6 +40,9 @@ def held_out(archives: dict[str, int]) -> tuple[Index, dict[tuple[str, str], np.
     return index, images
 
 
+REFERENCES = {"a": "aaaa", "b": "bbbb"}
+
+
 def counts(rates: dict[str, Any]) -> list[tuple[int, int]]:
     """Errors and positions, false clear then false occupied, of all regions together."""
     overall = rates["overall"]
@@ -53,12 +56,13 @@ def test_a_model_is_scored_with_its_own_patch_size_and_threshold_per_archive_and
     model = write_model(tmp_path, threshold=0.7)
     index, images = held_out({"a": 230, "b": 128})
 
-    figures = measure(model, images, index, np.random.default_rng(0))
+    figures = measure(model, images, index, np.random.default_rng(0), REFERENCES)
 
     assert figures["threshold"] == 0.7
     assert set(figures["archives"]) == {"a", "b"}
     assert counts(figures["archives"]["a"]) == [(0, 1), (1, 1)]
     assert counts(figures["archives"]["b"]) == [(1, 1), (0, 1)]
+    assert counts(figures["poses"]["bbbb"]) == [(1, 1), (0, 1)]
     assert counts(figures["all"]) == [(1, 2), (1, 2)]
 
 
@@ -67,6 +71,7 @@ def write_cache(cache: Path, index: Index, images: dict[tuple[str, str], np.ndar
         directory = cache / f"dpt{index.dpt:g}" / archive
         directory.mkdir(parents=True, exist_ok=True)
         Image.fromarray(frame).save(directory / f"{Path(image).stem}.png")
+    (cache / "references.json").write_text(json.dumps(REFERENCES))
 
 
 def unreadable_format(directory: Path) -> None:
@@ -121,6 +126,6 @@ def test_a_position_outside_the_cached_image_is_left_out_of_the_figures(tmp_path
     # The second position, clear, lies just past the right edge of the 160 px image.
     index.x[1] = 160.0
 
-    figures = measure(model, images, index, np.random.default_rng(0))
+    figures = measure(model, images, index, np.random.default_rng(0), REFERENCES)
 
     assert counts(figures["all"]) == [(0, 1), (0, 0)]

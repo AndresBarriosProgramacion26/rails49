@@ -40,7 +40,10 @@ Writes, under the output directory:
   - ``folds``: the rates on each fold's positions, by fold;
   - ``all``: the rates on the positions of all folds together;
   - ``held_out``: the published model's rates on the held-out positions, as
-    ``scoring.per_archive`` gives them; absent when nothing is held out;
+    ``scoring.per_archive_and_pose`` gives them: per archive, per pose and in
+    total. A pose is the archives whose reference images have the same bytes,
+    from the cache's ``references.json``; its entry is keyed by the hash of
+    those bytes and names its archives. Absent when nothing is held out;
   - ``newest_model_tag``: beside ``held_out``, the newest model tag of
     rails49/classifier scored on the same positions at its own threshold, as
     ``model_tag.figures`` gives it: its ``tag``, ``threshold``, ``archives``
@@ -74,7 +77,7 @@ from .data import FOLDS, HELD_OUT, REGIONS, Index, load_images, read_index
 from .models import MobileNetV3Small
 from .patches import Cutter, Jitter, Moves, Shape, in_band
 from .runtime import FORMAT
-from .scoring import per_archive, report, threshold
+from .scoring import per_archive_and_pose, report, threshold
 
 FALSE_CLEAR = 0.001
 """The share of out-of-fold occupied positions the threshold may call clear."""
@@ -238,7 +241,10 @@ def run(
             held_out_score = score[:0]
             if len(held_out):
                 held_out_score = predict(model, cut, held_out, device)
-                result["held_out"] = per_archive(held_out_score, held_out, t, rng)
+                references = json.loads((cache / "references.json").read_text())
+                result["held_out"] = per_archive_and_pose(
+                    held_out_score, held_out, t, rng, references
+                )
                 result["newest_model_tag"] = model_tag.figures(cache, held_out, rng)
             if size == first_size:
                 scored_positions.write(

@@ -8,6 +8,7 @@ the last of the repository's ``model-*`` tags in order of name."""
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tempfile
@@ -27,7 +28,7 @@ from onnxruntime.capi.onnxruntime_pybind11_state import (
 
 from .data import Index, load_images
 from .runtime import Classifier, Sensor
-from .scoring import per_archive
+from .scoring import per_archive_and_pose
 
 REPOSITORY = "https://github.com/rails49/classifier"
 TAG = re.compile(r"model-\d{4}-\d{2}-\d{2}[b-z]?")
@@ -59,7 +60,8 @@ def download(tag: str, directory: Path) -> Path:
 
 def figures(cache: Path, index: Index, rng: np.random.Generator) -> dict[str, Any]:
     """The newest model tag's ``tag`` and its ``measure`` on ``index``'s
-    positions, cut from the image cache in ``cache``. With no model tag, or
+    positions, cut from the image cache in ``cache``, with the poses of the
+    cache's ``references.json``. With no model tag, or
     when rails49/classifier cannot be reached, ``tag`` is ``None`` and
     ``reason`` says why. A model tag the run cannot load or score, one of
     ``UNREADABLE``, is ``tag`` with the ``reason``."""
@@ -71,8 +73,9 @@ def figures(cache: Path, index: Index, rng: np.random.Generator) -> dict[str, An
             model = download(tag, Path(directory))
             print(f" newest model tag {tag}", flush=True)
             images = load_images(cache, index)
+            references = json.loads((cache / "references.json").read_text())
             try:
-                return {"tag": tag, **measure(model, images, index, rng)}
+                return {"tag": tag, **measure(model, images, index, rng, references)}
             except UNREADABLE as e:
                 return _not_scored(tag, f"could not read {tag}: {type(e).__name__}: {e}")
     except (subprocess.CalledProcessError, OSError) as e:
@@ -89,9 +92,11 @@ def measure(
     images: Mapping[tuple[str, str], npt.NDArray[np.uint8]],
     index: Index,
     rng: np.random.Generator,
+    references: Mapping[str, str],
 ) -> dict[str, Any]:
     """``model``'s ``threshold`` from its JSON file, and its rates at that
-    threshold on ``index``'s positions as ``scoring.per_archive`` gives them.
+    threshold on ``index``'s positions as ``scoring.per_archive_and_pose`` gives
+    them with ``references``.
     ``images`` are at ``index.dpt``, keyed by archive and image filename; the
     model cuts its patches with the size its JSON file gives. A position outside
     its image has no score and is left out."""
@@ -108,5 +113,7 @@ def measure(
     scored = ~np.isnan(score)
     return {
         "threshold": classifier.threshold,
-        **per_archive(score[scored], index.take(scored), classifier.threshold, rng),
+        **per_archive_and_pose(
+            score[scored], index.take(scored), classifier.threshold, rng, references
+        ),
     }

@@ -6,6 +6,7 @@ threshold it calls the position clear."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -79,13 +80,31 @@ def report(score: _Floats, index: Index, t: float, rng: np.random.Generator) -> 
     }
 
 
-def per_archive(score: _Floats, index: Index, t: float, rng: np.random.Generator) -> dict[str, Any]:
-    """``report`` on each archive's positions, by archive, and on all of them
-    together: ``{"archives": {<archive>: ...}, "all": ...}``."""
+def per_archive_and_pose(
+    score: _Floats,
+    index: Index,
+    t: float,
+    rng: np.random.Generator,
+    references: Mapping[str, str],
+) -> dict[str, Any]:
+    """``report`` on each archive's positions, by archive; on each pose's, by the
+    hash of its reference image; and on all of them together. ``references``
+    gives each archive's reference image hash, and archives with the same hash
+    are one pose. ``{"archives": {<archive>: ...}, "poses": {<hash>:
+    {"archives": [<archive>, ...], ...}}, "all": ...}``."""
+    archives = sorted(set(index.archive.tolist()))
+    poses: dict[str, list[str]] = {}
+    for a in archives:
+        poses.setdefault(references[a], []).append(a)
+
+    def on(rows: _Bools) -> dict[str, Any]:
+        return report(score[rows], index.take(rows), t, rng)
+
     return {
-        "archives": {
-            a: report(score[index.archive == a], index.take(index.archive == a), t, rng)
-            for a in sorted(set(index.archive.tolist()))
+        "archives": {a: on(index.archive == a) for a in archives},
+        "poses": {
+            h: {"archives": members, **on(np.isin(index.archive, members))}
+            for h, members in sorted(poses.items())
         },
         "all": report(score, index, t, rng),
     }

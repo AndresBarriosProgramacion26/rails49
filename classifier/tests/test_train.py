@@ -37,13 +37,19 @@ class Tiny(nn.Module):
 HELD_OUT = {("a", "3.jpg"), ("b", "3.jpg")}
 
 
-def write_cache(cache: Path, held_out: bool = True) -> None:
-    """Two archives of four placements, one image each, with an occupied and a clear position,
-    on two tracks. The archives are at DPT 16 and the cache at 8. Image 3.jpg of each archive
-    is held out, unless not ``held_out``; the others are dealt to the three folds."""
+def write_cache(
+    cache: Path, held_out: bool = True, references: dict[str, str] | None = None
+) -> None:
+    """Archives of four placements, one image each, with an occupied and a clear position,
+    on two tracks. ``references`` maps each archive to its reference image's hash; by default
+    archives ``a`` and ``b`` with hashes of their own. The archives are at DPT 16 and the cache
+    at 8. Image 3.jpg of each archive is held out, unless not ``held_out``; the others are
+    dealt to the three folds."""
+    references = references or {"a": "aaaa", "b": "bbbb"}
     rng = np.random.default_rng(0)
     rows = []
-    for archive, first_placement in (("a", 0), ("b", 4)):
+    for k, archive in enumerate(references):
+        first_placement = 4 * k
         (cache / "dpt8" / archive).mkdir(parents=True)
         for i in range(4):
             pixels = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
@@ -75,6 +81,7 @@ def write_cache(cache: Path, held_out: bool = True) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+    (cache / "references.json").write_text(json.dumps(references))
 
 
 def test_training_writes_beside_each_model_the_json_file_that_run_time_reads(tmp_path: Path):
@@ -177,6 +184,35 @@ def test_the_run_measures_the_published_model_on_the_held_out_positions_per_arch
     assert (rates["false_clear"]["n"], rates["false_occupied"]["n"]) == (2, 2)
 
 
+def test_the_run_counts_archives_that_share_a_reference_image_as_one_pose(tmp_path: Path):
+    write_cache(tmp_path / "cache", references={"a": "1111", "b": "2222", "c": "1111"})
+
+    metrics = run(
+        tmp_path / "cache",
+        tmp_path / "out",
+        {"tiny": Tiny},
+        Setup(shape=SHAPE, steps=2, per_region=2),
+        torch.device("cpu"),
+    )
+
+    held_out = metrics["tiny"]["held_out"]
+    assert set(held_out["archives"]) == {"a", "b", "c"}
+    assert set(held_out["poses"]) == {"1111", "2222"}
+    assert held_out["poses"]["1111"]["archives"] == ["a", "c"]
+    assert held_out["poses"]["2222"]["archives"] == ["b"]
+
+    def counts(rates: dict[str, Any]) -> np.ndarray:
+        return np.array([[rates["overall"][k][c] for c in ("errors", "n")] for k in RATES])
+
+    archives = held_out["archives"]
+    for pose, members in (("1111", ("a", "c")), ("2222", ("b",))):
+        summed = sum(counts(archives[a]) for a in members)
+        assert (counts(held_out["poses"][pose]) == summed).all()
+
+
+RATES = ("false_clear", "false_occupied")
+
+
 @pytest.fixture(autouse=True)
 def no_model_tag(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test reaches GitHub: rails49/classifier has no model tag unless a test gives one."""
@@ -209,6 +245,7 @@ def test_the_run_scores_the_newest_model_tag_on_the_held_out_positions_beside_it
     assert downloaded == ["model-2026-12-08b"]
     assert (newest["tag"], newest["threshold"]) == ("model-2026-12-08b", 0.7)
     assert set(newest["archives"]) == set(figures["held_out"]["archives"]) == {"a", "b"}
+    assert set(newest["poses"]) == set(figures["held_out"]["poses"]) == {"aaaa", "bbbb"}
     rates = newest["all"]["overall"]
     assert (rates["false_clear"]["n"], rates["false_occupied"]["n"]) == (2, 2)
 
