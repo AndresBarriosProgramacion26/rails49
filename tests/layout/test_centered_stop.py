@@ -175,10 +175,7 @@ class Rig:
 
     def whole_in(self) -> None:
         """`b.A` reading `clear` where the writes add up to the train's
-        length, after its `occupied` has stood, and that `clear` standing
-        too: the whole train is in, where the count says it is, so the
-        correction at that `clear` (#1688) moves the count by less than a
-        step's run."""
+        length, and that `clear` standing: the whole train is in."""
         self.clears(self.train)
         self.stands()
 
@@ -584,8 +581,10 @@ def test_a_clear_that_stands_as_it_brakes_has_it_run_on_to_the_corrected_target(
     standing = len(rig.written)
     rig.runs(30.0)
     # From the write before the turn it stands: the braking until then.
+    before = rig.written[standing - 3][1]
     after = [speed for _at, speed in rig.written[standing - 2 :]]
 
+    assert after[0] < min(before, 30.0)
     assert any(later > before for before, later in pairwise(after))
     assert rig.kmh().count(0.0) == 1
     assert rig.kmh()[-1] == 0.0
@@ -647,7 +646,27 @@ def test_a_clear_that_does_not_stand_corrects_nothing() -> None:
     assert 575.0 <= rig.stopped_at() <= 625.0
 
 
-def test_a_move_whose_request_goes_on_slows_to_creep_speed_where_it_did() -> None:
+def test_a_clear_after_unknown_corrects_nothing() -> None:
+    """`b.A`'s `occupied` stands, `b.A` goes `unknown` and the tail passes
+    it then, about 200 mm in, and it comes back reading `clear` at 400 mm.
+    That `clear` is not the tail passing: the train stops at the count's
+    600 mm, not at 400 + 400 = 800 mm."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.runs(0.5)
+    reads(rig.bus, "b.A", "unknown")
+    rig.clears(400.0)
+    rig.stands()
+    rig.runs(30.0)
+
+    assert rig.kmh()[-1] == 0.0
+    assert 575.0 <= rig.stopped_at() <= 625.0
+
+
+def test_the_entry_sensors_clear_leaves_the_creep_point_of_a_move_that_goes_on() -> (
+    None
+):
     """`last` false: the far stop, whose count the `clear` at 300 mm does not
     touch. The creep point is 970 mm in, and slowing from 30 to 10 km/h at
     15 km/h per second takes 46.3 mm, so it is asked creep speed at 923.7
@@ -665,6 +684,8 @@ def test_a_move_whose_request_goes_on_slows_to_creep_speed_where_it_did() -> Non
 
 
 def test_a_held_train_is_written_nothing_at_the_correction() -> None:
+    """The person drives at 30 km/h, and `b.A` reports `clear` at 300 mm:
+    the `clear` that stands writes nothing."""
     rig = Rig(stopping_speed=30)
     takes(rig.bus, TRAIN)
     reads(rig.bus, "a.B", "occupied")
