@@ -24,8 +24,7 @@ It writes the commit to `yolo/r49-commit`, and `train.py` copies that into the
 run.
 
 `--in <dir>` exports a local directory instead, such as archives not yet in r49.
-It is scanned recursively, and takes any directory of `.r49` archives, zip files
-or folders. A dataset built that way records no commit, and `train.py` says so.
+It is scanned recursively for `.r49` folders. A dataset built that way records no commit, and `train.py` says so.
 `train.py` reads the held-out list from `<dir>/held-out.txt`.
 `--out` defaults to `yolo`, is gitignored, and is **replaced
 wholesale** on every run (it refuses to delete a directory that holds no
@@ -42,9 +41,13 @@ yolo/
   images/<archive>__<image>__<x>_<y>.jpg   one canvas tile
   labels/<archive>__<image>__<x>_<y>.txt   class + 8 normalized corners
   tiles.json                               the archives directory read; per image its archive id,
-                                           filename, frame, cars and each tile's place in the frame
+                                           its path in the archive, frame, cars and each tile's
+                                           place in the frame
   r49-commit                               the r49 commit read; absent with --in
 ```
+
+`<image>` is the image's path in its archive less its extension, with `/`
+written as `-`: `images/IMG_2866.jpg` gives `images-IMG_2866`.
 
 The export assigns no image to a split. `detector/train.py` splits the images
 by the held-out list and writes the split into its run directory
@@ -55,11 +58,14 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 * **`labeled_complete` is the one hard gate.** An image a human has not vouched
   for is skipped whole — one unlabeled car in an exported frame teaches the
   detector that cars are background, and that loss is shared across the image
-  so it cannot be scoped away per class. A complete image with *no* cars is
-  legitimate and exports an empty label file: it is an all-background sample.
+  so it cannot be scoped away per class. An image with no label file is not
+  labeled complete, so a reference image that a second archive shares without
+  its label file is exported once, from the archive that labels it. A
+  complete image with *no* cars is legitimate and exports an empty label file:
+  it is an all-background sample.
 * **Everything else that could drop a car is fatal**, never a silent skip: a
   class no entry of `detector.classes` prefixes, an uncalibrated archive (no
-  DPT means no derivable width), a zero-length span, a missing image.
+  DPT means no derivable width), a zero-length span.
 * **Width is derived, not stored** — `DPT × standard_width / standard_gauge`.
   The scale ratio cancels, so a car is 2.09 track-widths wide in every scale.
 * **Every image is cut into `detector.canvas` tiles** overlapping by
@@ -74,7 +80,7 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   still exports: its labels are normalized against `camera.resolution`.
 
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
-manifest and an image decoder in, and per image the resampled size,
+manifest, the archive's images with their labels and an image decoder in, and per image the resampled size,
 the tiles with their label lines, and warnings, or the reasons it is fatal. Nothing in it touches the
 filesystem or `sharp`, and it is where the tests point; `src/yolo_export.ts`
 only walks directories, decodes, writes what it is handed and reports, and

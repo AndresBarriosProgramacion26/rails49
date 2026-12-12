@@ -35,8 +35,8 @@ The archives live in [`rails49/r49`](https://github.com/rails49/r49), not here
 (rails49/occupancy#63). Its `archives/<handle>/<slug>.r49` tree is the corpus for
 training and testing. It holds the ceiling captures, in `archives/iot49/`.
 The export reads its `archives/` at a commit, fetched from GitHub, and records
-the commit; `--in` takes a local directory of `.r49` archives, zip files or
-folders instead, and records none.
+the commit; `--in` takes a local directory of `.r49` archives instead, and
+records none. Both read each archive through `@rails49/r49`.
 
 Training and `detect` resample with one filter. The export resizes with sharp
 (`dataset/src/yolo_pixels.ts`). `resample` in the `@rails49/detector` root
@@ -94,7 +94,9 @@ model is published as a model tag
 `bin/test.sh` downloads no model.
 
 A model tag carries two model files: `detector.onnx`, FP32, and
-`detector.json` beside it, both as `export_onnx.py` writes them.
+`detector.json` beside it, both as `export_onnx.py` writes them. It also
+carries the run's `predictions.json`, which the occupancy service fetches for
+label review (rails49/occupancy `docs/SYSTEM.md` § Findings files).
 
 Neither package holds a model. `rails49-detector`'s `Detector` takes the path
 of an ONNX file and reads the JSON file beside it. It refuses a JSON file that

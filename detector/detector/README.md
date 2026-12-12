@@ -15,7 +15,7 @@ A model is published as a model tag, apart from the packages' release
 ```bash
 # 0. the dataset, derived from r49's archives/ at the tip of main
 #    (dataset/README.md); add `-- --r49 <commit>` for another commit, or
-#    `-- --in <dir>` for a local directory of .r49 files, relative to dataset/
+#    `-- --in <dir>` for a local directory of .r49 folders, relative to dataset/
 pnpm --filter dataset run export:yolo
 
 # 1. fine-tune from the DOTA-pretrained OBB checkpoint; the run then saves
@@ -56,7 +56,7 @@ The run directory `runs/<name>/` holds:
 
 ```
 r49-commit   the rails49/r49 commit read; absent for a dataset exported with --in
-split.json   {"train", "validation", "held_out": [<archive id>/<filename>, ...],
+split.json   {"train", "validation", "held_out": [<archive id>/<path>, ...],
               "folds": [[...], [...], [...]]}
 train.txt    one tile path per line, the tiles of the training images
 val.txt      the tiles of the validation images
@@ -69,8 +69,11 @@ figures.json the figures of the new model and the newest model tag
 ```
 
 `predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
-`docs/SYSTEM.md` § Findings files), for the editor's label review.
-`predictions.py` says how the boxes are made.
+`docs/SYSTEM.md` § Findings files), for the editor's label review. It names
+each image by its path in its archive, such as `images/IMG_2866.jpg`. A model
+is published with its run's `predictions.json` on its model tag, beside
+`detector.onnx` and `detector.json`, and the occupancy service fetches it from
+there. `predictions.py` says how the boxes are made.
 
 ## The figures
 
