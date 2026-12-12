@@ -14,7 +14,7 @@ The page runs no model and measures no drift: it edits archives and shows what
 the service gives.
 
 ```
-.r49 archives (rails49/r49)         v4: layout photos, calibration, labels
+.r49 archives (rails49/r49)         v5: layout photos, calibration, labels
         │
         └── ui/rr-editor-view            edit, label, review findings files
 

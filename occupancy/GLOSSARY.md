@@ -241,4 +241,4 @@ A place where a model's output and the labels disagree. The detector's are a mis
 `occupancy-service`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
 
 **Service page**:
-The UI as an occupancy service serves it, on the service's own origin. It is the only page there is: where no service answers, the UI says so and offers nothing else. Its camera is the service's, and it holds only the archive of the railroad the service has loaded. See [SPEC § Features](SPEC.md#features).
+The UI as an occupancy service serves it, on the service's own origin. It is the only page there is: where no service answers, the UI says so and offers nothing else. Its camera is the service's. It holds the archive of the railroad the service has loaded, and opens the archives of the box's copy of the corpus. See [SPEC § Features](SPEC.md#features).
