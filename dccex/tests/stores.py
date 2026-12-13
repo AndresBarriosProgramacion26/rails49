@@ -64,7 +64,11 @@ class Store:
     def opens(self) -> None:
         serving = ThreadingHTTPServer(("127.0.0.1", self.port), self._handler())
         self._serving = serving
-        threading.Thread(target=serving.serve_forever, daemon=True).start()
+        # `closes()` returns once the loop sees the shutdown, and the loop
+        # looks every 10 ms rather than http.server's 0.5 s.
+        threading.Thread(
+            target=serving.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        ).start()
 
     def closes(self) -> None:
         """The store gone: a socket nothing is listening on, which is the
