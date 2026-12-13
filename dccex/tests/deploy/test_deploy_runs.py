@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+import pytest
+
 from tests.deploy.test_stack import (
     DECLARATION,
     DEPLOY,
@@ -146,6 +148,31 @@ def executable(path: Path, script: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
+@pytest.fixture(scope="module")
+def binaries(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The fake `ssh` and `docker`, written once for the module. Each run
+    tells them where to save what they see in `FAKE_BOX`, and the `docker`
+    whether the `up` succeeds in `FAKE_UP`."""
+    binaries = tmp_path_factory.mktemp("bin")
+    executable(
+        binaries / "ssh",
+        "#!/usr/bin/env bash\n"
+        "# The box, on this machine: the heredoc is saved rather than carried.\n"
+        'cat > "$FAKE_BOX/remote.sh"\n',
+    )
+    executable(
+        binaries / "docker",
+        "#!/usr/bin/env bash\n"
+        "# Compose, as far as what it is told and whether it comes up.\n"
+        'printf "%s\\n" "$*" > "$FAKE_BOX/called"\n'
+        'pwd -P > "$FAKE_BOX/where"\n'
+        'cp .env "$FAKE_BOX/told"\n'
+        f'echo "{DAEMON}" >&2\n'
+        '[ "$FAKE_UP" = yes ]\n',
+    )
+    return binaries
+
+
 def a_clone(tmp_path: Path, home: Path) -> str:
     """A clean clone of the one repository on a box at `~/rails49`, with an
     origin to fetch from and a `dccex` folder in it.
@@ -177,6 +204,7 @@ def a_clone(tmp_path: Path, home: Path) -> str:
 
 def deployed(
     tmp_path: Path,
+    binaries: Path,
     *,
     env: str | None,
     comes_up: bool,
@@ -195,8 +223,6 @@ def deployed(
     """
     home = tmp_path / "home"
     home.mkdir()
-    binaries = tmp_path / "bin"
-    binaries.mkdir()
     origin = a_clone(tmp_path, home)
     checkout = home / "rails49"
     clone = checkout / "dccex"
@@ -234,26 +260,12 @@ def deployed(
     told = tmp_path / "told"
     called = tmp_path / "called"
     where = tmp_path / "where"
-    executable(
-        binaries / "ssh",
-        "#!/usr/bin/env bash\n"
-        "# The box, on this machine: the heredoc is saved rather than carried.\n"
-        f'cat > "{saved}"\n',
-    )
-    executable(
-        binaries / "docker",
-        "#!/usr/bin/env bash\n"
-        "# Compose, as far as what it is told and whether it comes up.\n"
-        f'printf "%s\\n" "$*" > "{called}"\n'
-        f'pwd -P > "{where}"\n'
-        f'cp .env "{told}"\n'
-        f'echo "{DAEMON}" >&2\n'
-        f"exit {0 if comes_up else 1}\n",
-    )
 
     reached = {
         **os.environ,
         "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
+        "FAKE_BOX": str(tmp_path),
+        "FAKE_UP": "yes" if comes_up else "no",
         "HOME": str(home),
         "DCCEX_BOX": "somebody@box.example.invalid",
         "DCCEX_CHECKOUT": "rails49",
@@ -302,6 +314,7 @@ def deployed(
 
 def test_the_up_is_reached_and_is_told_the_commit_being_brought_up(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """Named first, because every claim below is about what happens around the
     `up` and a harness that never got there would make all of them true.
@@ -310,36 +323,41 @@ def test_the_up_is_reached_and_is_told_the_commit_being_brought_up(
     `--env-file .env` is how compose is told which commit, so the file has to
     say the new one by the time this call is made.
     """
-    box = deployed(tmp_path, env=None, comes_up=True)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True)
     assert "up -d --build --remove-orphans" in box.called
     assert box.told == f"DCCEX_COMMIT={box.commit}\n"
 
 
 def test_the_up_is_run_from_the_dccex_folder_of_the_one_checkout(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The box holds one checkout of the one repository at `~/rails49`, and
     compose runs from its `dccex` folder, so `../control` and `../look` come
     from the commit being brought up."""
-    box = deployed(tmp_path, env=None, comes_up=True)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True)
     assert box.where == box.clone.resolve()
 
 
 def test_a_failed_up_leaves_env_naming_the_commit_that_is_running(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The bug (#83). What the next deploy reads off this file becomes the
     `went` of the line it appends, so a commit that was never brought up would
     be written down as the one that was replaced."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
     assert box.env == f"DCCEX_COMMIT={RUNNING}\n"
 
 
-def test_a_failed_up_on_a_box_that_had_no_env_leaves_none(tmp_path: Path) -> None:
+def test_a_failed_up_on_a_box_that_had_no_env_leaves_none(
+    tmp_path: Path, binaries: Path
+) -> None:
     """The first deploy onto a fresh box, which has no `.env` and whose record
     says it replaced nothing. Putting it back means removing it.
 
@@ -347,15 +365,18 @@ def test_a_failed_up_on_a_box_that_had_no_env_leaves_none(tmp_path: Path) -> Non
     has none if the deploy stopped before writing one — which is what a
     `sed` over a file that is not there used to do under `pipefail`.
     """
-    box = deployed(tmp_path, env=None, comes_up=False)
+    box = deployed(tmp_path, binaries, env=None, comes_up=False)
     assert box.told == f"DCCEX_COMMIT={box.commit}\n"
     assert box.env is None
 
 
-def test_a_failed_up_appends_nothing_to_the_record(tmp_path: Path) -> None:
+def test_a_failed_up_appends_nothing_to_the_record(
+    tmp_path: Path, binaries: Path
+) -> None:
     """The record is not appended to (ADR-0005 d.5)."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
@@ -363,11 +384,14 @@ def test_a_failed_up_appends_nothing_to_the_record(tmp_path: Path) -> None:
     assert box.lines == []
 
 
-def test_a_failed_up_exits_non_zero_and_says_what_it_put_back(tmp_path: Path) -> None:
+def test_a_failed_up_exits_non_zero_and_says_what_it_put_back(
+    tmp_path: Path, binaries: Path
+) -> None:
     """The failure stays loud, and whoever ran it is told what `.env` was put
     back to — underneath compose's own output, which is where the reason is."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
@@ -379,11 +403,13 @@ def test_a_failed_up_exits_non_zero_and_says_what_it_put_back(tmp_path: Path) ->
 
 def test_a_failed_up_does_not_say_the_box_is_on_the_old_commit(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """An `up` can fail after it has recreated some containers (#313), so the
     box may not be on what `.env` was put back to."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
@@ -393,11 +419,13 @@ def test_a_failed_up_does_not_say_the_box_is_on_the_old_commit(
 
 def test_a_failed_up_says_how_to_see_which_containers_were_recreated(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The `ps -a` line is the deploy's own compose call with `ps -a` for the
     subcommand."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
@@ -409,10 +437,12 @@ def test_a_failed_up_says_how_to_see_which_containers_were_recreated(
 
 def test_a_failed_up_points_to_the_rollback_in_the_script_header(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The rollback is written once, in the header (ADR-0005 d.7)."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=False,
     )
@@ -422,20 +452,23 @@ def test_a_failed_up_points_to_the_rollback_in_the_script_header(
 
 def test_a_failed_up_says_it_removed_the_env_where_there_was_none(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The other sentence, because "put it back to none" would read as a box
     on no commit rather than a box that has never had one."""
-    box = deployed(tmp_path, env=None, comes_up=False)
+    box = deployed(tmp_path, binaries, env=None, comes_up=False)
     assert "Removed .env again" in box.ran.stderr
 
 
 def test_a_deploy_that_comes_up_writes_the_commit_and_appends_one_line(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The happy path, unchanged (ADR-0005 d.8): `.env` names the new commit,
     one line says what went and what came, and the tail is printed."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=True,
     )
@@ -453,9 +486,10 @@ def test_a_deploy_that_comes_up_writes_the_commit_and_appends_one_line(
 
 def test_a_first_deploy_that_comes_up_records_that_it_replaced_nothing(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """A box with no `.env`, which is the first line of a box's record (d.5)."""
-    box = deployed(tmp_path, env=None, comes_up=True)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True)
     assert box.ran.returncode == 0
     assert box.env == f"DCCEX_COMMIT={box.commit}\n"
     assert box.lines[0].split()[1:] == ["none", "->", f"{IMAGE}:{box.commit}"]
@@ -463,6 +497,7 @@ def test_a_first_deploy_that_comes_up_records_that_it_replaced_nothing(
 
 def test_a_clone_with_no_origin_is_given_one_and_the_deploy_goes_on(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The bug (#119). `git remote set-url` fails on a clone with no remote
     named `origin`, and `set -e` stopped the deploy there — on git's terse
@@ -475,7 +510,7 @@ def test_a_clone_with_no_origin_is_given_one_and_the_deploy_goes_on(
     fetch or the fast-forward would never have reached compose and would leave
     the origin right anyway.
     """
-    box = deployed(tmp_path, env=None, comes_up=True, remote=Remote.MISSING)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True, remote=Remote.MISSING)
     assert box.ran.returncode == 0, box.ran.stderr
     assert box.origin == box.points_at
     assert box.told == f"DCCEX_COMMIT={box.commit}\n"
@@ -483,6 +518,7 @@ def test_a_clone_with_no_origin_is_given_one_and_the_deploy_goes_on(
 
 def test_a_clone_somebody_repointed_by_hand_ends_at_the_scripts_origin(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """The case the setting is there for (control#541), and the one the
     fallback above must not have taken over: an origin that is somebody else's
@@ -492,7 +528,7 @@ def test_a_clone_somebody_repointed_by_hand_ends_at_the_scripts_origin(
     believed it would fail at the fetch instead of quietly bringing up
     somebody else's commits.
     """
-    box = deployed(tmp_path, env=None, comes_up=True, remote=Remote.REPOINTED)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True, remote=Remote.REPOINTED)
     assert box.ran.returncode == 0, box.ran.stderr
     assert box.origin == box.points_at
     assert box.told == f"DCCEX_COMMIT={box.commit}\n"
@@ -500,12 +536,14 @@ def test_a_clone_somebody_repointed_by_hand_ends_at_the_scripts_origin(
 
 def test_a_box_with_no_settings_stops_before_the_up_and_names_the_file(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """`/etc/rails49/dccex.env` holds what differs from box to box
     (installation#65 d.14). A box without it is told which file is missing,
     and compose is never called."""
     box = deployed(
         tmp_path,
+        binaries,
         env=f"DCCEX_COMMIT={RUNNING}\n",
         comes_up=True,
         settings=False,
@@ -518,10 +556,11 @@ def test_a_box_with_no_settings_stops_before_the_up_and_names_the_file(
 
 def test_the_up_reads_the_declaration_then_the_settings_then_the_commit(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """Every stack on a box takes `box.env` and its own `<stack>.env`
     (installation#65 d.14). `.env` is last, and carries the commit alone."""
-    box = deployed(tmp_path, env=None, comes_up=True)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True)
     assert (
         f"--env-file {tmp_path / 'box.env'} --env-file {tmp_path / 'dccex.env'}"
         " --env-file .env up "
@@ -530,11 +569,12 @@ def test_the_up_reads_the_declaration_then_the_settings_then_the_commit(
 
 def test_a_folder_of_records_it_cannot_write_stops_before_the_up_with_the_fix(
     tmp_path: Path,
+    binaries: Path,
 ) -> None:
     """A box installed by root without `sudo` has the folder, owned by root.
     The deploy says the one command that gives it to this account, and compose
     is never called."""
-    box = deployed(tmp_path, env=None, comes_up=True, records=False)
+    box = deployed(tmp_path, binaries, env=None, comes_up=True, records=False)
     assert box.ran.returncode != 0
     user = pwd.getpwuid(os.getuid()).pw_name
     group = grp.getgrgid(os.getgid()).gr_name
