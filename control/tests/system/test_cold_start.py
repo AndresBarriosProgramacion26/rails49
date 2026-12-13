@@ -8,11 +8,11 @@ decision 5). What decays silently is exactly that — an app that quietly grows
 an order it has to be started in still passes its own suite, because its suite
 constructs whatever it needs first.
 
-So each app is started with nothing there, left alone for a few seconds, and
-only then given a store and named a railroad. **Named on the bus**, as a
-running system names one: nothing on a command line does, the binding of the
-layout interface starting on the railroad the store records and every other
-app following its row (ADR-0072, decision 5), and a store that records none
+So each app is started with nothing there, left alone once it says it is
+waiting, and only then given a store and named a railroad. **Named on the
+bus**, as a running system names one: nothing on a command line does, the
+binding of the layout interface starting on the railroad the store records and
+every other app following its row (ADR-0072, decision 5), and a store that records none
 — every one here — is a box whose apps stand until one is named. What it
 owns is asserted from a client that connects
 **after** it published: a row a late subscriber is handed is a retained row,
@@ -43,7 +43,7 @@ from rails49_testing.broker import Broker, until
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.loading import RAILROAD as ROW
 from tc49.lib.mqtt import MqttBus
-from tests.apps import APPS, App, Process, Store
+from tests.apps import APPS, WINDOW_S, App, Process, Store
 from tests.brokers import drained, settle
 from tests.harness import ASSETS, catalogued
 
@@ -52,16 +52,23 @@ RAILROAD = "crossover-yard"
 theirs. Which one it is decides nothing here — what is under test is the
 process — so it is the one the rest of the suite draws on."""
 
-ALONE_S = 3.0
-"""How long an app is left with no store and nothing else on the broker
-before anything is asserted. A few seconds, because what this catches is an
-app that exits over something missing, and an exit like that is immediate."""
+ALONE_S = 0.3
+"""How long an app is left with no store and nothing else on the broker, once
+it says it is waiting (`waiting`), before anything is asserted. Short, because
+what this catches is an app that exits over something missing, and an exit
+like that is immediate."""
+
+GONE_S = 3.0
+"""How long an app is given to end once its broker has restarted. The client
+hears the connection drop at once, and the process ends about a second later,
+when the client's network thread has finished its wait to reconnect
+(`lib/mqtt.py`)."""
 
 UP_S = 30.0
 """How long an app is given to publish, once it has everything. It covers the
 store client's own backoff, which doubles from half a second
-(`lib/documents.py`) and is the deployed one here: this is the deployment, so
-nothing is shortened to suit the suite."""
+(`lib/documents.py`) and is the deployed one here. The retained window is the
+one number of the deployment shortened, to `WINDOW_S` (`tests/apps.py`)."""
 
 
 READING = tuple(app for app in APPS if app.store)
@@ -82,6 +89,17 @@ def drawn(root: Path) -> None:
             ASSETS / "layouts" / f"{RAILROAD}.{suffix}.yaml",
             root / "layouts" / f"{RAILROAD}.{suffix}.yaml",
         )
+
+
+def waiting(app: App, running: Process) -> None:
+    """Until the app says it waits, or has ended: standing for a railroad to
+    be named, or retrying a store that does not answer. What follows asserts
+    it stays, and before this line it has not got that far."""
+    assert until(
+        lambda: not running.running
+        or any(word in running.said() for word in ("standing", "retrying")),
+        UP_S,
+    ), f"'{app.name}' never said it was waiting:\n{running.said()}"
 
 
 def name(app: App, running: Process, broker: Broker) -> None:
@@ -148,10 +166,11 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
     """Started against nothing, it waits rather than exits; given what it
     reads and named a railroad, it publishes its own rows and nobody else's,
     and a client that arrives afterwards is handed them."""
-    running: Process = app.process(broker, store, tmp_path)
+    running: Process = app.process(broker, store, tmp_path, retained_s=WINDOW_S)
     running.start()
     try:
         # Nothing is up but the broker, and the app stays.
+        waiting(app, running)
         assert not until(
             lambda: not running.running, ALONE_S
         ), f"'{app.name}' exited rather than waiting:\n{running.said()}"
@@ -194,7 +213,7 @@ def test_an_app_ends_when_its_broker_restarts(
     station (#1210). The app ends instead, and its container's restart brings
     it up cold, as `test_an_app_comes_up_alone_and_leaves_its_rows_retained`
     has it."""
-    running: Process = app.process(broker, store, tmp_path)
+    running: Process = app.process(broker, store, tmp_path, retained_s=WINDOW_S)
     running.start()
     try:
         if app.store:
@@ -204,7 +223,7 @@ def test_an_app_ends_when_its_broker_restarts(
         broker.stop()
         broker.start()
         assert until(
-            lambda: not running.running, ALONE_S
+            lambda: not running.running, GONE_S
         ), f"'{app.name}' rejoined a broker that holds none of its rows:\n{running.said()}"
         assert "lost, exiting" in running.said()
     finally:
@@ -244,9 +263,10 @@ def test_an_app_stands_on_a_box_whose_store_is_empty(
     """
     serving = Store(fresh, tmp_path / "store.log")
     serving.start()
-    running: Process = app.process(broker, serving, tmp_path)
+    running: Process = app.process(broker, serving, tmp_path, retained_s=WINDOW_S)
     running.start()
     try:
+        waiting(app, running)
         assert not until(
             lambda: not running.running, ALONE_S
         ), f"'{app.name}' exited over an empty store:\n{running.said()}"
