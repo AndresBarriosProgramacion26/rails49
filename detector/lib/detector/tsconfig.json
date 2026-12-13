@@ -4,6 +4,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
+    "types": ["node"],
     "lib": ["ES2022", "DOM"],
     "noEmit": true
   },
