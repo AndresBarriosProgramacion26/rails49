@@ -1082,9 +1082,11 @@ What draws it is the journal view, above (#266).
 ## How it looks
 
 The chrome is `@rails49/look`'s: the band, the rail, track power, the dialog
-shell, the Shoelace theme and the glyphs, pinned to a release tag in
-`ui/package.json` ([ADR-0023](../adr/0023-the-chrome-comes-from-look.md)). A
-new look release reaches this page as a pull request that moves the tag. Each
+shell, the Shoelace theme and the glyphs, taken by path as
+`file:../../look` in `ui/package.json`
+([ADR-0023](../adr/0023-the-chrome-comes-from-look.md),
+[PINS.md](../../../docs/PINS.md)). A look change reaches this page with the
+commit that makes it. Each
 work-pane component puts look's `lookTheme` first in its styles, and the gate
 runs look's `look-check`, which fails on app code that styles the chrome.
 
