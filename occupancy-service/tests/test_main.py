@@ -107,6 +107,18 @@ def child_env(fake: FakeFfmpeg) -> dict[str, str]:
     return os.environ | {"PATH": f"{fake.directory}{os.pathsep}{os.environ['PATH']}"}
 
 
+def serving_port(process: subprocess.Popen[bytes], stderr: Path) -> int | None:
+    """The port the child says it serves on, once it says. A child that has exited fails the
+    test."""
+    found = re.search(r"serving .* on port (\d+)\n", stderr.read_text())
+    if found:
+        return int(found[1])
+    code = process.poll()
+    if code is not None:
+        raise AssertionError(f"exited {code}:\n{stderr.read_text()}")
+    return None
+
+
 @contextmanager
 def started(
     tmp_path: Path,
@@ -115,17 +127,18 @@ def started(
     broker_port: int | None = None,
     *extra: str,
 ) -> Iterator[Service]:
-    """The child, once ``latest`` answers. With no ``broker_port``, no broker is listening."""
-    port = free_port()
+    """The child, once ``latest`` answers. With no ``broker_port``, no broker is listening. The
+    child takes a free port itself, and says which."""
     stderr = tmp_path / "stderr.txt"
     with stderr.open("wb") as log:
         process = subprocess.Popen(
-            command(archive, broker_port or free_port(), port, *extra),
+            command(archive, broker_port or free_port(), 0, *extra),
             env=child_env(fake),
             stderr=log,
         )
-    service = Service(process, port, stderr)
     try:
+        port = wait_for(lambda: serving_port(process, stderr), START_WAIT)
+        service = Service(process, port, stderr)
         wait_for(service.answers, START_WAIT)
         yield service
     finally:
