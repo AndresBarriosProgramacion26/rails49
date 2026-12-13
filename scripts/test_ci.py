@@ -13,4 +13,4 @@ CI = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 def test_every_uv_sync_is_locked() -> None:
     syncs = re.findall(r"uv sync\b[^\n]*", CI.read_text())
     assert syncs
-    assert [s for s in syncs if not s.startswith("uv sync --locked")] == []
+    assert [s for s in syncs if "--locked" not in s.split()] == []

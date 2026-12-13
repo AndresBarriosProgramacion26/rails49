@@ -17,4 +17,3 @@ def test_every_uv_run_of_the_gate_is_locked() -> None:
     runs = re.findall(r"uv run[^\n]*", CHECK.read_text())
     assert runs
     assert [r for r in runs if not r.startswith("uv run --locked")] == []
-
