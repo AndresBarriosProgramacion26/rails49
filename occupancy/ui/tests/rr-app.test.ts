@@ -1541,11 +1541,23 @@ describe('rr-app', () => {
         const { el } = await inReview();
         expect(list(el)!.commit).toBe(COMMIT);
 
-        list(el)!.shadowRoot!.querySelector<HTMLElement>('.main')!.click();
+        pressCommand(command(el, 'corpus-main')!);
         await vi.waitFor(() => expect(list(el)!.commit).toBe(MAIN_COMMIT));
 
         expect(seen).toContain('POST /live/corpus/main');
         expect(list(el)!.unsent).toBeNull();
+      });
+
+      it("has the rail's command that brings the copy to main in Review alone, off while it runs", async () => {
+        const { el } = await inReview();
+        expect(command(el, 'corpus-main')!.hasAttribute('disabled')).toBe(false);
+
+        (el as unknown as { _bringing: boolean })._bringing = true;
+        await el.updateComplete;
+        expect(command(el, 'corpus-main')!.hasAttribute('disabled')).toBe(true);
+
+        await switchTo(el, 'label');
+        expect(command(el, 'corpus-main')).toBeNull();
       });
 
       it('lists the files the service names when it will not bring the copy to main', async () => {
@@ -1556,7 +1568,7 @@ describe('rr-app', () => {
           s.archive.getImages().find(image => image.filename === 'images/a.jpg')!.labeled_complete = false;
         });
 
-        list(el)!.shadowRoot!.querySelector<HTMLElement>('.main')!.click();
+        pressCommand(command(el, 'corpus-main')!);
         await vi.waitFor(() => expect(list(el)!.unsent).not.toBeNull());
 
         expect(list(el)!.unsent).toEqual(['alice/yard.r49/images/a.jpg.json']);

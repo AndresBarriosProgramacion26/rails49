@@ -141,9 +141,9 @@ describe('the views', () => {
     await switchTo(el, 'label');
     expect(groups(el)).toEqual(['History', 'Tools']);
 
-    // No group opens a findings file (#463).
+    // No group opens a findings file (#463). Corpus brings the copy to main.
     await switchTo(el, 'review');
-    expect(groups(el)).toEqual(['History', 'Tools']);
+    expect(groups(el)).toEqual(['History', 'Tools', 'Corpus']);
 
     await switchTo(el, 'live');
     expect(groups(el)).toEqual([]);

@@ -2,7 +2,6 @@ import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
 import type { CorpusRow } from './serviceCorpus.js';
-import '@shoelace-style/shoelace/dist/components/button/button.js';
 
 /** Detail of `rr-corpus-open`: the archive picked, by its path in the corpus. */
 export interface CorpusOpenDetail {
@@ -18,20 +17,19 @@ export interface FindingsModelTags {
 /**
  * Review's list of the box's copy of the corpus (#463): the commit the copy is
  * at, the model tag of each findings file, every archive with its count of
- * findings in the order given, and a button that asks for the copy to be
- * brought to `main`. After a refusal it lists the files not yet sent. The
+ * findings in the order given. After the rail's command that brings the copy
+ * to `main` is refused, it lists the files not yet sent. The
  * archive open is marked. With a row of the statistics table picked, the
  * counts are that row's, and the list names the row (#465). What it is given
  * as children goes under the archives (#464). `rr-app` decides what a pick
- * and the button do.
+ * does.
  *
  * **Properties:** `commit`, `rows` (`CorpusRow[]`, or `null` while they are
  * counted), `modelTags`, `open` (the path of the archive open, or `null`),
  * `rowLabel` (the label of the row picked, or `null`), `unsent` (the files a
- * refusal named, or `null`), `busy`.
+ * refusal named, or `null`).
  *
  * @fires rr-corpus-open - `CorpusOpenDetail`, when an archive is picked.
- * @fires rr-corpus-main - No detail, from the button.
  */
 @customElement('rr-corpus-list')
 export class RRCorpusList extends LitElement {
@@ -41,8 +39,6 @@ export class RRCorpusList extends LitElement {
   @property({ attribute: false }) open: string | null = null;
   @property({ attribute: false }) rowLabel: string | null = null;
   @property({ attribute: false }) unsent: readonly string[] | null = null;
-  /** Whether the copy is being brought to `main`, which turns the button off. */
-  @property({ attribute: false }) busy = false;
 
   static styles = [
     lookTheme,
@@ -134,19 +130,12 @@ export class RRCorpusList extends LitElement {
     );
   }
 
-  private _main() {
-    this.dispatchEvent(new CustomEvent('rr-corpus-main', { bubbles: true, composed: true }));
-  }
-
   render() {
     const { predictions, scoredPositions } = this.modelTags;
     return html`
       <span class="commit" title=${this.commit ?? ''}>
         Copy of the corpus at ${this.commit ? this.commit.slice(0, 7) : '…'}
       </span>
-      <sl-button class="main" size="small" ?disabled=${this.busy} @click=${() => this._main()}>
-        Bring the Copy to main
-      </sl-button>
       ${this.unsent
         ? html`<div class="unsent">
             <p>The copy was not brought to main. These changes are not yet sent:</p>

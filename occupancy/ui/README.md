@@ -272,7 +272,7 @@ the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
 `rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`,
-`rr-reference-confirm`, `rr-corpus-open`, `rr-corpus-main`, `rr-statistics-pick`, `rr-findings-clear`.
+`rr-reference-confirm`, `rr-corpus-open`, `rr-statistics-pick`, `rr-findings-clear`.
 
 In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
 copy of the corpus), with `rr-statistics-table` in it ([#464], `docs/UI.md` § Review shows the
@@ -374,7 +374,7 @@ views):
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
 | Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
-| Corpus | `#corpus-back` | While a corpus archive is open ([#463]). Saves it and opens the box's own archive again |
+| Corpus | `#corpus-main`, `#corpus-back` | `#corpus-main` in Review: saves the archive open and asks the service to bring its copy of the corpus to `main`, off while that runs. `#corpus-back` while a corpus archive is open: saves it and opens the box's own archive again ([#463]) |
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
 separating "the stack is empty" from "the undo landed on an image you are not looking at", and
@@ -1600,10 +1600,10 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 ### `rr-corpus-list`
 
 Review's list of the box's copy of the corpus ([#463]): the commit the copy is at, the model tag of
-each findings file, every archive with its count of findings in the order given, and the button
-that asks for the copy to be brought to `main`. After a refusal it lists the files not yet sent.
+each findings file, and every archive with its count of findings in the order given. After the
+rail's `#corpus-main` is refused, it lists the files not yet sent.
 With a row of the statistics table picked, its counts are the row's and it names the row ([#465]).
-Its children go under the archives ([#464]). What a pick and the button do is `rr-app`'s.
+Its children go under the archives ([#464]). What a pick does is `rr-app`'s.
 
 | Property | Type | Description |
 |---|---|---|
@@ -1613,10 +1613,8 @@ Its children go under the archives ([#464]). What a pick and the button do is `r
 | `open` | `string \| null` | The path of the corpus archive open, marked with `aria-current` |
 | `rowLabel` | `string \| null` | The label of the row of the statistics table picked, shown as `Findings of <label>` |
 | `unsent` | `readonly string[] \| null` | The files the service named when it would not bring the copy to `main` |
-| `busy` | `boolean` | Turns the button off while the copy is being brought to `main` |
 
-**Emits:** `rr-corpus-open` (`{ path }`) when an archive is picked; `rr-corpus-main` (no detail) from
-the button.
+**Emits:** `rr-corpus-open` (`{ path }`) when an archive is picked.
 
 ---
 

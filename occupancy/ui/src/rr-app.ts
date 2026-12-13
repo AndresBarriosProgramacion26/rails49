@@ -1036,7 +1036,8 @@ export class RRApp extends LitElement {
   /**
    * History and, while a manifest is loaded, the tools the view offers, and in
    * Setup on the box's own archive the reference image's command. A read-only
-   * service has none of them (#381). With a corpus archive open, the command
+   * service has none of them (#381). The Corpus group: in Review, the command
+   * that brings the copy to `main`, and with a corpus archive open, the one
    * that goes back to the box's archive (#463).
    *
    * **While DPT is unresolved the labeling tools are disabled and the reason
@@ -1070,19 +1071,36 @@ export class RRApp extends LitElement {
             ? this._renderReference()
             : nothing}`
         : nothing}
-      ${this._corpusOpen === null ? nothing : this._renderCorpusBack()}
+      ${this._renderCorpusGroup()}
     `;
   }
 
-  /** The command that goes back to the box's own archive from a corpus archive (#463). */
-  private _renderCorpusBack() {
+  /**
+   * The Corpus group (#463): in Review, the command that brings the copy to
+   * `main`, off while it runs; with a corpus archive open, the one that goes
+   * back to the box's own archive. Nothing where neither is.
+   */
+  private _renderCorpusGroup() {
+    const review = this._viewMode === 'review';
+    if (!review && this._corpusOpen === null) return nothing;
     return html`<look-group label="Corpus">
-      <look-command
-        id="corpus-back"
-        icon="box-arrow-left"
-        label="Back to the Box's Archive"
-        @look-press=${() => void this._backToBox()}
-      ></look-command>
+      ${review
+        ? html`<look-command
+            id="corpus-main"
+            icon="arrow-repeat"
+            label="Bring the Copy to main"
+            ?disabled=${this._bringing}
+            @look-press=${() => void this._bringToMain()}
+          ></look-command>`
+        : nothing}
+      ${this._corpusOpen === null
+        ? nothing
+        : html`<look-command
+            id="corpus-back"
+            icon="box-arrow-left"
+            label="Back to the Box's Archive"
+            @look-press=${() => void this._backToBox()}
+          ></look-command>`}
     </look-group>`;
   }
 
@@ -1131,9 +1149,7 @@ export class RRApp extends LitElement {
       .open=${this._corpusOpen}
       .rowLabel=${this._picked?.label ?? null}
       .unsent=${this._unsent}
-      .busy=${this._bringing}
       @rr-corpus-open=${(e: CustomEvent<CorpusOpenDetail>) => void this._openCorpus(e.detail.path)}
-      @rr-corpus-main=${() => void this._bringToMain()}
     >
       ${this._statistics === undefined
         ? nothing

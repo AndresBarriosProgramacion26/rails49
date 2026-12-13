@@ -88,22 +88,6 @@ describe('rr-corpus-list (#463)', () => {
     ]);
   });
 
-  it('asks for the copy to be brought to main', async () => {
-    const el = await mount();
-    let asked = 0;
-    el.addEventListener('rr-corpus-main', () => asked++);
-
-    el.shadowRoot!.querySelector<HTMLElement>('.main')!.click();
-
-    expect(asked).toBe(1);
-  });
-
-  it('turns the button off while the copy is being brought to main', async () => {
-    const el = await mount({ busy: true });
-
-    expect(el.shadowRoot!.querySelector('.main')!.hasAttribute('disabled')).toBe(true);
-  });
-
   it('lists the files not yet sent after a refusal', async () => {
     const el = await mount({ unsent: ['alice/yard.r49/images/a.jpg.json', 'bob/shed.r49/images/b.jpg'] });
 
