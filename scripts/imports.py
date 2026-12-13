@@ -31,8 +31,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-ALLOWED = "allowed-imports.toml"
-ROOT = Path(__file__).resolve().parent.parent
+from checkout import ALLOWED, ROOT, allowed
+
 PYTHON = (".py",)
 SCRIPT = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 SPECIFIER = re.compile(
@@ -106,7 +106,7 @@ def allows(entry: dict, sibling: str, name: str) -> bool:
 def check(root: Path) -> list[str]:
     """Each import between folders that is not allowed, as
     '<file> imports <name>', sorted."""
-    table = tomllib.loads((root / ALLOWED).read_text())
+    table = allowed(root)
     paths = files(root)
     python, script = provided(root, paths, table)
     offences = []

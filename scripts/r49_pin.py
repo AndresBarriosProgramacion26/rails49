@@ -28,7 +28,8 @@ import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from checkout import ROOT, files, text
+
 PINS = "r49.toml"
 # Files not read: the pin file, and these tests' fixtures.
 SKIP = {PINS, "scripts/test_r49_pin.py"}
@@ -57,30 +58,6 @@ def pins(root: Path) -> dict[str, str]:
     return tomllib.loads((root / PINS).read_text())
 
 
-def files(root: Path) -> list[Path]:
-    listed = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(root),
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    names = (name for name in listed.split("\0") if name and name not in SKIP)
-    return sorted(
-        root / name
-        for name in names
-        if not name.endswith(".md") and (root / name).is_file()
-    )
-
-
 def uv_lock_versions(data: object) -> list[str]:
     """Each version and `==` specifier a uv.lock records for rails49-r49."""
     found = []
@@ -99,22 +76,21 @@ def uv_lock_versions(data: object) -> list[str]:
 
 def versions(path: Path) -> dict[str, list[str]]:
     """The versions of each package the file names."""
-    try:
-        text = path.read_text()
-    except UnicodeDecodeError:
+    found = text(path)
+    if found is None:
         return {}
     named = {
-        package: [m.group(2) for m in pattern.finditer(text)]
+        package: [m.group(2) for m in pattern.finditer(found)]
         for package, pattern in WRITTEN.items()
     }
     if path.name == "pnpm-lock.yaml":
-        named[NPM] += PNPM_KEY.findall(text)
-        for specifier, version in PNPM_ENTRY.findall(text):
+        named[NPM] += PNPM_KEY.findall(found)
+        for specifier, version in PNPM_ENTRY.findall(found):
             if specifier.strip() != "'catalog:'":
                 named[NPM].append(specifier.strip())
             named[NPM].append(version.strip())
     if path.name == "uv.lock":
-        named[PYPI] += uv_lock_versions(tomllib.loads(text))
+        named[PYPI] += uv_lock_versions(tomllib.loads(found))
     return {package: found for package, found in named.items() if found}
 
 
@@ -122,7 +98,7 @@ def check(root: Path) -> list[str]:
     """One line for each file that names a version r49.toml does not."""
     pinned = pins(root)
     problems = []
-    for path in files(root):
+    for path in files(root, SKIP):
         for package, found in versions(path).items():
             other = sorted(set(found) - {pinned[package]})
             if other:
@@ -147,19 +123,18 @@ def move(root: Path, version: str, run: Run = subprocess.run) -> None:
         )
     pin_file.write_text(pin_text)
     lockfiles = []
-    for path in files(root):
+    for path in files(root, SKIP):
         if path.name in LOCK_COMMANDS:
             if versions(path):
                 lockfiles.append(path)
             continue
-        try:
-            text = path.read_text()
-        except UnicodeDecodeError:
+        old = text(path)
+        if old is None:
             continue
-        moved = text
+        moved = old
         for pattern in WRITTEN.values():
             moved = pattern.sub(lambda m: m.group(1) + version, moved)
-        if moved != text:
+        if moved != old:
             path.write_text(moved)
     for path in lockfiles:
         run(LOCK_COMMANDS[path.name], cwd=path.parent, check=True)

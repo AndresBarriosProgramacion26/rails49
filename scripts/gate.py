@@ -25,11 +25,11 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
-ALLOWED = "allowed-imports.toml"
+from checkout import ALLOWED, ROOT, allowed
+
 # A change to one of these root files selects every folder.
 EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 # The release workflow and the image workflow of each stack it calls: a change
@@ -37,7 +37,6 @@ EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 # tests read its image workflow.
 RELEASE = ".github/workflows/release.yml"
 IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
-ROOT = Path(__file__).resolve().parent.parent
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.M)
 # The tests of the root scripts and the import check. The root gate runs them
 # first; CI runs them in its `select` job.
@@ -45,10 +44,6 @@ ROOT_TESTS = (
     "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
     " && python3 scripts/imports.py"
 )
-
-
-def allowed(root: Path) -> dict[str, dict]:
-    return tomllib.loads((root / ALLOWED).read_text())
 
 
 def folders(root: Path) -> list[str]:

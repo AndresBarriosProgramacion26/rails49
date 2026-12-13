@@ -30,7 +30,8 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from checkout import ROOT, files, text
+
 REPOSITORY = "rails49/rails49"
 MODEL_FILES = {
     "detector": ("detector.onnx", "detector.json", "predictions.json"),
@@ -60,33 +61,12 @@ def pin_pattern(names: Iterable[str]) -> re.Pattern[str]:
     )
 
 
-def files(root: Path) -> list[Path]:
-    """Every tracked or untracked, not ignored, file but Markdown and SKIP."""
-    listed = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    names = (name for name in listed.split("\0") if name and name not in SKIP)
-    return sorted(
-        root / name for name in names if not name.endswith(".md") and (root / name).is_file()
-    )
-
-
-def _text(path: Path) -> str | None:
-    try:
-        return path.read_text()
-    except UnicodeDecodeError:
-        return None
-
-
 def pins(root: Path) -> dict[str, list[Path]]:
     """The files that pin each model file, by the model file's name."""
     pattern = pin_pattern(name for names in MODEL_FILES.values() for name in names)
     found: dict[str, list[Path]] = {}
-    for path in files(root):
-        for name in sorted({m.group(1) for m in pattern.finditer(_text(path) or "")}):
+    for path in files(root, SKIP):
+        for name in sorted({m.group(1) for m in pattern.finditer(text(path) or "")}):
             found.setdefault(name, []).append(path)
     return found
 
