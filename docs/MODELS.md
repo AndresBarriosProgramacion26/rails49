@@ -87,7 +87,14 @@ Both trainers follow these rules. The words are in
 From the machine that trained the model, in a checkout of this repository,
 with the files under their model tag names, one command creates the release
 with the files, opens the pull request that moves the model's pins, and sets
-it to merge when the `gate` check is green.
+it to merge when the `gate` check is green. The release is never marked as
+GitHub's latest.
+
+```bash
+python3 scripts/model.py publish detector --notes-file notes.md \
+  detector/detector/models/detector.onnx detector/detector/models/detector.json \
+  detector/detector/runs/<name>/predictions.json
+```
 
 No workflow publishes a model: CI has no model.
 

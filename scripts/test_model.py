@@ -48,10 +48,10 @@ TREE = {
 }
 
 
-def tree(root: Path) -> Path:
-    """A git work tree holding TREE."""
+def tree(root: Path, changes: dict[str, str] | None = None) -> Path:
+    """A git work tree holding TREE with `changes` applied."""
     subprocess.run(["git", "init", "-q", str(root)], check=True)
-    for path, text in TREE.items():
+    for path, text in {**TREE, **(changes or {})}.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text)
     return root
@@ -115,43 +115,59 @@ def git(root: Path, *args: str) -> str:
     ).stdout
 
 
-def test_publishing_releases_the_files_and_opens_the_pull_request_that_moves_the_pins(
-    tmp_path: Path,
-) -> None:
-    """A clone of a local `origin` whose `main` holds TREE and that day's first detector tag.
-    GitHub's commands are recorded, not run."""
-    origin = tmp_path / "origin.git"
-    seed = tree(tmp_path / "seed")
-    git(seed, "checkout", "-q", "-b", "main")
-    git(seed, "add", ".")
-    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "seed")
-    git(seed, "tag", "detector-model-2026-12-14")
-    subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(origin)], check=True)
-    checkout = tmp_path / "checkout"
-    subprocess.run(["git", "clone", "-q", str(origin), str(checkout)], check=True)
-    git(checkout, "config", "user.name", "t")
-    git(checkout, "config", "user.email", "t@example.org")
-    run_files = tmp_path / "run"
-    run_files.mkdir()
-    paths = []
-    for name in ("detector.onnx", "detector.json", "predictions.json"):
-        (run_files / name).write_text(name)
-        paths.append(run_files / name)
-    notes = tmp_path / "notes.md"
-    notes.write_text("notes")
-    github: list[list[str]] = []
+class Published:
+    """A clone of a local `origin` whose `main` holds TREE with `changes` and that day's first
+    detector tag, and a run's detector files. `run` records GitHub's commands in `github`
+    and runs the others."""
 
-    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def __init__(self, tmp_path: Path, changes: dict[str, str] | None = None) -> None:
+        self.origin = tmp_path / "origin.git"
+        seed = tree(tmp_path / "seed", changes)
+        git(seed, "checkout", "-q", "-b", "main")
+        git(seed, "add", ".")
+        git(seed, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "seed")
+        git(seed, "tag", "detector-model-2026-12-14")
+        subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(self.origin)], check=True)
+        self.checkout = tmp_path / "checkout"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.checkout)], check=True)
+        git(self.checkout, "config", "user.name", "t")
+        git(self.checkout, "config", "user.email", "t@example.org")
+        (tmp_path / "run").mkdir()
+        self.paths = []
+        for name in ("detector.onnx", "detector.json", "predictions.json"):
+            (tmp_path / "run" / name).write_text(name)
+            self.paths.append(tmp_path / "run" / name)
+        self.notes = tmp_path / "notes.md"
+        self.notes.write_text("notes")
+        self.github: list[list[str]] = []
+
+    def run(self, command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         if command[0] == "gh":
-            github.append(command)
+            self.github.append(command)
             return subprocess.CompletedProcess(command, 0, "", "")
         return subprocess.run(command, **kwargs)  # type: ignore[call-overload]
 
-    tag = publish(checkout, "detector", paths, notes, run=run, day=DAY)
+    def publish(self) -> str:
+        return publish(self.checkout, "detector", self.paths, self.notes, run=self.run, day=DAY)
+
+
+def test_publishing_releases_the_files_and_opens_the_pull_request_that_moves_the_pins(
+    tmp_path: Path,
+) -> None:
+    """GitHub's commands are recorded, not run."""
+    published = Published(tmp_path)
+    origin, checkout, paths, notes = (
+        published.origin,
+        published.checkout,
+        published.paths,
+        published.notes,
+    )
+
+    tag = published.publish()
 
     assert tag == "detector-model-2026-12-14b"
     branch = "model/detector-model-2026-12-14b"
-    assert github == [
+    assert published.github == [
         [
             "gh",
             "release",
@@ -190,3 +206,16 @@ def test_publishing_releases_the_files_and_opens_the_pull_request_that_moves_the
     assert f"ARG CLASSIFIER_ONNX={pin('classifier', 'classifier.onnx', 'a' * 64)}\n" in dockerfile
     assert git(checkout, "status", "--porcelain") == ""
     assert len(git(checkout, "worktree", "list").splitlines()) == 1
+
+
+def test_with_its_pins_empty_a_model_is_released_and_no_pull_request_is_opened(
+    tmp_path: Path,
+) -> None:
+    empty = "ARG DETECTOR_ONNX=\nARG DETECTOR_JSON=\n"
+    published = Published(tmp_path, {"s/deploy/service.Dockerfile": empty, "t/models.yaml": ""})
+
+    tag = published.publish()
+
+    assert [command[:3] for command in published.github] == [["gh", "release", "create"]]
+    assert "model/" + tag not in git(published.origin, "branch", "--list", "model/*")
+    assert len(git(published.checkout, "worktree", "list").splitlines()) == 1

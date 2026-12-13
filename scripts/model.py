@@ -12,7 +12,7 @@ day's tag exists. The command moves every pin of the model to the new tag, in
 a work tree of `origin/main` apart from this checkout; creates the release with
 the files, never marked as GitHub's latest; pushes the branch
 `model/<tag>`; opens its pull request and sets it to merge when the gate is
-green.
+green. An empty pin is not a pin: with none set, no pull request is opened.
 
 A pin is a file's download URL in its model tag with `#sha256=` and the file's
 sha256. A pin is found by its file name, in every tracked file except Markdown
@@ -142,8 +142,7 @@ def publish(
         work = Path(temporary) / "work"
         git(root, "worktree", "add", "-q", "--detach", str(work), "origin/main")
         try:
-            if not move_pins(work, model, tag, sha256):
-                raise SystemExit(f"origin/main holds no pin of the {model} model")
+            moved = move_pins(work, model, tag, sha256)
             gh = ["--repo", REPOSITORY]
             run(
                 [
@@ -161,6 +160,9 @@ def publish(
                 ],
                 check=True,
             )
+            if not moved:
+                print(f"origin/main sets no pin of the {model} model: no pull request")
+                return tag
             git(work, "commit", "-qam", f"{model}: pins move to {tag}")
             git(work, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
             run(
