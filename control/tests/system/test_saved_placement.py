@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from rails49_testing.broker import Broker, until
 
-from tests.apps import Process, Store
+from tests.apps import WINDOW_S, Process, Store
 from tests.harness import ASSETS, catalogued
 from tests.system.test_reload import (
     ALLOCATION,
@@ -70,14 +70,17 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 class StartedApps:
-    """The three apps, each started with the same saved directory."""
+    """The three apps, each started with the same saved directory and the
+    test's retained window, `WINDOW_S`."""
 
     def __init__(self, broker: Broker, store: Store, tmp_path: Path) -> None:
         saved = tmp_path / "saved"
         saved.mkdir()
         self.broker = broker
         self.apps: dict[str, Process] = {
-            name: named(name).process(broker, store, tmp_path, saved)
+            name: named(name).process(
+                broker, store, tmp_path, saved, retained_s=WINDOW_S
+            )
             for name in TAKE_SAVED
         }
 
