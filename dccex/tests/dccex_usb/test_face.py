@@ -1961,18 +1961,20 @@ def test_a_page_that_stops_reading_is_cut_off_on_the_mirror_s_own_rule() -> None
         await mirror.start()
         await streamed.start()
         try:
-            page = await Browser.opened(streamed.port, deaf=True)
+            page = await asyncio.wait_for(
+                Browser.opened(streamed.port, deaf=True), TIMEOUT_S
+            )
             await log.wait_for("serial open")
-            await wedge(cable)
+            await wedge(cable, until=lambda: bool(log.said("client disconnected")))
 
             assert "too far behind" in await log.wait_for("client disconnected")
             page.close()
         finally:
-            await streamed.close()
-            await mirror.close()
+            await asyncio.wait_for(streamed.close(), TIMEOUT_S)
+            await asyncio.wait_for(mirror.close(), SHUTDOWN_S)
             cable.close()
 
-    asyncio.run(asyncio.wait_for(scenario(), TIMEOUT_S))
+    asyncio.run(scenario())
 
 
 def test_an_outage_disconnects_a_page_alongside_the_clients_on_2560(

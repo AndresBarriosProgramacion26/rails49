@@ -15,7 +15,7 @@ import asyncio
 import os
 import socket
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -272,24 +272,37 @@ async def released(held: int, timeout: float = TIMEOUT_S) -> int:
     return open_fds()
 
 
-async def wedge(pty: Pty, count: int = WEDGED_BYTES) -> None:
+async def wedge(
+    pty: Pty, count: int = WEDGED_BYTES, until: Callable[[], bool] = lambda: False
+) -> None:
     """Say `count` bytes at a client that is taking none of them, and stop.
 
     What the app is left holding afterwards is the bytes it could not hand
     over, and the device is quiet again, so what happens next is the path
     under test rather than more traffic. Nothing reads what is said here, so
     it is bulk and not messages.
+
+    It stops early once `until()` is true, so a test that waits for what the
+    traffic causes says only as much as that takes. The bound is in bytes,
+    not seconds, so a loaded machine is slower and not red. A device nobody
+    reads for `TIMEOUT_S` is red.
     """
     bulk = b"." * READ_SIZE
     said = 0
-    while said < count:
+    while said < count and not until():
         rest = memoryview(bulk)
+        moved = time.monotonic()
         while rest:
             try:
                 written = os.write(pty.master, rest)
             except BlockingIOError:
+                if time.monotonic() - moved > TIMEOUT_S:
+                    raise AssertionError(
+                        f"nothing read off the device for {TIMEOUT_S} s"
+                    ) from None
                 await asyncio.sleep(0)
                 continue
+            moved = time.monotonic()
             said += written
             rest = rest[written:]
 
