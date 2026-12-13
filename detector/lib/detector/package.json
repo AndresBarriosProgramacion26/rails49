@@ -1,6 +1,6 @@
 {
   "name": "@rails49/detector",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "The rails49 occupancy detector: car geometry and tile layout for its training data",
   "license": "AGPL-3.0-only",
   "repository": {
