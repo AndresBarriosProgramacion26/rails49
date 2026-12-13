@@ -201,8 +201,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "paho-mqtt", specifier = ">=2.1" },
     { name = "pillow", specifier = ">=12.0" },
-    { name = "rails49-classifier", specifier = "==0.3.0" },
-    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", specifier = "==0.3.0" },
+    { name = "rails49-classifier", editable = "../classifier" },
+    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", editable = "../classifier" },
     { name = "rails49-r49", specifier = "==0.6.0" },
 ]
 provides-extras = ["openvino"]
@@ -212,7 +212,7 @@ dev = [
     { name = "black", specifier = ">=25.1" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.3" },
-    { name = "rails49-classifier", extras = ["openvino"], specifier = "==0.3.0" },
+    { name = "rails49-classifier", extras = ["openvino"], editable = "../classifier" },
     { name = "rails49-testing", git = "https://github.com/rails49/testing?branch=main" },
     { name = "ruff", specifier = ">=0.11" },
 ]
@@ -615,18 +615,38 @@ wheels = [
 [[package]]
 name = "rails49-classifier"
 version = "0.3.0"
-source = { registry = "https://pypi.org/simple" }
+source = { editable = "../classifier" }
 dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/70/6dbe164ad3526a666727a2745d600efbd87ae03c38242b15cd6cc23d7555/rails49_classifier-0.3.0-py3-none-any.whl", hash = "sha256:6111a3b8c5e0df13b1e9be3cebd6a52aa8b1ed814ed18cde570733382de6e0ec", size = 35060, upload-time = "2026-12-13T06:30:37.109Z" },
 ]
 
 [package.optional-dependencies]
 openvino = [
     { name = "openvino" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.3" },
+    { name = "onnx", marker = "extra == 'train'", specifier = ">=1.23.2" },
+    { name = "onnxruntime", specifier = ">=1.31.1" },
+    { name = "onnxscript", marker = "extra == 'train'", specifier = ">=0.7.2" },
+    { name = "openvino", marker = "extra == 'openvino'", specifier = ">=2026.4" },
+    { name = "pillow", marker = "extra == 'train'", specifier = ">=12.0" },
+    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.6.0" },
+    { name = "torch", marker = "extra == 'train'", specifier = ">=2.15.0" },
+    { name = "torchvision", marker = "extra == 'train'", specifier = ">=0.29.2" },
+]
+provides-extras = ["openvino", "train"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black", specifier = ">=25.1" },
+    { name = "pyright", specifier = ">=1.1.400" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "rails49-classifier", extras = ["openvino", "train"] },
+    { name = "ruff", specifier = ">=0.11" },
 ]
 
 [[package]]
