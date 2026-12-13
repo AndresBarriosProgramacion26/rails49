@@ -33,12 +33,10 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   job builds the image.
   `uv run scripts/gate.py --folder <folder>` runs one folder's.
 - A folder gate that passed is not run again on the same files: the root gate
-  and `--folder` print "passed before, not run". The record of passes is in
-  the git common directory and every worktree shares it. Its hash covers the
-  files of the folder and of the folders it takes, tracked or untracked and
-  not ignored, and the root files that select the folder. It does not cover
-  installed packages: after changing those, run with `--rerun`. The root tests
-  run every time.
+  and `--folder` print "passed before, not run". Every worktree shares the
+  record of passes. Its hash covers files, not installed packages: after
+  changing those, run with `--rerun`. The files it covers are in
+  [`scripts/gate.py`](scripts/gate.py)'s docstring.
 - CI runs the same command and keeps no record. Its one required check is
   `gate`.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
