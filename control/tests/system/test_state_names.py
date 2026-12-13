@@ -82,6 +82,5 @@ def test_the_browsers_written_topics_are_the_inventorys_browser_rows() -> None:
     has its constant in `trace.ts` (#1314)."""
     source = (ROOT / TRACE_TS).read_text()
     assert set(WRITTEN.findall(source)) == INBOUND, (
-        f"{TRACE_TS} and bus.inventory disagree about the topics a browser"
-        " writes"
+        f"{TRACE_TS} and bus.inventory disagree about the topics a browser" " writes"
     )
