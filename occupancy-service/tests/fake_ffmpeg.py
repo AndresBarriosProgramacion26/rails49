@@ -1,9 +1,13 @@
 """A stand-in for the ``ffmpeg`` executable. A test scripts what each start of it does."""
 
+import atexit
 import io
 import json
+import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +18,7 @@ WIDTH, HEIGHT = 64, 48
 _SCRIPT = """#!{python}
 import json, os, sys, time
 
-here = {here!r}
+here = os.path.dirname(sys.argv[0])
 if "-list_formats" in sys.argv:
     with open(os.path.join(here, "formats.txt")) as formats:
         sys.stderr.write(formats.read())
@@ -120,10 +124,20 @@ def install(
     run with ``-list_formats`` prints ``listed`` and is not a start."""
     (directory / "runs.json").write_text(json.dumps(runs))
     (directory / "formats.txt").write_text(listed)
-    script = directory / "ffmpeg"
-    script.write_text(_SCRIPT.format(python=sys.executable, here=str(directory)))
-    script.chmod(0o755)
+    (directory / "ffmpeg").symlink_to(_script())
     return FakeFfmpeg(directory)
+
+
+@cache
+def _script() -> Path:
+    """The fake's script, written once for each process. Each fake is a link to it: macOS checks
+    a new executable the first time it runs, which takes about 0.3 s."""
+    directory = Path(tempfile.mkdtemp(prefix="fake-ffmpeg-"))
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    script = directory / "ffmpeg"
+    script.write_text(_SCRIPT.format(python=sys.executable))
+    script.chmod(0o755)
+    return script
 
 
 def install_file_input(directory: Path, ffmpeg: str, source: Path) -> FakeFfmpeg:
