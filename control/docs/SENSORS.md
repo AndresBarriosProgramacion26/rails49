@@ -21,7 +21,7 @@ mosquitto_pub -h box -p 1883 -t tc49/layout/sensor \
 ```
 
 `occupancy` is `occupied`, `clear` or `unknown`. A script sends reports like
-this one as often as BUS.md asks, changed or not.
+this one as often as [BUS.md](../../bus/docs/BUS.md) asks, changed or not.
 
 ## Naming
 
@@ -55,7 +55,7 @@ script reports get no sensor in the archive.
 
 ## Which detectors fit
 
-BUS.md asks three things of a script. It reports each change as soon as it
+[BUS.md](../../bus/docs/BUS.md) asks three things of a script. It reports each change as soon as it
 sees it, with no filter in time: it holds no level and waits out no flicker.
 From the moment a train's head reaches the point a sensor watches until its
 tail has left it, no `clear` lasts as long as the clear hold. It sends

@@ -54,7 +54,7 @@ those contracts; `bus.bus` and `bus.mqtt`, in the [`bus`](../../bus/) folder,
 are the bus's Python binding, and `lib/documents.py` the store's. A TypeScript UI gets a sibling language
 binding of the same spec
 ([ADR-0014](adr/0014-python-apps-typescript-ui.md)), so nothing an app depends
-on is defined only in Python. `BUS.md` says what such a binding implements and
+on is defined only in Python. [`BUS.md`](../../bus/docs/BUS.md) says what such a binding implements and
 what it does not. `lib/payload.py` is not part of the binding: it is this
 repository's own defensive reading, organised by which app reads which frame,
 so none of it carries over to another language.

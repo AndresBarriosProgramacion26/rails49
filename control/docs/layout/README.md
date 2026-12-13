@@ -160,7 +160,7 @@ something off the box can cut track power when the box goes silent. Standing
 and reloading are outside the loop and say nothing. The simulator says it in
 `layout`'s place, for the page, which names an app it has not heard for 3 s
 ([#716](https://github.com/rails49/control/issues/716),
-[#1113](https://github.com/rails49/control/issues/1113), BUS.md).
+[#1113](https://github.com/rails49/control/issues/1113), [BUS.md](../../../bus/docs/BUS.md)).
 
 **Whose levels those are, on a physical railroad, is a person's.** No camera
 publishes `tc49/layout/sensor` yet, so somebody types them a line at a time and

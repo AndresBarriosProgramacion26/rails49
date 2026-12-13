@@ -164,7 +164,7 @@ in** ([#1357](https://github.com/rails49/control/issues/1357),
 [#1392](https://github.com/rails49/control/issues/1392),
 [#1676](https://github.com/rails49/control/issues/1676)). The timetable's
 `trains` name the block each train stood in and its facing when the timetable
-was made (`tc49/schedule/state/timetable`, BUS.md). While the row has `stop`,
+was made (`tc49/schedule/state/timetable`, [BUS.md](../../../bus/docs/BUS.md)). While the row has `stop`,
 `stop.trains` names them in their place, where each train stood when the
 timetable was stopped. The cell reads:
 
@@ -181,7 +181,7 @@ has `stop`, one `stop.trains` does not name. The train's block is the one
 drawn while the timetable's phase is `starting` or `stopped`, and not while it
 runs. With no timetable loaded there is no Start column.
 In `starting` the scheduler sends a train to its start block where it can
-(BUS.md), so a red cell that stays is one a person acts on: place the train or
+([BUS.md](../../../bus/docs/BUS.md)), so a red cell that stays is one a person acts on: place the train or
 give it a request. A red cell for a train on the layout also holds up the
 start: the timetable starts by itself only once no such cell is left and power
 is on. While `stopped` the scheduler sends no train and nothing starts by
@@ -260,7 +260,7 @@ Each row has a **cancel**, which publishes `tc49/dispatch/cancel_wanted`
 (`{id}`) naming that request, the requests chained after it ending with it.
 On a row underway the dispatcher may hold the cancel: the train runs on into
 the block its move enters and stops there, and only then does the request go
-(BUS.md, `withdraw_wanted`). While the picture carries `cancelling` on the
+([BUS.md](../../../bus/docs/BUS.md), `withdraw_wanted`). While the picture carries `cancelling` on the
 request, the row reads "cancelling — stops in B7, or place the train" in
 place of *underway*, the block being that value (a roster row dropped on the
 train's own block ends the request at once, #1440), and its cancel is
@@ -273,7 +273,7 @@ While the railroad runs without sensors (`without_sensors` on
 `tc49/layout/state/settings`), an **underway** row has an **arrived** button
 before its cancel, for the person to say the train is in its destination
 block. It publishes `tc49/dispatch/arrival_wanted` (`{id}`) naming that
-request, and the dispatcher ends the run there (BUS.md). A waiting row has
+request, and the dispatcher ends the run there ([BUS.md](../../../bus/docs/BUS.md)). A waiting row has
 none, and while the railroad runs by its sensors no row has one
 ([#1323](https://github.com/rails49/control/issues/1323)).
 
@@ -293,7 +293,7 @@ was let go.
 ([#1345](https://github.com/rails49/control/issues/1345),
 [#1356](https://github.com/rails49/control/issues/1356)). The scheduler says
 which timetable is loaded, and what became of each entry, on
-`tc49/schedule/state/timetable` (BUS.md). The panel model keeps that row as it
+`tc49/schedule/state/timetable` ([BUS.md](../../../bus/docs/BUS.md)). The panel model keeps that row as it
 keeps facing. The heading is "Timetable" and the timetable's name. The rows,
 top to bottom ([#1669](https://github.com/rails49/control/issues/1669)):
 
@@ -364,7 +364,7 @@ component of its own.
   does not pick the row up.
 
 **A changed field publishes `tc49/schedule/entry_wanted`** (`{was, now}`,
-BUS.md) when the field is left or Enter is pressed. `was` is the entry as the
+[BUS.md](../../../bus/docs/BUS.md)) when the field is left or Enter is pressed. `was` is the entry as the
 state row lists it, with the document's fields only. `now` is the same entry
 with the one field changed.
 
@@ -432,7 +432,7 @@ there with no timetable loaded too, since New and Load are how one comes to be
 loaded. The page changes nothing by itself: each control publishes a gesture
 or asks the store, and what is drawn afterwards is what
 `tc49/schedule/state/timetable` then says. The scheduler answers a gesture it
-drops with nothing (BUS.md), so the page checks what it can before it
+drops with nothing ([BUS.md](../../../bus/docs/BUS.md)), so the page checks what it can before it
 publishes.
 
 The menu opens under its button and has six rows, each opening a dialog:
@@ -920,7 +920,7 @@ another, no other train's lock on it, and on no other train's
 remaining route, read from `tc49/dispatch/state/allocation` — the
 dispatcher's own rule, `DispatchState.free()`
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
-BUS.md `placement_wanted`). The dragged train's own request and locks do not
+[BUS.md](../../../bus/docs/BUS.md) `placement_wanted`). The dragged train's own request and locks do not
 count, because the dispatcher cancels that request before it asks. A row let
 go over a block that is not free writes nothing, since the dispatcher would
 drop it; this is a second pre-judgement beside the right-click's. With power
@@ -1212,7 +1212,7 @@ reason `RETRY_MS` is read off its module. It is said on `close` as well as on
 the connection opened once.
 
 **Behind the broker, each app is named when it goes quiet.** Every app says
-once a second that it is up (BUS.md, `alive_confirmed`), and every gesture sent
+once a second that it is up ([BUS.md](../../../bus/docs/BUS.md), `alive_confirmed`), and every gesture sent
 to one that is down is lost, the broker keeping no event. While the loaded
 railroad is built the page expects all three, `layout` (or the simulator in
 its place), the scheduler and the dispatcher, and names in the same slot
@@ -1293,7 +1293,7 @@ holding the truth the whole time
 **The page keeps the later of two state values.** Every state payload carries
 a stamp, `at`, and the model applies the one with the later stamp whichever
 order the two arrive in — equal replaces, an earlier one is ignored, and a
-value carrying no stamp is taken and starts the ordering again (BUS.md,
+value carrying no stamp is taken and starts the ordering again ([BUS.md](../../../bus/docs/BUS.md),
 the bus; [#240](https://github.com/rails49/control/issues/240)). A page is a
 consumer of state topics like any other, and a pair the wire handed over
 backwards would leave a person looking at aspects the railroad has moved on
@@ -1304,7 +1304,7 @@ when the model starts over.
 **A run outlives any one app's process.** The broker holds the retained rows
 and each app adopts its own coming up, so a restarted app opens on the
 placement and facing the last one left rather than on an empty layout
-(BUS.md, the bus;
+([BUS.md](../../../bus/docs/BUS.md), the bus;
 [ADR-0059](../adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 3). The page reads nothing new for it: placement arrives on
 `state/allocation` and facing on `state/facing` exactly as they do on a

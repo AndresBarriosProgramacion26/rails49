@@ -10,7 +10,7 @@ its commands ride the bus like everything else — the gestures
 `tc49/layout/take_wanted`, `tc49/layout/throttle_wanted` and
 `tc49/layout/throttle_alive`, which are rows of the inventory marked
 browser-writable and are answered by `layout`
-([ADR-0035](../adr/0035-a-topic-has-one-writing-role.md), BUS.md). They are
+([ADR-0035](../adr/0035-a-topic-has-one-writing-role.md), [BUS.md](../../../bus/docs/BUS.md)). They are
 gestures because there are any number of throttles, two tabs being two of
 them, while the device row a throttle's speed ends at has one writer,
 `layout` ([#263](https://github.com/rails49/control/issues/263)).
@@ -200,7 +200,7 @@ and it releases the trains of a throttle it has not heard for 5 s by default,
 set per installation ([DEPLOY.md](../DEPLOY.md#a-silent-throttle)), so a phone
 gone to sleep does not leave a train running
 ([ADR-0079](../adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-BUS.md). Reloading the page mints new ids, and the trains the old ones held
+[BUS.md](../../../bus/docs/BUS.md)). Reloading the page mints new ids, and the trains the old ones held
 are released once their silence runs out.
 
 **What `layout` does with them** (docs/layout/README.md, *Who drives*). The
@@ -398,7 +398,7 @@ is heard or where its payload cannot be read. A button that is on has
 function, on}` naming the panel's throttle id and the function's name. The
 button changes only when `state/functions` does. `layout` writes the device
 row, `tc49/layout/state/wanted/function/<addr>/<number>`, of the first car in
-the train's order that has an address and declares the name (BUS.md, *Device
+the train's order that has an address and declares the name ([BUS.md](../../../bus/docs/BUS.md), *Device
 vocabulary*). What a press asks for is the function's mode, as
 `GET /rosters/<railroad>/trains` gives it, and a function it gives no mode
 for is latching ([#981](https://github.com/rails49/control/issues/981)):
@@ -416,7 +416,7 @@ for is latching ([#981](https://github.com/rails49/control/issues/981)):
   reaches it then. Each hold sends one off, however many of its ends arrive,
   and sends it over dead rails too and whatever the panel holds by then:
   `layout` takes it at any power and drops it where this throttle no longer
-  holds the train (BUS.md, `function_wanted`). A horn held as the band's stop
+  holds the train ([BUS.md](../../../bus/docs/BUS.md), `function_wanted`). A horn held as the band's stop
   is pressed is let go of, and does not sound again when power comes back
   ([#994](https://github.com/rails49/control/issues/994)). Only the start of
   a hold is refused where a press is.
