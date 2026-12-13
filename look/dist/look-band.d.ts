@@ -19,7 +19,7 @@ import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
 export declare class LookBand extends LitElement {
     /** The UI name, drawn after the mark. None on a page that is not a UI. */
     ui: string;
-    /** The address of the UI's docs, where Help links. Without it, the UI's repository. */
+    /** The address of the UI's docs, where Help links. Without it, the UI's folder in the repository. */
     help: string;
     private readonly resize;
     static styles: import("lit").CSSResult[];

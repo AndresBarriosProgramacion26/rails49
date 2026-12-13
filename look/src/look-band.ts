@@ -39,7 +39,7 @@ export class LookBand extends LitElement {
   /** The UI name, drawn after the mark. None on a page that is not a UI. */
   @property() ui = '';
 
-  /** The address of the UI's docs, where Help links. Without it, the UI's repository. */
+  /** The address of the UI's docs, where Help links. Without it, the UI's folder in the repository. */
   @property() help = '';
 
   private readonly resize = new ResizeObserver(() => this.fit());
@@ -213,7 +213,9 @@ export class LookBand extends LitElement {
 
   override render() {
     const up = markLink(this.ui, location);
-    const help = this.help || (this.ui ? `https://github.com/rails49/${this.ui}` : 'https://github.com/rails49');
+    const help =
+      this.help ||
+      (this.ui ? `https://github.com/rails49/rails49/tree/main/${this.ui}` : 'https://github.com/rails49/rails49');
     return html`
       <nav @slotchange=${() => this.requestUpdate()}>
         <div class="lead">

@@ -3536,7 +3536,7 @@ let de = class extends E {
     e() || t.classList.add("cut");
   }
   render() {
-    const t = hi(this.ui, location), e = this.help || (this.ui ? `https://github.com/rails49/${this.ui}` : "https://github.com/rails49");
+    const t = hi(this.ui, location), e = this.help || (this.ui ? `https://github.com/rails49/rails49/tree/main/${this.ui}` : "https://github.com/rails49/rails49");
     return x`
       <nav @slotchange=${() => this.requestUpdate()}>
         <div class="lead">
