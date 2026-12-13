@@ -75,9 +75,11 @@ jobs:
     env:
       IMAGE: ghcr.io/rails49/installation-${{ matrix.image }}
     steps:
+      # The one repository: the page takes look from the folder beside
+      # installation.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/installation
+          repository: rails49/control
           ref: ${{ inputs.commit }}
       - uses: docker/login-action@v4
         with:
@@ -88,8 +90,9 @@ jobs:
       - id: build
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ${{ matrix.image }}/Dockerfile
+          context: installation
+          file: installation/${{ matrix.image }}/Dockerfile
+          build-contexts: look=look
           build-args: INSTALLATION_COMMIT=${{ inputs.commit }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # Layers that did not change since the last build are taken from GHCR,

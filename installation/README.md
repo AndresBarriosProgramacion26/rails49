@@ -131,8 +131,9 @@ the UIs the list always has two more items: the
 [Lucide](https://lucide.dev)'s, under its ISC licence
 ([`page/icons/LICENSE`](page/icons/LICENSE)), inlined so they take the page's
 colours. The band is
-[look](https://github.com/rails49/look)'s, from a copy in
-[`look/`](look/README.md).
+[look](https://github.com/rails49/look)'s: the image takes look's stylesheet
+and bundle from look's committed build, [`look/dist/`](../look/dist/), when it
+is built.
 
 ## Turning the box off
 

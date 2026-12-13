@@ -214,11 +214,11 @@ describe("the band", () => {
     expect(band?.[1]).toBe(`<look-about name="${DOMAIN}"></look-about>`);
   });
 
-  it("is look's, loaded from the copy this repository commits", () => {
+  it("is look's, loaded from the bundle the image takes from look's build", () => {
     expect(page).toContain(
       '<script type="module" src="/look/look.bundle.js"></script>',
     );
-    expect(existsSync(new URL("look/look.bundle.js", root))).toBe(true);
+    expect(existsSync(new URL("../look/dist/look.bundle.js", root))).toBe(true);
   });
 
   /** look's stylesheet linked in the head ahead of the bundle, so a phone
@@ -229,7 +229,7 @@ describe("the band", () => {
     const link = head.indexOf('<link rel="stylesheet" href="/look/look.css">');
     expect(link).toBeGreaterThanOrEqual(0);
     expect(link).toBeLessThan(head.indexOf('<script type="module" src="/look/look.bundle.js">'));
-    expect(existsSync(new URL("look/look.css", root))).toBe(true);
+    expect(existsSync(new URL("../look/dist/look.css", root))).toBe(true);
   });
 });
 

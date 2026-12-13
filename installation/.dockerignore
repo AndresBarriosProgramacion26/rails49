@@ -2,7 +2,6 @@
 # are read all the same; they are only kept out of the images.
 *
 !page
-!look
 !box
 !status-page
 status-page/node_modules

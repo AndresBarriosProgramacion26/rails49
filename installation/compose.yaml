@@ -134,8 +134,8 @@ services:
 
   # The page at the apex: one link per label in the declaration, rendered once
   # when this container starts and a static file from then on. Stock nginx with
-  # `page/` and `look/` copied in (`page/Dockerfile`); `look/` is served as it
-  # is, at `/look/`.
+  # `page/` and look's stylesheet and bundle copied in (`page/Dockerfile`);
+  # those two are served as they are, at `/look/`.
   #
   # Named by the commit it was built from, and the name never moves. `dev` is
   # what a clone that has not been told a commit builds under; `deploy.sh`
@@ -145,6 +145,9 @@ services:
     build:
       context: .
       dockerfile: page/Dockerfile
+      # look, the folder beside this one, whose built `dist/` the page serves.
+      additional_contexts:
+        look: ../look
       # The same commit to the image's revision label, empty when none is named.
       args:
         INSTALLATION_COMMIT: ${INSTALLATION_COMMIT:-}
@@ -183,7 +186,7 @@ services:
   # going back or applying the setup of stacks and devices (#69), which
   # `rails49-update` does outside this project from the target release's
   # image of this service (ADR-0006). Stock node with
-  # `box/`, `look/` and the Docker CLI in it (`box/Dockerfile`), named by its
+  # `box/`, the status page and the Docker CLI in it (`box/Dockerfile`), named by its
   # commit as the page is.
   #
   # Privileged and in the box's PID namespace, because turning off is

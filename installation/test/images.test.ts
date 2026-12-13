@@ -42,7 +42,10 @@ describe("the images workflow", () => {
     const build = workflow.jobs.build.steps.find(
       (step: Node) => step.uses?.startsWith("docker/build-push-action@"),
     );
-    expect(build.with.file).toBe("${{ matrix.image }}/Dockerfile");
+    // From a checkout of the one repository, with look beside installation.
+    expect(build.with.context).toBe("installation");
+    expect(build.with.file).toBe("installation/${{ matrix.image }}/Dockerfile");
+    expect(build.with["build-contexts"]).toBe("look=look");
     expect(build.with["build-args"]).toBe("INSTALLATION_COMMIT=${{ inputs.commit }}");
   });
 

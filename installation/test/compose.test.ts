@@ -414,7 +414,9 @@ describe("the page", () => {
     const dockerfile = readFileSync(new URL("page/Dockerfile", root), "utf8");
     expect(dockerfile).toMatch(/^FROM nginx:alpine@sha256:[0-9a-f]{64}$/m);
     expect(dockerfile).toMatch(/^COPY page\/ \/page\/$/m);
-    expect(dockerfile).toMatch(/^COPY look\/ \/usr\/share\/nginx\/html\/look\/$/m);
+    expect(dockerfile).toMatch(
+      /^COPY --from=look dist\/look\.css dist\/look\.bundle\.js \/usr\/share\/nginx\/html\/look\/$/m,
+    );
     const script = readFileSync(new URL("page/render.sh", root), "utf8");
     expect(script).toContain("${HOSTNAME_FILE:-/host/hostname}");
   });
@@ -560,13 +562,17 @@ describe("the images this repository builds", () => {
   });
 
   it("are built here from a Dockerfile of each one's own", () => {
-    for (const name of ["page", "box"]) {
-      expect(installation.services[name].build, name).toEqual({
-        context: ".",
-        dockerfile: `${name}/Dockerfile`,
-        args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
-      });
-    }
+    expect(installation.services.page.build).toEqual({
+      context: ".",
+      dockerfile: "page/Dockerfile",
+      additional_contexts: { look: "../look" },
+      args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
+    });
+    expect(installation.services.box.build).toEqual({
+      context: ".",
+      dockerfile: "box/Dockerfile",
+      args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
+    });
   });
 
   it("carry the commit they were built from as their revision", () => {
