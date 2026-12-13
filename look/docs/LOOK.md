@@ -4,7 +4,7 @@ What every rails49 UI's chrome means, and who draws it
 ([ADR-0016](https://github.com/rails49/.github/blob/main/docs/adr/0016-the-chrome-comes-from-look.md)).
 This page says what each token means; the values are in
 [`src/tokens.ts`](../src/tokens.ts), and neither restates the other. A change
-to either ships in a release of this package.
+to either reaches every UI at its next install or build.
 
 ## Who is bound
 

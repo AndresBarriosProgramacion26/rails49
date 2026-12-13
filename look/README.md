@@ -9,9 +9,12 @@ repository's `wayfinder:map` issue.
 
 ## A built UI
 
+A UI in a folder beside this one takes look as a pnpm `file:` dependency on
+this folder (the path below is from a UI at `<folder>/ui`).
+
 ```json
 "dependencies": {
-  "@rails49/look": "github:rails49/look#v0.8.0",
+  "@rails49/look": "file:../../look",
   "@shoelace-style/shoelace": "^2.20.1",
   "lit": "^3.2.1"
 }
@@ -79,11 +82,13 @@ shadow root, so it keeps passing when look changes what it draws.
 
 ```html
 <head>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rails49/look@v0.11.0/dist/look.css">
-  <script type="module" src="https://cdn.jsdelivr.net/gh/rails49/look@v0.11.0/dist/look.bundle.js"></script>
+  <link rel="stylesheet" href="/look/look.css">
+  <script type="module" src="/look/look.bundle.js"></script>
 </head>
 ```
 
+The page serves `dist/look.css` and `dist/look.bundle.js` at those paths,
+copied from this folder when it is built or deployed.
 `dist/look.bundle.js` holds Lit, the Shoelace components the chrome uses,
 `sl-switch` for a page's settings, `look.css` and the chrome's glyphs. A page that loads it loads no other copy of
 the elements.
@@ -100,7 +105,7 @@ unstyled paint.
 
 ```sh
 look-check src index.html                                   # a built UI
-pnpm --package=github:rails49/look#v0.8.0 dlx look-check page  # a static page
+node ../look/dist/look-check.js page                         # a static page
 ```
 
 It fails on a selector naming a `look-` element, on setting a package token or
@@ -115,9 +120,6 @@ pnpm check && pnpm test && pnpm build   # commit dist/ with the source
 pnpm dev                                # index.html, the chrome in a browser
 ```
 
-A release is a `v*` tag, pushed after looking at the chrome with `pnpm dev`.
-`.github/workflows/release.yml` then opens a bump pull request in each consumer
-that takes look, and waits for each to merge itself on a green gate.
-`release.yml` opens the bump pull requests as the `rails49-look` GitHub App;
-its client ID is the Actions variable `LOOK_APP_CLIENT_ID` and its private key
-the Actions secret `LOOK_APP_KEY`.
+A consumer reads the committed `dist/`, never `src/`. A change reaches a UI at
+its next `pnpm install`, which every consumer's gate runs, and a static page
+when it is next built or deployed. Look makes no tags.
