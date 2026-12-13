@@ -131,37 +131,35 @@ def named(app: str) -> App:
     return next(one for one in APPS if one.name == app)
 
 
-def started(
-    app: str, broker: Broker, store: Store, tmp_path: Path, naming: bool = True
-) -> Process:
+def started(app: str, broker: Broker, store: Store, tmp_path: Path) -> Process:
     """The app up on the railroad that is about to leave.
 
     Started on none, as a compose service starts it — nothing on a command
     line names a railroad, and this store records none (ADR-0072, decision
-    5) — and named `WAS` the way a running system names one: the gesture to
-    a binding, once it says it stands, and the row to a follower. `naming`
-    is off for a follower started beside a binding, which is handed the row
-    that binding wrote and must not have it overwritten by a hand."""
-    one = named(app)
-    running = one.process(broker, store, tmp_path)
+    5) — and named `WAS` the way a running system names one (`names`)."""
+    running = named(app).process(broker, store, tmp_path)
     running.start()
     try:
-        if not naming:
-            up_on(running, WAS)
-            return running
         writing = hand(broker)
-        if one.answers:
-            assert until(
-                lambda: "standing" in running.said(), UP_S
-            ), f"it never stood:\n{running.said()}"
-        topic, payload = one.naming(WAS)
-        writing.publish(topic, payload)
+        names(writing, app, running)
         up_on(running, WAS)
         writing.close()
     except AssertionError:
         running.stop()
         raise
     return running
+
+
+def names(writing: MqttBus, app: str, running: Process) -> None:
+    """`WAS` named to an app started on none: the gesture to a binding, once
+    it says it stands, and the row to a follower."""
+    one = named(app)
+    if one.answers:
+        assert until(
+            lambda: "standing" in running.said(), UP_S
+        ), f"it never stood:\n{running.said()}"
+    topic, payload = one.naming(WAS)
+    writing.publish(topic, payload)
 
 
 def hand(broker: Broker) -> MqttBus:
@@ -243,14 +241,25 @@ def up_on(running: Process, railroad: str) -> None:
     ), f"it never came up on '{railroad}':\n{running.said()}"
 
 
+WITNESSED = "tc49/test/witnessed"
+"""An event the witness below publishes to itself once it has subscribed. No
+app reads it, and being an event the broker keeps none of it."""
+
+
 def picture(broker: Broker) -> dict[str, Payload]:
     """Everything the broker holds, as a client that connects now is handed
     it: the whole retained state of the railroad, which is what a page opened
-    after the reload reads (ADR-0032)."""
+    after the reload reads (ADR-0032).
+
+    The broker sends the retained values as it acknowledges the
+    subscription, and handles one client's packets in order, so the event
+    published after the acknowledgement comes back behind the last of them."""
     late = MqttBus(port=broker.port)
     assert late.wait_connected(), "the witness never reached the broker"
-    late.subscribe("tc49/#", lambda topic, payload: None)
-    settle(late)
+    heard: list[str] = []
+    late.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
+    late.publish(WITNESSED, {})
+    assert drained(late, lambda: WITNESSED in heard), "the witness never heard itself"
     held = late.last_values
     late.close()
     return held
@@ -762,7 +771,9 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
             picks(writing, WAS, running)
         else:
             load(writing, WAS)
-            settle(writing, 2.0)
+            assert until(
+                lambda: running.said().count(f"up on '{WAS}'") == 2, UP_S
+            ), running.said()
             load(writing, WAS)
             assert until(
                 lambda: running.said().count(f"up on '{WAS}'") == 3, UP_S
@@ -809,15 +820,27 @@ class Placed:
     """The layout interface, the scheduler and the dispatcher up on `WAS`,
     with the rails dead and `WAS_TRAIN` placed by a person in `yard_w`: what
     a railroad looks like when a restore or a saved edit is about to name it
-    again (ADR-0071)."""
+    again (ADR-0071).
+
+    The three start together, as compose starts them: the two followers
+    stand until the binding is named `WAS` and writes the row."""
 
     def __init__(self, broker: Broker, store: Store, tmp_path: Path) -> None:
         self.broker = broker
-        self.apps: dict[str, Process] = {}
-        self.apps["layout"] = started("layout", broker, store, tmp_path)
-        for app in ("scheduler", "dispatcher"):
-            self.apps[app] = started(app, broker, store, tmp_path, naming=False)
+        self.apps = {
+            app: named(app).process(broker, store, tmp_path)
+            for app in ("layout", "scheduler", "dispatcher")
+        }
+        for running in self.apps.values():
+            running.start()
         self.hand = hand(broker)
+        try:
+            names(self.hand, "layout", self.apps["layout"])
+            for running in self.apps.values():
+                up_on(running, WAS)
+        except AssertionError:
+            self.stop()
+            raise
         dark(self.hand)
         self.hand.publish(
             "tc49/dispatch/placement_wanted", {"train": WAS_TRAIN, "block": "yard_w"}
