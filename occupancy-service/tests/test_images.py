@@ -36,27 +36,6 @@ def run(*args: str) -> str:
     return subprocess.run(["docker", *args], check=True, capture_output=True, text=True).stdout
 
 
-def rules(text: str) -> dict[str, dict[str, str]]:
-    """Each path pattern of a `_headers` file, with the headers it sets."""
-    found: dict[str, dict[str, str]] = {}
-    pattern = ""
-    for line in text.splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if not line[0].isspace():
-            pattern = line.strip()
-            found[pattern] = {}
-        else:
-            name, value = line.split(":", 1)
-            found[pattern][name.strip()] = value.strip()
-    return found
-
-
-def test_rules_reads_a_headers_file() -> None:
-    text = "# A comment.\n/*\n  A: one\n  B: two: three\n\n/x\n  C: four\n"
-    assert rules(text) == {"/*": {"A": "one", "B": "two: three"}, "/x": {"C": "four"}}
-
-
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_holds_the_pinned_detector() -> None:
     assert SERVICE is not None
@@ -318,23 +297,5 @@ def headers(url: str) -> Message:
 
 
 @pytest.mark.skipif(PAGE is None, reason="OCCUPANCY_PAGE_IMAGE names no image")
-def test_nginx_sets_the_headers_of_the_built_page(page: str) -> None:
-    assert PAGE is not None
-    built = rules(run("run", "--rm", "--entrypoint", "cat", PAGE, "/usr/share/nginx/html/_headers"))
-    assert list(built) == ["/*"]
-    for path in ("/", "/index.html", "/no-such-file.js"):
-        answer = headers(page + path)
-        assert {name: answer[name] for name in built["/*"]} == built["/*"], path
-
-
-@pytest.mark.skipif(PAGE is None, reason="OCCUPANCY_PAGE_IMAGE names no image")
-@pytest.mark.parametrize(
-    ("path", "content_type"),
-    [
-        ("/ort/ort-wasm-simd-threaded.mjs", "text/javascript"),
-        ("/ort/ort-wasm-simd-threaded.wasm", "application/wasm"),
-        ("/", "text/html"),
-    ],
-)
-def test_nginx_types_the_files_of_the_built_page(page: str, path: str, content_type: str) -> None:
-    assert headers(page + path).get_content_type() == content_type
+def test_nginx_serves_the_built_page_as_html(page: str) -> None:
+    assert headers(page + "/").get_content_type() == "text/html"

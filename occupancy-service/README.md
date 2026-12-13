@@ -446,7 +446,7 @@ The service runs the `occupancy` and `control` profiles, pauses while control's 
 
 An archive is a folder named `*.r49`, of r49's format version 5.
 
-The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`, and nginx sets the headers its `_headers` names. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
+The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
 
 The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. A bump PR moves it when `rails49-detector` publishes a version. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector runs when the image holds a [detector model](#models). To change its interval or thread count, edit `occupancy.env` and run `docker compose ... up -d` again.
 
