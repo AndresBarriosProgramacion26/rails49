@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
@@ -65,15 +66,20 @@ class Service:
 
 
 @contextmanager
-def serving(folder: Path, name: str, opened: str | None = None) -> Iterator[Service]:
+def serving(
+    folder: Path, name: str, opened: str | None = None, **server_settings: Any
+) -> Iterator[Service]:
     """A service whose archive is ``folder / name``, ``name`` perhaps with ``{railroad}`` in it,
-    started on the archive at ``folder / opened``."""
+    started on the archive at ``folder / opened``, with ``server_settings`` for its server."""
     source = FakeSource()
     railroad: list[str | None] = [None]
     settings = L1Settings(None if opened is None else folder / opened)
     with running(L1Loop(settings, source, FakeScorer({"s1": 0.9}))) as loop:
         server = LiveServer(
-            ServerSettings(port=0), loop, railroad=lambda: railroad[0], archive=str(folder / name)
+            ServerSettings(port=0, **server_settings),
+            loop,
+            railroad=lambda: railroad[0],
+            archive=str(folder / name),
         )
         server.start()
         try:
@@ -353,16 +359,16 @@ def test_a_body_cut_short_creates_nothing(tmp_path: Path, folder: Path) -> None:
 def test_the_checker_with_save_passes_with_no_archive_and_creates_nothing(
     folder: Path, name: str
 ) -> None:
-    with serving(folder, name) as service:
+    with serving(folder, name, after_wait=0.1) as service:
         service.source.show()
-        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=5, save=True) == []
+        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=0.5, save=True) == []
     assert files_in(folder) == set()
 
 
 def test_the_checker_with_save_passes_on_a_created_archive(tmp_path: Path, folder: Path) -> None:
-    with serving(folder, "{railroad}.r49") as service:
+    with serving(folder, "{railroad}.r49", after_wait=0.1) as service:
         service.railroad[0] = "Riverton"
         assert service.create(manifest(tmp_path))[0] == 204
         frame = service.source.show()
         wait_for(lambda: service.loop.latest().frame == frame)
-        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=5, save=True) == []
+        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=0.5, save=True) == []

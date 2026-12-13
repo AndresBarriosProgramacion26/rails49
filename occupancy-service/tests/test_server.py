@@ -1937,11 +1937,13 @@ def test_the_archive_served_is_the_one_the_loop_opened(tmp_path: Path) -> None:
 
 
 def test_the_checker_passes_with_no_archive_with_the_camera_on_and_off(tmp_path: Path) -> None:
-    with live(tmp_path / "nothing-here", {}, railroad=lambda: "Riverton") as service:
-        assert check(service.base, timeout=5) == []  # Before any frame.
+    with live(
+        tmp_path / "nothing-here", {}, railroad=lambda: "Riverton", after_wait=0.1
+    ) as service:
+        assert check(service.base, timeout=0.5) == []  # Before any frame.
 
         wait_until_served(service, service.source.show(jpeg(WIDTH * 2, HEIGHT * 2)))
-        assert check(service.base, timeout=5, save=True) == []
+        assert check(service.base, timeout=0.5, save=True) == []
 
         service.source.state = "lost"
-        assert check(service.base, timeout=5) == []
+        assert check(service.base, timeout=0.5) == []
