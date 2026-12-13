@@ -2,8 +2,9 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""The root gate: run the tests of the root scripts, then the gate of each
-folder a change touches and of each folder that takes one of those.
+"""The root gate: run the tests of the root scripts and the import check,
+then the gate of each folder a change touches and of each folder that takes
+one of those.
 
 Usage, from anywhere in the checkout:
     python3 scripts/gate.py [--base REF]   the root gate, for the difference
@@ -33,9 +34,12 @@ ALLOWED = "allowed-imports.toml"
 EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 ROOT = Path(__file__).resolve().parent.parent
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.M)
-# The tests of the root scripts. The root gate runs them first; CI runs them
-# in its `select` job.
-ROOT_TESTS = "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
+# The tests of the root scripts and the import check. The root gate runs them
+# first; CI runs them in its `select` job.
+ROOT_TESTS = (
+    "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
+    " && python3 scripts/imports.py"
+)
 
 
 def allowed(root: Path) -> dict[str, dict]:
