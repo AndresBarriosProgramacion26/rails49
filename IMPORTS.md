@@ -8,3 +8,4 @@ Each folder below holds the history of a former repository, imported by
 | dccex | rails49/dccex | 4d67ee1acade26c9f5d7dbc267dea71e8efedd12 |
 | installation | rails49/installation | 1a9f6d4077b30d6b4b0460a59cb1a4ad19058948 |
 | look | rails49/look | 5b373b3d2e01ed4d46e0c92e02c4ba48777d8140 |
+| testing | rails49/testing | 094bb173642094934eb83589f908a8b0ac2d5049 |
