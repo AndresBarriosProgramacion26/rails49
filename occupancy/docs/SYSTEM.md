@@ -7,9 +7,9 @@ What the repository does now, across its stages. Each package's `README.md` or
 ## The pipeline
 
 The detector and the classifier are trained in
-[rails49/detector](https://github.com/rails49/detector) and
-[rails49/classifier](https://github.com/rails49/classifier), and run in an
-occupancy service ([rails49/occupancy-service](https://github.com/rails49/occupancy-service)).
+[rails49/detector](../../detector/) and
+[rails49/classifier](../../classifier/), and run in an
+occupancy service ([rails49/occupancy-service](../../occupancy-service/)).
 The page runs no model and measures no drift: it edits archives and shows what
 the service gives.
 

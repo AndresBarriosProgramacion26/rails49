@@ -342,7 +342,7 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   base URL. No service, or a service that is not one, gets `NO_SERVICE_MESSAGE` and nothing
   else. A manifest that will not load gets the failed-load toast.
 * `look-band`'s `ui` is "occupancy"; look draws the mark and the UI name (org
-  [ADR-0019](https://github.com/rails49/.github/blob/main/docs/adr/0019-the-band-starts-with-the-mark-and-the-ui-name.md), [#206]).
+  [ADR-0019](../../docs/adr/0019-the-band-starts-with-the-mark-and-the-ui-name.md), [#206]).
 * `look-about` carries the layout's name and its **scale** as the detail ([#52]), read out of the
   manifest on every render so a scale changed in the settings dialog is the one shown. It is there
   **only once a manifest has been read**: with nothing loaded it would repeat the UI name, and the
@@ -358,7 +358,7 @@ Feedback is a Shoelace `sl-alert` toast (`_notify`), not `alert()`.
 
 ### The band and the rail
 
-`rr-app` declares the chrome on [`@rails49/look`](https://github.com/rails49/look)'s elements, which
+`rr-app` declares the chrome on [`@rails49/look`](../../look/)'s elements, which
 draw it; the app styles none of it, and `look-check` in `bin/test.sh` holds it to that. `look-gear`
 opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 

@@ -153,14 +153,14 @@ stays in `CommandStation-EX` where it belongs.
 
 ## The decisions
 
-- [ADR-0008](https://github.com/rails49/.github/blob/main/docs/adr/0008-the-dcc-ex-ui-and-its-python-share-a-repository-of-their-own.md)
+- [ADR-0008](../docs/adr/0008-the-dcc-ex-ui-and-its-python-share-a-repository-of-their-own.md)
   — why this repository exists and what builds it
-- [ADR-0002](https://github.com/rails49/.github/blob/main/docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)
+- [ADR-0002](../docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)
   — what a UI may talk to, and what a private face is
-- [ADR-0001](https://github.com/rails49/.github/blob/main/docs/adr/0001-a-ui-of-its-own-is-about-something-other-than-the-loaded-railroad.md)
+- [ADR-0001](../docs/adr/0001-a-ui-of-its-own-is-about-something-other-than-the-loaded-railroad.md)
   — why this is a UI of its own and not a view of `control`'s
 - [control
-  ADR-0065](https://github.com/rails49/control/blob/main/docs/adr/0065-the-app-that-owns-the-device-flashes-it.md)
+  ADR-0065](../control/docs/adr/0065-the-app-that-owns-the-device-flashes-it.md)
   and
-  [ADR-0066](https://github.com/rails49/control/blob/main/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)
+  [ADR-0066](../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)
   — flashing, and what the link means

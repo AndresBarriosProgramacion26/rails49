@@ -1,7 +1,7 @@
 # Where this package came from
 
 `src/dccex_usb` is a copy. It was written in
-[`rails49/control`](https://github.com/rails49/control) and moved here by
+[`rails49/control`](../../control/) and moved here by
 rails49/dccex#11, under #10, because the app is about a command station and
 nothing in `control` is.
 
@@ -14,7 +14,7 @@ the bus coming out and, since `control`'s copy was deleted, the fixes listed
 under *What has been fixed here* below. What to run to see it:
 
 ```
-git clone https://github.com/rails49/control /tmp/control
+git clone https://github.com/rails49/rails49 /tmp/control
 git -C /tmp/control checkout deee7b6f54d0215f4e02c128e60f50322fd0978c
 diff -u /tmp/control/src/tc49/dccex_usb/station.py src/dccex_usb/station.py
 ```

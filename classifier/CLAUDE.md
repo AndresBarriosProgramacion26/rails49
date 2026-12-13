@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The classifier side of [rails49/occupancy](https://github.com/rails49/occupancy):
+The classifier side of [rails49/occupancy](../occupancy/):
 patch export, training, the `rails49-classifier` Python package, and the
 `@rails49/classifier` browser package. The plan is #12.
 

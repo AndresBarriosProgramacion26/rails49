@@ -162,7 +162,7 @@ anything that moved without a save is.
 automatic backup on and no save waiting on the idle window, the store commits
 whatever git says has moved. A document edited by hand is backed up that way,
 and so is DecoderPro's profile, which it keeps in the store under `jmri/`
-([rails49/.github ADR-0013](https://github.com/rails49/.github/blob/main/docs/adr/0013-jmris-profile-lives-in-the-store.md)).
+([rails49/.github ADR-0013](../../../docs/adr/0013-jmris-profile-lives-in-the-store.md)).
 The store knows nothing of DecoderPro: a file it has no name for is named by its
 path, `backup: jmri/roster/e10.xml`. With automatic backup off only a press
 commits it.

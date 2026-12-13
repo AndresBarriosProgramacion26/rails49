@@ -22,14 +22,14 @@ separate origins each simply sets what it needs, and this repo needs no
 
 The control UI is not one of the project's own sites: each installation serves
 it at `control.<box name>` or on its UI port (org
-[ADR-0024](https://github.com/rails49/.github/blob/main/docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md)).
+[ADR-0024](../docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md)).
 
 See [rails49/control#47](https://github.com/rails49/control/issues/47).
 
 ## The look
 
 The band across the top is not this site's to draw. Both pages load
-[look](https://github.com/rails49/look)'s single-file build from
+[look](../look/)'s single-file build from
 `/look/look.bundle.js`, with `/look/look.css` linked ahead of it so the first
 paint is already styled, and put `look-band` in a `look-shell`, so a person
 clicking from here to `occupancy` sees the same band. There is no rail: the
@@ -73,7 +73,7 @@ Nothing outside `site/` is served besides those two files: `README.md` at the
 root is not served, and anything added beside it is not served either. Put a file in
 `site/` and it is public. The exception is `site/_redirects`, which Cloudflare
 reads as configuration and does not serve: it sends `/install` to the
-[installation](https://github.com/rails49/installation)'s install script.
+[installation](../installation/)'s install script.
 
 ## License
 

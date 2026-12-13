@@ -1,7 +1,7 @@
 """Whether a browser request came from the page the server is part of.
 
 A copy of ``is_own_page`` from ``control``, with the code unchanged. The rule and why it holds are
-in https://github.com/rails49/control/blob/main/docs/adr/0057-one-origin-rule-and-both-faces-read-it.md
+in https://github.com/rails49/rails49/blob/main/control/docs/adr/0057-one-origin-rule-and-both-faces-read-it.md
 """
 
 from urllib.parse import urlsplit

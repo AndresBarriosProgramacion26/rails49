@@ -63,11 +63,11 @@ the app's and is the same band in both. It is `@rails49/look`'s `look-band`,
 and `tc-app` fills it.
 
 The band starts with look's mark and the UI's name, `control`
-([org ADR-0019](https://github.com/rails49/.github/blob/main/docs/adr/0019-the-band-starts-with-the-mark-and-the-ui-name.md)).
+([org ADR-0019](../../../docs/adr/0019-the-band-starts-with-the-mark-and-the-ui-name.md)).
 Its right is the UI's items: the health area and the fast clock, then the
 driving control ([PANEL.md](PANEL.md)), track power and the stop sign. Then
 the gear, and **Help** last of all
-([org ADR-0020](https://github.com/rails49/.github/blob/main/docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md),
+([org ADR-0020](../../../docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md),
 [#873](https://github.com/rails49/control/issues/873)).
 
 **The fast clock is the railroad's time**, drawn off
@@ -458,7 +458,7 @@ page over the app.
 work, as the occupancy UI's does: a column of twelve buttons does not fit a
 phone held either way, and the throttle is used on one. The strip and the
 height and width it turns at are look's
-([rails49/look ADR-0002](https://github.com/rails49/look/blob/main/docs/adr/0002-narrow-window-rail-becomes-a-strip.md)).
+([rails49/look ADR-0002](../../../look/docs/adr/0002-narrow-window-rail-becomes-a-strip.md)).
 
 What is dead and what is alive is not the rail's to decide. Rotate, Flip and Delete are dead on an empty
 selection, Rotate and Flip on one holding only widgets, Properties on anything

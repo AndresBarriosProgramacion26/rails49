@@ -10,10 +10,10 @@ trace.
 Every topic here names a `control` component as its writer, so the definition
 lives in this repository; a project that shares the bus is a client of this
 railroad rather than a co-owner of the contract
-([ADR-0006 in `rails49/.github`](https://github.com/rails49/.github/blob/main/docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)).
+([ADR-0006 in `rails49/.github`](../../docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)).
 The first reader outside this repository is `rails49/dccex`'s translator,
 which imports this repository's package with the commit in its lock file
-([its ADR-0014](https://github.com/rails49/dccex/blob/main/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
+([its ADR-0014](../../dccex/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
 The inventory below is machine-readable as `tc49.lib.inventory`, which it
 reads.
 
@@ -2189,7 +2189,7 @@ reason is no less `off`.
 topic, so a trip the publisher can see has nowhere else to be said: while one
 is tripped the `reason` names it, `{power: on, reason: "district B tripped"}`
 where another district is still powered and `power` `off` where none is
-([`rails49/dccex`](https://github.com/rails49/dccex) ADR-0016,
+([`rails49/dccex`](../../dccex/) ADR-0016,
 [#601](https://github.com/rails49/control/issues/601)). The `on` case is why
 the row carries it at all: the supply really is on, so without the reason that
 frame reads exactly like a railroad with nothing wrong with it, which is the

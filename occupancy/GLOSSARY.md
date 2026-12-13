@@ -1,6 +1,6 @@
 # occupancy
 
-Camera-based track occupancy detection for model railroads: photographs of a layout are labeled, a detector is trained on them in [rails49/detector](https://github.com/rails49/detector), and the live view reports occupancy at points the author chose.
+Camera-based track occupancy detection for model railroads: photographs of a layout are labeled, a detector is trained on them in [rails49/detector](../detector/), and the live view reports occupancy at points the author chose.
 
 ## Language
 
@@ -49,7 +49,7 @@ One of the six archives kept to exercise the code. See [docs/SYSTEM.md](docs/SYS
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Minimum DPT**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Recommended DPT**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
@@ -100,10 +100,10 @@ The largest alignment error accepted, as a fraction of a track width.
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Car width**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Standard width**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Train**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
@@ -194,7 +194,7 @@ _Avoid_: gap (a gap is a track's), segment, path, route (a route is `control`'s)
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Detector**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Classifier**:
 The model that judges whether a car covers a sensor, from the patch at that sensor.
@@ -205,10 +205,10 @@ The rectangle of image the classifier judges: centered on a sensor and turned to
 _Avoid_: crop
 
 **Detection**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **L0**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **L1**:
 Each sensor's state, from the detector's L0, the classifier, or both. With both, a sensor is occupied if either says so. See [ADR 0005](docs/adr/0005-l1-is-geometry-over-l0-biased-toward-occupied.md).
@@ -226,19 +226,19 @@ How far beyond a car's end, along the track, a sensor still reads occupied: two 
 An L1 state: the system could not look, because no model is loaded, the camera gives no frame, DPT is unresolved, the sensor is outside the frame, the classifier finds no track under the sensor, the camera has drifted, or an occupancy service the page is watching has no frames to send. Not a confidence outcome. A cause the page found is one of a closed set; a cause a service found is the service's own words. See [SPEC § The vocabulary](SPEC.md#the-vocabulary).
 
 **Phantom**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Miss**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Finding**:
 A place where a model's output and the labels disagree. The detector's are a miss, a phantom or a pose-off; a duplicate is not one. The classifier's are a false clear or a false occupied at consecutive positions of one track, shown as one stretch of track. The editor lists them from a run's predictions file and scored-positions file and steps through them. See [docs/UI.md § The editor steps through a findings file](docs/UI.md#the-editor-steps-through-a-findings-file-439).
 
 **Occupancy service**:
-`occupancy-service`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
+`occupancy-service`'s word, owned by its [GLOSSARY.md](../occupancy-service/GLOSSARY.md).
 
 **Live contract**:
-`occupancy-service`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
+`occupancy-service`'s word, owned by its [GLOSSARY.md](../occupancy-service/GLOSSARY.md).
 
 **Service page**:
 The UI as an occupancy service serves it, on the service's own origin. It is the only page there is: where no service answers, the UI says so and offers nothing else. Its camera is the service's. It holds the archive of the railroad the service has loaded, and opens the archives of the box's copy of the corpus. See [SPEC § Features](SPEC.md#features).

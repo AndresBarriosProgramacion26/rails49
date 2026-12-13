@@ -1,6 +1,6 @@
 # detector
 
-The detector side of [rails49 occupancy](https://github.com/rails49/occupancy): car labels are turned into training data, a detector is trained on them, and a Python runtime runs it. Terms this repository uses but does not own are in occupancy's [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md) and r49's [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+The detector side of [rails49 occupancy](../occupancy/): car labels are turned into training data, a detector is trained on them, and a Python runtime runs it. Terms this repository uses but does not own are in occupancy's [GLOSSARY.md](../occupancy/GLOSSARY.md) and r49's [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 ## Language
 
@@ -30,7 +30,7 @@ The model that finds cars in a frame: an oriented-box YOLO network. See [SPEC §
 _Avoid_: sensor, classifier
 
 **Classifier**:
-Occupancy's term, defined in [occupancy's GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+Occupancy's term, defined in [occupancy's GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Detection**:
 One car the detector found: an oriented box, a class and a confidence. See [SPEC § The runtime reports detections](SPEC.md#the-runtime-reports-detections-in-the-callers-frame).
@@ -53,7 +53,7 @@ A canvas-sized piece of a capture larger than the canvas. See [ADR 0014](docs/ad
 ### Training
 
 **Held-out image**:
-The organisation's term, defined in its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+The organisation's term, defined in its [GLOSSARY.md](../GLOSSARY.md).
 
 **Validation image**:
 An image not trained on that chooses which weights to keep during training. Validation images are whole placements. Their scores are optimistic, so they never stand as a model's accuracy.

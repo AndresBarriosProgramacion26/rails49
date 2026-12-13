@@ -2,9 +2,9 @@
 
 The words used in `control`, the software that schedules, dispatches and drives
 trains on a model railroad. Words used in more than one rails49 repository are
-in the [organisation's GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+in the [organisation's GLOSSARY.md](../GLOSSARY.md).
 Each entry says what a thing is and links to the doc that owns it
-([ADR-0025](https://github.com/rails49/.github/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md)).
+([ADR-0025](../docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md)).
 
 ## Language
 
@@ -584,7 +584,7 @@ _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](https://github.com/rails49/.github/blob/main/docs/OPERATING.md). While the railroad runs **without sensors** no block is out of use.
+The [org glossary](../GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](../docs/OPERATING.md). While the railroad runs **without sensors** no block is out of use.
 _Avoid_: blocked, disabled, failed
 
 **Without sensors**:

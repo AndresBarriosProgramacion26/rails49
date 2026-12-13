@@ -1,9 +1,9 @@
 # Domain docs
 
 How the skills use a repository's domain docs is the organisation's
-[domain.md](https://github.com/rails49/.github/blob/main/docs/agents/domain.md). This file holds what detector adds.
+[domain.md](../../../docs/agents/domain.md). This file holds what detector adds.
 
-The UI, L1 and drift are in [rails49/occupancy](https://github.com/rails49/occupancy), whose docs own their terms and decisions. [ADR 0001](../adr/0001-glossary-and-adrs-alongside-the-spec.md) adds `SPEC.md` for the requirements.
+The UI, L1 and drift are in [rails49/occupancy](../../../occupancy/), whose docs own their terms and decisions. [ADR 0001](../adr/0001-glossary-and-adrs-alongside-the-spec.md) adds `SPEC.md` for the requirements.
 
 Each repository keeps its own wayfinder maps (label `wayfinder:map`). Here, #2 is the accuracy campaign. The closed maps in rails49/occupancy and their tickets hold the alternatives rejected before the split. An ADR links them rather than restating them.
 

@@ -1149,8 +1149,8 @@ that was seconds away. Nothing republishes a retained row for a late reader.
 **A box driving a command station** runs the **physical binding** — the
 `layout` app with the `dccex` translator beside it, where a simulated box runs
 `simulator` instead ([layout](../layout/README.md),
-[`docs/dccex/README.md`](https://github.com/rails49/dccex/blob/main/docs/dccex/README.md) in
-[`rails49/dccex`](https://github.com/rails49/dccex), where the translator
+[`docs/dccex/README.md`](../../../dccex/docs/dccex/README.md) in
+[`rails49/dccex`](../../../dccex/), where the translator
 lives). No app's command line names the railroad: a person loads one from the
 settings dialog's Railroad tab while the apps run, the store records which, and the box
 comes back on that one
@@ -1397,7 +1397,7 @@ got, and a store that is not being backed up
 ([EDITOR.md](EDITOR.md#the-band)) — and the fast clock, then the
 **driving control**, the last of its items, and track power, a power toggle whose colour says where the supply
 stands and a stop sign beside it; then the gear and Help
-([org ADR-0020](https://github.com/rails49/.github/blob/main/docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
+([org ADR-0020](../../../docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
 The **rail** is the views, and then this view's document's: zoom out, zoom in
 and fit as icon buttons, and nothing after them.
 
@@ -1418,7 +1418,7 @@ power, and it is there in every view: the mode is the whole railroad's, not a
 view's
 ([#871](https://github.com/rails49/control/issues/871),
 [#873](https://github.com/rails49/control/issues/873), org
-[ADR-0020](https://github.com/rails49/.github/blob/main/docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
+[ADR-0020](../../../docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
 It shows the railroad's driving mode by its glyph and tooltip rather than a
 word or a colour — a person (`person-fill`) for manual, a robot (`robot`) for
 automatic — and a press publishes `tc49/layout/driving_wanted` naming the

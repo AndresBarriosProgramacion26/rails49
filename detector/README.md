@@ -1,6 +1,6 @@
 # rails49 detector
 
-The detector side of [rails49 occupancy](https://github.com/rails49/occupancy),
+The detector side of [rails49 occupancy](../occupancy/),
 which detects track occupancy on a model railroad from an overhead camera. This
 repository holds the training-data export, YOLO training, the model, and the
 detector's runtime in Python. The UI, the live view and the deploy are in
@@ -13,7 +13,7 @@ safe operation rests with the user.
 `lib/detector` is `@rails49/detector`: the car box, the tile layout and the
 resample the training-data export uses. `lib/detector-py` is `rails49-detector`,
 the runtime with no Torch, which the occupancy service's image installs from this
-folder. Neither is published. A model is published as a model tag ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+folder. Neither is published. A model is published as a model tag ([`docs/MODELS.md`](../docs/MODELS.md)).
 
 ## Development
 
@@ -43,7 +43,7 @@ noted.
 A model is published as a model tag, a release of the one repository named
 `detector-model-YYYY-MM-DD` (`b`, `c`… for a second one that day), with
 `detector.onnx`, `detector.json` and the run's `predictions.json`, as
-[`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
+[`docs/MODELS.md` § Model tag](../docs/MODELS.md#model-tag)
 describes. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).
 

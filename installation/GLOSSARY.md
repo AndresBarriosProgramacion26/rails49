@@ -9,7 +9,7 @@ words people reach for instead are wrong here.
 
 **Box**:
 A machine that runs an installation, plus whatever that machine is for. The
-unit an operator owns and names; see [ADR-0024](https://github.com/rails49/.github/blob/main/docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
+unit an operator owns and names; see [ADR-0024](../docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
 _Avoid_: host, server, node, machine
 
 **Box name**:
@@ -17,7 +17,7 @@ The name a box is reached at, held in `BOX_DOMAIN`. It may be a domain bought
 for the box or a label in a zone somebody already runs; both are supported and
 neither is the normal case.
 The variable's name says domain and is wrong about it. Only a box with a
-certificate has one; see [ADR-0024](https://github.com/rails49/.github/blob/main/docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
+certificate has one; see [ADR-0024](../docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
 _Avoid_: box domain, domain, hostname, FQDN
 
 **Box with no certificate**:
@@ -38,7 +38,7 @@ One name under a box name, serving exactly one UI, listed in `BOX_UIS`. Each
 label also has a UI port, which is all it has on a box with no certificate. The UI's own
 container declares the router for it; the installation knows the label, its
 UI port and, for the probe, its websocket paths, and nothing else about the
-UI; see [ADR-0024](https://github.com/rails49/.github/blob/main/docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
+UI; see [ADR-0024](../docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md).
 _Avoid_: subdomain, route, service, app name
 
 **Declaration**:
@@ -51,10 +51,10 @@ secret. Written by the install script, then by the status page; see
 _Avoid_: config, env file, settings, environment
 
 **Installation**:
-As in [`.github`'s glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md); here also the compose project that provides it.
+As in [`.github`'s glossary](../GLOSSARY.md); here also the compose project that provides it.
 
 **Release**:
-Short for **installation release**, as in [`.github`'s glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+Short for **installation release**, as in [`.github`'s glossary](../GLOSSARY.md).
 The short form is used only in this repository.
 _Avoid_: version, tag, deployment
 
@@ -81,7 +81,7 @@ no release; see [#65](https://github.com/rails49/installation/issues/65).
 _Avoid_: dev image, dev tag
 
 **Door**:
-As in [`.github`'s glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+As in [`.github`'s glossary](../GLOSSARY.md).
 
 **Shared network**:
 The one docker network every stack on a box joins, created by the installation
@@ -91,7 +91,7 @@ _Avoid_: bus network (in `control`, the bus is the MQTT broker), the
 installation's network, `rails49` as a word for the network in prose
 
 **Page**:
-As in [`.github`'s glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+As in [`.github`'s glossary](../GLOSSARY.md).
 
 **Status page**:
 The page at `/box/`, on every name and port the door serves, that says what
@@ -121,5 +121,5 @@ A machine somebody works on. It is reached at `localhost`, or it runs the
 installation and is a box like any other — two shapes and no third. Say which
 machine you mean rather than *the dev box*, which has meant this project's own
 one, any machine of this kind, and a name in the zone; see
-[ADR-0011](https://github.com/rails49/.github/blob/main/docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md).
+[ADR-0011](../docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md).
 _Avoid_: dev box, dev server, local, laptop

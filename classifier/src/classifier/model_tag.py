@@ -3,7 +3,7 @@ positions as the run scores the model it trains.
 
 A model tag is a GitHub Release of rails49/rails49; its name and files are
 in rails49/.github's ``docs/MODELS.md`` § Model tag
-(https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag). The
+(https://github.com/rails49/rails49/blob/main/docs/MODELS.md#model-tag). The
 newest is the last of the repository's ``classifier-model-YYYY-MM-DD[b-z]``
 tags in order of name."""
 

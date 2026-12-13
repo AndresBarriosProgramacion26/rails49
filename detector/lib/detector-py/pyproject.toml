@@ -11,7 +11,7 @@ dependencies = ["numpy>=2.3", "onnxruntime>=1.25.1", "pyvips[binary]>=3.2"]
 openvino = ["openvino>=2025.0"]
 
 [project.urls]
-Repository = "https://github.com/rails49/detector"
+Repository = "https://github.com/rails49/rails49/tree/main/detector"
 Issues = "https://github.com/rails49/detector/issues"
 
 [dependency-groups]

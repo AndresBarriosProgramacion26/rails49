@@ -441,7 +441,7 @@ one the current argument does not cover.
 
 Failures come in four kinds, and what each takes out of use and what resumes
 it is the org's
-[OPERATING.md](https://github.com/rails49/.github/blob/main/docs/OPERATING.md):
+[OPERATING.md](../../docs/OPERATING.md):
 
 1. **On the railroad, observed:** a failure that is seen takes only what it
    names out of use and the rest runs, except that the station's link down, or a

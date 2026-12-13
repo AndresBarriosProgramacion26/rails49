@@ -36,8 +36,8 @@ table exists anywhere (ADR-0043).
 **None of them is an app of this repository.** The first was `dccex`, over the
 2560 the command station's USB device is mirrored on; the mirror left with
 #567 and the translator with #587, and both are
-[`rails49/dccex`](https://github.com/rails49/dccex)
-([its ADR-0014](https://github.com/rails49/dccex/blob/main/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
+[`rails49/dccex`](../../dccex/)
+([its ADR-0014](../../dccex/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
 That repository depends on this one as a package, for `tc49.lib.bus`,
 `tc49.lib.mqtt`, `tc49.lib.clock` and `tc49.lib.inventory` and nothing else
 ([ADR-0075](adr/0075-another-repository-uses-the-bus-binding-the-inventory-and-three-deploy-names.md)):
@@ -358,7 +358,7 @@ commands is its own. `dccex/` was a folder here for both reasons at once, and
 went with the app it was named for (#587): a translator's page is where one
 hardware system's own syntax is written, which is how product names stay out
 of the normative documents, and that page is
-[`rails49/dccex`](https://github.com/rails49/dccex)'s now.
+[`rails49/dccex`](../../dccex/)'s now.
 
 **ADRs are not split by app.** They stay one numbered sequence in `adr/`,
 because the numbering is a chronological record rather than a filing system,
@@ -375,7 +375,7 @@ against one — `apps.py` — the apps as processes, for the suites that start
 what a compose service starts — `invariants.py` — the check of
 `tc49.lib.invariants` over an assembly's bus — and `generate.py` shared at the
 top. The broker itself and the port it listens on come from the dev
-dependency [`rails49-testing`](https://github.com/rails49/testing).
+dependency [`rails49-testing`](../../testing/).
 
 ```
 tests/

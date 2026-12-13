@@ -1,20 +1,20 @@
 # The device rows, and how JMRI carries them
 
 The rows themselves are normative in
-[BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#device-vocabulary) and bound in code as
+[BUS.md](../../control/docs/BUS.md#device-vocabulary) and bound in code as
 `tc49.lib.inventory.DEVICE_TOPICS`. This page adds a column for one
 translator: what JMRI does with each row, and where it cannot do it at all.
 How DCC-EX carries them is
-[`rails49/dccex`](https://github.com/rails49/dccex)'s:
-[the mapping](https://github.com/rails49/dccex/blob/main/docs/dccex/README.md#the-mapping)
+[`rails49/dccex`](../../dccex/)'s:
+[the mapping](../../dccex/docs/dccex/README.md#the-mapping)
 and
-[what it publishes back](https://github.com/rails49/dccex/blob/main/docs/dccex/README.md#what-it-publishes-back).
+[what it publishes back](../../dccex/docs/dccex/README.md#what-it-publishes-back).
 
 A row a translator cannot carry is not thereby wrong — the physical railroad
 decides what a row means
-([ADR-0030](https://github.com/rails49/control/blob/main/docs/adr/0030-the-physical-railroad-is-the-normative-binding.md)) —
+([ADR-0030](../../control/docs/adr/0030-the-physical-railroad-is-the-normative-binding.md)) —
 but it obliges that translator to do its best and say so, never to fake the
-result ([ADR-0050](https://github.com/rails49/control/blob/main/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+result ([ADR-0050](../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 
 JMRI is reached through its JSON servlet, and so through every railroad JMRI
 drives. Its limits are stated precisely because they are the limits of a
@@ -28,7 +28,7 @@ protocol surface, not of JMRI, and not of the hardware underneath it.
 | `wanted/traction/<addr>` | `addr`, `speed`: −1.0 … 1.0 | Desired speed of one locomotive. The sign is direction along the track and the magnitude is the fraction of that locomotive's maximum; `0.0` is stop. Steps and speed tables stay inside a translator. | Acquire a throttle for `<addr>`, then `speed` is the magnitude and `forward` the sign. The number is never forwarded unchanged: JMRI reads `-1` as an emergency stop, where we mean full speed reverse. |
 | `wanted/function/<addr>/<number>` | `addr`, `function` (the number as a string), `value` (boolean) | One decoder function, on or off. A DCC function is one bit on the wire. Setting volume, brightness or momentum is decoder programming rather than function control, and would be a different row. Declared and subscribed by translators; written by nothing until a throttle asks. | `F<number>`, true or false, on the throttle held for `<addr>`. The function count is decoder-dependent and reported by the server. |
 | `wanted/point/<addr>` | `addr`, `position`: `closed` \| `thrown` | One turnout's desired position. `align` carries the points its transit needs every time, so a translator throws what it is told and holds no table. What a layer in between remembers is its own business. | Post turnout state 2 or 4. JMRI keeps a turnout object of its own; that bookkeeping is invisible here. |
-| `wanted/signal/<addr>` | `addr`, `aspect`: `stop` \| `caution` \| `clear` | Deliberately a subset of prototype signalling. These three are the dispatcher's states and what the driver acts on ([ADR-0025](https://github.com/rails49/control/blob/main/docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)); what a signal makes of a name is wiring rather than contract. | A `signalHead` takes the appearance as a number — red 1, yellow 4, green 16. A `signalMast` takes the aspect string that railroad's signal system uses for each of the three, which comes from translator configuration: the protocol has no way to ask a mast which aspects it accepts. |
+| `wanted/signal/<addr>` | `addr`, `aspect`: `stop` \| `caution` \| `clear` | Deliberately a subset of prototype signalling. These three are the dispatcher's states and what the driver acts on ([ADR-0025](../../control/docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)); what a signal makes of a name is wiring rather than contract. | A `signalHead` takes the appearance as a number — red 1, yellow 4, green 16. A `signalMast` takes the aspect string that railroad's signal system uses for each of the three, which comes from translator configuration: the protocol has no way to ask a mast which aspects it accepts. |
 
 ## What the hardware reports back
 
@@ -43,7 +43,7 @@ protocol surface, not of JMRI, and not of the hardware underneath it.
 
 A sensor is not one of the rows above. Its reports go on `tc49/layout/sensor`,
 an event and not retained.
-[BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory)
+[BUS.md](../../control/docs/BUS.md#event-inventory)
 gives the payload and the reporting rate, and defines the setting
 `sensor_silence`, how long a sensor may go unheard.
 
@@ -71,7 +71,7 @@ would read `occupied`.
 
 A CV request is not one of the rows above. It is a command and not a state, so
 it is an event, not retained and never replayed.
-[BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory)
+[BUS.md](../../control/docs/BUS.md#event-inventory)
 gives the payloads.
 
 | Topic | Payload | Description | JMRI |
@@ -97,5 +97,5 @@ path for most decoders, so there is no acknowledgement to wait for and no
 completion event to read. A command station that answers politely and drives
 nothing is truthful on every row above. `device/refused` narrows the gap and
 does not close it, and
-[ADR-0058](https://github.com/rails49/control/blob/main/docs/adr/0058-hardware-meets-the-bus-and-a-translator-is-only-for-hardware-that-cannot.md)
+[ADR-0058](../../control/docs/adr/0058-hardware-meets-the-bus-and-a-translator-is-only-for-hardware-that-cannot.md)
 is why we do not try to close it by inference.

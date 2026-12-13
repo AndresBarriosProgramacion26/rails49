@@ -11,7 +11,7 @@ uv sync
 ../scripts/install-hooks.sh    # refuse commits on main, and run the root gate before each push
 ```
 
-`rails49-classifier` is a path source on the classifier folder beside this one. A bump PR moves each other rails49 pin here: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`. The rules: rails49/.github's [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md).
+`rails49-classifier` is a path source on the classifier folder beside this one. A bump PR moves each other rails49 pin here: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`. The rules: rails49/.github's [`docs/PINS.md`](../docs/PINS.md).
 
 ## Run
 
@@ -377,7 +377,7 @@ occupancy = "unknown"
 reason = "{reason}"
 ```
 
-`addr` is the sensor's id in the archive, so for `control` each id is `<block>.<end>`, the block end the sensor watches. A block end has one publisher ([control's BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory)). A railroad may also have detectors of its own, such as current detection, reported by a script of the layout owner's on block ends the archive places no sensor at. How that script publishes is [control's SENSORS.md](https://github.com/rails49/control/blob/main/docs/SENSORS.md).
+`addr` is the sensor's id in the archive, so for `control` each id is `<block>.<end>`, the block end the sensor watches. A block end has one publisher ([control's BUS.md](../control/docs/BUS.md#event-inventory)). A railroad may also have detectors of its own, such as current detection, reported by a script of the layout owner's on block ends the archive places no sensor at. How that script publishes is [control's SENSORS.md](../control/docs/SENSORS.md).
 
 ### Other programs
 
@@ -391,9 +391,9 @@ The service ships nothing for JMRI, Rocrail or any other program. A program with
 
 ## Box
 
-`compose.yaml` runs the service and the [occupancy page](https://github.com/rails49/occupancy) behind the box's door. Both containers join the installation's `rails49` network and publish no ports. On a box with a box name, `compose.https.yaml` is loaded beside it: `occupancy.$BOX_DOMAIN` goes to the page over HTTPS, and `/live` on that host goes to the service, with the prefix kept. The page talks to the service on its own origin.
+`compose.yaml` runs the service and the [occupancy page](../occupancy/) behind the box's door. Both containers join the installation's `rails49` network and publish no ports. On a box with a box name, `compose.https.yaml` is loaded beside it: `occupancy.$BOX_DOMAIN` goes to the page over HTTPS, and `/live` on that host goes to the service, with the prefix kept. The page talks to the service on its own origin.
 
-The door serves both on `occupancy`'s [UI port](https://github.com/rails49/installation#two-kinds-of-box), 8084, over plain HTTP, at any host. On a box with no certificate (`BOX_DOMAIN=`) that is the only way in: `http://<hostname>.local:8084` or `http://<address>:8084`. A box with a box name serves the page on 8084 too.
+The door serves both on `occupancy`'s [UI port](../installation/README.md#two-kinds-of-box), 8084, over plain HTTP, at any host. On a box with no certificate (`BOX_DOMAIN=`) that is the only way in: `http://<hostname>.local:8084` or `http://<address>:8084`. A box with a box name serves the page on 8084 too.
 
 The box's settings for this stack are in `/etc/rails49/occupancy.env`, beside `box.env`. It holds no secret, and is written by hand:
 
@@ -438,7 +438,7 @@ scripts/deploy.sh <user>@<box>
 
 Compose names a missing setting and the file it belongs in, and starts nothing.
 
-The images are `ghcr.io/rails49/occupancy-service:<commit>` and `ghcr.io/rails49/occupancy-page:<commit>`, for amd64 and arm64. The `images` workflow builds and publishes them when an [installation release](https://github.com/rails49/.github/blob/main/GLOSSARY.md) is made, and a box runs them from one. `scripts/deploy.sh` builds them on the box under the same names.
+The images are `ghcr.io/rails49/occupancy-service:<commit>` and `ghcr.io/rails49/occupancy-page:<commit>`, for amd64 and arm64. The `images` workflow builds and publishes them when an [installation release](../GLOSSARY.md) is made, and a box runs them from one. `scripts/deploy.sh` builds them on the box under the same names.
 
 The service is passed `--archive=/archives/{railroad}.r49`, so it opens the archive of the railroad `control` has loaded, and runs with none for a railroad that has none yet. A page creates that railroad's archive in the folder by saving its reference image and then its manifest with `If-None-Match: *`. On a box with `control` the folder is `<store>/occupancy`, inside `control`'s store, so the store's backup carries the archives. The folder must exist: compose does not create it.
 
@@ -461,11 +461,11 @@ Two steps belong to the box and are not code here:
 
 ### Models
 
-The service image holds the models: the classifier's, and the detector's when its pins are set. `deploy/service.Dockerfile` pins each file: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. What a pin holds and how a model tag is published: rails49/.github [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md). `python3 scripts/model.py publish` at the root publishes a model and opens the pull request that moves that model's pins (detector [README § Models](../detector/README.md#models), classifier [`docs/models.md`](../classifier/docs/models.md)). For each set pin the build runs `deploy/fetch-model.sh`, which puts the file in `/opt/models` under its own name, or fails the build when the file does not match the pin's sha256.
+The service image holds the models: the classifier's, and the detector's when its pins are set. `deploy/service.Dockerfile` pins each file: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. What a pin holds and how a model tag is published: rails49/.github [`docs/MODELS.md`](../docs/MODELS.md). `python3 scripts/model.py publish` at the root publishes a model and opens the pull request that moves that model's pins (detector [README § Models](../detector/README.md#models), classifier [`docs/models.md`](../classifier/docs/models.md)). For each set pin the build runs `deploy/fetch-model.sh`, which puts the file in `/opt/models` under its own name, or fails the build when the file does not match the pin's sha256.
 
 The service loads the classifier from `/opt/models/classifier.onnx` and the detector from `/opt/models/detector.onnx`, each with its JSON file beside it (`occupancy_service.models`). No flag or setting names another model. With the detector pins empty, the image holds no detector model and the detector is off. With them set, the detector model's license, the AGPL, is the one `rails49-detector` carries. The build copies it to `/usr/share/doc/rails49-detector-model/LICENSE`, and writes the URL of the model's tag to `SOURCE` beside it.
 
-To try a model that has no model tag, see MODELS.md's [Try an unpublished model on a box](https://github.com/rails49/.github/blob/main/docs/MODELS.md#try-an-unpublished-model-on-a-box).
+To try a model that has no model tag, see MODELS.md's [Try an unpublished model on a box](../docs/MODELS.md#try-an-unpublished-model-on-a-box).
 
 Outside the image, `sh deploy/fetch-model.sh <pin> /opt/models` puts a pinned file where the service looks for it.
 

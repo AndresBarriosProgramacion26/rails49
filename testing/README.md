@@ -20,7 +20,7 @@ fails. A `mosquitto` that is installed but will not start is an error.
 Add it as a dev dependency from `main`. `uv.lock` pins the commit:
 
 ```bash
-uv add --dev "rails49-testing @ git+https://github.com/rails49/testing" --branch main
+uv add --dev "rails49-testing @ git+https://github.com/rails49/rails49/tree/main/testing" --branch main
 ```
 
 Move to a newer commit:

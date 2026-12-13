@@ -1,8 +1,8 @@
 # Issue tracker
 
-Issues are GitHub issues in [rails49/control](https://github.com/rails49/control). The `gh` commands and
+Issues are GitHub issues in [rails49/control](../../). The `gh` commands and
 the wayfinding operations are the organisation's
-[issue-tracker.md](https://github.com/rails49/.github/blob/main/docs/agents/issue-tracker.md). This file holds what control adds.
+[issue-tracker.md](../../../docs/agents/issue-tracker.md). This file holds what control adds.
 
 ## Issue scope: implementation or communication
 
@@ -44,7 +44,7 @@ None.
   is a UI of its own or a view of an existing one, what one system is binding
   on, where shared UI code lives, what serves each UI and how a person reaches
   it, and where the bus contract lives, which
-  [ADR-0006 there](https://github.com/rails49/.github/blob/main/docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)
+  [ADR-0006 there](../../../docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)
   settled on this repository, as `docs/BUS.md`. Closed on 2026-09-21.
 
 - [Model photos map: a photo on each catalogue model](https://github.com/rails49/control/issues/624)

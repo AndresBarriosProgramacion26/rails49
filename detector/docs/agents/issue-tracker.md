@@ -2,7 +2,7 @@
 
 Issues are GitHub issues in rails49/detector. The `gh` commands and the
 wayfinding operations are the organisation's
-[issue-tracker.md](https://github.com/rails49/.github/blob/main/docs/agents/issue-tracker.md). This file holds what detector adds.
+[issue-tracker.md](../../../docs/agents/issue-tracker.md). This file holds what detector adds.
 
 Issues from before the split from rails49/occupancy are occupancy's: write
 them `rails49/occupancy#N`. Occupancy #115, #125 and #172 moved here as #3, #2

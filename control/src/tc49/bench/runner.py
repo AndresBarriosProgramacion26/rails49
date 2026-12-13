@@ -9,7 +9,7 @@ A run assembled here is built on the **simulator**, which is the binding of
 the layout interface that lives in one process with the apps it is wired to.
 The physical binding is two processes on a broker — `layout` and a translator
 — and is assembled by nothing: it was a branch of `assemble_live` until #587,
-when the translator left for [`rails49/dccex`](https://github.com/rails49/dccex)
+when the translator left for [`rails49/dccex`](https://github.com/rails49/rails49/tree/main/dccex)
 (dccex ADR-0014).
 """
 
@@ -235,7 +235,7 @@ def assemble_live(
     The binding is the **simulator**, and a station is no longer something
     this can be handed: naming one put `LayoutInterface` and the `DccEx`
     translator where the simulator would be until #587, and the translator is
-    [`rails49/dccex`](https://github.com/rails49/dccex) now. A run on steel is
+    [`rails49/dccex`](https://github.com/rails49/rails49/tree/main/dccex) now. A run on steel is
     those two as processes of their own on a broker, with the typed readings a
     third (`tc49 readings`), and `bench` assembles none of it.
 

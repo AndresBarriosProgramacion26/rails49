@@ -20,7 +20,7 @@ train = [
 ]
 
 [project.urls]
-Repository = "https://github.com/rails49/classifier"
+Repository = "https://github.com/rails49/rails49/tree/main/classifier"
 Issues = "https://github.com/rails49/classifier/issues"
 
 [project.scripts]

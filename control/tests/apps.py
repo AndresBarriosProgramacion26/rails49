@@ -223,7 +223,7 @@ APPS = (
 Four of ADR-0059's six, and `curves` (rails49/.github#90). One of the other
 two was the translator, which took a station and no railroad — hardware needs
 no layout (decision 5) — and is
-[`rails49/dccex`](https://github.com/rails49/dccex) now (#587). The other was
+[`rails49/dccex`](https://github.com/rails49/rails49/tree/main/dccex) now (#587). The other was
 the driver, deleted with #1664.
 
 `curves` opens with the makes row only here:

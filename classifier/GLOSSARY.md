@@ -1,6 +1,6 @@
 # classifier
 
-The classifier side of [rails49 occupancy](https://github.com/rails49/occupancy): patches are cut from labeled archives, a classifier is trained on them, `rails49-classifier` runs it in Python, and `@rails49/classifier` runs it in the browser. Terms this repository uses but does not own are in occupancy's [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md) and r49's [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+The classifier side of [rails49 occupancy](../occupancy/): patches are cut from labeled archives, a classifier is trained on them, `rails49-classifier` runs it in Python, and `@rails49/classifier` runs it in the browser. Terms this repository uses but does not own are in occupancy's [GLOSSARY.md](../occupancy/GLOSSARY.md) and r49's [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 ## Language
 
@@ -13,23 +13,23 @@ _Avoid_: sample, location
 ### Owned elsewhere
 
 **Classifier**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Patch**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Margin**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Occupied**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Clear**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 _Avoid_: vacant, free
 
 **Pose**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Archive**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).

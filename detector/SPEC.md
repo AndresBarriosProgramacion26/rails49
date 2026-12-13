@@ -1,6 +1,6 @@
 # Detector requirements
 
-This file holds the requirements for the detector side of [rails49 occupancy](https://github.com/rails49/occupancy). The rest of the system's requirements, the occupancy output, calibration and labeling among them, are in occupancy's [`SPEC.md`](https://github.com/rails49/occupancy/blob/main/SPEC.md). Terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and decisions are recorded in [`docs/adr/`](docs/adr/) ([ADR 0001](docs/adr/0001-glossary-and-adrs-alongside-the-spec.md)). It describes the target. Parts of it are not built yet, and each such part says so.
+This file holds the requirements for the detector side of [rails49 occupancy](../occupancy/). The rest of the system's requirements, the occupancy output, calibration and labeling among them, are in occupancy's [`SPEC.md`](../occupancy/SPEC.md). Terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and decisions are recorded in [`docs/adr/`](docs/adr/) ([ADR 0001](docs/adr/0001-glossary-and-adrs-alongside-the-spec.md)). It describes the target. Parts of it are not built yet, and each such part says so.
 
 ## The detector is YOLO26n-OBB
 
@@ -15,7 +15,7 @@ Settled in [rails49/occupancy#3](https://github.com/rails49/occupancy/issues/3) 
 | Artifact | `detector.onnx`, FP32, with [its JSON file](#the-json-file-beside-a-model) |
 | Runtime | [`rails49-detector`](#the-python-runtime), on onnxruntime or OpenVINO |
 
-The oriented head is required. [The occupancy test](https://github.com/rails49/occupancy/blob/main/SPEC.md#the-occupancy-test) is a point inside the car's own oriented box, so orientation is an output the model must produce. It costs 2.5% in model size and about 1% in FLOPs.
+The oriented head is required. [The occupancy test](../occupancy/SPEC.md#the-occupancy-test) is a point inside the car's own oriented box, so orientation is an output the model must produce. It costs 2.5% in model size and about 1% in FLOPs.
 
 The training and export pipeline lives in `detector/`.
 
@@ -38,11 +38,11 @@ The tile overlap is `detector.tile_overlap_mm`, a prototype length converted to 
 
 ### Minimum DPT
 
-Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT. Occupancy's editor warns below it and never blocks ([occupancy SPEC § Calibration](https://github.com/rails49/occupancy/blob/main/SPEC.md#establishes-the-relation-between-image-pixels-and-physical-dimensions)).
+Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT. Occupancy's editor warns below it and never blocks ([occupancy SPEC § Calibration](../occupancy/SPEC.md#establishes-the-relation-between-image-pixels-and-physical-dimensions)).
 
 ### Car width is derived from DPT, never stored
 
-A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx`). The scale ratio cancels, so a car is 2.09 track-widths wide in every scale. `standard_width` is the widest real stock, 3000 mm (SBB RAm TEE I), not a typical car: an over-wide box biases toward `occupied`, the direction occupancy's output errs in ([occupancy ADR 0005](https://github.com/rails49/occupancy/blob/main/docs/adr/0005-l1-is-geometry-over-l0-biased-toward-occupied.md)). The label exporter builds training boxes at this width, and occupancy's L1 substitutes it for the width the model predicts.
+A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx`). The scale ratio cancels, so a car is 2.09 track-widths wide in every scale. `standard_width` is the widest real stock, 3000 mm (SBB RAm TEE I), not a typical car: an over-wide box biases toward `occupied`, the direction occupancy's output errs in ([occupancy ADR 0005](../occupancy/docs/adr/0005-l1-is-geometry-over-l0-biased-toward-occupied.md)). The label exporter builds training boxes at this width, and occupancy's L1 substitutes it for the width the model predicts.
 
 ### The runtime reports detections in the caller's frame
 
@@ -52,7 +52,7 @@ A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx
 * `angle`, the long axis's orientation in radians from the +x axis;
 * `class`, an entry of `detector.classes`, and `confidence`, in `0…1`.
 
-`length` is the long axis and `width` the short one. `width` is the model's own prediction, not the car width, so a consumer sees what the model said. Which frame to report in is the caller's choice: occupancy reports L0 in `camera.resolution` ([occupancy SPEC § Output encoding](https://github.com/rails49/occupancy/blob/main/SPEC.md#output-encoding)).
+`length` is the long axis and `width` the short one. `width` is the model's own prediction, not the car width, so a consumer sees what the model said. Which frame to report in is the caller's choice: occupancy reports L0 in `camera.resolution` ([occupancy SPEC § Output encoding](../occupancy/SPEC.md#output-encoding)).
 
 ### The Python runtime
 
@@ -105,7 +105,7 @@ detector:
   classes: ["stock"]          # YOLO class index order — append-only
 ```
 
-The format's own constants are not this project's and do not live here (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md), rails49/occupancy#181). The standard gauge, the scale table and the vocabulary sit in `@rails49/r49`'s data file ([FORMAT.md § Scales and gauge](https://github.com/rails49/r49/blob/main/FORMAT.md#scales-and-gauge), [§ The vocabulary](https://github.com/rails49/r49/blob/main/FORMAT.md#the-vocabulary)), and the config generator reads them from the installed package.
+The format's own constants are not this project's and do not live here (org [ADR-0022](../docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md), rails49/occupancy#181). The standard gauge, the scale table and the vocabulary sit in `@rails49/r49`'s data file ([FORMAT.md § Scales and gauge](https://github.com/rails49/r49/blob/main/FORMAT.md#scales-and-gauge), [§ The vocabulary](https://github.com/rails49/r49/blob/main/FORMAT.md#the-vocabulary)), and the config generator reads them from the installed package.
 
 The vocabulary is what the context menu offers and what a label's `class` must match. `classes` **is** the YOLO class list, verbatim and index-ordered, and every entry must name a class in the vocabulary — the generator fails, naming the class, when one does not. A label maps to the longest entry of `classes` that is a segment-prefix of its class, so `stock` matches `stock.loco.steam` but never `stockyard`; the same rule resolves an overriding `width_mm`. Adding a subtype to `classes` therefore re-maps every already-labeled car of that subtype with **no relabeling**.
 
@@ -113,7 +113,7 @@ The vocabulary is what the context menu offers and what a label's `class` must m
 
 **The input is a canvas side plus the target DPT**, not an authored `[w, h]` pair, which was the wrong *shape* of parameter once image size falls out of layout extent × DPT rather than being chosen ([rails49/occupancy#130](https://github.com/rails49/occupancy/issues/130)). See [Input geometry](#input-geometry-is-dpt-normalized) for why square, why authored rather than derived, and what bounds its value.
 
-The `stock.` root is required rather than cosmetic: a new car is `stock` and refinements must roll up to it, so an unrooted class would match no entry and be dropped from the export — the unlabeled-car-as-background failure [Labeling completeness](https://github.com/rails49/occupancy/blob/main/SPEC.md#labeling-completeness) exists to prevent. The root never appears in the UI; the context menu renders its children.
+The `stock.` root is required rather than cosmetic: a new car is `stock` and refinements must roll up to it, so an unrooted class would match no entry and be dropped from the export — the unlabeled-car-as-background failure [Labeling completeness](../occupancy/SPEC.md#labeling-completeness) exists to prevent. The root never appears in the UI; the context menu renders its children.
 
 **`config.yaml` is authored; every other representation is generated and verified.** Exports assert against it and abort on mismatch, and nothing writes a vocabulary back. TypeScript reaches these values through a **generated, committed** `lib/config` package emitted by `pnpm config:generate`, with a staleness check in `bin/test.sh`; `@rails49/r49` reads the gauge, the scale-to-ratio table, its scale enum and the vocabulary from its own data file, not from `lib/config`. Python reads `config.yaml` directly, and the package's data file for the gauge.
 
@@ -129,12 +129,12 @@ Car labels are the single source of truth. Every model input is derived from the
 
 Built in `dataset/src/yolo_export.ts`.
 
-* Only `labeled_complete` images are exported. This is the one hard gate (see [Labeling completeness](https://github.com/rails49/occupancy/blob/main/SPEC.md#labeling-completeness)). Ultralytics states the same requirement: *"All instances of all classes in all images must be labeled. Partial labeling will not work."*
+* Only `labeled_complete` images are exported. This is the one hard gate (see [Labeling completeness](../occupancy/SPEC.md#labeling-completeness)). Ultralytics states the same requirement: *"All instances of all classes in all images must be labeled. Partial labeling will not work."*
 * The class index is the position in `detector.classes` of the longest entry that is a dotted prefix of the label's `class` ([ADR 0009](docs/adr/0009-config-yaml-is-authored-and-classes-is-append-only.md); see [Parameters](#parameters-live-in-configyaml)). A label that matches no entry is a fatal export error, never a silent drop: a dropped car is an unlabeled car.
 * The geometry is the oriented box: centre and orientation from the `p0`–`p1` chord, length from its magnitude, width from `DPT × standard_width / standard_gauge`. Normalization into the detector's input frame is generated, not stored.
 * Images are resampled to the target DPT, then padded onto the canvas and never resized ([ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md)). Resampling never goes up: an archive below the target DPT is fatal.
 * A capture larger than the canvas is tiled, with overlap longer than the longest car. The first tile starts at the frame's edge and the last ends at the opposite edge, with the rest spaced evenly between. A car cut by a tile boundary is clipped and labeled, not dropped. Dropping it would teach the model that part of a car is not a car, and so blind it to a car half outside the camera's frame, which no overlap can fix.
-* Every labeled-complete image is exported; the export assigns none to a split. A run splits them by the corpus's held-out list, as the data rule in [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md#what-a-model-trains-on-and-is-measured-on) says: held-out images measure every model compared against one another, validation is whole placements, and the rest train.
+* Every labeled-complete image is exported; the export assigns none to a split. A run splits them by the corpus's held-out list, as the data rule in [`docs/MODELS.md`](../docs/MODELS.md#what-a-model-trains-on-and-is-measured-on) says: held-out images measure every model compared against one another, validation is whole placements, and the rest train.
 
 ---
 

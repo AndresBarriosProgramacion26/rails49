@@ -30,10 +30,10 @@ _Avoid_: datasheet, benchmark
 ### Owned elsewhere
 
 **Report delay**:
-The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Spread**:
-The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Archive**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
@@ -54,58 +54,58 @@ The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Detector**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **L0**:
-`detector`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/detector/blob/main/GLOSSARY.md).
+`detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
 **Installation release**:
-`.github`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+`.github`'s word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Model tag**:
-`.github`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+`.github`'s word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Checked point**:
-`.github`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+`.github`'s word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Classifier**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Patch**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **L1**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Occupied**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Clear**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Unknown**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Drift**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Finding**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](../occupancy/GLOSSARY.md).
 
 **Railroad**:
-`control`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md).
+`control`'s word, owned by its [GLOSSARY.md](../control/GLOSSARY.md).
 
 **Box**:
-The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Door**:
-The organisation's word, owned by its [GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md).
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
 
 **Box name**:
-`installation`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/installation/blob/main/GLOSSARY.md).
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).
 
 **Box with no certificate**:
-`installation`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/installation/blob/main/GLOSSARY.md).
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).
 
 **UI port**:
-`installation`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/installation/blob/main/GLOSSARY.md).
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).

@@ -20,9 +20,9 @@ repository knows names and nothing about their builds. It builds and publishes
 two images of its own, `installation-page` and `installation-box`, and builds
 JMRI, which no repository of this project owns, on the box.
 
-[ADR-0024](https://github.com/rails49/.github/blob/main/docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md)
+[ADR-0024](../docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md)
 says how a box and its UIs are reached.
-[ADR-0009](https://github.com/rails49/.github/blob/main/docs/adr/0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)
+[ADR-0009](../docs/adr/0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)
 moved the door and the page here.
 
 ## Repositories
@@ -31,18 +31,18 @@ Every repository in the [rails49 organisation](https://github.com/rails49):
 
 | Repository | What it holds |
 | --- | --- |
-| [installation](https://github.com/rails49/installation) | This repository: the base a box installs before any railroad. |
-| [control](https://github.com/rails49/control) | Scheduling, dispatching and driving trains, with the bus and the store. |
-| [dccex](https://github.com/rails49/dccex) | The dcc-ex UI for the command station, and the two processes that talk to it. |
-| [jmri](https://github.com/rails49/jmri) | The translator between `control`'s bus and any command station JMRI drives. |
-| [occupancy](https://github.com/rails49/occupancy) | The browser UI for camera-based track occupancy: labeling, viewing and diagnosis. |
-| [occupancy-service](https://github.com/rails49/occupancy-service) | The process that runs occupancy models on a server's camera and publishes the results, and the live contract. |
-| [detector](https://github.com/rails49/detector) | The detector: training-data export, training, the model, and its browser and Python runtimes. |
-| [classifier](https://github.com/rails49/classifier) | The per-sensor occupancy classifier: patch export, training, and its Python and browser packages. |
+| [installation](./) | This repository: the base a box installs before any railroad. |
+| [control](../control/) | Scheduling, dispatching and driving trains, with the bus and the store. |
+| [dccex](../dccex/) | The dcc-ex UI for the command station, and the two processes that talk to it. |
+| [jmri](../jmri/) | The translator between `control`'s bus and any command station JMRI drives. |
+| [occupancy](../occupancy/) | The browser UI for camera-based track occupancy: labeling, viewing and diagnosis. |
+| [occupancy-service](../occupancy-service/) | The process that runs occupancy models on a server's camera and publishes the results, and the live contract. |
+| [detector](../detector/) | The detector: training-data export, training, the model, and its browser and Python runtimes. |
+| [classifier](../classifier/) | The per-sensor occupancy classifier: patch export, training, and its Python and browser packages. |
 | [r49](https://github.com/rails49/r49) | The `.r49` layout archive format: spec, TypeScript and Python readers, validator and community corpus. |
-| [look](https://github.com/rails49/look) | Shared chrome for the UIs: band, rail, dialogs and widget styling. |
+| [look](../look/) | Shared chrome for the UIs: band, rail, dialogs and widget styling. |
 | [CommandStation-EX](https://github.com/rails49/CommandStation-EX) | Our fork of the DCC-EX firmware for the EX-CSB1 command station. |
-| [rails49.org](https://github.com/rails49/rails49.org) | The landing page and documentation served at rails49.org. |
+| [rails49.org](../rails49.org/) | The landing page and documentation served at rails49.org. |
 | [.github](https://github.com/rails49/.github) | The organisation's profile, shared glossary and decisions that span repositories. |
 
 ## The box declaration
@@ -131,7 +131,7 @@ the UIs the list always has two more items: the
 [Lucide](https://lucide.dev)'s, under its ISC licence
 ([`page/icons/LICENSE`](page/icons/LICENSE)), inlined so they take the page's
 colours. The band is
-[look](https://github.com/rails49/look)'s: the image takes look's stylesheet
+[look](../look/)'s: the image takes look's stylesheet
 and bundle from look's committed build, [`look/dist/`](../look/dist/), when it
 is built.
 
@@ -485,7 +485,7 @@ Other hardware may work and has not been tried.
 
 The camera is a USB UVC camera, or a camera served as an MJPEG stream, such as
 the Raspberry Pi camera module through mediamtx
-([The Raspberry Pi camera with mediamtx](https://github.com/rails49/occupancy-service#the-raspberry-pi-camera-with-mediamtx)).
+([The Raspberry Pi camera with mediamtx](../occupancy-service/README.md#the-raspberry-pi-camera-with-mediamtx)).
 
 RAM and disk used with every stack the computer can run running and the
 occupancy service scoring:
@@ -503,8 +503,8 @@ occupancy-service ran at `907a814`, after the release. The Raspberry Pi 4 and
 the mini PC have not been measured with the occupancy service scoring.
 
 The classifier's speed on each computer is in its measurements:
-[the Mac mini](https://github.com/rails49/classifier/blob/main/docs/research/hardware-v2.md),
-[the Raspberry Pi 4 and the mini PC](https://github.com/rails49/classifier/blob/main/docs/research/hardware-v3.md).
+[the Mac mini](../classifier/docs/research/hardware-v2.md),
+[the Raspberry Pi 4 and the mini PC](../classifier/docs/research/hardware-v3.md).
 
 A problem on any computer: open an issue in the repository of the stack that
 fails, or in [installation](https://github.com/rails49/installation/issues) if
@@ -631,7 +631,7 @@ works, the certificate is real, and no railroad was installed to get there.
 
 A development machine is reached at `localhost`, or it runs the installation.
 Two shapes and no third
-([ADR-0011](https://github.com/rails49/.github/blob/main/docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md)).
+([ADR-0011](../docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md)).
 The first is what you work in: vite and the servers beside it on ports, with no
 name, no certificate and no door, because `localhost` is a secure context and a
 browser asks for nothing more. The second is this one, and it is for seeing
@@ -801,7 +801,7 @@ JMRI's profile — the connection to the command station, the roster and every
 loco's CV file — lives in `control`'s store, at `jmri/` under the `TC49_STORE`
 that the install script writes to `/etc/rails49/control.env`, and is backed up, restored
 and moved to a new box with it
-([rails49/.github ADR-0013](https://github.com/rails49/.github/blob/main/docs/adr/0013-jmris-profile-lives-in-the-store.md)).
+([rails49/.github ADR-0013](../docs/adr/0013-jmris-profile-lives-in-the-store.md)).
 The image is the stock one with its user renumbered to yours, so the files it
 writes there are yours. The directory has to exist first: compose refuses to
 start rather than let docker make it owned by root. The install script makes
@@ -825,7 +825,7 @@ behind the door or nowhere, and the second is not a browser's at all.
 ## Making a release
 
 A release is one installation release
-([rails49/.github GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md)):
+([rails49/.github GLOSSARY.md](../GLOSSARY.md)):
 one commit of rails49/rails49, the digest of each stack's images built from
 it, and the box files that run them. Its number is the year, the month and a
 count of releases in that month: `2026.11.0`, then `2026.11.1`. The number is

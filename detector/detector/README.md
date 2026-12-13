@@ -8,7 +8,7 @@ The corpus is
 trains on the ceiling captures in its `archives/iot49/`.
 No number this produces is a generalization estimate (`SPEC.md` § Accuracy).
 A model is published as a model tag, apart from the packages' release
-([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+([`docs/MODELS.md`](../../docs/MODELS.md)).
 
 ## The path
 
@@ -48,7 +48,7 @@ file beside a model). The occupancy service loads both.
 `train.py` splits the labeled-complete images into training, validation and
 held-out images, and three folds over the images not held out, by the data
 rule in
-[`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md#what-a-model-trains-on-and-is-measured-on).
+[`docs/MODELS.md`](../../docs/MODELS.md#what-a-model-trains-on-and-is-measured-on).
 The held-out images are those on `held-out.txt` in the archives directory the
 export read. `split.py` applies the rule. A placement with images on both
 sides of the list stops the run, naming them.
@@ -72,7 +72,7 @@ figures.json the figures of the new model and the newest model tag
 `docs/SYSTEM.md` § Findings files), for the editor's label review. It names
 each image by its path in its archive, such as `images/IMG_2866.jpg`. A model
 tag carries it
-([`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)),
+([`docs/MODELS.md` § Model tag](../../docs/MODELS.md#model-tag)),
 and the occupancy service fetches it from there. `predictions.py` says how the
 boxes are made.
 

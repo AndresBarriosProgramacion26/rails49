@@ -1,7 +1,7 @@
 # Classifier models
 
 A model is published as a model tag, as rails49/.github's
-[`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
+[`docs/MODELS.md`](../../docs/MODELS.md)
 describes. A model is published only from a run whose directory holds
 `r49-commit`, the rails49/r49 commit the notes state. A run from archives given
 as local paths records no commit, and a model from it is not published.
@@ -10,10 +10,10 @@ A classifier model tag is a release of the one repository named
 `classifier-model-YYYY-MM-DD`, with `b`, `c`… for a second one that day. It
 holds `classifier.onnx`, `classifier.json` and the run's
 `scored-positions.json`, as
-[`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
+[`docs/MODELS.md` § Model tag](../../docs/MODELS.md#model-tag)
 lists. The format of `scored-positions.json` is `scored-positions-2`,
 which rails49/occupancy's
-[`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files)
+[`docs/SYSTEM.md` § Findings files](../../occupancy/docs/SYSTEM.md#findings-files)
 defines.
 
 For the classifier, a model tag's notes state false clear and false occupied at the model's

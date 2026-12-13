@@ -175,7 +175,7 @@ export class BoxPage extends LitElement {
   override render(): TemplateResult {
     return html`
       <look-shell>
-        <look-band ui="status" help="https://github.com/rails49/installation#the-status-page">
+        <look-band ui="status" help="https://github.com/rails49/rails49/tree/main/installation#the-status-page">
           <look-about name=${this.status?.name ?? ""}></look-about>
         </look-band>
         <main>

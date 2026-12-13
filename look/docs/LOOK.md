@@ -1,7 +1,7 @@
 # The look
 
 What every rails49 UI's chrome means, and who draws it
-([ADR-0016](https://github.com/rails49/.github/blob/main/docs/adr/0016-the-chrome-comes-from-look.md)).
+([ADR-0016](../../docs/adr/0016-the-chrome-comes-from-look.md)).
 This page says what each token means; the values are in
 [`src/tokens.ts`](../src/tokens.ts), and neither restates the other. A change
 to either reaches every UI at its next install or build.
@@ -59,7 +59,7 @@ Typeface and type scale are Shoelace's theme's.
   is about: the box or the loaded railroad. It may be pressed to change
   which. What the UI is about is left out where it would repeat the UI name
   or the mark
-  ([ADR-0020](https://github.com/rails49/.github/blob/main/docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
+  ([ADR-0020](../../docs/adr/0020-the-bands-right-ends-with-the-gear-and-help.md)).
   The UI name and what the UI is about are set in one bold type. A thin
   vertical rule separates them; it shows only where both are shown.
 - The mark links to the page one level up, in a new tab. Its tooltip names

@@ -184,7 +184,7 @@ describe('look-band', () => {
 
   it("links Help to the UI's repository in a new tab", async () => {
     expect(await help('<look-band ui="control"></look-band>')).toEqual({
-      link: ['https://github.com/rails49/control', '_blank', 'noopener', 'Help'],
+      link: ['https://github.com/rails49/rails49/tree/main/control', '_blank', 'noopener', 'Help'],
       tip: ['Help', 'bottom'],
       icon: 'question-circle',
     });

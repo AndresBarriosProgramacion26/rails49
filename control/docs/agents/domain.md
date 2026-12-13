@@ -1,7 +1,7 @@
 # Domain docs
 
 How the skills use a repository's domain docs is the organisation's
-[domain.md](https://github.com/rails49/.github/blob/main/docs/agents/domain.md). This file holds what control adds.
+[domain.md](../../../docs/agents/domain.md). This file holds what control adds.
 
 - Each `GLOSSARY.md` entry lists its own _Avoid_ set: "connection", never
   "connector" or "node"; "transit", never "crossing"; "route" only for the

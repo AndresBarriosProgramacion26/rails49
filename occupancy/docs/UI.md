@@ -393,7 +393,7 @@ tool's are under [What the editor builds](#what-the-editor-builds).
 and is the **only place in `ui/` a class name comes from** — including the class
 a new car is created as, which is the taxonomy's root rather than a literal `'stock'`. A hardcoded
 class anywhere in `ui/` breaks the data-file→menu path while still typechecking. Rules, each stated in
-rails49/detector's [`SPEC.md` § Parameters live in `config.yaml`](https://github.com/rails49/detector/blob/main/SPEC.md#parameters-live-in-configyaml):
+rails49/detector's [`SPEC.md` § Parameters live in `config.yaml`](../../detector/SPEC.md#parameters-live-in-configyaml):
 
 * **The root is required in the stored class and never rendered.** An unrooted class is a
   segment-prefix of no `detector.classes` entry and is dropped from the export — the

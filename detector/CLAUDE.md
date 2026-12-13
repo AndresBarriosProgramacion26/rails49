@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The detector side of [rails49/occupancy](https://github.com/rails49/occupancy):
+The detector side of [rails49/occupancy](../occupancy/):
 training-data export, YOLO training, and the detector's runtime in Python for
 the occupancy service.
 
@@ -20,7 +20,7 @@ before the split from rails49/occupancy: `docs/agents/issue-tracker.md`.
 - Before touching `lib/`, read `lib/CLAUDE.md`.
 - Cases both packages read: `conformance/`.
 - The UI, L1, drift and the deploy are in
-  [rails49/occupancy](https://github.com/rails49/occupancy).
+  [rails49/occupancy](../occupancy/).
 
 ## Traps
 
@@ -30,7 +30,7 @@ before the split from rails49/occupancy: `docs/agents/issue-tracker.md`.
   runtime each hold the value once, and `conformance/` holds the cases
   (`SPEC.md` § The JSON file beside a model).
 - `@rails49/detector` and `rails49-detector` carry code only and are not
-  published. A model is published as a model tag ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+  published. A model is published as a model tag ([`docs/MODELS.md`](../docs/MODELS.md)).
 - A change to the tile layout, the resample or the car width in `lib/detector`
   is a change to `lib/detector-py` too, and to `conformance/`.
 - `lib/detector/src/generated.ts` is generated too (`docs/SYSTEM.md` §

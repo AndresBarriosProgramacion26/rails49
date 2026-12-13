@@ -39,7 +39,7 @@ export default defineConfig({
     // host by address (../scripts/dev.sh). An address and `localhost` are
     // what vite allows without being told, and a development machine is
     // reached at one or the other, so there is no host to allow here
-    // (https://github.com/rails49/.github/blob/main/docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md).
+    // (https://github.com/rails49/rails49/blob/main/docs/adr/0011-a-development-machine-runs-the-installation-or-is-reached-at-localhost.md).
     host: true,
     // `changeOrigin: false` on every store route, which the string shorthand
     // does not give: vite turns `"/x": "http://…"` into `changeOrigin: true`

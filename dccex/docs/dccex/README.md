@@ -1,7 +1,7 @@
 # DCC-EX
 
 The first translator under `layout`
-([ADR-0043](https://github.com/rails49/control/blob/main/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)):
+([ADR-0043](../../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)):
 a thin app, `dccex`, that subscribes to the **device vocabulary** and turns it
 into the DCC-EX command station's own language, and publishes back what the
 station reports. It is the one app in this repository on the bus.
@@ -14,7 +14,7 @@ Every other component is oblivious to what powers the layout: nothing above the
 layout interface expects DCC-EX, or Lenz, or NCE, or anything else — those are
 one family of devices among many. The `<…>` syntax appears on no bus topic, in
 no other package and in no normative document
-([BUS.md](https://github.com/rails49/control/blob/main/docs/BUS.md#device-vocabulary)
+([BUS.md](../../../control/docs/BUS.md#device-vocabulary)
 is the contract, and a test keeps protocol names off the pages that are not
 about hardware). A different command station gets a different translator, or
 reaches the system through JMRI, and nothing else moves.
@@ -44,11 +44,11 @@ and no list of ours (control ADR-0059). A script posts on
 **It acts on every address it hears**, and there is no ownership table
 anywhere. An address names no system — it is the string the drawing carries
 and the hardware answers to
-([ADR-0059](https://github.com/rails49/control/blob/main/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md))
+([ADR-0059](../../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md))
 — so every point and signal address is this app's, as every traction and
 function address is, a decoder answering to the number it was programmed with
 whoever sends the packet
-([ADR-0045](https://github.com/rails49/control/blob/main/docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
+([ADR-0045](../../../control/docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
 What this station has no packet for — a turnout numbered outside the accessory
 range — falls away in the mapping below. An address nothing answers to does no
 harm, as a packet nobody picks up does.
@@ -311,7 +311,7 @@ the last one heard (d.3). Everything the station told us goes with the link,
 so the first thing said on the next one is a change. Power, turnouts and a
 district's record are the reports that fire on a change. A turnout's report
 is the station's own faked answer to a throw
-([ADR-0022](https://github.com/rails49/control/blob/main/docs/adr/0022-a-symbol-carries-its-hardware-address.md)),
+([ADR-0022](../../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)),
 read for a script and for nothing else — it reaches no bus row — and it is
 how a throw from JMRI or a hand-held throttle reaches a railroad's own
 commands at all.
@@ -379,7 +379,7 @@ a decoder. It is sent as `<a>` and never as `<T>`: `<T>` would put a turnout
 table inside the station and answer with a position the station faked, and
 `align` carries the points its transit needs every time so that a translator
 throws what it is told and holds no table
-([ADR-0031](https://github.com/rails49/control/blob/main/docs/adr/0031-the-layout-carries-the-points-a-transit-needs.md)).
+([ADR-0031](../../../control/docs/adr/0031-the-layout-carries-the-points-a-transit-needs.md)).
 
 **What an aspect is worth to a head is wiring**, not contract: `stop` is `0`,
 which the extended accessory packet reserves for stop, and `caution` and
@@ -553,7 +553,7 @@ good until something has come back on it. It goes on saying `down` for the
 whole outage, which is where a broken link becomes visible: at runtime, to a
 person who can act on it, and not in a gate that would need a powered layout
 to pass
-([ADR-0050](https://github.com/rails49/control/blob/main/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+([ADR-0050](../../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 While the station is unreachable, `device/track` carries the `reason`
 `DCC-EX not reachable`, and the cause stays on the link row
 ([#403](https://github.com/rails49/dccex/issues/403)). Otherwise, while a
@@ -563,7 +563,7 @@ district is tripped, the `reason` names it: `district B tripped`,
 **A script that will not load rides on the same `detail`**, said beside what
 the station is doing, and leaves the word alone: the link is the station
 answering, and a document that will not compile is not the station being away
-([ADR-0066](https://github.com/rails49/control/blob/main/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md),
+([ADR-0066](../../../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md),
 ADR-0015 d.4). That is where a person reading why the
 railroad will not come on reads it — on the row, in `control`'s UI, and in
 this app's log.
@@ -584,7 +584,7 @@ the two cannot drift apart, and it is generous on purpose — `layout` folds any
 `down` to `state/power: off`, so a timeout that fires early stops a railroad
 mid-session, and the mirror closing its clients is what reports the outages
 that actually happen
-([ADR-0066](https://github.com/rails49/control/blob/main/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
+([ADR-0066](../../../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
 
 **The banner raises the link and reaches no row.** It is what `<s>` is
 answered with, so a station that sends one is a station answering. Which build
@@ -598,7 +598,7 @@ reads nothing out of being the station answering as much as one it does.
 
 **`device/point` only from a script.** This railroad's turnouts have no
 feedback and the station's answer to a throw is one it faked
-([ADR-0022](https://github.com/rails49/control/blob/main/docs/adr/0022-a-symbol-carries-its-hardware-address.md)),
+([ADR-0022](../../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)),
 so the station's answer is never published. A faked observation is worse than
 silence. A script reports where a point lies with `t.point`, for an address
 the drawing lists as `reported`
@@ -758,7 +758,7 @@ python -m dccex --broker <host:port> --store <url> --station <host:port>
 ```
 
 The process a container runs, coming up alone against a broker
-([ADR-0059](https://github.com/rails49/control/blob/main/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
+([ADR-0059](../../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
 decision 5) as `layout`, `scheduler`, `dispatcher`, `driver` and `simulator`
 do, and as `dccex-usb` has all along.
 
@@ -794,7 +794,7 @@ link is opened, for a second: a value arriving over a link that is already up
 is acted on as it arrives, so the whole picture has to be held before a
 connection is handed it
 ([control#333](https://github.com/rails49/control/issues/333),
-[ADR-0054](https://github.com/rails49/control/blob/main/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md)).
+[ADR-0054](../../../control/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md)).
 
 The app is also constructed on the bus directly, with where the station is
 served and the script's own text:

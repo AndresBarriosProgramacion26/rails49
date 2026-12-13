@@ -78,7 +78,7 @@ source. `lib/detector-py` is the Python package `rails49-detector`, with its own
 `uv` environment. None is published.
 `lib/CLAUDE.md` holds their interface rules. The `.r49` format package,
 `@rails49/r49`, comes from npm at the version `pnpm-workspace.yaml` pins
-(org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
+(org [ADR-0022](../../docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
 
 | Package | Described in |
 | :--- | :--- |
@@ -89,12 +89,12 @@ source. `lib/detector-py` is the Python package `rails49-detector`, with its own
 
 Model files are gitignored. Nothing under `detector/models/` is tracked: a
 model is published as a model tag
-([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+([`docs/MODELS.md`](../../docs/MODELS.md)).
 `bin/test.sh` downloads no model.
 
 A model tag carries `detector.onnx`, `detector.json` and the run's
 `predictions.json`
-([`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)).
+([`docs/MODELS.md` § Model tag](../../docs/MODELS.md#model-tag)).
 
 Neither package holds a model. `rails49-detector`'s `Detector` takes the path
 of an ONNX file and reads the JSON file beside it. It refuses a JSON file that

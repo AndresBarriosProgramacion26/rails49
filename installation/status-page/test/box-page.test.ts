@@ -36,7 +36,7 @@ describe("box-page", () => {
     const shown = await page();
     const band = shown.renderRoot.querySelector("look-shell look-band");
     expect(band?.getAttribute("ui")).toBe("status");
-    expect(band?.getAttribute("help")).toBe("https://github.com/rails49/installation#the-status-page");
+    expect(band?.getAttribute("help")).toBe("https://github.com/rails49/rails49/tree/main/installation#the-status-page");
     expect(band?.querySelector("look-about")?.getAttribute("name")).toBe("box.example.org");
   });
 
