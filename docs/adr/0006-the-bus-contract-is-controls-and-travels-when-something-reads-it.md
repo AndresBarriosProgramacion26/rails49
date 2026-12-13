@@ -1,6 +1,6 @@
 # The bus contract is `control`'s, and travels when something reads it
 
-*Superseded in part by [#1829](https://github.com/rails49/rails49/issues/1829): the contract and the code that carries it, the `bus`, `mqtt`, `inventory` and `clock` modules, are the `bus` folder's. `control` writes every topic on it and still decides what is on it.*
+*Superseded in part by [#1829](https://github.com/rails49/rails49/issues/1829): the contract and the code that carries it, the `bus`, `mqtt`, `inventory` and `clock` modules, are the `bus` folder's. `control` still decides what is on it; control's apps, the translators, the occupancy service and the pages publish on it.*
 
 Resolves [Where the bus contract lives](https://github.com/rails49/.github/issues/2)
 on the [UI map](https://github.com/rails49/.github/issues/1).
