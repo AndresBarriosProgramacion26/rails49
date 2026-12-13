@@ -1150,7 +1150,7 @@ that was seconds away. Nothing republishes a retained row for a late reader.
 `layout` app with the `dccex` translator beside it, where a simulated box runs
 `simulator` instead ([layout](../layout/README.md),
 [`docs/dccex/README.md`](../../../dccex/docs/dccex/README.md) in
-[`rails49/dccex`](../../../dccex/), where the translator
+[`dccex`](../../../dccex/), where the translator
 lives). No app's command line names the railroad: a person loads one from the
 settings dialog's Railroad tab while the apps run, the store records which, and the box
 comes back on that one

@@ -44,7 +44,7 @@ detection that runs the railroad happens in the service. Where it finds none, th
 found no occupancy service and offers nothing else.
 
 `bin/live-stub.mjs` is a stand-in for checking that by hand. It is **not** the service — that is
-[rails49/occupancy-service](../occupancy-service/), whose `LIVE.md` is the
+[occupancy-service](../occupancy-service/), whose `LIVE.md` is the
 contract — but it answers `latest`, `events` and the archive with a real JPEG and a car moving along
 a length of track, which is enough to see frames, states and boxes on a device. It also sends
 every optional field of `LIVE.md`, with a PNG patch per sensor but one, for the Details panel
@@ -176,7 +176,7 @@ the `.r49` format, and the reasoning behind the design. Much of it is the target
 than a description of what ships today.
 
 See [docs/SYSTEM.md](docs/SYSTEM.md) for how the stages fit together. The detector, its training and the training data
-are in [rails49/detector](../detector/).
+are in [detector](../detector/).
 
 Pull requests are welcome. By contributing you agree that your contributions
 are licensed under the [MIT License](LICENSE), the same terms that cover the

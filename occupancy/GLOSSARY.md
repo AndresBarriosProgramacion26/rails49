@@ -1,6 +1,6 @@
 # occupancy
 
-Camera-based track occupancy detection for model railroads: photographs of a layout are labeled, a detector is trained on them in [rails49/detector](../detector/), and the live view reports occupancy at points the author chose.
+Camera-based track occupancy detection for model railroads: photographs of a layout are labeled, a detector is trained on them in [detector](../detector/), and the live view reports occupancy at points the author chose.
 
 ## Language
 

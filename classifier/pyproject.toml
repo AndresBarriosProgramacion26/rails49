@@ -21,7 +21,7 @@ train = [
 
 [project.urls]
 Repository = "https://github.com/rails49/rails49/tree/main/classifier"
-Issues = "https://github.com/rails49/classifier/issues"
+Issues = "https://github.com/rails49/rails49/issues"
 
 [project.scripts]
 export = "classifier.export:main"

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The detector side of [rails49/occupancy](../occupancy/):
+The detector side of [occupancy](../occupancy/):
 training-data export, YOLO training, and the detector's runtime in Python for
 the occupancy service.
 
@@ -12,7 +12,7 @@ gate: pnpm install --frozen-lockfile && bin/test.sh
 ## Where things are
 
 What detector adds to the domain docs: `docs/agents/domain.md`. Issues from
-before the split from rails49/occupancy: `docs/agents/issue-tracker.md`.
+before the split from occupancy: `docs/agents/issue-tracker.md`.
 
 - Commands: `README.md`.
 - How the stages fit together, configuration, models: `docs/SYSTEM.md`.
@@ -20,7 +20,7 @@ before the split from rails49/occupancy: `docs/agents/issue-tracker.md`.
 - Before touching `lib/`, read `lib/CLAUDE.md`.
 - Cases both packages read: `conformance/`.
 - The UI, L1, drift and the deploy are in
-  [rails49/occupancy](../occupancy/).
+  [occupancy](../occupancy/).
 
 ## Traps
 

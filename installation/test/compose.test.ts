@@ -595,7 +595,7 @@ describe("the images this repository builds", () => {
 
   it("include JMRI, which no other repository owns, built on the box as the person", () => {
     // The stock image fixes its user at 61000, and a restore of the store
-    // writes JMRI's profile as the person (rails49/.github ADR-0013).
+    // writes JMRI's profile as the person (org ADR-0013).
     expect(jmri.services.jmri.image).toBeUndefined();
     expect(jmri.services.jmri.build.args).toEqual({
       TC49_UID: "${TC49_UID:-1000}",

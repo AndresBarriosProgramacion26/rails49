@@ -376,7 +376,7 @@ LAN is still the trust boundary and a browser is not on it
   roster file answers an empty roster: owning no stock is a state the screen
   that writes the first car has to read, and a translator handed nothing has
   nothing to run. Both callers are apps rather than pages — the translator that
-  loads the script, and the face that edits it, each `rails49/dccex`'s and
+  loads the script, and the face that edits it, each `dccex`'s and
   reaching `store:8765` over `rails49`, the box's shared network — so these
   two prefixes are on no proxy in front of a page, no browser reaches one, and
   the origin rule below is untouched

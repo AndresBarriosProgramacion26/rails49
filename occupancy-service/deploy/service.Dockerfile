@@ -5,7 +5,7 @@
 # installs, with its license text and source URL in
 # /usr/share/doc/rails49-detector.
 #
-# The model pins, one per file: rails49/.github docs/MODELS.md gives their
+# The model pins, one per file: the root docs/MODELS.md gives their
 # shape, and the root's scripts/model.py moves them. deploy/fetch-model.sh puts each
 # pinned file in /opt/models (occupancy_service.models). An empty detector pin
 # builds an image with no detector model, and the detector off. The detector

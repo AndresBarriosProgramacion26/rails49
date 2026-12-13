@@ -780,8 +780,8 @@ ignores `frame` entirely: it names an exact pixel, wherever that pixel is.
 The authored class taxonomy, read as a tree. A pure module for the same reason `geometry.ts` is one,
 and the **only place in `ui/` that a class name comes from** — every value here is derived from
 the vocabulary in `@rails49/r49`'s data file, read directly as `@rails49/r49/data.json`, so a
-subtype added in an `@rails49/r49` release reaches the editor's menu at the next version bump, with
-no code edit.
+subtype added in an `@rails49/r49` release reaches the editor's menu when the r49 pin moves ([`docs/PINS.md`](../../docs/PINS.md)),
+with no code edit.
 
 | Export | Description |
 |---|---|

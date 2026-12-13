@@ -30,7 +30,7 @@ def split_corpus(
     archives: Sequence[r49.R49Archive], held_out: Iterable[str], val_fraction: float
 ) -> Split:
     """The split of the labeled-complete images of `archives`, by the data rule
-    in rails49/.github `docs/MODELS.md`. An image with no label file is not
+    in the root `docs/MODELS.md`. An image with no label file is not
     labeled complete, so a reference image that a second archive shares
     without its label file is split once.
 

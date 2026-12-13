@@ -494,7 +494,7 @@ message, and the page shows what the mirror said**: there is no Python in a
 browser, and a second opinion here about what compiles is the disagreement that
 would put a text in the store the translator cannot load. What the page says of
 its own is one sentence, and only where there was no answer to read ([control
-ADR-0050](../../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+ADR-0050](https://github.com/rails49/rails49/blob/main/control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 The editor marks the refused line until the next edit
 ([ADR-0019](../adr/0019-the-script-is-edited-in-codemirror.md)).
 
@@ -1109,7 +1109,7 @@ building it is also the only step that catches the drift. A deploy builds it
 on the box
 ([ADR-0005](../adr/0005-the-image-is-named-by-the-commit-it-was-built-from.md)),
 and CI publishes it to GHCR for an installation release
-(`.github/workflows/images.yml`). It is named by the commit it was built from
+(`.github/workflows/images-dccex.yml`). It is named by the commit it was built from
 like everything else here, as `ghcr.io/rails49/dccex-ui:<commit>`; it is a
 second image rather than the mirror's, which shares a lock file and an esptool
 pin with the translator and neither with a page.
@@ -1159,7 +1159,7 @@ repository exists for, and it is the first thing the first ticket proves.
 `tests/ui/test_page_serves.py` is where it is proved: it builds the image, runs
 it, and asks it for the page over HTTP, because a suite that reads the files
 cannot tell two programs of the same name apart — which is how
-`rails49/installation`'s `page/render.sh` ran green everywhere except the only
+`installation`'s `page/render.sh` ran green everywhere except the only
 place it ran for real. It builds the way a clean clone builds, with no commit
 passed, so it is also where the empty revision above is held: present, and
 saying nothing. It is not part of the gate: it carries the `docker`

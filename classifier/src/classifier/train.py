@@ -30,7 +30,7 @@ Writes, under the output directory:
   from the cache. A cache exported from archives given as paths has none, and
   neither has the run.
 - ``scored-positions.json``: the score of every position, in the format
-  rails49/occupancy's ``docs/SYSTEM.md`` defines, from the first input size's
+  occupancy's ``docs/SYSTEM.md`` defines, from the first input size's
   models: each fold model's for its fold, the published model's for the
   held-out positions. A run without a published model writes none.
 - ``metrics.json``: per input size, with rates those of ``scoring.report`` at

@@ -28,7 +28,7 @@ label is about whether it can be worked unattended, not whether it is good.
 A target may be a file that does not exist yet. Where a ticket's change is
 a concern of its own, or a piece any UI could use
 ([CODING_STANDARDS.md](../../CODING_STANDARDS.md)), the ticket names the new
-file, or the rails49/look issue it waits for, rather than an existing file
+file, or the look issue it waits for, rather than an existing file
 to grow.
 
 ## The label is a snapshot, not a warranty

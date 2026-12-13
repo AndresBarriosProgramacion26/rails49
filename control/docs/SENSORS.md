@@ -47,7 +47,7 @@ Each block end gets its reports from one source
 ([BUS.md](BUS.md#event-inventory)). A railroad may mix sources across block
 ends, for example a camera in the open and the owner's detectors in a tunnel.
 
-The camera's publisher is [rails49/occupancy-service](../../occupancy-service/),
+The camera's publisher is [occupancy-service](../../occupancy-service/),
 with its [`control` profile](../../occupancy-service/README.md#the-shipped-profiles).
 Its archive is the file that places the sensors in the camera's picture. The
 service reports each of them under the id the archive gives it. The block ends a

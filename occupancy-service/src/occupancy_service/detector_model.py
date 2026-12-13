@@ -1,7 +1,7 @@
 """The one module that imports ``rails49-detector``, which is installed separately (AGPL) and is
 not a dependency of this package. Nothing imports it unless a detector model path is set.
 
-It uses the interface rails49/detector's SPEC gives: ``detector.Detector(model_path, engine,
+It uses the interface detector's SPEC gives: ``detector.Detector(model_path, engine,
 device, threads)``, whose ``detect(frame, dpt)`` takes a frame as height × width × RGB, 8 bits,
 and the DPT, and returns one dict per detection with ``centre`` (``x`` and ``y``), ``length``,
 ``width``, ``angle`` (in radians), ``class`` and ``confidence``, in the frame's pixels.

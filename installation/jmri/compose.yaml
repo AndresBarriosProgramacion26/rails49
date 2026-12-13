@@ -26,7 +26,7 @@ x-require-box-domain: ${BOX_DOMAIN?start this with --env-file /etc/rails49/box.e
 services:
   jmri:
     # The stock image with its user renumbered to the person, so the files it
-    # writes in the store are theirs (Dockerfile, rails49/.github ADR-0013).
+    # writes in the store are theirs (Dockerfile, org ADR-0013).
     build:
       context: .
       args:
@@ -44,7 +44,7 @@ services:
       - /tmp
     # JMRI's profile, the click that points it at the command station and the
     # roster with every loco's CVs, lives in `control`'s store and is backed up
-    # with it (rails49/.github ADR-0013). Mounted outside /home/jmri, which the
+    # with it (org ADR-0013). Mounted outside /home/jmri, which the
     # image's entrypoint makes world-writable on every start, and never made
     # here: docker would make a missing directory owned by root, which neither
     # JMRI nor the store can write. The rest of the home is the volume, and
@@ -64,7 +64,7 @@ services:
         bind:
           create_host_path: false
     # **No port is published.** 6901 is noVNC and goes behind the door, which
-    # is one door per box (rails49/.github ADR-0024, rule 12) applied to the
+    # is one door per box (org ADR-0024, rule 12) applied to the
     # last thing on this box that contradicted it. 12080 is JMRI's own web server: a browser reaches it, so
     # it is behind the door or it is nowhere, and it is nowhere until someone
     # wants it — at which point it earns a label of its own. 5901 is raw VNC,

@@ -5,7 +5,7 @@ The rows themselves are normative in
 `tc49.lib.inventory.DEVICE_TOPICS`. This page adds a column for one
 translator: what JMRI does with each row, and where it cannot do it at all.
 How DCC-EX carries them is
-[`rails49/dccex`](../../dccex/)'s:
+[`dccex`](../../dccex/)'s:
 [the mapping](../../dccex/docs/dccex/README.md#the-mapping)
 and
 [what it publishes back](../../dccex/docs/dccex/README.md#what-it-publishes-back).

@@ -1,7 +1,7 @@
 """A citation of ADR-0002 in this repository's prose says whose it is.
 
 There are two decisions with that number and they are not related. The
-organisation's, in `rails49/.github`, is that a UI talks to the bus, the store
+organisation's, in the root `docs/adr/`, is that a UI talks to the bus, the store
 and its own app's face; this repository's is that a defect in copied code is
 fixed where it came from, and it is superseded (ADR-0003). A reader who
 follows a bare "ADR-0002" out of a page lands on whichever one they happened
@@ -95,7 +95,7 @@ NOT_READ = (ADRS, SELF)
 #: The organisation's copy, at the address the rest of the repository links it
 #: at — the mirror's page, ADR-0001 and ADR-0004 all use this one.
 ORG = (
-    "https://github.com/rails49/.github/blob/main/docs/adr/"
+    "https://github.com/rails49/rails49/blob/main/docs/adr/"
     "0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md"
 )
 

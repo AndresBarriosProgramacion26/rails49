@@ -1,6 +1,6 @@
 # Classifier models
 
-A model is published as a model tag, as rails49/.github's
+A model is published as a model tag, as the root's
 [`docs/MODELS.md`](../../docs/MODELS.md)
 describes. A model is published only from a run whose directory holds
 `r49-commit`, the rails49/r49 commit the notes state. A run from archives given
@@ -12,7 +12,7 @@ holds `classifier.onnx`, `classifier.json` and the run's
 `scored-positions.json`, as
 [`docs/MODELS.md` § Model tag](../../docs/MODELS.md#model-tag)
 lists. The format of `scored-positions.json` is `scored-positions-2`,
-which rails49/occupancy's
+which occupancy's
 [`docs/SYSTEM.md` § Findings files](../../occupancy/docs/SYSTEM.md#findings-files)
 defines.
 

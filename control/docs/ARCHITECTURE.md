@@ -36,7 +36,7 @@ table exists anywhere (ADR-0043).
 **None of them is an app of this repository.** The first was `dccex`, over the
 2560 the command station's USB device is mirrored on; the mirror left with
 #567 and the translator with #587, and both are
-[`rails49/dccex`](../../dccex/)
+[`dccex`](../../dccex/)
 ([its ADR-0014](../../dccex/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
 That repository depends on this one as a package, for `tc49.lib.bus`,
 `tc49.lib.mqtt`, `tc49.lib.clock` and `tc49.lib.inventory` and nothing else
@@ -320,7 +320,7 @@ validator that produce them, not the types themselves.
 
 Routing sits outside `Layout` so that `Layout` stays a data structure rather
 than growing a policy. The [layout-format
-prototype](https://github.com/rails49/control/tree/prototype/layout-format/prototype/layout-format)
+prototype](https://github.com/rails49/rails49/tree/prototype/layout-format/prototype/layout-format)
 had `route()` as a method, which was right for a throwaway and wrong here:
 route choice is a pluggable policy per #3, and the layout should not know
 about it. That is also why `routing.py` belongs to the dispatcher while
@@ -358,7 +358,7 @@ commands is its own. `dccex/` was a folder here for both reasons at once, and
 went with the app it was named for (#587): a translator's page is where one
 hardware system's own syntax is written, which is how product names stay out
 of the normative documents, and that page is
-[`rails49/dccex`](../../dccex/)'s now.
+[`dccex`](../../dccex/)'s now.
 
 **ADRs are not split by app.** They stay one numbered sequence in `adr/`,
 because the numbering is a chronological record rather than a filing system,

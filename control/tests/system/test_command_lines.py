@@ -14,7 +14,7 @@ than reviewed.
 
 An app's own flags are untouched by it, and are added to the parser `lib`
 hands back. The translator's station and startup file were the only ones and
-left with it for [`rails49/dccex`](https://github.com/rails49/rails49/tree/main/dccex) (#587),
+left with it for [`dccex`](https://github.com/rails49/rails49/tree/main/dccex) (#587),
 which starts there still: what this file counts is the apps in this tree.
 
 One package is not here: the store's face is a subcommand of the `tc49`

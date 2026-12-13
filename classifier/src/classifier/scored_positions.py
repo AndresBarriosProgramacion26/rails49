@@ -1,5 +1,5 @@
 """The scored-positions file: each position's score, for label review in
-occupancy's editor. rails49/occupancy's ``docs/SYSTEM.md`` defines the format."""
+occupancy's editor. occupancy's ``docs/SYSTEM.md`` defines the format."""
 
 from __future__ import annotations
 

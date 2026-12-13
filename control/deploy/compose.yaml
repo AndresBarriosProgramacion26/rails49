@@ -115,7 +115,7 @@ services:
     # (ADR-0056). A handshake with no `Origin` — a native
     # client, `mosquitto_sub`, the suite — goes through; one whose `Origin`
     # host and port differ from its `Host` gets 403 before the upgrade
-    # (rails49/installation README, "A page on another origin").
+    # (installation README, "A page on another origin").
     labels:
       - traefik.enable=true
       - traefik.docker.network=rails49
@@ -339,7 +339,7 @@ services:
   # A translator was the sixth service: the device vocabulary turned into the
   # command station's own language, over the mirror rather than the device
   # (ADR-0043). No translator is this repository's — that one and the mirror
-  # are `rails49/dccex`, a stack of its own on the same box (#587) — and it is
+  # are `dccex`, a stack of its own on the same box (#587) — and it is
   # given this installation's per-district trip currents there, the file under
   # `/etc/rails49` that was mounted here being that project's to make and to
   # mount. The deploy's `--remove-orphans` takes the container this file used
@@ -379,7 +379,7 @@ services:
 
 # The one network every stack on the box shares, created by the installation
 # under a fixed name four repositories hardcode and joined here by the four
-# containers a browser reaches (rails49/installation ADR-0001). External,
+# containers a browser reaches (installation ADR-0001). External,
 # because a stack that makes it when it is absent is a stack that silently
 # decides its options, and the first one started would decide them for the
 # rest. A box that has not installed the installation yet is told so before

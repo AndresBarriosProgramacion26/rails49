@@ -8,7 +8,7 @@
  * which is what the check on a real iPhone or iPad needs — see
  * `README.md` § Checking the live view against a service.
  *
- * It is not the service. The real one is rails49/occupancy-service, and the
+ * It is not the service. The real one is occupancy-service, and the
  * contract it follows is that project's `LIVE.md`. This answers `latest`,
  * `events` and the archive with made-up data so that a person can see frames,
  * sensor states, L0 boxes and a frame rate on a device, and every optional

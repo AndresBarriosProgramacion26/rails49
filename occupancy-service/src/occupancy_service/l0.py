@@ -23,7 +23,7 @@ _RATE_WINDOW = 10.0  # Seconds of runs the rate is measured over: a run takes ab
 _JOIN_WAIT = 2.0  # Seconds stop() waits for the thread, which may be stuck in the detector.
 
 # The prototype's car width in mm, for the box's width: car width = DPT × this / standard gauge.
-# rails49/detector's SPEC sets it, and its models are trained with it.
+# detector's SPEC sets it, and its models are trained with it.
 STANDARD_WIDTH = 3000.0
 
 

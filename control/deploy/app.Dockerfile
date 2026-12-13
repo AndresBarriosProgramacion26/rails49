@@ -1,7 +1,7 @@
 # The application in a container, and every app of this stack runs from this
 # one image with a command of its own: the store's HTTP face, the scheduler,
 # the dispatcher, and the layout interface or the simulator. The
-# mirror that owns the command station's USB device is `rails49/dccex`'s
+# mirror that owns the command station's USB device is `dccex`'s
 # (#567). Nothing runs on that box outside a container, so there is no Python
 # on it to run anything else (#354).
 #

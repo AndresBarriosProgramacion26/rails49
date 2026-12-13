@@ -147,7 +147,7 @@ that will not compile is still one somebody can save and come back to. No
 No `DELETE`, as for every document here but a model and a timetable.
 
 **Both callers are apps rather than pages** — the translator that loads the
-script, and the face that edits it — each `rails49/dccex`'s and reaching this
+script, and the face that edits it — each `dccex`'s and reaching this
 server over `rails49`, the box's shared network, which is why these two prefixes
 are on no proxy in front of a page and the origin rule is untouched (ADR-0055).
 

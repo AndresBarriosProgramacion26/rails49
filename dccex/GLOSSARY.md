@@ -4,7 +4,7 @@ The words this repository uses. Words used in more than one rails49 repository
 are in the organisation's
 [GLOSSARY.md](../GLOSSARY.md). Every
 entry links to the doc that owns it (org
-[ADR-0025](../docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md)).
+[ADR-0025](https://github.com/rails49/rails49/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md)).
 
 ## Language
 
@@ -98,7 +98,7 @@ _Avoid_: invert, inversion, reversal (the incident), polarity swap
 **Face**:
 The organisation's word
 ([GLOSSARY.md](../GLOSSARY.md),
-[ADR-0002](../docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)).
+[ADR-0002](https://github.com/rails49/rails49/blob/main/docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)).
 The mirror's face is private to this UI; what it answers is in
 [docs/dccex_usb/README.md](docs/dccex_usb/README.md#the-face).
 _Avoid_: API, backend, endpoint, REST, web service
@@ -190,7 +190,7 @@ The organisation's word
 
 **View**:
 `control`'s word, owned by its
-[ADR-0038](../control/docs/adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md).
+[ADR-0038](https://github.com/rails49/rails49/blob/main/control/docs/adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md).
 This UI's views are in
 [docs/ui/README.md](docs/ui/README.md#what-is-on-it).
 _Avoid_: page (the whole UI), tab, screen, panel, mode (what a track is set

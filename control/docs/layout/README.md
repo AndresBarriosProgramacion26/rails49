@@ -137,7 +137,7 @@ turn it advances the clock to wall time, calls `settle()`, drains the bus and
 waits on it. The harness stood this app and the `dccex` translator in one process
 where the simulator would be
 ([#314](https://github.com/rails49/control/issues/314)) until #587; the
-translator is [`rails49/dccex`](../../../dccex/) now, so a
+translator is [`dccex`](../../../dccex/) now, so a
 run on steel is this process and that one on a broker, and the loop is the
 same either way. The wait ends when a message arrives, so a report
 is taken as it comes, and when the next count comes due: `due()` gives the

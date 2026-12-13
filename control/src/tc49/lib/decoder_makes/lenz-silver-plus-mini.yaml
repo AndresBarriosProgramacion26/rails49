@@ -1,4 +1,4 @@
-# From rails49/.github docs/research/decoder-setup-cvs.md, section 2. The
+# From the root docs/research/decoder-setup-cvs.md, section 2. The
 # number after a line is the question under it. Bits are counted from 0.
 make: lenz-silver-plus-mini
 name: Lenz Silver+ mini

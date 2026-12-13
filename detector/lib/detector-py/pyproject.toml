@@ -12,7 +12,7 @@ openvino = ["openvino>=2025.0"]
 
 [project.urls]
 Repository = "https://github.com/rails49/rails49/tree/main/detector"
-Issues = "https://github.com/rails49/detector/issues"
+Issues = "https://github.com/rails49/rails49/issues"
 
 [dependency-groups]
 dev = ["black>=25.1", "onnx>=1.16", "pyright>=1.1.400", "pytest>=8.3", "ruff>=0.11"]

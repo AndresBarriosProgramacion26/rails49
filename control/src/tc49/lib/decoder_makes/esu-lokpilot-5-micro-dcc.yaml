@@ -1,4 +1,4 @@
-# From rails49/.github docs/research/decoder-setup-cvs.md, section 3. The
+# From the root docs/research/decoder-setup-cvs.md, section 3. The
 # number after a line is the question under it.
 make: esu-lokpilot-5-micro-dcc
 name: ESU LokPilot 5 micro DCC

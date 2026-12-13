@@ -45,7 +45,7 @@ Each app's implementation details live beside it:
   app](docs/layout/README.md): the three rules a command meets, and the device
   vocabulary the hardware hangs under. The translator between that vocabulary
   and a command station is no app of this repository's: it was until #587 and
-  is [`rails49/dccex`](../dccex/) now, a client of this
+  is [`dccex`](../dccex/) now, a client of this
   bus like any other; its page there is
   [`docs/dccex/README.md`](../dccex/docs/dccex/README.md).
 - [UI](docs/ui) — one app with four views of the loaded railroad, the [layout

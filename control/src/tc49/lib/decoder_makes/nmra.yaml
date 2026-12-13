@@ -1,4 +1,4 @@
-# From rails49/.github docs/research/decoder-setup-cvs.md, sections 5 and
+# From the root docs/research/decoder-setup-cvs.md, sections 5 and
 # 7. No `recognise`: a person picks this make.
 make: nmra
 name: NMRA standard CVs

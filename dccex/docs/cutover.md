@@ -44,7 +44,7 @@ failed here failed with `control`'s mirror still serving 2560.
 long and building the image inside it was the difference between a swap and an
 outage. Cold, it was preparation that made the evening shorter.
 
-1. `~/dccex` cloned on the box, and this stack's image built there — nothing
+1. `~/rails49/dccex` cloned on the box, and this stack's image built there — nothing
    started and nothing stopped, so the evening was a deploy and not the
    first time the image was built.
 2. The delta between the box's `control` checkout and `control`'s `main`, read
@@ -80,7 +80,7 @@ was first written, and both went back to the person rather than being skipped
 **Where those four stand, 2026-09-24** (read over ssh, nothing started and
 nothing stopped):
 
-1. **Not done.** There was no `~/dccex` on the box and so no image built
+1. **Not done.** There was no `~/rails49/dccex` on the box and so no image built
    there. What it waited on had landed: the mirror's image, the compose overlay
    and the deploy are #15's. What was left was the clone, building the image on
    the box, and the deploy record's directory, which did not exist and needed
@@ -240,7 +240,7 @@ Since #189 the translator runs from this stack and `control` has none. To put
 stack's translator first, so that two translators are never on the bus:
 
 ```
-cd ~/dccex
+cd ~/rails49/dccex
 docker compose -f compose.yaml -f compose.box.yaml -f compose.https.yaml \
   --env-file /etc/rails49/box.env --env-file /etc/rails49/dccex.env \
   --env-file .env rm -sf translator

@@ -5,8 +5,8 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rails49/detector.git",
-    "directory": "lib/detector"
+    "url": "git+https://github.com/rails49/rails49.git",
+    "directory": "detector/lib/detector"
   },
   "type": "module",
   "exports": {

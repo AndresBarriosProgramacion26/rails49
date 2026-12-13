@@ -20,7 +20,7 @@ detector.car_width_px(dpt)
 
 The wheel holds no model. A model is an ONNX file with a JSON file of the same stem
 beside it, published under a model tag of
-[rails49/detector](../../)
+[detector](../../)
 ([`docs/MODELS.md`](../../../docs/MODELS.md)). The JSON
 file states its `format`. `Detector` reads `detector-1` and refuses another, or
 none.

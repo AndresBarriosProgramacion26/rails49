@@ -1,6 +1,6 @@
 """The predictions file: the boxes a run's models gave for its images.
 
-The format is occupancy's, `predictions-1` (rails49/occupancy `docs/SYSTEM.md`
+The format is occupancy's, `predictions-1` (occupancy `docs/SYSTEM.md`
 § Findings files). `tests/cases/predictions.json` is a copy of its example.
 
 Each image's boxes in its frame are `evaluate.frame_detections`' from the

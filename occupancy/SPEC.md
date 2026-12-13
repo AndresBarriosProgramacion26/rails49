@@ -1,6 +1,6 @@
 # Model Railroad Track Occupancy Detection with Cameras
 
-This file holds the requirements. Terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and decisions are recorded in [`docs/adr/`](docs/adr/) ([ADR 0001](docs/adr/0001-glossary-and-adrs-alongside-the-spec.md)). The detector's own requirements are in rails49/detector's [`SPEC.md`](../detector/SPEC.md) ([ADR 0019](docs/adr/0019-detection-and-training-move-to-rails49-detector.md)). It describes the target. Parts of it are not built yet, and each such part says so.
+This file holds the requirements. Terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and decisions are recorded in [`docs/adr/`](docs/adr/) ([ADR 0001](docs/adr/0001-glossary-and-adrs-alongside-the-spec.md)). The detector's own requirements are in detector's [`SPEC.md`](../detector/SPEC.md) ([ADR 0019](docs/adr/0019-detection-and-training-move-to-rails49-detector.md)). It describes the target. Parts of it are not built yet, and each such part says so.
 
 ## Goals
 
@@ -19,7 +19,7 @@ Three ways to establish occupancy were considered:
 2. CNN. A ResNet or MobileNet that judges whether a train is present at one point. Block detection only.
 3. Object detector. A detector such as YOLO that finds the location and orientation of every car on the layout.
 
-The live path runs option 3 and option 2, the classifier from rails49/classifier ([ADR 0022](docs/adr/0022-the-classifier-joins-the-live-path.md), which supersedes [ADR 0004](docs/adr/0004-one-model-in-the-live-path.md)). Where both run, a sensor is occupied if either says so. rails49/detector's training run scores the detector against labels rather than against the classifier. The detector itself is specified in rails49/detector's [SPEC § The detector is YOLO26n-OBB](../detector/SPEC.md#the-detector-is-yolo26n-obb).
+The live path runs option 3 and option 2, the classifier from classifier ([ADR 0022](docs/adr/0022-the-classifier-joins-the-live-path.md), which supersedes [ADR 0004](docs/adr/0004-one-model-in-the-live-path.md)). Where both run, a sensor is occupied if either says so. detector's training run scores the detector against labels rather than against the classifier. The detector itself is specified in detector's [SPEC § The detector is YOLO26n-OBB](../detector/SPEC.md#the-detector-is-yolo26n-obb).
 
 ### Image change is not a candidate for occupancy
 
@@ -52,7 +52,7 @@ The box tested takes its centre, orientation and length from the detector, and t
 > | 80 ft | ~22.4" |
 > | 85 ft passenger / autorack | ~25.3" |
 >
-> Accepted, because first tests are short cars on straight track. The mitigation is a constant: raise `layout.standard_width` in rails49/detector's [`config.yaml`](../detector/config.yaml). Covering an 85 ft car on an 18" radius needs a half-width of at least 24.3 mm, a model width of ~48.5 mm against 34.5 mm: `standard_width` from 3000 to ~4220 mm, a factor of 1.41.
+> Accepted, because first tests are short cars on straight track. The mitigation is a constant: raise `layout.standard_width` in detector's [`config.yaml`](../detector/config.yaml). Covering an 85 ft car on an 18" radius needs a half-width of at least 24.3 mm, a model width of ~48.5 mm against 34.5 mm: `standard_width` from 3000 to ~4220 mm, a factor of 1.41.
 >
 > All figures above assume `standard_width = 3000`.
 >
@@ -72,10 +72,10 @@ Every L0 detection carries its confidence. An occupied L1 state carries a confid
 
 Clear carries no confidence: the field is absent, not `0.0` and not `1.0`. Nothing scored a clear. A phantom arrives with a confidence a consumer can threshold; a miss arrives as a clear with nothing behind it, and an absent field keeps that visible.
 
-There is a single threshold, `@rails49/detector`'s `CONFIDENCE_THRESHOLD` ([rails49/detector SPEC § Parameters](../detector/SPEC.md#parameters-live-in-configyaml)).
+There is a single threshold, `@rails49/detector`'s `CONFIDENCE_THRESHOLD` ([detector SPEC § Parameters](../detector/SPEC.md#parameters-live-in-configyaml)).
 
 * Thresholding is part of decoding. The `end2end` export emits 300 slots every frame, mostly padding, so there is no L0 without a threshold.
-* It has a floor above zero. At zero, 300 phantom boxes cover the frame and every sensor reads occupied. The value must sit low but above the padding noise, and only recall measured on a held-out split can set it. No such split exists yet (see [rails49/detector SPEC § Accuracy](../detector/SPEC.md#accuracy)), so the current value is a placeholder.
+* It has a floor above zero. At zero, 300 phantom boxes cover the frame and every sensor reads occupied. The value must sit low but above the padding noise, and only recall measured on a held-out split can set it. No such split exists yet (see [detector SPEC § Accuracy](../detector/SPEC.md#accuracy)), so the current value is a placeholder.
 
 The bias toward occupied lives in L1. L0 stays raw, so a consumer that wants a stricter reading can re-threshold the same frame.
 
@@ -83,7 +83,7 @@ The bias toward occupied lives in L1. L0 stays raw, so a consumer that wants a s
 
 ### Output encoding
 
-L0 detections are reported in `camera.resolution` pixel coordinates. Their fields are `@rails49/detector`'s: see rails49/detector's [SPEC § The runtime reports detections in the caller's frame](../detector/SPEC.md#the-runtime-reports-detections-in-the-callers-frame).
+L0 detections are reported in `camera.resolution` pixel coordinates. Their fields are `@rails49/detector`'s: see detector's [SPEC § The runtime reports detections in the caller's frame](../detector/SPEC.md#the-runtime-reports-detections-in-the-callers-frame).
 
 That frame is the only stable one. The model's input size changes on re-export. The video's natural size varies per device. Normalized 0…1 coordinates lose the link to DPT. Sensors, labels and calibration are already authored in `camera.resolution`, so the point-in-box test needs no conversion, the SVG viewBox maps 1:1 onto it, and any length converts to millimetres with one DPT multiply. No millimetre field is stored.
 
@@ -131,7 +131,7 @@ The relation between image and layout is expressed as [DPT](GLOSSARY.md#calibrat
 
 Example. Two points in an N-scale layout are 1000 pixels apart in the image and 250 mm apart on the layout: 4 pixels per millimetre. Track gauge in N is `STANDARD_GAUGE/160 = 1435/160 ≈ 9 mm` (`STANDARD_GAUGE` is defined in the `.r49` library). DPT is 4 × 9 = 36.
 
-The editor warns below `MIN_DPT`, `@rails49/r49`'s `recommended_dpt`, and never blocks. The value and the reason for it are in rails49/detector's [SPEC § Minimum DPT](../detector/SPEC.md#minimum-dpt).
+The editor warns below `MIN_DPT`, `@rails49/r49`'s `recommended_dpt`, and never blocks. The value and the reason for it are in detector's [SPEC § Minimum DPT](../detector/SPEC.md#minimum-dpt).
 
 The [fixtures](GLOSSARY.md#layout-and-archive) sit at DPT 18–19. They exercise every code path in the editor, but they are not training data. Training will use new, higher-DPT images. Do not tune model accuracy against the fixtures or treat their numbers as predictive.
 
@@ -220,7 +220,7 @@ The format and the editor store three kinds of geometry, in pixel coordinates:
 | Sensors | A single point | Per layout | No, an output specification | No |
 | [Tracks](#track-centerlines) | [Nodes](GLOSSARY.md#track), and the [clicks](GLOSSARY.md#track) and marks they were built from | Per layout | No, they place the classifier's patches | No |
 
-1. Cars. Width is not stored; every car is drawn at the [car width](GLOSSARY.md#cars-and-labels) (rails49/detector's [SPEC § Car width](../detector/SPEC.md#car-width-is-derived-from-dpt-never-stored)). [Trains and couplings](GLOSSARY.md#cars-and-labels) are derived from coincident ends and never labeled. Each car carries [provenance](#provenance-is-required-not-optional).
+1. Cars. Width is not stored; every car is drawn at the [car width](GLOSSARY.md#cars-and-labels) (detector's [SPEC § Car width](../detector/SPEC.md#car-width-is-derived-from-dpt-never-stored)). [Trains and couplings](GLOSSARY.md#cars-and-labels) are derived from coincident ends and never labeled. Each car carries [provenance](#provenance-is-required-not-optional).
 
 2. [Sensors](GLOSSARY.md#occupancy) are where the deployed system must answer, and they never enter a loss. What they answer with is [Occupancy Output](#occupancy-output). They stay points, not spans: L0 carries full car pose, so block semantics can be derived later, and authoring intervals is UI for a consumer that does not exist yet. Sensors carry no provenance, since no model proposes where a person wants an answer.
 
@@ -370,7 +370,7 @@ Each car label therefore records its [provenance](GLOSSARY.md#cars-and-labels), 
 
 Three details decided against:
 
-* `corrected` records no magnitude, and the original proposal is not kept. Correction data would be censored: residuals exist only where the user chose to edit, and unnoticed errors leave none. Model error belongs to a held-out evaluation; see [rails49/detector SPEC § Accuracy](../detector/SPEC.md#accuracy).
+* `corrected` records no magnitude, and the original proposal is not kept. Correction data would be censored: residuals exist only where the user chose to edit, and unnoticed errors leave none. Model error belongs to a held-out evaluation; see [detector SPEC § Accuracy](../detector/SPEC.md#accuracy).
 * `proposed_by` is per label, not per image. Re-proposing an image with a newer model leaves the earlier `corrected` labels in place.
 * `corrected` stays distinct from `human`. A corrected label was anchored by a proposal.
 
@@ -380,7 +380,7 @@ Provenance is per label, so it cannot express a car that was never labeled. A pr
 
 ### Testing and Demo
 
-The UI authors and edits `.r49` archives, and it checks detection and classification visually and collects their statistics. **It publishes no occupancy to a controller.** Live occupancy is [rails49/occupancy-service](../occupancy-service/)'s: it publishes to rails49/control, and in its own vocabulary for [any other program](../occupancy-service/README.md#other-programs). Where this page watches a service ([Features](#features)) it shows what that service decided, and publishes nothing of its own.
+The UI authors and edits `.r49` archives, and it checks detection and classification visually and collects their statistics. **It publishes no occupancy to a controller.** Live occupancy is [occupancy-service](../occupancy-service/)'s: it publishes to control, and in its own vocabulary for [any other program](../occupancy-service/README.md#other-programs). Where this page watches a service ([Features](#features)) it shows what that service decided, and publishes nothing of its own.
 
 The UI runs no model and measures no drift ([#456](https://github.com/rails49/occupancy/issues/456)). The live view draws the service's L0 boxes and L1 per sensor. The editor's findings queue ([#439](https://github.com/rails49/occupancy/issues/439)) highlights detection and classification errors from a run's findings files. Nothing yet reviews the training and test splits.
 
@@ -411,7 +411,7 @@ The first list is ruled out and will not be built here. The second is in scope b
 | | Why |
 | :--- | :--- |
 | Fiducials, re-aligning images already in an archive | An occupancy service corrects drift with an alignment ([rails49/occupancy-service#104](https://github.com/rails49/occupancy-service/issues/104)). See [Image Alignment](#image-alignment). |
-| Populating car subtypes such as `stock.loco.steam` | The mechanism exists; no subtype is labeled here. Adding one is a vocabulary entry in a `@rails49/r49` release, a `detector.classes` entry and a retrain in rails49/detector, and a version bump of each package here, with no relabeling ([rails49/detector ADR 0009](../detector/docs/adr/0009-config-yaml-is-authored-and-classes-is-append-only.md)). |
+| Populating car subtypes such as `stock.loco.steam` | The mechanism exists; no subtype is labeled here. Adding one is a vocabulary entry in a `@rails49/r49` release, a `detector.classes` entry and a retrain in detector, and a new model tag whose pins in `occupancy-service` move with it, with no relabeling ([detector ADR 0009](../detector/docs/adr/0009-config-yaml-is-authored-and-classes-is-append-only.md)). |
 | Calibration provenance: authoring-image references, per-point names, content fingerprints | Settled in [issue #6](https://github.com/rails49/occupancy/issues/6). The general case is camera drift. |
 | Coupling as a class or a field | Derivable from L0 as two box endpoints coinciding. A 96 px crop cannot see the relation between two cars that defines a coupler, which is why hand-placed coupling markers never worked. |
 | A second model in the live path | [ADR 0004](docs/adr/0004-one-model-in-the-live-path.md). |
@@ -420,7 +420,7 @@ The first list is ruled out and will not be built here. The second is in scope b
 
 ### In scope, still unresolved
 
-* How any accuracy claim gets measured. There is no held-out protocol for either model ([rails49/detector ADR 0007](../detector/docs/adr/0007-no-automated-model-gate.md)). The detector's `CONFIDENCE_THRESHOLD` cannot be set without held-out recall, so its value is a placeholder. A real protocol waits on the higher-DPT corpus.
+* How any accuracy claim gets measured. There is no held-out protocol for either model ([detector ADR 0007](../detector/docs/adr/0007-no-automated-model-gate.md)). The detector's `CONFIDENCE_THRESHOLD` cannot be set without held-out recall, so its value is a placeholder. A real protocol waits on the higher-DPT corpus.
 * An independent second observer. [A total miss stays invisible](#confidence) to any single-model scheme. The candidates, a CNN verifier over the same points or change detection, are not specified and not worth building before the detector has numbers.
 * Block-span occupancy. Derivable from L0, but a named interval on track needs names and bounds along the centerlines, which nothing stores.
 * What obliquity costs accuracy, and whether it earns a threshold. An HO car appears 2.6× its overhead width at the corner of a 2×1 m layout under a 1 m camera, but the effect on detection is unmeasured, so no constant is set. Two questions wait on that measurement: whether the capture advisory gains a threshold, and whether `spanToPolygon`'s constant car width needs an obliquity term ([issue #138](https://github.com/rails49/occupancy/issues/138)). A box that assumes an overhead view under-covers a corner car by up to 2.6×, and wrong labels hurt training in a way that distortion alone does not.

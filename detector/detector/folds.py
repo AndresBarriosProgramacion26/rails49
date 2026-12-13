@@ -2,7 +2,7 @@
 predictions file.
 
 Each labeled-complete image that is not held out gets boxes from a model that
-did not train on it, by the data rule in rails49/.github `docs/MODELS.md`.
+did not train on it, by the data rule in the root `docs/MODELS.md`.
 The folds are the run's `split.json` `folds`. Fold `k` trains on the other two
 folds with the settings of the run's training, which Ultralytics saved in
 `runs/<name>/args.yaml`, and writes into `runs/<name>/fold-<k>/`: the lists

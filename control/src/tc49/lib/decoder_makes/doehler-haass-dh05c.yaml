@@ -1,4 +1,4 @@
-# From rails49/.github docs/research/decoder-setup-cvs.md, section 1. The
+# From the root docs/research/decoder-setup-cvs.md, section 1. The
 # number after a line is the question under it. One file for both
 # generations: they carry the same CV 8 and CV 261 (1.7).
 make: doehler-haass-dh05c

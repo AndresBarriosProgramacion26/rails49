@@ -93,7 +93,7 @@ twice.
 readers have no caller in `src/tc49`: `desired_speed`, `desired_function`,
 `desired_position` and `desired_aspect` are imported through this package by
 `dccex`, which left for
-[`rails49/dccex`](https://github.com/rails49/rails49/tree/main/dccex) with #587. They are the
+[`dccex`](https://github.com/rails49/rails49/tree/main/dccex) with #587. They are the
 reading of rows `layout` here writes, and a second copy of it over there
 would be the drift this module exists to prevent.
 

@@ -1,7 +1,7 @@
 # The stock image, with its `jmri` user renumbered to the person who deployed
 # the box. JMRI's profile lives in `control`'s store, which runs as that person
 # and whose restore writes files as them; under the image's own 61000 JMRI could
-# not write its roster again afterwards (rails49/.github ADR-0013). The image
+# not write its roster again afterwards (org ADR-0013). The image
 # fixes the uid at build time and reads nothing at runtime to change it.
 #
 # The stock image is pinned by digest, so every box builds on the same one. A

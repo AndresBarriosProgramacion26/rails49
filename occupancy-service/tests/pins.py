@@ -21,7 +21,7 @@ def pinned(arg: str) -> str:
 
 @dataclass(frozen=True)
 class ModelPin:
-    """A model pin, ``<url>#sha256=<sha256>``, as rails49/.github docs/MODELS.md gives it."""
+    """A model pin, ``<url>#sha256=<sha256>``, as the root docs/MODELS.md gives it."""
 
     text: str
 

@@ -1,6 +1,6 @@
 # Issue tracker
 
-Issues are GitHub issues in [rails49/control](../../). The `gh` commands and
+Issues are GitHub issues in [rails49/rails49](https://github.com/rails49/rails49/issues), with the label `control`. The `gh` commands and
 the wayfinding operations are the organisation's
 [issue-tracker.md](../../../docs/agents/issue-tracker.md). This file holds what control adds.
 

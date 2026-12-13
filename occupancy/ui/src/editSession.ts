@@ -1127,7 +1127,7 @@ export class EditSession {
    * came with, or a generated one when that name is already taken (#256).
    *
    * The picked names are kept because they are what the corpus is indexed by
-   * outside this program — `dataset/holdout.json` in rails49/detector names
+   * outside this program — `dataset/holdout.json` in detector names
    * images the way the camera did. A collision cannot be left to the format:
    * `R49Archive.addImage` on a name already present overwrites the bytes and
    * leaves the manifest entry with its labels, so a second `IMG_0001.jpg` from

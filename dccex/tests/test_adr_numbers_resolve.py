@@ -26,7 +26,7 @@ instead, in the **Related:** links this repository's own ADRs carry, and
 **The number this repository shares with the organisation is another
 question.** A citation can resolve to a file in `docs/adr/` and still leave a
 reader on the wrong decision: there is one numbered 0002 here and another in
-`rails49/.github`, and the organisation's ADR-0002 is cited here often enough
+the root `docs/adr/`, and the organisation's ADR-0002 is cited here often enough
 that the number owes a reader an owner of its own. Holding it to one is
 `tests/test_citations_resolve.py`, over the same trees as this one since #150,
 and a citation of that number saying neither owner is red there rather than
@@ -119,7 +119,11 @@ CONTROL = {
 
 #: Where `control`'s records are, at the address every link in this repository
 #: reaches them at.
-CONTROL_ADRS = "https://github.com/rails49/control/blob/main/docs/adr/"
+CONTROL_ADRS = "https://github.com/rails49/rails49/blob/main/control/docs/adr/"
+
+#: Where `control`'s records were before the repositories became folders of one.
+#: An ADR is never edited, so this repository's own still link them there.
+CONTROL_ADRS_BEFORE_THE_MOVE = "https://github.com/rails49/control/blob/main/docs/adr/"
 
 #: Whose the decision is, written before the number. `control` is named with the
 #: backticks a repository gets in prose or without them, as the pages that cite
@@ -211,7 +215,7 @@ def borrowed(text: str) -> list[str]:
 
 
 #: Where the organisation's records are.
-ORG_ADRS = "https://github.com/rails49/.github/blob/main/docs/adr/"
+ORG_ADRS = "https://github.com/rails49/rails49/blob/main/docs/adr/"
 
 #: A citation that is the text of a link into the organisation's records, and
 #: one that is the text of a link into this repository's own, from the root,
@@ -471,7 +475,7 @@ def test_an_owner_resolves_however_it_is_written() -> None:
         "# not two that can drift apart (control\n# ADR-0066).",
         "superseding this repository's ADR-0002). The commit above",
         "it is for (org ADR-0010).",
-        "([org ADR-0010](https://github.com/rails49/.github/blob/main/docs/adr/0010-x.md)).",
+        "([org ADR-0010](https://github.com/rails49/rails49/blob/main/docs/adr/0010-x.md)).",
         "the cost org\nADR-0001 names",
     ):
         assert bare(written) == [], f"the owner was not read: {written!r}"
@@ -540,7 +544,9 @@ def test_the_borrowed_numbers_are_what_this_repository_links() -> None:
         found.group(1): found.group(2)
         for page in ADRS.glob("*.md")
         for found in re.finditer(
-            rf"{re.escape(CONTROL_ADRS)}(\d{{4}})-([a-z0-9-]+)\.md", page.read_text()
+            rf"(?:{re.escape(CONTROL_ADRS)}|{re.escape(CONTROL_ADRS_BEFORE_THE_MOVE)})"
+            rf"(\d{{4}})-([a-z0-9-]+)\.md",
+            page.read_text(),
         )
     }
     assert set(linked) == set(CONTROL)
@@ -572,7 +578,7 @@ def test_a_bare_number_the_page_never_cites_as_the_organisations_passes() -> Non
 
 
 def test_a_link_into_our_records_says_whose_the_decision_is() -> None:
-    org = "https://github.com/rails49/.github/blob/main/docs/adr/0008-x.md"
+    org = "https://github.com/rails49/rails49/blob/main/docs/adr/0008-x.md"
     for here in ("docs/adr/0008-x.md", "../adr/0008-x.md", "/docs/adr/0008-x.md"):
         text = f"org ADR-0008 says one thing, [ADR-0008]({here}) another."
         assert ambiguous(text) == [], here

@@ -7,7 +7,7 @@ what `layout` refuses is tested in `tests/layout`. `failing` gives a
 refusal's answer.
 
 The four tables are the starting values of the four decoders in the research
-note (rails49/.github `docs/research/decoder-setup-cvs.md`, "Values in the
+note (the root `docs/research/decoder-setup-cvs.md`, "Values in the
 roster entries", with the product values of its sections 1.7 and 3.7). CV 1
 is 11 in each, the test roster's address. CV 155 of `DH` is its default from
 section 1.4.

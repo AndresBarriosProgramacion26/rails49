@@ -68,7 +68,7 @@ figures.json the figures of the new model and the newest model tag
 <model tag>/ detector.onnx and detector.json of the newest model tag, downloaded
 ```
 
-`predictions.json` is in occupancy's `predictions-1` format (rails49/occupancy
+`predictions.json` is in occupancy's `predictions-1` format (occupancy
 `docs/SYSTEM.md` § Findings files), for the editor's label review. It names
 each image by its path in its archive, such as `images/IMG_2866.jpg`. A model
 tag carries it

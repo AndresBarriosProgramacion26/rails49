@@ -393,7 +393,7 @@ tool's are under [What the editor builds](#what-the-editor-builds).
 and is the **only place in `ui/` a class name comes from** — including the class
 a new car is created as, which is the taxonomy's root rather than a literal `'stock'`. A hardcoded
 class anywhere in `ui/` breaks the data-file→menu path while still typechecking. Rules, each stated in
-rails49/detector's [`SPEC.md` § Parameters live in `config.yaml`](../../detector/SPEC.md#parameters-live-in-configyaml):
+detector's [`SPEC.md` § Parameters live in `config.yaml`](../../detector/SPEC.md#parameters-live-in-configyaml):
 
 * **The root is required in the stored class and never rendered.** An unrooted class is a
   segment-prefix of no `detector.classes` entry and is dropped from the export — the
@@ -881,7 +881,7 @@ every `WATCH_INTERVAL_MS` whether the answer carries a frame, which is what disa
 runs only while the editor is shown on a writable service page. It decodes nothing.
 
 `bin/live-stub.mjs` is a stand-in service for checking this by hand on a device, and serves the built
-page from the same origin because `/live` has to be. It is not the service — rails49/occupancy-service
+page from the same origin because `/live` has to be. It is not the service — occupancy-service
 is — and `README.md` § Checking the live view against a service has the commands.
 
 ## `diagnostics.ts` matches the model's boxes to the labels (#87)
@@ -906,7 +906,7 @@ implementation:
   otherwise.
 
   **The cause was found and fixed** (#107): `end2end`'s `TopK` selects the top 300 slots and
-  suppresses nothing, at fp32 and INT8 alike. rails49/detector's decode now suppresses duplicates
+  suppresses nothing, at fp32 and INT8 alike. detector's decode now suppresses duplicates
   before returning L0, so this count should read near zero against a current model — **keep the kind
   anyway**. It is the only thing that would show the suppression regressing, and it distinguishes
   the two faults that a single "false positive" number cannot.
@@ -921,7 +921,7 @@ implementation:
   looking at that picture would say the model agreed. It is a legibility threshold; no published
   figure depends on it, and it is **not** the automated model gate SPEC says not to invent.
 * **The vocabulary is "agreed", never "correct" or "accurate".** This measures one model against one
-  archive's labels. rails49/detector's `SPEC.md` § Accuracy makes a generalization estimate a property of a held-out
+  archive's labels. detector's `SPEC.md` § Accuracy makes a generalization estimate a property of a held-out
   protocol over a corpus that does not exist yet.
 * **`KIND_COLOR` lives here**, not in a component's `static styles`: the same hues colour the
   findings queue's card **and** the ink passed to `rr-viewer` as a value, so they cannot come from a

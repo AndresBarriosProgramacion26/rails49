@@ -5,7 +5,7 @@ A frame's shape is written in four places — its inventory row, its reader in
 the trace tap holds the first against the third. Nothing else held a writer
 against its reader directly, and one pair met in no test at all: the
 `wanted/*` rows `layout` writes and the `desired_*` readers that only
-`rails49/dccex` calls (#587).
+`dccex` calls (#587).
 
 So the apps are run, everything they publish is recorded, and each recorded
 frame is handed to its topic's reader twice: as published, and after a JSON
@@ -19,7 +19,7 @@ Five kinds of run between them cover every writer in the table:
    person asked for, and an assembled run places its trains by constructor;
 2. one `LayoutInterface` on the railroad `tests/layout/railroad.py` draws,
    driven with that module's helpers — `layout`'s writes, a function press
-   among them, since `desired_function` is read only in `rails49/dccex`
+   among them, since `desired_function` is read only in `dccex`
    (#1092). Two CV requests, one passed on and one refused, give
    `cv_asked` and `cv_answered`;
 3. one scheduler given a store, recording a drag as a timetable (#1352): a

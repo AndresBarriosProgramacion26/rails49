@@ -23,7 +23,7 @@ A second concern shows as:
 A UI piece that reads no bus, no store and no control word, such as a
 dialog that shows a text, is a look element
 ([org ADR-0016](../docs/adr/0016-the-chrome-comes-from-look.md)).
-It is filed in rails49/look, and the control change uses the release that
+It is filed in look, and the control change uses the release that
 has it. `look-text-dialog` (rails49/look#60) was first built inside
 `tc-timetable-dialog` (#1382).
 

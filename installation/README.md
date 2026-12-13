@@ -25,13 +25,13 @@ says how a box and its UIs are reached.
 [ADR-0009](../docs/adr/0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)
 moved the door and the page here.
 
-## Repositories
+## Folders
 
-Every repository in the [rails49 organisation](https://github.com/rails49):
+The [rails49 repository](https://github.com/rails49/rails49) holds one folder for each part. `r49` and `CommandStation-EX` are repositories of their own:
 
-| Repository | What it holds |
+| Folder or repository | What it holds |
 | --- | --- |
-| [installation](./) | This repository: the base a box installs before any railroad. |
+| [installation](./) | This folder: the base a box installs before any railroad. |
 | [control](../control/) | Scheduling, dispatching and driving trains, with the bus and the store. |
 | [dccex](../dccex/) | The dcc-ex UI for the command station, and the two processes that talk to it. |
 | [jmri](../jmri/) | The translator between `control`'s bus and any command station JMRI drives. |
@@ -43,7 +43,7 @@ Every repository in the [rails49 organisation](https://github.com/rails49):
 | [look](../look/) | Shared chrome for the UIs: band, rail, dialogs and widget styling. |
 | [CommandStation-EX](https://github.com/rails49/CommandStation-EX) | Our fork of the DCC-EX firmware for the EX-CSB1 command station. |
 | [rails49.org](../rails49.org/) | The landing page and documentation served at rails49.org. |
-| [.github](https://github.com/rails49/.github) | The organisation's profile, shared glossary and decisions that span repositories. |
+| [the root](../) | The shared glossary, decisions and docs that span folders. |
 
 ## The box declaration
 
@@ -506,9 +506,8 @@ The classifier's speed on each computer is in its measurements:
 [the Mac mini](../classifier/docs/research/hardware-v2.md),
 [the Raspberry Pi 4 and the mini PC](../classifier/docs/research/hardware-v3.md).
 
-A problem on any computer: open an issue in the repository of the stack that
-fails, or in [installation](https://github.com/rails49/installation/issues) if
-unsure.
+A problem on any computer: open an issue in the [rails49 repository](https://github.com/rails49/rails49/issues)
+and name the folder of the stack that fails.
 
 ## Install
 
@@ -801,7 +800,7 @@ JMRI's profile — the connection to the command station, the roster and every
 loco's CV file — lives in `control`'s store, at `jmri/` under the `TC49_STORE`
 that the install script writes to `/etc/rails49/control.env`, and is backed up, restored
 and moved to a new box with it
-([rails49/.github ADR-0013](../docs/adr/0013-jmris-profile-lives-in-the-store.md)).
+([org ADR-0013](../docs/adr/0013-jmris-profile-lives-in-the-store.md)).
 The image is the stock one with its user renumbered to yours, so the files it
 writes there are yours. The directory has to exist first: compose refuses to
 start rather than let docker make it owned by root. The install script makes
@@ -825,7 +824,7 @@ behind the door or nowhere, and the second is not a browser's at all.
 ## Making a release
 
 A release is one installation release
-([rails49/.github GLOSSARY.md](../GLOSSARY.md)):
+([the root GLOSSARY.md](../GLOSSARY.md)):
 one commit of rails49/rails49, the digest of each stack's images built from
 it, and the box files that run them. Its number is the year, the month and a
 count of releases in that month: `2026.11.0`, then `2026.11.1`. The number is

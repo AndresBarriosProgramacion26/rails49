@@ -458,7 +458,7 @@ page over the app.
 work, as the occupancy UI's does: a column of twelve buttons does not fit a
 phone held either way, and the throttle is used on one. The strip and the
 height and width it turns at are look's
-([rails49/look ADR-0002](../../../look/docs/adr/0002-narrow-window-rail-becomes-a-strip.md)).
+([look ADR-0002](../../../look/docs/adr/0002-narrow-window-rail-becomes-a-strip.md)).
 
 What is dead and what is alive is not the rail's to decide. Rotate, Flip and Delete are dead on an empty
 selection, Rotate and Flip on one holding only widgets, Properties on anything

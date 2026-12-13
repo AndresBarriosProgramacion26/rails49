@@ -30,7 +30,7 @@ SERVER_SIDE = frozenset(
 """The prefixes whose callers are apps rather than pages, and which are
 therefore on no proxy. A railroad's translator script is fetched by the
 translator that loads it and written by the face that edits it, each
-`rails49/dccex`'s and reaching `store:8765` over `rails49`, the box's shared
+`dccex`'s and reaching `store:8765` over `rails49`, the box's shared
 network, so the door in front of the app never sees one
 ([#586](https://github.com/rails49/control/issues/586), ADR-0055). The
 railroad recorded as loaded is read and written by the layout binding alone,

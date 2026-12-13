@@ -6,7 +6,7 @@ built this way is [ADR-0042](adr/0042-the-edge-terminates-tls-and-the-lan-is-the
 this page is how to run it.
 
 **The name, the certificate and the door are the installation's.** A box
-installs [`rails49/installation`](../../installation/)
+installs [`installation`](../../installation/)
 before any railroad. That repository holds the door — the one thing in front
 of everything a browser reaches on the box — the certificate for the box's
 name, the page listing what the box serves, and the box's declaration of
@@ -60,7 +60,7 @@ silent throttle is set in the Settings dialog instead
 directory rather
 than two, so the box has one place its settings sit. Which device the command
 station is on is the mirror's, `DCCEX_STATION_DEVICE` in
-[`rails49/dccex`](../../dccex/)'s `compose.box.yaml`.
+[`dccex`](../../dccex/)'s `compose.box.yaml`.
 
 ## Working on the app
 
@@ -168,7 +168,7 @@ The images are named by the commit they were built from:
 named. Each carries the commit as `org.opencontainers.image.revision` too. A
 deploy builds both on the box under the commit it pulled and pulls nothing,
 so a GitHub outage never blocks one. An installation release pulls the same
-names from GHCR, built by `.github/workflows/images.yml`
+names from GHCR, built by `.github/workflows/images-control.yml`
 ([rails49/.github#71](https://github.com/rails49/.github/issues/71)).
 
 **Two `--env-file`s, because two things are being said.** The first is the
@@ -194,7 +194,7 @@ simulator in its place, on a box with nothing attached. Those two are never aske
 profile, so neither ask can start both. Whichever a box asks for is the whole
 of what this stack starts — **no translator is this repository's**, the one
 that speaks to the command station being
-[`rails49/dccex`](../../dccex/) now, a stack of its own on
+[`dccex`](../../dccex/) now, a stack of its own on
 this box beside the mirror ([#587](https://github.com/rails49/control/issues/587)).
 
 **Which railroad the apps come up on is the one the store records as loaded**
@@ -260,7 +260,7 @@ name, and what the containers below publish is on the LAN beside it.
 | a photo camera's picture route | 8766, and not this stack's | `/camera` under that name, claimed by the photo camera's own stack |
 
 The command station is mirrored on 2560 at the LAN address, and that port is
-not this file's: it is published by [`rails49/dccex`](../../dccex/),
+not this file's: it is published by [`dccex`](../../dccex/),
 a stack of its own on the same box. `/camera` is the same arrangement: a
 photo camera, of which none exists yet, claims the prefix under the box's name
 with a door label of its own, and neither its container nor that label is in
@@ -532,7 +532,7 @@ not build.
 Each router has a second one named with `-port` — `tc49-app-port` and so on —
 on the UI port ([below](#the-ui-port)).
 
-[`rails49/dccex`](../../dccex/) uses three of these
+[`dccex`](../../dccex/) uses three of these
 names: the service `broker` on `rails49` for native MQTT on 1883, the service
 `store` on `rails49` for the face on 8765, and the Traefik service `tc49-mqtt`
 for the broker's WebSocket listener
@@ -570,7 +570,7 @@ bus and not to browsers. Each of the four is on two networks and names the
 shared one again in a label, or the docker provider picks whichever container
 address it finds first. That is
 [ADR-0001](../../installation/docs/adr/0001-only-what-the-door-reaches-joins-the-shared-network.md)
-in `rails49/installation`. No translator runs in this stack: `rails49/dccex`'s
+in `installation`. No translator runs in this stack: `dccex`'s
 joins `rails49` from its own stack, and reaches `broker` and `store` there.
 
 The network is the installation's to create, and compose declares it external
@@ -611,7 +611,7 @@ browser visits and the gestures a client may publish
 `Origin` setting, so the check stands in front of it: both `/mqtt` routers,
 on `websecure` and on the UI port, carry the installation's
 `same-origin@docker` middleware
-([rails49/installation](../../installation/README.md#a-page-on-another-origin),
+([installation](../../installation/README.md#a-page-on-another-origin),
 [#1212](https://github.com/rails49/control/issues/1212)). It admits a
 handshake with no `Origin`, or one whose `Origin` host and port equal its
 `Host`, so the page works at any name or address it was opened at. Unlike

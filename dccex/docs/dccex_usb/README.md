@@ -5,7 +5,7 @@ That process is the `dccex-usb` app, the **mirror**: it opens the serial device
 and mirrors it on a TCP port, so everything else — the `dccex` translator,
 JMRI, a hand-held throttle — is a client of the port and they coexist
 ([control
-ADR-0043](../../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
+ADR-0043](https://github.com/rails49/rails49/blob/main/control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
 DecoderPro keeps working with every app of ours down.
 
 It has no state of its own and, here, **nothing on either of its sides but its
@@ -13,7 +13,7 @@ own two ports**: the one the cable is mirrored on, and the one this app's own
 face is answered on. In `control` it was an app on the bus, because of the one
 thing it does that is not mirroring — **writing a released firmware build onto
 the station**, which only the process holding the device can do ([control
-ADR-0065](../../../control/docs/adr/0065-the-app-that-owns-the-device-flashes-it.md)).
+ADR-0065](https://github.com/rails49/rails49/blob/main/control/docs/adr/0065-the-app-that-owns-the-device-flashes-it.md)).
 That ask arrived on a topic and a refusal went back as a row. Neither is here: a
 command station is not a fact about a railroad, so the mirror answers to this
 app's own face instead
@@ -81,7 +81,7 @@ each of them can be reached from is what the stack publishes. **2560 is
 published raw**: JMRI, a throttle and the translator reach the mirror as
 `dccex-usb:2560`, and what limits their reach is the LAN, which is the trust
 boundary ([control
-ADR-0042](../../../control/docs/adr/0042-the-edge-terminates-tls-and-the-lan-is-the-trust-boundary.md)).
+ADR-0042](https://github.com/rails49/rails49/blob/main/control/docs/adr/0042-the-edge-terminates-tls-and-the-lan-is-the-trust-boundary.md)).
 For the same reason there is no authentication on that port and no limit on the
 number of clients beyond the OS's — though there is a limit on how far behind
 one may fall, which is a different question. **The face's port is not published
@@ -122,7 +122,7 @@ pick the live conversation up. Not a bounded buffer that discards instead: this
 direction is unframed, so dropping from the middle hands the client half a
 message it reads as garbage, and not silence either — if hardware or a peer
 breaks, the software says so ([control
-ADR-0050](../../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+ADR-0050](https://github.com/rails49/rails49/blob/main/control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 
 **From a client to the device: whole messages only.** A client's bytes are
 buffered until a complete `<…>` message and then written in one write, so two
@@ -150,7 +150,7 @@ held its clients through a station switched off would leave the translator
 reporting a link that is up over a railroad that cannot move. The socket closing
 is the whole signal: the translator's session ends the way it already ends, and
 nothing is inferred anywhere ([control
-ADR-0066](../../../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
+ADR-0066](https://github.com/rails49/rails49/blob/main/control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
 An outage the first reopen recovers is invisible to clients, which is what the
 grace is for — a USB blip, not a flash — and a client that connects to an
 away device is served the outage itself, its bytes dropped because a command is
@@ -212,7 +212,7 @@ railroad's name
 [ADR-0020](../adr/0020-the-band-has-a-stop-press.md)). The face is on the UI's
 origin and behind the same door, about the app rather than about a railroad
 ([ADR-0001](../adr/0001-the-mirror-leaves-the-bus-for-a-face.md),
-[ADR-0002](../../../docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)).
+[ADR-0002](https://github.com/rails49/rails49/blob/main/docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)).
 It is answered on `--face-port`, and **serving it takes nothing from the
 mirror**: the device is not reached from here, and 2560 goes on carrying the
 station's conversation while the face answers.
@@ -363,7 +363,7 @@ $ curl -X PUT http://dccex-usb:8080/scripts/crossover-yard \
 
 **Why here at all.** A UI talks to the bus, the store and its own app's face
 (the organisation's
-[ADR-0002](../../../docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)),
+[ADR-0002](https://github.com/rails49/rails49/blob/main/docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)),
 and the store is on the box's own network where a browser is not: the page is
 served over the door's certificate and cannot fetch a service the door does
 not route. So the face reads and writes the document, and the page's half is
@@ -587,7 +587,7 @@ way round — text, binary or a continuation, all of it payload — because what
 ends a message is `>` and the mirror is what reads for it. There is no protocol
 of our own on the stream: no progress, no status, no link. What the link is
 doing is read off the conversation, as the translator reads it ([control
-ADR-0066](../../../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
+ADR-0066](https://github.com/rails49/rails49/blob/main/control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)).
 
 Nothing is buffered between the page and the port. What the browser has not
 taken is waited on before more is read off the mirror, so a monitor that has
@@ -710,7 +710,7 @@ is the thing that gets written onto the station, and the two sentences are one
 `docker` command apart on the same box ([GLOSSARY.md](../../GLOSSARY.md)).
 
 **The name is the one the image is published under.** When an installation
-release is made, `.github/workflows/images.yml` builds both images at the
+release is made, `.github/workflows/images-dccex.yml` builds both images at the
 release's commit for amd64 and arm64 and pushes them to GHCR under that name
 (rails49/.github#71). A deploy still builds on the box, under the same name.
 
@@ -754,7 +754,7 @@ keeps the image it replaced, so it is already on the box: nothing is rebuilt,
 nothing is pulled, and no digest is recovered by hand.
 
 ```
-$ cd ~/dccex
+$ cd ~/rails49/dccex
 $ echo DCCEX_COMMIT=8f2c1d4… > .env
 $ docker compose -f compose.yaml -f compose.box.yaml -f compose.https.yaml \
     --env-file /etc/rails49/box.env --env-file /etc/rails49/dccex.env \

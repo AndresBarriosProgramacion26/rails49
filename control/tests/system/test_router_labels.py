@@ -42,7 +42,7 @@ beside it."""
 
 NETWORK = "rails49"
 """The one network every stack on the box shares, created by the installation
-and joined by every container the door reaches (rails49/installation ADR-0001).
+and joined by every container the door reaches (installation ADR-0001).
 The name is a contract in four repositories."""
 
 REACHED = frozenset({"web", "store", "broker", "camera"})
@@ -126,7 +126,7 @@ def priority(name: str) -> int:
 def test_the_shared_network_is_the_installations_to_create() -> None:
     """The installation creates it under a fixed name; every other stack
     declares it external. A stack that creates it when it is absent is a
-    stack that silently decides its options (rails49/installation ADR-0001)."""
+    stack that silently decides its options (installation ADR-0001)."""
     network: dict[str, Any] = document()["networks"][NETWORK]
     assert network["external"] is True
     assert str(network.get("name", NETWORK)) == NETWORK
@@ -156,7 +156,7 @@ def test_what_joins_it_keeps_the_stacks_own_network() -> None:
 def test_each_container_on_it_names_it_again() -> None:
     """The docker provider picks a container address, and without this label
     it picks whichever network it finds first — a route that works until it
-    does not (rails49/installation ADR-0001)."""
+    does not (installation ADR-0001)."""
     for name in sorted(REACHED):
         assert labels(services()[name])["traefik.docker.network"] == NETWORK
 

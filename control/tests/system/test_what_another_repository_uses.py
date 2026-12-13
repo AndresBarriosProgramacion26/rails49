@@ -1,13 +1,13 @@
 """What another repository uses of this one (ADR-0075).
 
-`rails49/dccex` imports four modules of `tc49.lib` and dials three names
-`deploy/compose.yaml` declares; `rails49/jmri` plans the same. Neither
+`dccex` imports four modules of `tc49.lib` and dials three names
+`deploy/compose.yaml` declares; `jmri` plans the same. Neither
 repository's tests run against a control deploy, so a rename here breaks the
 translator on the box and nothing fails first. The tests below hold the
 imported names and the three deploy names.
 
-A pull request that changes one here files an issue in rails49/dccex and in
-rails49/jmri.
+A pull request that changes one here files an issue in dccex and in
+jmri.
 
 It reads files and imports names, and binds no socket.
 """

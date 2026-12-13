@@ -51,7 +51,7 @@ services:
     ports:
       - "${DCCEX_UI_PORT:-8080}:80"
     # The service the door dials, declared here and read by the door, which is
-    # the installation's and not in this file (ADR-0004, rails49/installation
+    # the installation's and not in this file (ADR-0004, installation
     # ADR-0001). Only a container a browser reaches carries these. The routers
     # are a box's: the UI port's in `compose.box.yaml`, and the ones that need
     # the box's name in `compose.https.yaml`. The mirror carries the face's
