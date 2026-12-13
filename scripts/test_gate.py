@@ -102,7 +102,7 @@ def test_a_gate_does_not_inherit_the_gate_scripts_virtual_env(
     # `uv run scripts/gate.py` sets VIRTUAL_ENV to the script's own environment;
     # a folder gate's `uv run` would warn that it does not match `.venv`.
     monkeypatch.setenv("VIRTUAL_ENV", "/elsewhere")
-    write(tmp_path / "a" / "CLAUDE.md", 'gate: echo "${VIRTUAL_ENV-unset}" > ran\n')
+    write(tmp_path / "a" / "AGENTS.md", 'gate: echo "${VIRTUAL_ENV-unset}" > ran\n')
 
     assert run_gates(["a"], tmp_path) == []
     assert (tmp_path / "a" / "ran").read_text().strip() == "unset"
