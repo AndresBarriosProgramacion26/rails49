@@ -1,0 +1,26 @@
+# The checks no gate runs, once a day and on request. It is not a required
+# check. A red run files no issue; GitHub mails the owner.
+name: daily
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: control
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: the links into other rails49 repositories
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run pytest -q -m github tests/system/test_doc_links_resolve.py

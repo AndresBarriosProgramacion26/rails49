@@ -5,7 +5,8 @@
 #
 #   ruff, black    style, over src and tests
 #   pyright        strict, over src and tests
-#   pytest         the Python suite, one worker per CPU
+#   pytest         the Python suite, one worker per CPU, but for the tests
+#                  that read GitHub: the `daily` workflow runs those
 #   tsc, vitest    the ui, which carries its own toolchain
 #   vite           the ui's production build
 #   look-check     the ui styles none of look's chrome
@@ -25,13 +26,6 @@ FAST=0
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
-# The link check reads other rails49 repositories through GitHub's REST API,
-# which answers 60 requests an hour without a token. CI sets one; here it is
-# gh's, read now and never written down.
-if [ -z "${GITHUB_TOKEN:-}" ]; then
-  GITHUB_TOKEN=$(gh auth token 2>/dev/null) && export GITHUB_TOKEN
-fi
-
 # Accumulated as a string rather than an array: macOS ships bash 3.2, where an
 # empty array under `set -u` is itself an error.
 failed=""
@@ -49,7 +43,7 @@ run "ui install" pnpm --dir ui install --frozen-lockfile
 run ruff uv run ruff check .
 run black uv run black --check .
 run pyright uv run pyright
-[ "$FAST" = 1 ] || run pytest uv run pytest -q -n auto
+[ "$FAST" = 1 ] || run pytest uv run pytest -q -n auto -m "not github"
 # pnpm verifies node_modules against the lockfile before running a script and,
 # without a TTY, aborts rather than replace it. That happens whenever this tree
 # is mounted into a container while node_modules holds the host's binaries.

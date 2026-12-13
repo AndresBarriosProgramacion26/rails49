@@ -35,6 +35,8 @@ packages = ["src/tc49"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# `scripts/check.sh` does not collect `github`; the `daily` workflow runs it.
+markers = ["github: reads GitHub"]
 
 [tool.ruff]
 src = ["src", "tests"]
