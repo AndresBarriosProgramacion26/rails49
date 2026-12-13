@@ -257,7 +257,7 @@ jobs:
   occupancy-service:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy-service')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: read
