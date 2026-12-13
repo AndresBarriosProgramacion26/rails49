@@ -1,7 +1,7 @@
 import { defineConfig, type UserConfig, type ViteDevServer } from 'vite';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import basicSsl from '@vitejs/plugin-basic-ssl';
-import type { InlineConfig } from 'vitest';
+import type { InlineConfig } from 'vitest/node';
 import fs from 'fs';
 import path from 'path';
 
@@ -83,7 +83,7 @@ export const config: VitestConfig = {
     setupFiles: ['tests/setup.ts'],
     // A run holds at most 4 GB of JS heap in all.
     maxWorkers: 4,
-    poolOptions: { forks: { execArgv: ['--max-old-space-size=1024'] } },
+    execArgv: ['--max-old-space-size=1024'],
   },
 };
 
