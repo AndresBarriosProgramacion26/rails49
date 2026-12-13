@@ -1,11 +1,14 @@
 """The root `.github/workflows/ci.yml`, its `occupancy-service` jobs read rather than run."""
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+ALLOWED = ROOT / "allowed-imports.toml"
 TEXT = WORKFLOW.read_text()
 
 
@@ -66,6 +69,20 @@ def test_a_change_to_what_an_image_is_built_from_builds_the_images(path: str) ->
 )
 def test_any_other_change_builds_nothing(path: str) -> None:
     assert not builds_images([path])
+
+
+def test_the_image_paths_name_the_folders_of_the_import_table_an_image_is_built_from() -> None:
+    table = tomllib.loads(ALLOWED.read_text())
+    entry = table["occupancy-service"]
+    declared = {*entry.get("takes", []), *entry.get("image_from", [])}
+    contexts = set(re.findall(r"^ {12}([\w.-]+)=\1$", job("occupancy-service-images"), re.M))
+    in_paths = {
+        folder
+        for folder in table
+        if folder != "occupancy-service" and builds_images([f"{folder}/x"])
+    }
+    assert set(entry.get("image_from", [])) <= contexts <= declared
+    assert in_paths == contexts
 
 
 def test_the_images_are_built_only_when_a_change_could_change_one() -> None:
