@@ -11,6 +11,7 @@ when the store appears and when a railroad is named to it, and those are the
 orders under test.
 """
 
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -21,12 +22,20 @@ from rails49_testing.ports import free_port
 
 from tc49.lib.bus import Payload
 from tc49.lib.loading import RAILROAD, RAILROAD_WANTED
+from tc49.lib.startup import RETAINED_ENV
 
 START_S = 30.0
 """How long a process is given to be answering. It covers a store client's
 own backoff, which doubles from half a second (`lib/documents.py`) and is the
-deployed one here: these suites start the deployment, so nothing about it is
-shortened to suit them."""
+deployed one here."""
+
+WINDOW_S = 0.2
+"""The retained window a test gives an app it starts, in place of the
+deployed `RETAINED_S` (`lib/startup.py`): `App.process(..., retained_s=)`.
+These suites start the deployment, and the window is the one number of it
+shortened to suit them, so that no test waits out a second for rows an empty
+broker does not hold (#1791). A test that leaves `retained_s` out runs the
+deployed window."""
 
 
 def tc49() -> str:
@@ -44,18 +53,26 @@ class Process:
     and stops the app it was meant to watch, and what these tests want it for
     is a failure's message — and, for an app whose next state is not visible
     on the bus, the sentence it prints when it gets there.
+
+    `retained_s`, given, is the retained window the process waits, passed as
+    `RETAINED_ENV`; left out, it waits the deployed one.
     """
 
-    def __init__(self, command: list[str], log: Path) -> None:
+    def __init__(
+        self, command: list[str], log: Path, retained_s: float | None = None
+    ) -> None:
         self._command = command
         self._log = log
+        self._env = (
+            None if retained_s is None else os.environ | {RETAINED_ENV: str(retained_s)}
+        )
         self._running: subprocess.Popen[bytes] | None = None
 
     def start(self) -> None:
         self._log.touch()
         with self._log.open("wb") as out:
             self._running = subprocess.Popen(
-                self._command, stdout=out, stderr=subprocess.STDOUT
+                self._command, stdout=out, stderr=subprocess.STDOUT, env=self._env
             )
 
     @property
@@ -146,10 +163,18 @@ class App:
         return args
 
     def process(
-        self, broker: Broker, store: Store, at: Path, saved: Path | None = None
+        self,
+        broker: Broker,
+        store: Store,
+        at: Path,
+        saved: Path | None = None,
+        retained_s: float | None = None,
     ) -> Process:
-        """That command, ready to start, logging into `at`."""
-        return Process(self.command(broker, store, saved), at / f"{self.name}.log")
+        """That command, ready to start, logging into `at`, waiting the
+        retained window `retained_s` where it is given (`WINDOW_S`)."""
+        return Process(
+            self.command(broker, store, saved), at / f"{self.name}.log", retained_s
+        )
 
     def naming(self, railroad: str) -> tuple[str, Payload]:
         """The frame that names a railroad to this app: the gesture for the

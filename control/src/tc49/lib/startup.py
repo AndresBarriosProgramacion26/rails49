@@ -60,6 +60,7 @@ wait with nothing to name lasts the whole window is written here, once (#456).
 """
 
 import argparse
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -83,11 +84,17 @@ resumed until the connection lands, so this is only how often a person
 watching the container is told, and how long a signal takes to be noticed
 while the broker is missing."""
 
-RETAINED_S = 1.0
-"""How long the broker is given to hand over the rows an app owns. A bound and
-not a promise: the broker sends a retained value as the subscription lands,
-and a broker holding none would otherwise be waited for forever. Overrunning
-it is a cold start, which is what a railroad with no such row is."""
+RETAINED_ENV = "TC49_RETAINED_S"
+"""The environment variable that sets `RETAINED_S` for one process. The suite
+sets it on an app it starts as a process (`tests/apps.py`), so a test waits a
+window of 0.5 s or less (#1791). Compose passes it to no container."""
+
+RETAINED_S = float(os.environ.get(RETAINED_ENV, "1.0"))
+"""How long the broker is given to hand over the rows an app owns: 1 s, or
+`RETAINED_ENV` where it is set. A bound and not a promise: the broker sends a
+retained value as the subscription lands, and a broker holding none would
+otherwise be waited for forever. Overrunning it is a cold start, which is what
+a railroad with no such row is."""
 
 TICK_S = 0.01
 """How often the wait below looks for a row that has landed. Nothing announces
@@ -228,8 +235,10 @@ def command_line(
     An app's own flags are a difference; `--broker` spelled out a second time
     is a repetition.
 
-    A period is not a flag anywhere: nothing outside a process has an opinion
-    about how long it waits with nothing arriving.
+    Neither a period nor the retained window is a flag: no compose service has
+    an opinion about how long an app waits. A test that starts an app as a
+    process shortens the retained window through `RETAINED_ENV`, read once
+    above for every app.
     """
     parser = argparse.ArgumentParser(prog=prog, description=description)
     if broker:
