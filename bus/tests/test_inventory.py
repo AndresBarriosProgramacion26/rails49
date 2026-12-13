@@ -1,7 +1,7 @@
 """The inventory's own rules: what marks a state topic, and the device rows
 addressed under the layout interface — what `layout` wants of the hardware and
 what a detector or a translator reports back (BUS.md, rules 1 and 2;
-ADR-0043)."""
+control's ADR-0043)."""
 
 import pytest
 
@@ -100,14 +100,15 @@ def test_a_command_is_not_a_state_topic() -> None:
 
 def test_a_device_address_round_trips() -> None:
     """What a translator does with a topic it hears: name the row, then read
-    the address off it and see whether it answers to that one (ADR-0043)."""
+    the address off it and see whether it answers to that one (control's
+    ADR-0043)."""
     assert split_device(device_topic(POINT, "5")) == (POINT, "5")
 
 
 def test_an_address_of_several_levels_still_round_trips() -> None:
     """A function is addressed by the decoder and the function number, two
     levels, and the address is what lies under the row however many levels it
-    runs to (ADR-0043)."""
+    runs to (control's ADR-0043)."""
     function = "tc49/layout/state/wanted/function"
     assert split_device(device_topic(function, "460", "2")) == (function, "460/2")
 
@@ -181,8 +182,9 @@ def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
 @pytest.mark.parametrize("topic", [RUN_WANTED, RUN, MODE_WANTED, MODE])
 def test_the_run_and_a_trains_mode_have_left_the_contract(topic: str) -> None:
     """Power's three values replace the run, and the railroad's one driving
-    mode with a throttle's take replaces a train's mode (ADR-0078, ADR-0079),
-    so neither the gestures nor the state rows they settled remain (#834)."""
+    mode with a throttle's take replaces a train's mode (control's ADR-0078,
+    control's ADR-0079), so neither the gestures nor the state rows they
+    settled remain (#834)."""
     assert topic not in TOPICS
 
 
@@ -207,8 +209,8 @@ def test_the_driver_says_nothing_alive() -> None:
 
 def test_one_throttle_holds_a_train_and_layout_states_which() -> None:
     """A throttle takes a train, says it is still there, and turns it, each
-    naming itself by the id its page minted (ADR-0079): gestures any page
-    may write. Which throttle holds which train is `layout`'s state and no
+    naming itself by the id its page minted (control's ADR-0079): gestures any
+    page may write. Which throttle holds which train is `layout`'s state and no
     page writes it."""
     assert {TAKE_WANTED, THROTTLE_ALIVE} <= INBOUND
     assert TOPICS[TAKE_WANTED].fields == ("train", "throttle")
@@ -278,11 +280,12 @@ def test_a_page_changes_a_trains_leading_end_by_naming_the_train() -> None:
 
 
 def test_the_panel_commands_power_on_a_row_of_its_own() -> None:
-    """The command direction of the one axis (#293, ADR-0051): an event row
-    a page may write, carrying the one field `power` and the same closed set
-    the observation carries. It is `layout`'s because `layout` answers it —
-    a topic names the responder and never the sender — and the observation
-    stays `layout`'s alone, so no page can say a railroad has power."""
+    """The command direction of the one axis (#293, control's ADR-0051): an
+    event row a page may write, carrying the one field `power` and the same
+    closed set the observation carries. It is `layout`'s because `layout`
+    answers it — a topic names the responder and never the sender — and the
+    observation stays `layout`'s alone, so no page can say a railroad has
+    power."""
     assert POWER_WANTED in INBOUND
     assert TOPICS[POWER_WANTED].fields == ("power",)
     assert TOPICS[POWER].fields == (AT, "power")
@@ -290,9 +293,9 @@ def test_the_panel_commands_power_on_a_row_of_its_own() -> None:
 
 
 def test_the_driving_mode_is_a_gesture_and_layouts_state() -> None:
-    """The railroad's one driving mode (ADR-0079): a page asks for it on an
-    event row carrying the one field `driving`, and `layout`, which answers,
-    states it on a row no page writes."""
+    """The railroad's one driving mode (control's ADR-0079): a page asks for it
+    on an event row carrying the one field `driving`, and `layout`, which
+    answers, states it on a row no page writes."""
     assert DRIVING_WANTED in INBOUND
     assert TOPICS[DRIVING_WANTED].fields == ("driving",)
     assert TOPICS[DRIVING].fields == (AT, "driving")
@@ -302,19 +305,19 @@ def test_the_driving_mode_is_a_gesture_and_layouts_state() -> None:
 def test_whether_anything_is_moving_is_the_dispatchers_state() -> None:
     """`layout` ends a drain once nothing is moving, and the dispatcher, which
     knows what is crossing, states it on a row of its own that no
-    page writes (ADR-0078)."""
+    page writes (control's ADR-0078)."""
     assert TOPICS[MOVING].fields == (AT, "moving")
     assert is_state_topic(MOVING)
     assert MOVING not in INBOUND
 
 
 def test_the_railroad_a_person_loads_is_a_gesture_of_its_own() -> None:
-    """Which railroad the apps run is chosen while they run (ADR-0060): an
-    event row a page may write, carrying the one field `railroad`. It is
-    `layout`'s because the binding of the layout interface that is running
-    answers it — the one app bound to a railroad — and the state row it
-    settles stays that app's alone, so no page can say which railroad is
-    loaded."""
+    """Which railroad the apps run is chosen while they run (control's
+    ADR-0060): an event row a page may write, carrying the one field
+    `railroad`. It is `layout`'s because the binding of the layout interface
+    that is running answers it — the one app bound to a railroad — and the
+    state row it settles stays that app's alone, so no page can say which
+    railroad is loaded."""
     assert RAILROAD_WANTED in INBOUND
     assert TOPICS[RAILROAD_WANTED].fields == ("railroad",)
     assert TOPICS[RAILROAD].fields == (AT, "name", "built")
@@ -322,9 +325,9 @@ def test_the_railroad_a_person_loads_is_a_gesture_of_its_own() -> None:
 
 
 def test_a_person_cancels_and_reorders_one_request_by_id() -> None:
-    """The waiting requests are a list a person orders (ADR-0080): a page
-    cancels one request by its id, and moves one in front of another, or to
-    the end with `null`. The list itself is the dispatcher's state and no
+    """The waiting requests are a list a person orders (control's ADR-0080): a
+    page cancels one request by its id, and moves one in front of another, or
+    to the end with `null`. The list itself is the dispatcher's state and no
     page writes it."""
     assert {CANCEL_WANTED, REORDER_WANTED} <= INBOUND
     assert TOPICS[CANCEL_WANTED].fields == ("id",)
@@ -362,13 +365,13 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
 
     The equality below is where widening stops being silent (#158). Marking a
     row grants every page the write — with anonymous clients a broker cannot
-    tell a page from an app (ADR-0059, decision 4) — so pinning the set
-    exactly means a new mark fails here instead, and whoever adds it grants
+    tell a page from an app (control's ADR-0059, decision 4) — so pinning the
+    set exactly means a new mark fails here instead, and whoever adds it grants
     the write deliberately by naming it. Do not relax this to a subset check.
 
     Gestures, never requests: `tc49/dispatch/request_submitted` carries no
     mark, which is what leaves the scheduler the single minter of ids
-    (ADR-0036)."""
+    (control's ADR-0036)."""
     assert INBOUND == {
         REQUEST_WANTED,
         REVERSAL_WANTED,
@@ -403,14 +406,14 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
 
 def test_layout_states_the_fast_clock() -> None:
     """The time of day and the speed-up, `layout`'s state and no page's
-    (ADR-0090)."""
+    (control's ADR-0090)."""
     assert TOPICS[CLOCK].fields == (AT, "time", "speed_up")
     assert CLOCK not in INBOUND
 
 
 def test_a_person_sets_the_fast_clock_from_any_page() -> None:
     """A time of day, a speed-up, or both: a gesture, so a page may write it
-    (ADR-0090, decision 2)."""
+    (control's ADR-0090, decision 2)."""
     assert TOPICS[CLOCK_WANTED].fields == ("time", "speed_up")
     assert CLOCK_WANTED in INBOUND
 
@@ -457,8 +460,8 @@ def test_a_person_sets_the_railroads_settings_from_any_page() -> None:
 
 def test_no_state_row_is_browser_writable() -> None:
     """A page has concurrent instances, and concurrent writers may not write
-    a state topic at all (ADR-0035). So a gesture may be marked and the state
-    it settles never is, however many throttles ask for one."""
+    a state topic at all (control's ADR-0035). So a gesture may be marked and
+    the state it settles never is, however many throttles ask for one."""
     assert not [
         topic for topic, row in TOPICS.items() if row.browser and is_state_topic(topic)
     ]
@@ -488,11 +491,11 @@ def test_a_sensor_report_is_an_event_naming_its_sensor_in_the_payload() -> None:
 
 def test_a_link_is_keyed_by_whatever_the_publisher_calls_itself() -> None:
     """A participant that knows it cannot reach its hardware says so
-    (ADR-0050), and the row is keyed so that a second participant's `up` does
-    not erase the first's `down`. The key is the publisher's own id — it
-    appears in no drawing, no configuration and no list of ours — and comes
+    (control's ADR-0050), and the row is keyed so that a second participant's
+    `up` does not erase the first's `down`. The key is the publisher's own id —
+    it appears in no drawing, no configuration and no list of ours — and comes
     back as `id` rather than `addr`, there being no device at the far end of
-    it (ADR-0059)."""
+    it (control's ADR-0059)."""
     assert split_device(device_topic(LINK, "the shed")) == (LINK, "the shed")
     assert DEVICE_TOPICS[LINK].address == "id"
 
@@ -502,9 +505,9 @@ def test_a_refusal_is_keyed_by_the_publisher_and_not_by_the_device() -> None:
     own: a refusal is the publisher's report on its own last exchange rather
     than a state of the thing addressed, so keying it by device address would
     ask a translator to remember which addresses are refusing and when they
-    stop — the table no translator holds (ADR-0063). The address the refused
-    command named rides in the payload as ``addr`` and is optional, a refusal
-    that had no address having none to give."""
+    stop — the table no translator holds (control's ADR-0063). The address the
+    refused command named rides in the payload as ``addr`` and is optional, a
+    refusal that had no address having none to give."""
     assert split_device(device_topic(REFUSED, "the shed")) == (REFUSED, "the shed")
     assert DEVICE_TOPICS[REFUSED].address == "id"
 
@@ -512,7 +515,7 @@ def test_a_refusal_is_keyed_by_the_publisher_and_not_by_the_device() -> None:
 def test_the_two_halves_of_the_vocabulary_are_named_apart() -> None:
     """The same turnout answers on both, and a trace line records the row
     rather than the leaf, so `wanted/point` and `device/point` are two names
-    for two things and neither hides the other (ADR-0043)."""
+    for two things and neither hides the other (control's ADR-0043)."""
     assert DEVICE_TOPICS[POINT].fields == DEVICE_TOPICS[OBSERVED_POINT].fields
     assert POINT != OBSERVED_POINT
     assert split_device(device_topic(OBSERVED_POINT, "5")) == (OBSERVED_POINT, "5")
@@ -520,7 +523,7 @@ def test_the_two_halves_of_the_vocabulary_are_named_apart() -> None:
 
 def test_no_device_row_is_browser_writable() -> None:
     """Every one of them is a state topic, and concurrent writers may not
-    write one (ADR-0035)."""
+    write one (control's ADR-0035)."""
     assert all(is_state_topic(key) for key in DEVICE_TOPICS)
     assert not any(row.browser for row in DEVICE_TOPICS.values())
 
@@ -542,8 +545,8 @@ def test_names_are_unique_across_the_four_mappings() -> None:
 
 def test_a_text_widgets_row_is_state_any_writer_with_no_fields() -> None:
     """The text a widget shows is retained, so a page opened later shows it,
-    and is raw text control defines no field of (ADR-0087 decisions 3 and 4).
-    It carries no browser mark: no page writes a text row."""
+    and is raw text control defines no field of (control's ADR-0087 decisions 3
+    and 4). It carries no browser mark: no page writes a text row."""
     assert WIDGET_TOPICS[TEXT].fields == ()
     assert not WIDGET_TOPICS[TEXT].browser
     assert is_state_topic(TEXT)
@@ -551,15 +554,17 @@ def test_a_text_widgets_row_is_state_any_writer_with_no_fields() -> None:
 
 def test_a_text_widgets_topic_ends_in_its_name() -> None:
     """The name is a level past the row's key, as an address is past a device
-    row's, and the topic stays a state topic (ADR-0087 decision 2)."""
+    row's, and the topic stays a state topic (control's ADR-0087 decision
+    2)."""
     assert is_state_topic(TEXT + "/current")
 
 
 def test_a_toggles_row_is_state_browser_writable_with_no_fields() -> None:
     """A toggle's position is retained, so a page opened later and a listener
     that restarts both find it, and a page writes it when a person presses the
-    toggle: the one state row with the browser mark (ADR-0087 decision 3). Its
-    payload is the toggle's on or off payload, raw (decision 4)."""
+    toggle: the one state row with the browser mark (control's ADR-0087
+    decision 3). Its payload is the toggle's on or off payload, raw (decision
+    4)."""
     assert WIDGET_TOPICS[TOGGLE].fields == ()
     assert WIDGET_TOPICS[TOGGLE].browser
     assert is_state_topic(TOGGLE + "/lights")
@@ -574,8 +579,8 @@ def test_the_toggle_row_stays_out_of_inbound() -> None:
 
 def test_a_buttons_row_is_an_event_browser_writable_with_no_fields() -> None:
     """A press is an event and is not kept, and a page writes it when a person
-    presses the button (ADR-0087 decisions 2 and 3). Its payload is the one
-    typed for the button, raw (decision 4)."""
+    presses the button (control's ADR-0087 decisions 2 and 3). Its payload is
+    the one typed for the button, raw (decision 4)."""
     assert WIDGET_TOPICS[BUTTON].fields == ()
     assert WIDGET_TOPICS[BUTTON].browser
     assert not is_state_topic(BUTTON + "/horn")

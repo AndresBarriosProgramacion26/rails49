@@ -6,13 +6,14 @@ depends on this module; leaf names are globally unique across all topics
 
 Four mappings, because a topic is named four ways. ``TOPICS`` is the
 transit-level contract, one whole topic per row. ``DEVICE_TOPICS`` is the device
-vocabulary under the layout interface (ADR-0043) — the desired half and the
-observed half alike — where the row is fixed and the address is trailing levels
-a railroad's wiring decides, so the row is keyed by what is knowable.
-``WIDGET_TOPICS`` is the drawing's widgets under `ui` (ADR-0087), where the row
-is fixed and the widget's name is the last level. ``ADDRESSED_TOPICS`` is the
-rows outside the device vocabulary whose topic ends in a decoder address, keyed
-by the topic above it. The namespace is one: a name is unique across all four.
+vocabulary under the layout interface (control's ADR-0043) — the desired half
+and the observed half alike — where the row is fixed and the address is
+trailing levels a railroad's wiring decides, so the row is keyed by what is
+knowable. ``WIDGET_TOPICS`` is the drawing's widgets under `ui` (control's
+ADR-0087), where the row is fixed and the widget's name is the last level.
+``ADDRESSED_TOPICS`` is the rows outside the device vocabulary whose topic ends
+in a decoder address, keyed by the topic above it. The namespace is one: a name
+is unique across all four.
 
 A topic names the component that **declares** it: the events that component
 emits, and the requests it responds to. Nothing in a name says who sent a
@@ -59,25 +60,25 @@ session started (`bus.clock`).
 It leads the field order of every state row, so a trace line shows it in a
 fixed place. What it is for is ordering: MQTT promises order only from one
 publisher, on one topic, and only while nothing reconnects or retransmits
-(ADR-0008), so a state topic reordered on the wire would keep the older
-value for good. A consumer keeps the later stamp and ignores the earlier
+(control's ADR-0008), so a state topic reordered on the wire would keep the
+older value for good. A consumer keeps the later stamp and ignores the earlier
 one, whoever published it — `tc49.lib.payload.Ordering` (#240).
 
 Stamped by the binding that publishes and never by an app, so no app
-component reads a clock (ADR-0009). It orders messages **within one run**
-and says nothing across a restart: the in-process clock resets to zero every
-run and the broker stamps from wall time, so what a restarted app adopts is
-the oldest thing it knows (BUS.md, ADR-0030)."""
+component reads a clock (control's ADR-0009). It orders messages **within one
+run** and says nothing across a restart: the in-process clock resets to zero
+every run and the broker stamps from wall time, so what a restarted app adopts
+is the oldest thing it knows (BUS.md, control's ADR-0030)."""
 
 
 TOPICS: dict[str, Topic] = {
     # Which railroad this broker runs, and so what every row under it is
-    # about: `name` is the railroad as the store lists it (ADR-0059).
+    # about: `name` is the railroad as the store lists it (control's ADR-0059).
     "tc49/layout/state/railroad": Topic((AT, "name", "built")),
     # And the gesture that moves it: a person choosing which railroad the
-    # apps run, while they run (ADR-0060). `railroad` rather than `name`,
-    # because a leaf's fields are read beside its own row and this one names
-    # the thing wanted rather than naming itself.
+    # apps run, while they run (control's ADR-0060). `railroad` rather than
+    # `name`, because a leaf's fields are read beside its own row and this one
+    # names the thing wanted rather than naming itself.
     "tc49/layout/railroad_wanted": Topic(("railroad",), browser=True),
     # `layout` saying it is up, once a second while built on a railroad, for
     # whatever cuts track power when it stops (#716), and for the page, which
@@ -160,11 +161,11 @@ TOPICS: dict[str, Topic] = {
         ("train", "throttle", "acceleration", "deceleration", "full_power_speed"),
         browser=True,
     ),
-    # At most one throttle holds a train (ADR-0079). A throttle is named by
-    # the id its page mints when it opens; `null` releases a train whoever
-    # holds it. `throttle_alive` is said once a second while a throttle holds
-    # a train, and `layout` releases the trains of one it has not heard for
-    # 5 s. `taken` maps train to throttle id, empty when `layout` starts.
+    # At most one throttle holds a train (control's ADR-0079). A throttle is
+    # named by the id its page mints when it opens; `null` releases a train
+    # whoever holds it. `throttle_alive` is said once a second while a throttle
+    # holds a train, and `layout` releases the trains of one it has not heard
+    # for 5 s. `taken` maps train to throttle id, empty when `layout` starts.
     "tc49/layout/take_wanted": Topic(("train", "throttle"), browser=True),
     "tc49/layout/throttle_alive": Topic(("throttle",), browser=True),
     "tc49/layout/state/taken": Topic((AT, "taken")),
@@ -178,19 +179,19 @@ TOPICS: dict[str, Topic] = {
     ),
     "tc49/layout/state/functions": Topic((AT, "functions")),
     # The railroad's one driving mode, asked for at any power and stated by
-    # `layout`, which comes up `manual` (ADR-0079).
+    # `layout`, which comes up `manual` (control's ADR-0079).
     "tc49/layout/driving_wanted": Topic(("driving",), browser=True),
     "tc49/layout/state/driving": Topic((AT, "driving")),
     # The fast clock, once a real second while a railroad is loaded:
     # `time` in whole fast-clock seconds since midnight, `speed_up` the fast
-    # seconds per real second (ADR-0090). The clock stands while
+    # seconds per real second (control's ADR-0090). The clock stands while
     # `state/power` reads `off`, the row repeating the same `time`, and runs
     # while it reads `on` or `draining` (#1350). Nothing in the control path
-    # reads it (ADR-0044).
+    # reads it (control's ADR-0044).
     "tc49/layout/state/clock": Topic((AT, "time", "speed_up")),
     # A person sets the fast clock from any page: a time of day, a
-    # speed-up, or both, at least one (ADR-0090). Taken at any power: while
-    # the clock stands, the time is the one it stands at and the speed-up
+    # speed-up, or both, at least one (control's ADR-0090). Taken at any power:
+    # while the clock stands, the time is the one it stands at and the speed-up
     # the rate it runs at once it runs (#1350).
     "tc49/layout/clock_wanted": Topic(("time", "speed_up"), browser=True),
     # The railroad's settings as `layout` holds them, said as a railroad is
@@ -310,12 +311,13 @@ TOPICS: dict[str, Topic] = {
     # A train's later request starts where its earlier one ends (#820):
     # `after` is the id of the train's request this one follows, and is left
     # out where it follows none. With it `depart` is `null`, the departure end
-    # being the dispatcher's once the earlier request has arrived (ADR-0080).
+    # being the dispatcher's once the earlier request has arrived (control's
+    # ADR-0080).
     "tc49/dispatch/request_submitted": Topic(
         ("id", "train", "depart", "dest", "after")
     ),
     "tc49/dispatch/placement_wanted": Topic(("train", "block"), browser=True),
-    # The waiting requests are a list a person orders (ADR-0080): one
+    # The waiting requests are a list a person orders (control's ADR-0080): one
     # request is cancelled by its id, and one moved in front of `before`, or
     # to the end of the list where `before` is `null`.
     "tc49/dispatch/cancel_wanted": Topic(("id",), browser=True),
@@ -337,12 +339,13 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/placement_refused": Topic(("train", "block", "reason")),
     "tc49/dispatch/train_removed": Topic(("train",)),
     # True while any train is crossing, and what `layout` reads to
-    # end a drain (ADR-0078).
+    # end a drain (control's ADR-0078).
     "tc49/dispatch/state/moving": Topic((AT, "moving")),
     "tc49/dispatch/state/aspects": Topic((AT, "aspects")),
     "tc49/dispatch/state/disputed": Topic((AT, "blocks")),
     "tc49/dispatch/state/unfit": Topic((AT, "trains")),
-    # The lock table's rules the dispatcher found broken (ADR-0076, #1118).
+    # The lock table's rules the dispatcher found broken (control's ADR-0076,
+    # #1118).
     "tc49/dispatch/state/broken": Topic((AT, "rules")),
     "tc49/dispatch/state/allocation": Topic(
         (AT, "trains", "crossing", "locks", "occupied", "requests")
@@ -386,7 +389,7 @@ DEVICE_TOPICS: dict[str, Topic] = {
 it reports back. One retained state topic per device either way, and one
 writer per topic (rule 1) — `layout` writes every desired row, and an observed
 row is written by whatever answers for that address, which is exactly one
-thing, so no ownership table is needed anywhere (ADR-0043).
+thing, so no ownership table is needed anywhere (control's ADR-0043).
 
 Keyed by the **fixed part** of the topic, the address being trailing levels
 rather than a leaf, and repeated in the payload — as ``addr``, or as ``id`` on
@@ -404,7 +407,7 @@ is comparable between installations. The drawing carries the name the hardware
 knows each sensor by, one per block end and defaulting to that same string,
 and whoever publishes a report reads it from the store, so the name reaches no
 payload and nothing above the layout interface learns detector geometry (#194,
-ADR-0043, ADR-0063).
+control's ADR-0043, control's ADR-0063).
 
 `settled/sensor` is neither half: no hardware is asked for it and none reports
 it. It is the layout interface's own settled reading of each sensor, addressed
@@ -416,30 +419,31 @@ row carries a name or a number. A function is one bit on the wire wherever it
 was checked, so the row carries the bit and the catalogue carries a name on a
 number and no value list at all; what people mean by a range — volume,
 brightness, momentum — is written as decoder configuration, a different
-capability: a CV request, an event in ``TOPICS`` (ADR-0063).
+capability: a CV request, an event in ``TOPICS`` (control's ADR-0063).
 ``tc49.lib.payload.desired_function`` is the reader.
 
 For an address the drawing lists as `reported`, `device/point` is where the
 point lies: the position the hardware measured or, where it measures none, the
 position the translator last put the hardware in, from `wanted/point` or from
-its own logic (ADR-0097). For any other address it is published only where the
-hardware actually reports a position, and a commanded one is never echoed back
-as a measured one (ADR-0022): a turnout without feedback gets none. `device/link` is where a participant that knows it
-cannot reach its hardware says so, so a UI can say the command station is
-unreachable rather than the railroad merely looking idle — reported at runtime
-to a person who can act on it, which is where verifying a link belongs
-(ADR-0050, #217). Its ``id`` is whatever the publisher calls itself and
-appears in no drawing, no configuration and no list of ours; it is a key
-because two participants publishing on one row would erase each other, and
-`layout` folds the supply to `off` for any id it has heard say `down` without
-ever waiting for one it has not heard (ADR-0058, ADR-0059). `device/track`
-carries the free-text `reason` for the same person: the participant that
-reports the supply and cannot reach it says why on the row itself, rather than
-leaving them a second row to find. It also names a district the hardware cut
-itself, with `power` `on` while the other districts are powered — a district
-reaches no topic, and that frame would otherwise read like a railroad with
-nothing wrong with it (ADR-0050, BUS.md). A reason about the link takes
-precedence, and `layout` reads `power` alone either way.
+its own logic (control's ADR-0097). For any other address it is published only
+where the hardware actually reports a position, and a commanded one is never
+echoed back as a measured one (control's ADR-0022): a turnout without feedback
+gets none. `device/link` is where a participant that knows it cannot reach its
+hardware says so, so a UI can say the command station is unreachable rather
+than the railroad merely looking idle — reported at runtime to a person who can
+act on it, which is where verifying a link belongs (control's ADR-0050, #217).
+Its ``id`` is whatever the publisher calls itself and appears in no drawing, no
+configuration and no list of ours; it is a key because two participants
+publishing on one row would erase each other, and `layout` folds the supply to
+`off` for any id it has heard say `down` without ever waiting for one it has
+not heard (control's ADR-0058, control's ADR-0059). `device/track` carries the
+free-text `reason` for the same person: the participant that reports the supply
+and cannot reach it says why on the row itself, rather than leaving them a
+second row to find. It also names a district the hardware cut itself, with
+`power` `on` while the other districts are powered — a district reaches no
+topic, and that frame would otherwise read like a railroad with nothing wrong
+with it (control's ADR-0050, BUS.md). A reason about the link takes precedence,
+and `layout` reads `power` alone either way.
 
 `device/refused` is no device state at all, which is why it is the one
 observed row nothing folds: it is the publisher's report on its own last
@@ -454,7 +458,7 @@ misses is hardware that answers and does not obey, which no protocol reports.
 A refusal that is published happened, and one that is not published is no
 evidence that none occurred: where a participant cannot attribute a refusal to
 its own command it publishes nothing, and each translator's own doc says
-which those are (ADR-0063, #463). `layout` does not read it — nothing
+which those are (control's ADR-0063, #463). `layout` does not read it — nothing
 branches on it, and it is there for a person.
 
 Separate from ``TOPICS`` rather than in it because ``TOPICS`` maps a whole
@@ -466,7 +470,7 @@ BUS.md, *Device vocabulary*, carries the values each field takes. An
 address is the string the drawing carries and the hardware answers to, with no
 system level in front of it: whatever is wired subscribes the desired rows and
 acts on the addresses it recognises, and one nobody answers to does no harm
-(ADR-0059)."""
+(control's ADR-0059)."""
 
 
 WIDGET_TOPICS: dict[str, Topic] = {
@@ -474,8 +478,8 @@ WIDGET_TOPICS: dict[str, Topic] = {
     "tc49/ui/state/toggle": Topic((), browser=True),
     "tc49/ui/button": Topic((), browser=True),
 }
-"""The rows of the drawing's widgets, under `ui` (ADR-0087). Keyed by the
-topic without the widget's name, which is the one level past the key and is
+"""The rows of the drawing's widgets, under `ui` (control's ADR-0087). Keyed by
+the topic without the widget's name, which is the one level past the key and is
 typed in the drawing, unique within it: `tc49/ui/state/text/current` is the
 text widget named `current`. A client builds the topic from the key and the
 name.
@@ -486,19 +490,21 @@ text the page shows as it arrives, rendering the ANSI SGR codes for bold, red,
 amber and green and removing any other code; a toggle row is the toggle's on
 payload or its off payload as typed in the drawing, and a page reads the
 position by comparing the row with the two, a row matching neither, or no row,
-showing neither; a button row is the payload typed for the button (ADR-0087
-decision 4). So ``AT`` does not lead a widget's state row, and the trace, which runs only on the
-in-process bus where no widget row is published, does not name one.
+showing neither; a button row is the payload typed for the button (control's
+ADR-0087 decision 4). So ``AT`` does not lead a widget's state row, and the
+trace, which runs only on the in-process bus where no widget row is published,
+does not name one.
 
-Any writer, on a state row too: the exception to rule 1 that ADR-0087
+Any writer, on a state row too: the exception to rule 1 that control's ADR-0087
 decision 3 makes, because a widget row is always the whole value and the last
 one written is the right one. Two writers of one text row overwrite each
 other, which is the writers' business. A text row carries no browser mark,
 because no page writes one. A toggle row carries it, because a page writes the
-position a person presses: the one state row with the mark (ADR-0087 decision
-3), and the exception to ``INBOUND``'s rule below. A button row is an event and
-carries the mark too: a page publishes it once per press, whatever the track
-power, and nothing keeps it (ADR-0087 decisions 2 and 3)."""
+position a person presses: the one state row with the mark (control's ADR-0087
+decision 3), and the exception to ``INBOUND``'s rule below. A button row is an
+event and carries the mark too: a page publishes it once per press, whatever
+the track power, and nothing keeps it (control's ADR-0087 decisions 2 and
+3)."""
 
 
 ADDRESSED_TOPICS: dict[str, Topic] = {
@@ -556,7 +562,7 @@ MANUAL = "manual"
 DRIVINGS = (MANUAL, AUTOMATIC)
 """The closed set of ``driving`` on ``tc49/layout/state/driving`` and on the
 ``tc49/layout/driving_wanted`` gesture: the railroad's one **driving mode**
-(ADR-0079): in `manual` people drive every train, and in `automatic`
+(control's ADR-0079): in `manual` people drive every train, and in `automatic`
 `layout` drives every train no throttle holds. The dispatcher
 routes the same in both.
 
@@ -570,10 +576,10 @@ ON = "on"
 DRAINING = "draining"
 OFF = "off"
 """The values of ``tc49/layout/state/power``: the layout's answer to whether a
-train may move at all, and the one switch a person turns (ADR-0078). `on`
-lets the dispatcher route; `draining` keeps the supply on while each moving
-train stops and nothing new starts, until ``tc49/dispatch/state/moving`` reads
-false and `layout` switches it off; `off` is the supply removed.
+train may move at all, and the one switch a person turns (control's ADR-0078).
+`on` lets the dispatcher route; `draining` keeps the supply on while each
+moving train stops and nothing new starts, until ``tc49/dispatch/state/moving``
+reads false and `layout` switches it off; `off` is the supply removed.
 
 The same values on ``tc49/layout/power_wanted``, which is the command
 direction of the one axis: the closed set goes wherever the field goes. A
@@ -581,10 +587,11 @@ plain `off` there is the emergency stop, applied at once in every state, and
 `draining` the ordinary shutdown, answered from `on` only. A power command is
 applied on arrival — there is no beat to quantise it against (#243) — and it
 changes no lock and grants nothing, so it races with nothing the dispatcher is
-deciding (ADR-0051).
+deciding (control's ADR-0051).
 
 The row the fold below reads is not one of them. ``SUPPLY`` is its own set of
-two, and `draining` is the thing no publisher can report (ADR-0063)."""
+two, and `draining` is the thing no publisher can report (control's
+ADR-0063)."""
 
 
 POWERS = (ON, DRAINING, OFF)
@@ -597,10 +604,10 @@ SUPPLY = (ON, OFF)
 reports about the supply, and two where the row it folds into carries more.
 
 A drain keeps the rails live, so the supply reads `on` through one and there
-is nothing else it could truthfully read (ADR-0063). ``wanted/track`` carries
-the same two: a translator is told to switch the supply, never to drain it.
-``tc49.lib.payload.supply`` is the reader, and a frame outside this set falls
-the way every unreadable state frame falls."""
+is nothing else it could truthfully read (control's ADR-0063). ``wanted/track``
+carries the same two: a translator is told to switch the supply, never to drain
+it. ``tc49.lib.payload.supply`` is the reader, and a frame outside this set
+falls the way every unreadable state frame falls."""
 
 
 OCCUPIED = "occupied"
@@ -626,7 +633,8 @@ THROWN = "thrown"
 """The two positions a person may ask a point for, ``position`` on
 ``tc49/dispatch/point_wanted``: the same two a way wants its points in on
 ``tc49/layout/align``. The gesture is read against them, so a word outside
-the two is dropped there rather than carried on to a point (ADR-0068)."""
+the two is dropped there rather than carried on to a point (control's
+ADR-0068)."""
 
 MAIN = "main"
 PROGRAMMING = "programming"
@@ -641,8 +649,8 @@ other word cannot be read."""
 class Aspect(StrEnum):
     """The three values of ``aspect`` on ``tc49/dispatch/move_granted``, and
     of every entry in ``tc49/dispatch/state/aspects``: what a signal shows,
-    read off how far ahead the dispatcher has locked (ADR-0025). A class and
-    not three names, because `clear` is also an occupancy."""
+    read off how far ahead the dispatcher has locked (control's ADR-0025). A
+    class and not three names, because `clear` is also an occupancy."""
 
     STOP = "stop"
     CAUTION = "caution"
@@ -697,33 +705,33 @@ def is_state_topic(topic: str) -> bool:
     topic's name may go on past its own: an addressed device row is
     ``tc49/layout/state/wanted/point/5``, and reading backwards from
     the leaf would call that an event topic and drop its retained value
-    (ADR-0043)."""
+    (control's ADR-0043)."""
     levels = topic.split("/")
     return len(levels) > 3 and levels[2] == "state"
 
 
 INBOUND = frozenset(topic for topic, row in TOPICS.items() if row.browser)
 """The topics a client writes: the page's write surface, and what a broker's
-ACL would grant it were one built (ADR-0034, ADR-0059 decision 4). Read off
-the rows' marks rather than off a prefix — a topic names the component that
-responds to it, so the twenty-six gestures sit under `schedule`, `dispatch`,
-`layout` and `curves` beside everything else those four answer, and only the
-mark says a page may send them.
+ACL would grant it were one built (control's ADR-0034, control's ADR-0059
+decision 4). Read off the rows' marks rather than off a prefix — a topic names
+the component that responds to it, so the twenty-six gestures sit under
+`schedule`, `dispatch`, `layout` and `curves` beside everything else those four
+answer, and only the mark says a page may send them.
 
 Event topics only. A page has concurrent instances — two tabs are two of
 them — and concurrent writers may not write a state topic at all
-(ADR-0035). So `browser=True` belongs on event rows, and a state row here must
-never carry it. The one exception is outside ``TOPICS``: a toggle's row,
-`tc49/ui/state/toggle/<name>` in ``WIDGET_TOPICS``, is a state row with the
-mark, because it is always the whole value and the last one written is the
-right one (ADR-0087 decision 3). It is a pattern the drawing completes, not a
-whole topic, so it is not in this set; a page reads its mark off
-``WIDGET_TOPICS``, as it does a button's, `tc49/ui/button/<name>`.
+(control's ADR-0035). So `browser=True` belongs on event rows, and a state row
+here must never carry it. The one exception is outside ``TOPICS``: a toggle's
+row, `tc49/ui/state/toggle/<name>` in ``WIDGET_TOPICS``, is a state row with
+the mark, because it is always the whole value and the last one written is the
+right one (control's ADR-0087 decision 3). It is a pattern the drawing
+completes, not a whole topic, so it is not in this set; a page reads its mark
+off ``WIDGET_TOPICS``, as it does a button's, `tc49/ui/button/<name>`.
 
 Gestures, never requests: `tc49/dispatch/request_submitted` carries no mark
 and is refused inbound like any other unmarked topic, which is what makes the
 scheduler's single-minter claim something the topic check enforces
-(ADR-0036)."""
+(control's ADR-0036)."""
 
 
 def leaf(topic: str) -> str:

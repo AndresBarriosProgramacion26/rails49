@@ -181,7 +181,7 @@ SENSOR = "tc49/layout/sensor"
 def test_a_state_value_is_stamped_from_the_run_clock() -> None:
     """The binding stamps, not the app: `at` is the clock's reading at the
     moment this bus published, so no app component reads a clock of its own
-    (ADR-0009)."""
+    (control's ADR-0009)."""
     clock = Clock()
     bus = InProcessBus(clock)
     seen: list[Payload] = []
@@ -250,7 +250,7 @@ def test_a_stamp_the_caller_supplied_is_replaced() -> None:
 def test_a_cleared_row_is_gone_rather_than_empty() -> None:
     """What a reload does to the rows the railroad that left owned: the row
     is not there, so a late subscriber is handed nothing and reads the
-    absence rather than a stale value (ADR-0060)."""
+    absence rather than a stale value (control's ADR-0060)."""
     bus = InProcessBus(Clock())
     bus.publish(EXHAUSTED, {"exhausted": True})
     bus.drain()  # what was published is delivered; a clear is not a recall
@@ -293,7 +293,7 @@ def test_forgetting_drops_every_subscription_and_what_was_in_flight() -> None:
     left keeps its handlers until something takes them off, and one still
     answering beside its replacement would be a second dispatcher on one
     railroad. What was queued goes with them — it was published to the
-    railroad that is gone (ADR-0054)."""
+    railroad that is gone (control's ADR-0054)."""
     bus = InProcessBus(Clock())
     heard: list[str] = []
     bus.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
@@ -311,7 +311,8 @@ def test_forgetting_drops_every_subscription_and_what_was_in_flight() -> None:
     assert heard == []
 
 
-# --- a widget's text (ADR-0087 d.4, #941) -------------------------------------
+# --- a widget's text (control's ADR-0087 d.4, #941)
+# -------------------------------------
 
 TEXT = "tc49/ui/state/text/track-A"
 

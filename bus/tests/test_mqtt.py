@@ -71,7 +71,7 @@ def _saved(tmp_path: Path) -> Path:
 
 def _restarted(broker: Broker) -> None:
     """The broker stopped and started again, holding nothing: it keeps no
-    persistence (ADR-0054)."""
+    persistence (control's ADR-0054)."""
     broker.stop()
     broker.start()
 
@@ -91,7 +91,7 @@ def _through(writer: MqttBus, witness: MqttBus, topic: str, payload: Payload) ->
 
 def test_the_binding_is_a_bus(buses: Callable[[], MqttBus]) -> None:
     """Checked where it matters, which is at type-check time: an app is
-    handed `Bus` and cannot name which binding it got (ADR-0059)."""
+    handed `Bus` and cannot name which binding it got (control's ADR-0059)."""
     bus: Bus = buses()
 
     assert bus.last_values == {}
@@ -256,7 +256,8 @@ def test_clearing_takes_the_row_off_the_broker(
     """The other half of the row above, from our side: what a reload does to
     the rows of the railroad that left. A client connecting afterwards is
     handed nothing on that topic, which is the whole point — a retained value
-    outlives the process that wrote it (ADR-0059 decision 3, ADR-0060)."""
+    outlives the process that wrote it (control's ADR-0059 decision 3,
+    control's ADR-0060)."""
     writer = buses()
     writer.publish(POWER, {"power": "on"})
     assert until(lambda: POWER in writer.last_values)
@@ -393,7 +394,7 @@ def test_a_text_on_the_wire_is_its_utf8_retained(
     buses: Callable[[], MqttBus], raw: paho.Client
 ) -> None:
     """A widget's text is raw, not JSON and not stamped, and a page opened
-    later finds it on the broker (ADR-0087 d.4, #941)."""
+    later finds it on the broker (control's ADR-0087 d.4, #941)."""
     bus = buses()
     text = "tc49/ui/state/text/track-A"
     wire: list[bytes] = []
@@ -412,8 +413,8 @@ def test_a_lost_connection_is_said_and_retried(
     broker: Broker, buses: Callable[[], MqttBus], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """What a client that rejoins does about its broker going away: keep
-    running, and let a person watching the container see it (ADR-0050,
-    ADR-0059). The apps do not rejoin (#1210)."""
+    running, and let a person watching the container see it (control's
+    ADR-0050, control's ADR-0059). The apps do not rejoin (#1210)."""
     bus = buses()
     bus.subscribe(POWER, lambda topic, payload: None)
 
@@ -451,7 +452,7 @@ def test_an_app_that_does_not_rejoin_still_waits_for_its_first_broker(
     broker: Broker,
 ) -> None:
     """Only a connection that landed ends the app: one started before its
-    broker waits for it (ADR-0059, decision 5)."""
+    broker waits for it (control's ADR-0059, decision 5)."""
     broker.stop()
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
@@ -520,7 +521,7 @@ def test_a_cleared_row_does_not_come_back_after_the_broker_restarts(
     saving: Callable[[], MqttBus], broker: Broker
 ) -> None:
     """What loading another railroad does: its block names never meet the
-    railroad that left (ADR-0071 decision 2)."""
+    railroad that left (control's ADR-0071 decision 2)."""
     writer = saving()
     writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
     writer.clear(ALLOCATION)
@@ -538,7 +539,7 @@ def test_a_row_not_in_the_list_is_not_saved(
     saving: Callable[[], MqttBus], tmp_path: Path
 ) -> None:
     """A saved point or speed would come back after a restart, and a train
-    could start moving on it (ADR-0054)."""
+    could start moving on it (control's ADR-0054)."""
     saving().publish(POWER, {"power": "on"})
 
     assert list(_saved(tmp_path).iterdir()) == []

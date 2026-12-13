@@ -4,7 +4,7 @@ One `Bus` (`bus.bus`) and two bindings of it. This one is what the
 deployed apps run on, each in its own process, and it is what lets hardware
 built to speak the bus find our topics where it looks for them — on the
 broker, rather than inside somebody's Python queue
-(ADR-0059, decision 1). The in-process binding stays
+(control's ADR-0059, decision 1). The in-process binding stays
 for `bench`, `sweep` and the property suite, whose reason to exist is
 byte-identical replay.
 
@@ -13,7 +13,7 @@ topic — a ``state`` level before the leaf, `inventory.is_state_topic` — is
 published retained and an event topic is not, so the broker holds the last
 value of every state topic and hands it to whoever subscribes, whenever they
 subscribe. That is exactly the promise the in-process binding keeps out of
-its own map (ADR-0032), kept by the thing MQTT built for it.
+its own map (control's ADR-0032), kept by the thing MQTT built for it.
 
 **Two rows are also kept on disk.** Given a directory, the binding keeps a
 copy of `tc49/dispatch/state/allocation` and `tc49/schedule/state/facing`
@@ -28,8 +28,8 @@ or read.
 **The stamp comes off wall time**, seconds as a float, where the in-process
 binding reads the run clock: the processes on a broker share no run clock,
 and a stamp that reset to zero in each of them would order nothing. It is
-still the binding that stamps and never the app (ADR-0009), and an ``at`` a
-caller supplied is still replaced.
+still the binding that stamps and never the app (control's ADR-0009), and an
+``at`` a caller supplied is still replaced.
 
 **Threading.** The client's network thread does one thing with what arrives:
 it appends to a queue. ``drain()``, on the caller's own thread, takes what is
@@ -42,13 +42,13 @@ threads touch, and it is held under a lock for exactly as long as the copy
 takes.
 
 **A broker that is gone is not queued for.** Publishing while disconnected
-drops the message, which is what QoS 0 does and what ADR-0050 wants: a
-railroad that cannot be reached is reported, never buffered up and applied
+drops the message, which is what QoS 0 does and what control's ADR-0050 wants:
+a railroad that cannot be reached is reported, never buffered up and applied
 minutes later to a layout that has moved on. The connection is retried with
 backoff and each loss is said on stderr, so a person watching the container
 sees it. Nothing else is done about it: an app has no answer to its broker
 being down, and the row that says a participant cannot reach its hardware is
-`device/link`, published by whoever knows (ADR-0059 decision 7).
+`device/link`, published by whoever knows (control's ADR-0059 decision 7).
 
 **An app on the railroad does not rejoin** (`rejoin=False`). A broker that
 comes back holds none of the rows the app wrote, and the app publishes a row
@@ -93,7 +93,8 @@ reconnect."""
 SAVED = ("tc49/dispatch/state/allocation", "tc49/schedule/state/facing")
 """The rows a binding given a directory keeps a copy of, where each train was
 placed and which way it faces (#1586). Nothing else is saved: speeds, points,
-functions and every other retained row stay on the broker alone (ADR-0054)."""
+functions and every other retained row stay on the broker alone (control's
+ADR-0054)."""
 
 BROKER_EXAMPLE = "127.0.0.1:1883"
 """What a broker address looks like, for a command line's help and for its
@@ -112,8 +113,8 @@ def address(text: str) -> tuple[str, int]:
 
     Here rather than in an app, because every app has the same flag: each one
     comes up alone against a broker somebody named on its command line
-    (ADR-0059 decision 5), and a parser per app would be a copy of this in
-    each of them.
+    (control's ADR-0059 decision 5), and a parser per app would be a copy of
+    this in each of them.
 
     One argument and not two, because an address is one thing a person copies
     or a compose file states. The port is split off the right, so an IPv6 host
@@ -141,10 +142,10 @@ class MqttBus:
     on its way to the broker.
 
     The connection is made in the background, so an app comes up whether its
-    broker is there yet or not (ADR-0059 decision 5): `wait_connected` is for
-    the one caller who has to know, an app about to publish its opening rows,
-    since a publish made before the connection lands is dropped like any other
-    made to a broker that is not there.
+    broker is there yet or not (control's ADR-0059 decision 5):
+    `wait_connected` is for the one caller who has to know, an app about to
+    publish its opening rows, since a publish made before the connection lands
+    is dropped like any other made to a broker that is not there.
     """
 
     def __init__(
@@ -310,7 +311,7 @@ class MqttBus:
         not. A handler that publishes reaches its own subscribers through the
         broker and so on a later drain, which is the one place the two
         bindings differ in order — MQTT promises nothing about it either
-        (ADR-0008).
+        (control's ADR-0008).
 
         Raises `BrokerLost` once a client that does not rejoin has lost its
         connection, before delivering anything that arrived since.

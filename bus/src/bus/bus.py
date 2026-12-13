@@ -2,7 +2,7 @@
 
 ``Bus`` is the interface — subscribe, publish, drain, last values — and
 ``InProcessBus`` below is one binding of it. The other is `bus.mqtt`,
-over a broker, which is what the deployed apps run on (ADR-0059).
+over a broker, which is what the deployed apps run on (control's ADR-0059).
 An app names the interface and never a binding: which one it was handed is
 the business of whatever assembled it, and `bench`, `sweep` and the property
 suite keep the in-process one because byte-identical replay is what they
@@ -10,8 +10,8 @@ exist for.
 
 The in-process binding is single-threaded, queued-FIFO, run-to-completion
 (BUS.md "The bus",
-ADR-0008): ``publish()`` appends to one queue and returns; ``drain()``
-delivers each queued event to subscribers in subscription order, so
+control's ADR-0008): ``publish()`` appends to one queue and returns;
+``drain()`` delivers each queued event to subscribers in subscription order, so
 delivery order is a pure function of publish and subscribe order.
 
 State topics — marked structurally by a ``state`` path segment before the
@@ -22,17 +22,17 @@ Publishing on one **stamps** it: the binding reads the run clock and writes
 it to the payload's ``at``, so a consumer can tell two values of one topic
 apart when the wire hands them over out of order (#240). The binding stamps
 rather than the app, which is what keeps a clock out of every app component
-(ADR-0009), and it stamps here rather than a level up because this is the
-thing that publishes. An ``at`` a caller already put on a state payload is
+(control's ADR-0009), and it stamps here rather than a level up because this is
+the thing that publishes. An ``at`` a caller already put on a state payload is
 replaced: one place stamps, and it is the one publishing.
 
 The retained values live in memory and go with the process. Outliving one is
 the **broker's** job and nowhere else's: the deployed apps run on the MQTT
 binding, where a restarted app finds its own last value waiting on its own
 topic and a restarted broker holds nothing at all, which is the railroad
-coming up at rest (ADR-0059 decision 3, ADR-0054, #123). This binding is the
-harness's, and a benchmark that read a file from the run before it would not
-be a benchmark.
+coming up at rest (control's ADR-0059 decision 3, control's ADR-0054, #123).
+This binding is the harness's, and a benchmark that read a file from the run
+before it would not be a benchmark.
 """
 
 from collections import deque
@@ -56,12 +56,12 @@ class Bus(Protocol):
     members and not by inheriting: the MQTT binding shares no implementation
     with the in-process one — a broker holds the retained values and a
     network thread fills the queue — and there is nothing for a common
-    ancestor to carry (ADR-0059).
+    ancestor to carry (control's ADR-0059).
 
     ``clear`` and ``forget`` are the two a **reload** needs and nothing else
     uses: loading another railroad is a cold start that happens without a
     restart, so the rows the last one left have to go and the app built on it
-    has to stop answering (ADR-0060, `tc49.lib.loading`).
+    has to stop answering (control's ADR-0060, `tc49.lib.loading`).
     """
 
     @property
@@ -74,7 +74,8 @@ class Bus(Protocol):
     def publish_text(self, topic: str, text: str) -> None:
         """A widget's text, which is raw UTF-8 and not a payload: not JSON and
         not stamped, retained on a state topic, and handed to no subscriber of
-        this bus (ADR-0087 d.4, #941). The empty text clears the row."""
+        this bus (control's ADR-0087 d.4, #941). The empty text clears the
+        row."""
         ...
 
     def drain(self) -> None: ...
@@ -102,7 +103,7 @@ class InProcessBus:
         published. What a late subscriber is owed, for a subscriber that
         cannot use ``subscribe`` — an app adopting its own value at
         construction, which has to settle before it publishes anything and so
-        cannot wait for a drain (#123, ADR-0032)."""
+        cannot wait for a drain (#123, control's ADR-0032)."""
         return dict(self._last_values)
 
     def subscribe(self, topic_filter: str, handler: Handler) -> None:
@@ -141,9 +142,9 @@ class InProcessBus:
         Nothing is delivered. A broker clears a row by publishing an empty
         payload and a subscriber is handed no value, so a handler never sees
         an absence — the app that owned the row is about to publish the new
-        railroad's, and what reads the topic reads that (ADR-0060). Only a
-        state topic has a value to drop; an event topic never had one, and
-        asking is a bug in the caller rather than a no-op.
+        railroad's, and what reads the topic reads that (control's ADR-0060).
+        Only a state topic has a value to drop; an event topic never had one,
+        and asking is a bug in the caller rather than a no-op.
         """
         if not is_state_topic(topic):
             raise ValueError(f"nothing is retained on {topic!r}")
@@ -157,7 +158,7 @@ class InProcessBus:
         them off, and one that kept answering beside its replacement would be
         a second dispatcher on one railroad. What is in flight goes for the
         same reason — it was published to the railroad that is gone
-        (ADR-0054, ADR-0060).
+        (control's ADR-0054, control's ADR-0060).
         """
         self._subscriptions.clear()
         self._queue.clear()
@@ -167,7 +168,7 @@ class InProcessBus:
         The clock is what this binding stamps from and the other binding's
         wall time is what it stamps from, which is the whole of the
         difference: a stamp says when the value was published, and processes
-        on a broker share no run clock (ADR-0059)."""
+        on a broker share no run clock (control's ADR-0059)."""
         return stamped(payload, self._clock.now)
 
     def drain(self) -> None:

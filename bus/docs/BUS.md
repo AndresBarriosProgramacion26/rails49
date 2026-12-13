@@ -22,8 +22,8 @@ the interface an app is handed, and its two transports. A binding in another
 language implements this page rather than porting Python:
 `control/ui/src/model/trace.ts` already is one. The decisions behind the
 contract are
-[ADR-0008](../../control/docs/adr/0008-bus-contract-is-the-mqtt-safe-intersection.md) and
-[ADR-0009](../../control/docs/adr/0009-layout-interface-owns-time.md). Terminology follows
+[control's control's ADR-0008](../../control/docs/adr/0008-bus-contract-is-the-mqtt-safe-intersection.md) and
+[control's control's ADR-0009](../../control/docs/adr/0009-layout-interface-owns-time.md). Terminology follows
 [GLOSSARY.md](../../control/GLOSSARY.md).
 
 ## The bus
@@ -35,12 +35,12 @@ one broker to a railroad, and the bench harness wires its apps on a Python
 object inside one process. Each exists for one use — the broker because an app
 is its own container and hardware speaks the bus from off the box, the
 in-process object because byte-identical replay is what the harness is for
-([ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+([control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 1).
 
 That both are one bus rests on the contract promising only what MQTT also
 promises, even where the in-process binding could easily do more
-([ADR-0008](../../control/docs/adr/0008-bus-contract-is-the-mqtt-safe-intersection.md)). Nothing
+([control's control's ADR-0008](../../control/docs/adr/0008-bus-contract-is-the-mqtt-safe-intersection.md)). Nothing
 below distinguishes the two; where a binding shows through, it is named.
 
 The bus promises:
@@ -87,7 +87,7 @@ value is accepted and clears the held stamp so that ordering restarts from
 the next stamped one. Nothing is raised either way.
 
 The **binding stamps, not the app**: the thing that publishes reads the clock,
-so no app component reads one (ADR-0009), and an `at` a caller supplied is
+so no app component reads one (control's ADR-0009), and an `at` a caller supplied is
 replaced by the one publishing it. No event payload carries a stamp and none
 needs one — a detector reports a level, so a repeat re-asserts what a consumer
 holds, and a request is keyed by a unique id, so duplicates drop.
@@ -96,9 +96,9 @@ holds, and a request is keyed by a unique id, so duplicates drop.
 the in-process binding the clock is seconds since the run started and resets
 to zero every time, so a stamp carried out of the last run would beat every
 genuine report the new one makes for as long as the old run was long; on the
-broker it is wall time, processes sharing no run clock (ADR-0059 decision 1).
+broker it is wall time, processes sharing no run clock (control's ADR-0059 decision 1).
 Either way what a restart adopts is a starting assumption, and the first real
-report supersedes it (ADR-0030).
+report supersedes it (control's ADR-0030).
 
 **Four rules govern the topics listed in the next section.**
 
@@ -116,12 +116,12 @@ report supersedes it (ADR-0030).
    publish on a state topic. A state topic keeps only the last message, and
    a publisher has to supply the whole value, so a writer that knows about
    one train replaces what another knew about the rest
-   ([ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md)).
+   ([control's control's ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md)).
 
    A widget's state row under `ui` is the exception: any writer may publish
    on it. A widget row is always the whole value, so no writer supplies only
    part of it, and the last one written is the right one
-   ([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md) decision 3).
+   ([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md) decision 3).
 2. **A topic is either an event topic or a state topic, never both.** An event
    topic reports something that happened, and is never replayed. A state topic
    holds a current value, of which only the last one published survives. Every
@@ -129,7 +129,7 @@ report supersedes it (ADR-0030).
    (`tc49/<component>/state/<name>[/<address>…]`). The mark is where it is
    rather than where the name ends, because a name may go on past it: a device
    row carries its address as trailing levels
-   ([ADR-0043](../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)),
+   ([control's control's ADR-0043](../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)),
    and `tc49/layout/state/wanted/point/<addr>` is a state topic like
    any other.
 3. **Prefix-filter consumption.** Each consumer subscribes with a small fixed
@@ -142,8 +142,8 @@ report supersedes it (ADR-0030).
    A consumer therefore validates
    every payload it reads and never raises on one — a payload proves nothing
    about its sender
-   ([ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
-   [ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md)). What a failed read
+   ([control's control's ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
+   [control's control's ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md)). What a failed read
    is worth is the consumer's own rule: an answer where the payload carries an
    id, a drop where it does not, and `state/power` failing towards `off`
    ([#181](https://github.com/rails49/control/issues/181)).
@@ -193,15 +193,15 @@ back up finds its own last value waiting on its own topic. Whether to use it
 is each app's own decision, and they differ: the dispatcher takes back its
 train placement and the scheduler its facing, the dispatcher's queue is not
 restored, and no request id ever resumes
-([ADR-0033](../../control/docs/adr/0033-a-request-id-is-unique-not-meaningful.md)).
+([control's control's ADR-0033](../../control/docs/adr/0033-a-request-id-is-unique-not-meaningful.md)).
 
 Nothing survives the **broker's** own restart but the two rows the
 MQTT binding saves, below. `persistence false`
 (`deploy/mosquitto.conf`) is deliberate: a retained speed that outlived a
 power cut is a train that moves when the broker comes back, and the railroad
 comes up at rest instead
-([ADR-0054](../../control/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md),
-[ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+([control's control's ADR-0054](../../control/docs/adr/0054-the-railroad-comes-up-at-rest-and-points-replay.md),
+[control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 3). The in-process binding keeps its retained values in memory and
 loses them with the process, which is what leaves `bench` and `sweep`
 unaffected.
@@ -235,7 +235,7 @@ origin as `/mqtt` through the proxy in front of it
 subscribes `tc49/#` and publishes the browser-writable rows. There is no
 relay, no frame format of its own and no railroad in a path: one broker runs
 one railroad, and a view reads which from `tc49/layout/state/railroad`
-([ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+([control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 4).
 
 **A socket from a page on another origin is refused.** A handshake carrying an
@@ -247,8 +247,8 @@ preflight, so this check is the whole of what stands between a page somebody's
 browser visits and the gestures above. Mosquitto has no `Origin` setting, so
 the rule is stated in front of it as a router and middleware on `/mqtt` rather
 than in an app
-([ADR-0056](../../control/docs/adr/0056-the-browsers-way-onto-the-bus-refuses-a-foreign-origin.md),
-[ADR-0042](../../control/docs/adr/0042-the-edge-terminates-tls-and-the-lan-is-the-trust-boundary.md)):
+([control's control's ADR-0056](../../control/docs/adr/0056-the-browsers-way-onto-the-bus-refuses-a-foreign-origin.md),
+[control's control's ADR-0042](../../control/docs/adr/0042-the-edge-terminates-tls-and-the-lan-is-the-trust-boundary.md)):
 as labels on the broker's own container, which the door in front of the box
 reads ([DEPLOY.md](../../control/docs/DEPLOY.md#what-the-containers-declare)).
 
@@ -259,12 +259,12 @@ What a page may write is the inventory's browser mark, and what a page must
 not write it does not: `tc49/dispatch/request_submitted` is the scheduler's,
 so "only the scheduler writes requests" rests on the app boundary rather than
 on a check
-([ADR-0036](../../control/docs/adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md),
-[ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+([control's control's ADR-0036](../../control/docs/adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md),
+[control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 4). Payload checking is unchanged and belongs where it always did:
 the dispatcher, when it admits a request, which never raises on anything that
 arrives from the bus
-([ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
+([control's control's ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
 
 ## Event inventory
 
@@ -285,27 +285,27 @@ a command is sent before what it asks for happens. They sit under `layout`
 because the layout interface is what responds to them; setting the route is
 still the dispatcher's job, and so is commanding each move: it sends both —
 a fact the names no longer carry (rule 4,
-[ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)).
+[control's control's ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)).
 
 **A row marked `browser` is one any page may publish on.** The list of
 topics a client may publish on is read off this table's mark rather than
 written down a second time, so marking a row widens the browser's write
 surface the day the mark lands, and the mark is the permission a broker's ACL
 would carry were one built
-([ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
-[ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+([control's control's ADR-0034](../../control/docs/adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
+[control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 4).
 Today the mark sits on exactly the twenty-six gesture rows. The throttle a
 person
 drives with ([#207](https://github.com/rails49/control/issues/207),
-[ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
+[control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
 the railroad's driving mode, the
 track power a person commands
-([ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md))
+([control's control's ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md))
 the railroad a person loads
-([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)),
+([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)),
 the fast clock and the railroad's settings a person sets
-([ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md),
+([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md),
 [#1126](https://github.com/rails49/control/issues/1126))
 and a CV request ([rails49/.github#116](https://github.com/rails49/.github/issues/116))
 are eleven of them, under `layout`, which is the component that responds to
@@ -315,7 +315,7 @@ to be set up or adjusted. Beyond them, one state row carries the mark: a toggle'
 toggle. It is rule 1's widget exception: concurrent pages do it no harm,
 because the row is always the whole value and the last one written is the
 right one
-([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)
+([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)
 decision 3). A button's event row, `tc49/ui/button/<name>`, carries it too,
 because a page publishes it when a person presses the button. Whether a row
 carries the mark is an ACL decision, made when the row lands.
@@ -327,7 +327,7 @@ writers (rule 1), and `any (browser)` is the mark above.
 A row ending in `<name>` is a **pattern**: one topic per widget on the loaded
 drawing, the widget's name as the last level. `ui` declares these rows. A
 page writes the toggle and button rows when a person presses one; nothing in
-control writes the text row ([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)).
+control writes the text row ([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)).
 
 A row ending in `<addr>` is one topic per decoder address, the address as the
 last level and repeated in the payload as `addr`, as on the device rows below.
@@ -335,8 +335,8 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 
 | Topic | Kind | Writer | Meaning |
 | --- | --- | --- | --- |
-| `tc49/layout/state/railroad` | state | layout | the railroad this broker runs, `""` while the binding stands ([ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)), and whether anything was built from it ([ADR-0085](../../control/docs/adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)) |
-| `tc49/layout/railroad_wanted` | event | any (browser) | load this railroad, the apps staying up ([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)) |
+| `tc49/layout/state/railroad` | state | layout | the railroad this broker runs, `""` while the binding stands ([control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)), and whether anything was built from it ([control's control's ADR-0085](../../control/docs/adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)) |
+| `tc49/layout/railroad_wanted` | event | any (browser) | load this railroad, the apps staying up ([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)) |
 | `tc49/layout/alive_confirmed` | event | layout | `layout` is up and built on a railroad, said once a second ([#716](https://github.com/rails49/control/issues/716), [#1113](https://github.com/rails49/control/issues/1113)) |
 | `tc49/schedule/scheduler_alive_confirmed` | event | scheduler | the scheduler is up and built on a railroad, said once a second ([#1113](https://github.com/rails49/control/issues/1113)) |
 | `tc49/dispatch/dispatcher_alive_confirmed` | event | dispatcher | the dispatcher is up and built on a railroad, said once a second ([#1113](https://github.com/rails49/control/issues/1113)) |
@@ -345,8 +345,8 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/state/overdue` | state | layout, simulator | the trains `layout` stopped because a move did not arrive within the arrival allowance ([#1189](https://github.com/rails49/control/issues/1189)) |
 | `tc49/layout/state/set` | state | layout, simulator | the transits whose points are set ([#1425](https://github.com/rails49/control/issues/1425)) |
 | `tc49/layout/state/settled/sensor/<block>.<end>` | state | layout, simulator | the level one sensor has read for long enough, `occupied` for the confirm time and `clear` for the clear hold ([#1168](https://github.com/rails49/control/issues/1168), [#1170](https://github.com/rails49/control/issues/1170), [rails49/.github#88](https://github.com/rails49/.github/issues/88)) |
-| `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
-| `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([ADR-0041](../../control/docs/adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
+| `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([control's control's ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
+| `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([control's control's ADR-0041](../../control/docs/adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/align` | command | any | throw these points, and authorise the transit it names, if any |
 | `tc49/layout/move` | command | dispatcher | take the train across, right after its grant at `caution` or `clear` ([#1664](https://github.com/rails49/control/issues/1664)) |
 | `tc49/layout/withdraw_wanted` | event | dispatcher | take back this move where the train is still in its block: nothing has driven it since the move was acted on, or it runs short of its own block's far sensor ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076), [#1495](https://github.com/rails49/control/issues/1495)) |
@@ -355,13 +355,13 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed, the rates in force, its full-power speed and its speed limit ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660)) |
-| `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
-| `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
-| `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
-| `tc49/layout/clock_wanted` | event | any (browser) | set the fast clock: a time of day, a speed-up, or both; the scheduler writes it to start a timetable and when a stopped one goes on ([ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
-| `tc49/layout/take_wanted` | event | any (browser) | a throttle takes a train, or the train is released ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
-| `tc49/layout/throttle_alive` | event | any (browser) | a throttle holding a train is still there ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
-| `tc49/layout/state/taken` | state | layout | which throttle holds each train ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
+| `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
+| `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
+| `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
+| `tc49/layout/clock_wanted` | event | any (browser) | set the fast clock: a time of day, a speed-up, or both; the scheduler writes it to start a timetable and when a stopped one goes on ([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
+| `tc49/layout/take_wanted` | event | any (browser) | a throttle takes a train, or the train is released ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
+| `tc49/layout/throttle_alive` | event | any (browser) | a throttle holding a train is still there ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
+| `tc49/layout/state/taken` | state | layout | which throttle holds each train ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/function_wanted` | event | any (browser) | a throttle switches one of its train's functions ([#849](https://github.com/rails49/control/issues/849)) |
 | `tc49/layout/state/functions` | state | layout | which of each train's functions are on ([#849](https://github.com/rails49/control/issues/849)) |
 | `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the dispatcher reads `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
@@ -383,11 +383,11 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/schedule/timetable_stop_wanted` | event | any (browser) | stop the running timetable ([#1673](https://github.com/rails49/control/issues/1673)) |
 | `tc49/schedule/state/timetable` | state | scheduler | the loaded timetable: its phase, Record and each entry's state ([#1345](https://github.com/rails49/control/issues/1345)) |
 | `tc49/dispatch/request_submitted` | event | any | a request, composed and released |
-| `tc49/dispatch/placement_wanted` | event | any (browser) | where a train actually is ([ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)) |
-| `tc49/dispatch/cancel_wanted` | event | any (browser) | end one request without arriving ([ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md), [ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
+| `tc49/dispatch/placement_wanted` | event | any (browser) | where a train actually is ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)) |
+| `tc49/dispatch/cancel_wanted` | event | any (browser) | end one request without arriving ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md), [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
 | `tc49/dispatch/arrival_wanted` | event | any (browser) | the train of an underway request is in its destination block, on a railroad run without sensors ([#1320](https://github.com/rails49/control/issues/1320)) |
-| `tc49/dispatch/reorder_wanted` | event | any (browser) | move one request in the list the dispatcher serves ([ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
-| `tc49/dispatch/point_wanted` | event | any (browser) | a person asks for a point's position ([ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)) |
+| `tc49/dispatch/reorder_wanted` | event | any (browser) | move one request in the list the dispatcher serves ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
+| `tc49/dispatch/point_wanted` | event | any (browser) | a person asks for a point's position ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)) |
 | `tc49/dispatch/request_admitted` | event | dispatcher | admission accepted it, with what survived pruning |
 | `tc49/dispatch/request_rejected` | event | dispatcher | admission refused it, and why |
 | `tc49/dispatch/request_completed` | event | dispatcher | the train arrived |
@@ -398,9 +398,9 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/lock_granted` | event | dispatcher | resources claimed for a train |
 | `tc49/dispatch/lock_released` | event | dispatcher | resources released |
 | `tc49/dispatch/train_placed` | event | dispatcher | a placement accepted, the standing lock moved with it |
-| `tc49/dispatch/placement_refused` | event | dispatcher | a placement not accepted, and why ([ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)) |
+| `tc49/dispatch/placement_refused` | event | dispatcher | a placement not accepted, and why ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)) |
 | `tc49/dispatch/train_removed` | event | dispatcher | a train taken off the layout |
-| `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
+| `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/dispatch/state/aspects` | state | dispatcher | every signalled end's aspect |
 | `tc49/dispatch/state/allocation` | state | dispatcher | the run's whole picture |
 | `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explained when it came ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
@@ -410,9 +410,9 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/curves/decoder_wanted` | event | any (browser) | set up or adjust the decoder at one address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/curves/state/setup/<addr>` | state | curves | how the last setup or adjust of the decoder at one address stands ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/curves/state/makes` | state | curves | the decoder makes control ships, and the CV writes refused for each ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
-| `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
-| `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
-| `tc49/ui/button/<name>` | event | any (browser) | a button was pressed ([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
+| `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
+| `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
+| `tc49/ui/button/<name>` | event | any (browser) | a button was pressed ([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 
 | Consumer | Filter(s) |
 | --- | --- |
@@ -426,17 +426,17 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 Every app but the layout interface also subscribes
 `tc49/layout/state/railroad`, and acts on one thing only: a name or a stamp
 other than the build it is running, which is a railroad being loaded under it
-(ADR-0060, #688, above) — and never on a row saying `built: false`, from which
-nothing was built (ADR-0085). A translator does so where it reads the store: one publishing
+(control's ADR-0060, #688, above) — and never on a row saying `built: false`, from which
+nothing was built (control's ADR-0085). A translator does so where it reads the store: one publishing
 `tc49/layout/sensor` reads the names the hardware knows those sensors by out of
-the drawing, and those are a railroad's (ADR-0063, below). One that reads
+the drawing, and those are a railroad's (control's ADR-0063, below). One that reads
 nothing does not, hardware needing no layout. The layout interface does not
 either, being the row's writer: it follows
 `tc49/layout/railroad_wanted` instead, which is the gesture it answers. Every
 binding of it reads back its own `tc49/layout/state/power` for the
 precondition on that gesture and waits for `off`, the one that drives no
 hardware included: the simulator answers the band's power presses as the
-layout does and comes up `off` (ADR-0070). Every binding reads it back for
+layout does and comes up `off` (control's ADR-0070). Every binding reads it back for
 the fast clock too, which stands while it reads `off`
 ([#1350](https://github.com/rails49/control/issues/1350)).
 
@@ -551,9 +551,9 @@ what a drop would cost:
   `built`: whether anything was built from it (below).
   One broker runs one railroad, so every other row here is about that one and
   a view reads this to know which
-  ([ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
+  ([control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
   decision 2, as amended by
-  [ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
+  [control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
   Written by whichever binding of the layout interface is running, from its
   constructor, that being the one app bound to a railroad: the name is the
   layout's own, and a drawing is filed under the name it declares, so there is
@@ -563,7 +563,7 @@ what a drop would cost:
   railroad being loaded while the apps run: the app built on the last one
   stops answering, the retained rows it owns are **cleared**, and it is built
   again on the new one — a cold start that happens without a restart
-  (ADR-0060, `lib/loading.py`). **So is the same name with another stamp**
+  (control's ADR-0060, `lib/loading.py`). **So is the same name with another stamp**
   ([#688](https://github.com/rails49/control/issues/688)): the binding
   publishes the row once per build, from its constructor, so `at` says when
   this railroad was built and is unchanged when the broker hands the row over
@@ -574,14 +574,14 @@ what a drop would cost:
   and takes the first row naming it as the build it runs. A build under the
   same name keeps `tc49/dispatch/state/allocation` and
   `tc49/schedule/state/facing`, which say where the trains stand on steel a
-  rebuild has not moved ([ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+  rebuild has not moved ([control's control's ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
   It keeps `tc49/schedule/state/timetable` too, so the timetable stays
   loaded ([#1352](https://github.com/rails49/control/issues/1352)). Clearing rather than republishing, because a
   desired speed for a locomotive the new railroad does not have, or occupancy
   for a block end it does not have, is a row nothing would ever republish and
   a page opened afterwards would read as current. A railroad the store cannot
   give is said on stderr and not taken: the app goes on running the one it
-  has (ADR-0050). `tests/system/test_reload.py` holds this for every app.
+  has (control's ADR-0050). `tests/system/test_reload.py` holds this for every app.
   **`""` is no railroad** ([#727](https://github.com/rails49/control/issues/727)):
   a binding that **stands** publishes `{"name": ""}` each time it comes to
   stand, before it waits for a pick, and the next build's constructor
@@ -589,7 +589,7 @@ what a drop would cost:
   running". A follower drops a row naming `""`: one standing keeps standing,
   one built on a railroad keeps running it.
   **`built: false` is a railroad named and not built**
-  ([ADR-0085](../../control/docs/adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)
+  ([control's control's ADR-0085](../../control/docs/adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)
   decision 4, [#889](https://github.com/rails49/control/issues/889)). `built`
   is `true` where the railroad named was built from its drawing, and a row
   naming a railroad with no `built` is malformed and dropped. `false` is a railroad whose drawing is not a **valid
@@ -602,7 +602,7 @@ what a drop would cost:
   so a person can drive the station by hand to test. A follower drops the
   row: it builds nothing, keeps what it holds and clears none of its rows, so
   `tc49/dispatch/state/allocation` and `tc49/schedule/state/facing` stand
-  until a build under that name adopts them (ADR-0071). That build is the
+  until a build under that name adopts them (control's ADR-0071). That build is the
   same name with `built: true` and a new `at`, as any rebuild is. A
   railroad the store does not have at all is still refused, as above.
 - `tc49/layout/railroad_wanted` — browser-writable — `railroad`: the railroad
@@ -610,11 +610,11 @@ what a drop would cost:
   chooses which railroad the apps run **while they run**, so creating one
   from the app is possible and a box wired to steel can carry more than one
   track plan over its life
-  ([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
+  ([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
   Whichever binding of the layout interface is running answers it, that being
   the one app bound to a railroad and the writer of the state row; every other
   app follows the **state** row and never this, as the scheduler follows
-  `train_placed` and never `placement_wanted`. One writing role (ADR-0035),
+  `train_placed` and never `placement_wanted`. One writing role (control's ADR-0035),
   one responder (rule 4).
   **Naming the railroad already loaded is answered like naming another**
   ([#688](https://github.com/rails49/control/issues/688)): it means "run
@@ -624,10 +624,10 @@ what a drop would cost:
   **Track power off is the precondition.** It is answered only where
   `tc49/layout/state/power` reads `off`, and dropped otherwise — a refusal
   with nowhere to go, this app answering nothing, and the UI's settings dialog
-  is what says why while the track has power (ADR-0034, ADR-0072).
+  is what says why while the track has power (control's ADR-0034, control's ADR-0072).
   With the power off nothing moves and no turnout throws, and the
   person who turns it back on is the one confirming the rails match the
-  drawing just loaded (ADR-0051, the operator as the backstop). Nothing here
+  drawing just loaded (control's ADR-0051, the operator as the backstop). Nothing here
   orchestrates a shutdown — turning the power off is a gesture a person
   already has, and the layout interface never writes `off` of its own accord.
   A railroad the store cannot give is refused the same way and the running
@@ -662,7 +662,7 @@ what a drop would cost:
   groups sensors whose text is equal. `reported` is a boolean, true where this sensor has reported `occupied` or `clear` since this
   `layout` started, which separates a sensor that stopped reporting from one
   never heard. Published from the constructor, so a client that joins is served
-  a value ([ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  a value ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever the list changes. The simulator, in its place, publishes it empty
   and never changes it: it publishes the settled row,
   `tc49/layout/state/settled/sensor/<block>.<end>`, itself, and no report reaches it. Its
@@ -688,11 +688,11 @@ what a drop would cost:
   was stopped, written as `no report for <n> s` is (`60`, not `60.0`): free text
   for a person, and no consumer branches on it. Published from the
   constructor, so a client that joins is served a value
-  ([ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever the list changes. The constructor runs at each build, as the app
   starts and each time a railroad is loaded, after the load has cleared the row
   with the others the binding owns
-  ([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)),
+  ([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)),
   so every build starts at `trains: []`. `layout` lists the trains; the
   simulator, in its place, publishes it empty and never changes it: it keeps
   the arrival allowance and times no move. Its consumers are the dispatcher,
@@ -705,7 +705,7 @@ what a drop would cost:
 - `tc49/layout/state/set` — `transits`: a sorted list of transit ids
   (`<connection>.<transit>`), the transits whose points are **set**: every
   point the transit needs written at the position it needs, past its point gap
-  since that write, and, where the point is reported (ADR-0097), reporting that
+  since that write, and, where the point is reported (control's ADR-0097), reporting that
   position on `device/point`
   ([#1425](https://github.com/rails49/control/issues/1425)). A transit is
   listed once an `align` names it and it is set. It stays listed while every
@@ -716,7 +716,7 @@ what a drop would cost:
   takes no transit off and starts no gap for this. Leaving the list is not tied
   to a train's crossing. Published from the constructor as `transits: []`, so a
   client that joins is served a value
-  ([ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever the list changes. The simulator throws no points and lists a
   transit as soon as an `align` naming it arrives. Its consumer is the
   dispatcher, which counts an aspect's depth only through listed transits and
@@ -782,9 +782,9 @@ what a drop would cost:
   ([#1113](https://github.com/rails49/control/issues/1113)).
 - `tc49/layout/power_wanted` — browser-writable — `power`: enum `on`,
   `draining` or `off`, the same closed set `state/power` below carries; any
-  other value is dropped ([ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)). `layout` is what answers it, and it answers
+  other value is dropped ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)). `layout` is what answers it, and it answers
   by writing `tc49/layout/state/wanted/track` — never by a page reaching a
-  translator directly (ADR-0051).
+  translator directly (control's ADR-0051).
   - `on`: the supply on. From `draining` it ends the drain.
   - `draining`: from `on` only, and dropped otherwise. `layout` publishes
     `state/power: draining` and keeps the supply on until
@@ -799,18 +799,18 @@ what a drop would cost:
   on `state/power` itself, under the same rules. While the power is not `on`
   it starts no move, and a move under way advances only while the supply is
   on, so it runs to its sensors through a drain and waits through `off`
-  ([ADR-0070](../../control/docs/adr/0070-the-simulator-obeys-the-bands-power-presses.md),
+  ([control's control's ADR-0070](../../control/docs/adr/0070-the-simulator-obeys-the-bands-power-presses.md),
   [#832](https://github.com/rails49/control/issues/832)).
 - `tc49/layout/state/power` — `power`: enum `on`, `draining` or `off`
-  ([ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)). An unreadable payload reads as `off`: dropping it would leave the
+  ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)). An unreadable payload reads as `off`: dropping it would leave the
   dispatcher routing over track whose state could not be read. `on` and `off`
   are folded from `device/track` and the links — `off` where `device/track`
   reads `off` or a link reads `down`; `draining` is `layout`'s own, published
   on answering `power_wanted: draining` and held over the fold until the
-  drain ends, no hardware being able to report one (ADR-0063). The simulator
+  drain ends, no hardware being able to report one (control's ADR-0063). The simulator
   publishes `off` from its constructor, as `layout` does, and then the word
-  each answered `power_wanted` commanded (ADR-0070). `stopped`, the emergency
-  stop with the track live that [ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md) retires, is outside the set and reads
+  each answered `power_wanted` commanded (control's ADR-0070). `stopped`, the emergency
+  stop with the track live that [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md) retires, is outside the set and reads
   as `off` ([#834](https://github.com/rails49/control/issues/834)).
 - `tc49/layout/align` — `connection`; `transit`: bare name within the
   connection; `points`: list of `{addr, position, reported}`, `position` enum
@@ -819,7 +819,7 @@ what a drop would cost:
   holds no table of points, knows which points to wait for before it lists
   the transit on `tc49/layout/state/set` and which to stop a crossing train
   for. It holds no `move` for them
-  ([ADR-0097](../../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md),
+  ([control's control's ADR-0097](../../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md),
   [#1432](https://github.com/rails49/control/issues/1432)).
   A point without `reported`, or with one that is not a boolean, fails the
   whole frame, as any other unreadable point does. `points` is `[]` where
@@ -838,7 +838,7 @@ what a drop would cost:
   may both be `null`, for a throw by hand: the frame names no transit and
   `points` carries the points to set, any number of them. A frame with only
   one of the two `null` is unreadable and dropped whole
-  ([ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
+  ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
   grant's qualified transit split at the first `.`; `into`: the block
   entered; `last`: boolean, whether `into` is the last block of the route of
@@ -957,8 +957,8 @@ what a drop would cost:
   where that throttle holds the train, granted move or not, while
   `state/power` reads `on` or `draining`; dropped at `off`, for a train
   `layout` holds no facing or no position for, and from any other throttle
-  ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-  [ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+  ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
+  [control's control's ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
   Which locomotive the speed reaches, and which way round it stands, is
   `layout`'s, which reads the roster: a train led by its rear is written the
   reverse speed. `tc49.lib.payload.wanted_throttle` reads
@@ -992,8 +992,8 @@ what a drop would cost:
   every later frame of that sign until the throttle sends `0` or `layout`
   stops the train itself. A train slowing to the lever's `0` is still running
   the way it was, so a frame of the other sign in that time is refused too
-  ([ADR-0084](../../control/docs/adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
-  [ADR-0088](../../control/docs/adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
+  ([control's control's ADR-0084](../../control/docs/adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
+  [control's control's ADR-0088](../../control/docs/adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
 - `tc49/layout/momentum_wanted` — browser-writable — `train`; `throttle`: the
   id of the throttle holding the train; `acceleration` and `deceleration`:
   each a number above 0 and at most 500, in scale km/h per second;
@@ -1039,7 +1039,7 @@ what a drop would cost:
   drives it; a train a throttle holds is not held to it
   ([#1660](https://github.com/rails49/control/issues/1660)).
   Published from the constructor, so a client that joins is served a value
-  ([ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever a value in it changes: each step of a change of speed, a stop,
   a change of `limit` alone, a placement, a removal, a roster read again.
   Only `layout` publishes it; the simulator does not. No consumer is obliged
@@ -1047,7 +1047,7 @@ what a drop would cost:
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
   or `automatic`, the same closed set `state/driving` below carries; any
   other value is dropped. Accepted at any power
-  ([ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+  ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
   `layout` answers it.
 - `tc49/layout/state/driving` — `driving`: enum `manual` or `automatic`, the
   railroad's driving mode. `layout` publishes `manual` when it starts. An
@@ -1066,7 +1066,7 @@ what a drop would cost:
   off its run clock once a second of that run clock: a real second live. A
   batch run (`bench`) gives it none, so no benchmark run publishes a clock and
   a replay stays byte-identical. Loading a railroad clears it with the other `layout` rows
-  ([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
+  ([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
   A rebuild under the same name starts the new build's clock at the time the
   last build's read, day included, at its speed-up
   ([#1372](https://github.com/rails49/control/issues/1372)). A start of
@@ -1086,8 +1086,8 @@ what a drop would cost:
   scheduler reads it for the loaded timetable's time ([#1352](https://github.com/rails49/control/issues/1352)), and a
   translator may pass it on to its hardware without acting on it; no other app
   does, and nothing in the control path may
-  ([ADR-0044](../../control/docs/adr/0044-the-boundary-period-is-real-time-and-the-fast-clock-is-out-of-the-control-path.md),
-  [ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
+  ([control's control's ADR-0044](../../control/docs/adr/0044-the-boundary-period-is-real-time-and-the-fast-clock-is-out-of-the-control-path.md),
+  [control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
 - `tc49/layout/clock_wanted` — browser-writable — at least one of `time`:
   integer, seconds since midnight of day 0, 0 or more, with no upper limit,
   which the clock takes at once; and `speed_up`: number greater than 0, which the clock runs at from
@@ -1107,7 +1107,7 @@ what a drop would cost:
   ([#1367](https://github.com/rails49/control/issues/1367)), and at the
   row's `stop.at` when a stopped timetable goes on
   ([#1674](https://github.com/rails49/control/issues/1674))
-  ([ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
+  ([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
 - `tc49/layout/take_wanted` — browser-writable — `train`; `throttle`: a
   non-empty string, the id the throttle's page minted when it opened, or
   `null` to release the train. A take of a train no throttle holds is
@@ -1124,8 +1124,8 @@ what a drop would cost:
   given its speed limit; a train braking for the target of a centered stop
   brakes on; otherwise
   `0.0`
-  ([ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
-  [ADR-0083](../../control/docs/adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
+  ([control's control's ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
+  [control's control's ADR-0083](../../control/docs/adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
   The id names the throttle that holds a train, not who sent a frame: any
   client may send any of these rows.
 - `tc49/layout/throttle_alive` — browser-writable — `throttle`: the id. A
@@ -1246,7 +1246,7 @@ what a drop would cost:
   publishes it the same way, from the same documents and at the same
   defaults ([#1140](https://github.com/rails49/control/issues/1140)).
   Loading a railroad clears it with the other `layout` rows
-  ([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
+  ([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
   The page shows the gap in the Settings
   dialog's Points section, the throttle silence in its Throttles section and the sensor silence, the arrival
   allowance, the confirm time and the clear hold in its Sensors section, and
@@ -1400,7 +1400,7 @@ payload is read defensively, and one that fails the read is dropped.
   letter is refused rather than read, the row losing that train's facing
   rather than turning it round. Kept through a rebuild under the same
   railroad name and adopted as after a restart; cleared when another railroad
-  is loaded ([ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+  is loaded ([control's control's ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
 - `tc49/schedule/timetable_wanted` — browser-writable — `timetable`: a name,
   text and not empty; `new`: `true`, or left out. With `new` the scheduler
   makes a new timetable of that name, in place of the one loaded and of a
@@ -1643,7 +1643,7 @@ payload is read defensively, and one that fails the read is dropped.
 #### `dispatch`
 
 - `tc49/dispatch/request_submitted` — `id`: opaque unique string
-  ([ADR-0033](../../control/docs/adr/0033-a-request-id-is-unique-not-meaningful.md)); `train`;
+  ([control's control's ADR-0033](../../control/docs/adr/0033-a-request-id-is-unique-not-meaningful.md)); `train`;
   `depart`: the block end the train departs through, or `null` with `after`;
   `dest`: list of arrival block ends, at least one; `after` *optional*: the
   id of the train's request this one follows, so that it starts where that
@@ -1663,7 +1663,7 @@ payload is read defensively, and one that fails the read is dropped.
   before this one was chained, or by a placement or a removal, it is
   cancelled `revoked`
   ([#836](https://github.com/rails49/control/issues/836),
-  [ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+  [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
   An `after` that names no request of the same train the dispatcher has
   admitted or answered, or that comes with a `depart`, is rejected
   `malformed`; one naming a request that has already ended is settled at
@@ -1674,7 +1674,7 @@ payload is read defensively, and one that fails the read is dropped.
   block name, or `null` for off the layout. The key's presence is
   load-bearing: a payload without `block` fails the read, while an explicit
   `null` is a positive statement
-  ([ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)). A block is
+  ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)). A block is
   accepted at any power where it is **free**: no other train's lock on it,
   and on no other active train's remaining route (`DispatchState.free()`).
   The placed train's own route is no claim, since an accepted placement
@@ -1690,8 +1690,8 @@ payload is read defensively, and one that fails the read is dropped.
   changes nothing; one
   that cannot be read as a placement names no train and is dropped with no
   answer. `null` is accepted at any power
-  ([ADR-0069](../../control/docs/adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md),
-  [ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+  ([control's control's ADR-0069](../../control/docs/adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md),
+  [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
   A block on `state/disputed` leaves it when the drag places a train there
   ([#1154](https://github.com/rails49/control/issues/1154),
   [#1492](https://github.com/rails49/control/issues/1492)).
@@ -1704,7 +1704,7 @@ payload is read defensively, and one that fails the read is dropped.
   move ends at its sensor. A train running through its block with its nose
   short of that block's far sensor gives its move back, and runs on to stop
   at that sensor after the request is cancelled
-  ([ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md),
+  ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md),
   [#1068](https://github.com/rails49/control/issues/1068),
   [#1495](https://github.com/rails49/control/issues/1495)).
   The requests of the same train chained after it before the cancel was
@@ -1713,7 +1713,7 @@ payload is read defensively, and one that fails the read is dropped.
   block the train stops in, as after an arrival
   ([#836](https://github.com/rails49/control/issues/836)). An id the
   dispatcher does not hold is dropped like any other gesture it cannot act on
-  ([ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+  ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
 - `tc49/dispatch/arrival_wanted` — browser-writable — `id`: the request whose
   train is in its destination block, said by a person on a railroad run
   without sensors. The dispatcher accepts it for a request that is underway
@@ -1730,7 +1730,7 @@ payload is read defensively, and one that fails the read is dropped.
   statement. Dropped where either request has started, where either is
   unknown, or where it would put a train's chained request before the one it
   follows
-  ([ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+  ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
   `tc49.lib.payload.wanted_reorder` is the reader.
 - `tc49/dispatch/point_wanted` — browser-writable — `addr`: the point's
   address, a non-empty string; `position`: enum `closed` or `thrown`, the
@@ -1742,7 +1742,7 @@ payload is read defensively, and one that fails the read is dropped.
   point `{addr, position, reported}`, `reported` `true` where any point
   wearing `addr` is reported. It is accepted in every run state and with track
   power on or off
-  ([ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
+  ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/dispatch/request_admitted` — `id`; `dest`: the arrival ends that
   survived pruning; `pruned`: list of `{end, reason}`, `reason` enum
   `no_fit`, `no_entry` or `unreachable`, from `tc49.lib.rejection`.
@@ -1774,7 +1774,7 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/move_granted` — `id`; `train`; `transit`: qualified
   `<connection>.<transit>`; `into`: the block entered; `aspect`: enum `stop`,
   `caution` or `clear`
-  ([ADR-0025](../../control/docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+  ([control's control's ADR-0025](../../control/docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
   The dispatcher publishes `tc49/layout/move` right after each grant at
   `caution` or `clear`
   ([#1664](https://github.com/rails49/control/issues/1664)).
@@ -1793,7 +1793,7 @@ payload is read defensively, and one that fails the read is dropped.
   [#1504](https://github.com/rails49/control/issues/1504)). It is never the
   train the refusal is for. A grant not made because power is not `on`
   is not announced here
-  ([ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
+  ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 - `tc49/dispatch/lock_granted`, `tc49/dispatch/lock_released` — `train`;
   `resources`: list of blocks and transits.
 - `tc49/dispatch/train_placed` — `train`; `block`. Published for a placement
@@ -1805,7 +1805,7 @@ payload is read defensively, and one that fails the read is dropped.
   nor the store's, read again), `unknown_block`, `not_free` — the
   set is `tc49.lib.rejection.PlacementRefusal`, and the UI's copy of it is
   generated. It names what the gesture named and so carries no id
-  ([ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)). Read by the run
+  ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)). Read by the run
   view's roster pane, which says it under the train's row
   ([#1011](https://github.com/rails49/control/issues/1011)).
 - `tc49/dispatch/train_removed` — `train`.
@@ -1830,7 +1830,7 @@ payload is read defensively, and one that fails the read is dropped.
   Republished when it changes. A
   reader takes an unreadable value as `true`
   ([Payload schemas](#payload-schemas)). `layout` reads it to end a drain
-  ([ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
+  ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 - `tc49/dispatch/state/aspects` — `aspects`: map of signalled block end to
   aspect. An end nothing ever leaves does not appear.
 - `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks with a
@@ -1856,16 +1856,16 @@ payload is read defensively, and one that fails the read is dropped.
   drawing has no such block. A block shorter than the train keeps it
   ([#1597](https://github.com/rails49/control/issues/1597)). Published from the constructor, `[]` when nothing came off, so a
   joining client is served a value
-  ([ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md));
+  ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md));
   republished without a listed train once it is placed (`train_placed`).
   The next rebuild replaces it, and loading another railroad clears it with
   the rest of the dispatcher's rows
-  ([ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md),
+  ([control's control's ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md),
   [#709](https://github.com/rails49/control/issues/709)). Read by the run
   view.
 - `tc49/dispatch/state/broken` — `rules`: sorted list of strings, one per
   lock-table rule the dispatcher's last check found broken, the same line it
-  writes to stderr ([ADR-0076](../../control/docs/adr/0076-a-broken-lock-table-holds-the-run.md)).
+  writes to stderr ([control's control's ADR-0076](../../control/docs/adr/0076-a-broken-lock-table-holds-the-run.md)).
   Published from the constructor, `[]` when nothing is broken, and again
   whenever the list changes, back to `[]` once the tables agree again. A
   broken rule is a bug; the run view shows each as `dispatcher: <rule>` on the
@@ -1881,7 +1881,7 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
   `{id, train, depart, dest, after, route, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
-  ([ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
+  ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   `after` *optional* — present where the request follows an earlier one,
   as on `request_submitted`; `route` *optional* — present once the route is
   committed, which is when the request has started; `depart` is `null` on a
@@ -1898,7 +1898,7 @@ payload is read defensively, and one that fails the read is dropped.
   same railroad name, then republished by the new build: each train is placed
   again where its block still exists, whatever its length, and the run comes up
   held. Cleared when another railroad is loaded
-  ([ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+  ([control's control's ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
 
 #### `curves`
 
@@ -1986,7 +1986,7 @@ payload is read defensively, and one that fails the read is dropped.
 
 A widget payload is **raw**: not JSON, no `at`, and no field control defines.
 Control carries it without reading it
-([ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md) decision 4).
+([control's control's ADR-0087](../../control/docs/adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md) decision 4).
 
 - `tc49/ui/state/text/<name>` — UTF-8 text, shown as it arrives. ANSI SGR
   codes are kept in the row as written; the page renders bold, red, amber and
@@ -2008,8 +2008,8 @@ Control carries it without reading it
 ## Time
 
 **The layout interface owns time**
-([ADR-0009](../../control/docs/adr/0009-layout-interface-owns-time.md),
-[ADR-0047](../../control/docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)):
+([control's control's ADR-0009](../../control/docs/adr/0009-layout-interface-owns-time.md),
+[control's control's ADR-0047](../../control/docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)):
 the run clock advances on the events it publishes, and the app components
 stay clock-free — the dispatcher grants on the events that arrive, never on
 a beat, and never learns what time it is.
@@ -2018,7 +2018,7 @@ a beat, and never learns what time it is.
 every workday at 7:00"; the scheduler posts the request that morning. The
 dispatcher's contract carries no time, and a simulator that wants timed
 submissions owns that timing itself, inside the `simulator` app
-(ADR-0047). A loaded timetable is how it does that: the scheduler reads the
+(control's ADR-0047). A loaded timetable is how it does that: the scheduler reads the
 fast clock and submits each entry as an ordinary request when the clock
 reaches its time ([#1353](https://github.com/rails49/control/issues/1353)). The scenario's requests
 still go in whole at the start of a run, and the queue does the staggering.
@@ -2045,11 +2045,11 @@ starts, and to the time of day on day 0 when it makes one. The railroad keeps
 the start time and speed-up it is loaded at, saved when a person sets them and
 never as the clock runs. Every page draws the time it is sent and reads no wall
 clock of its own, so two tablets whose clocks disagree still show one time
-([ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
+([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
 Nothing in the control path reads it — it feeds scheduling and scenery, never
 dispatch and never safety, so a train that is late is late and nothing follows
 from it
-([ADR-0044](../../control/docs/adr/0044-the-boundary-period-is-real-time-and-the-fast-clock-is-out-of-the-control-path.md)).
+([control's control's ADR-0044](../../control/docs/adr/0044-the-boundary-period-is-real-time-and-the-fast-clock-is-out-of-the-control-path.md)).
 
 ## Device vocabulary
 
@@ -2060,7 +2060,7 @@ naming what it is observed to do. Every row has a single writer (rule 1) —
 for that address — and whatever recognises an address acts on it while
 everything else ignores it, so no ownership table exists anywhere and an
 address nothing answers to does no harm, as a packet nobody picks up does
-([ADR-0043](../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
+([control's control's ADR-0043](../../control/docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
 The rows are `bus.inventory.DEVICE_TOPICS`. What a translator does
 with them, and where it cannot, is in that translator's own repository.
 
@@ -2093,7 +2093,7 @@ momentary function on when it lets go of a train
 a function is one bit on the wire wherever it was checked, and setting a
 volume or a brightness is decoder configuration, a different capability: a CV
 request, below
-([ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)). All five are **subscribed** by a translator, which acts on the
+([control's control's ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)). All five are **subscribed** by a translator, which acts on the
 addresses it recognises and holds no table of the ones it does not
 ([#289](https://github.com/rails49/control/issues/289)).
 
@@ -2118,8 +2118,8 @@ hardware answers to, and the topic carries it as trailing levels with nothing
 in front of them — a decoder answers to the number it was programmed with
 whoever sends the packet, and a turnout answers to the accessory number it is
 wired to
-([ADR-0045](../../control/docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md),
-[ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)).
+([control's control's ADR-0045](../../control/docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md),
+[control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)).
 Whatever is wired subscribes these rows and acts on the addresses it
 recognises, holding no table of the ones it does not, and an address nobody
 answers to does no harm. Two systems that number a point alike both act, and
@@ -2135,7 +2135,7 @@ hardware, and how the two meet is `layout`'s.
 **Speed is a fraction, never a decoder step.** The sign is direction along the
 track and the magnitude is the fraction of that locomotive's maximum; `0.0` is
 stop. Steps, speed tables and every wire protocol stay inside a translator
-(ADR-0043). Above `layout` a speed is scale km/h; `layout` turns it into each
+(control's ADR-0043). Above `layout` a speed is scale km/h; `layout` turns it into each
 locomotive's fraction through that locomotive's speed curve
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
@@ -2164,17 +2164,17 @@ participants, and the second's `up` would otherwise erase the first's `down`.
 `layout` folds `state/power` to `off` for any id it has heard say `down` and
 never waits for an id it has not heard, so nothing must announce itself for
 the railroad to come up
-([ADR-0058](../../control/docs/adr/0058-hardware-meets-the-bus-and-a-translator-is-only-for-hardware-that-cannot.md)).
+([control's control's ADR-0058](../../control/docs/adr/0058-hardware-meets-the-bus-and-a-translator-is-only-for-hardware-that-cannot.md)).
 A publisher may set an MQTT last will of `down` on its own row, which
-[ADR-0040](../../control/docs/adr/0040-a-cross-expires-and-an-unfinished-one-stops-the-train.md)
-permits as a faster signal no safety property depends on (ADR-0059).
+[control's control's ADR-0040](../../control/docs/adr/0040-a-cross-expires-and-an-unfinished-one-stops-the-train.md)
+permits as a faster signal no safety property depends on (control's ADR-0059).
 
 **The supply is `on` or `off`.** The observed row carries no drain, and
 that asymmetry is the vocabulary's own: what the railroad is doing with its
 supply is not bounded by what a sensor can answer. A drain keeps the rails
 live until nothing is moving, so under one the supply reads `on`, and that is
 the truth about the supply rather than a gap in what a publisher can report
-([ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
+([control's control's ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
 Whether the railroad is draining is `tc49/layout/state/power`, which gets that
 value from `layout`'s own answer rather than from this row. A `device/track`
 frame stating any third value is refused like any other value outside the
@@ -2195,7 +2195,7 @@ where another district is still powered and `power` `off` where none is
 the row carries it at all: the supply really is on, so without the reason that
 frame reads exactly like a railroad with nothing wrong with it, which is the
 one failure nobody can act on
-([ADR-0050](../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+([control's control's ADR-0050](../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 `power` does not change with it and neither does the fold — `layout` reads
 `power` alone, so a trip holds no run and `tc49/layout/state/power` goes on
 saying what the rails carry. The reader of the reason is a person: the band
@@ -2207,7 +2207,7 @@ shows it as a fault, whichever way `power` stands, and nothing branches on it
 conditions that can hold at once, so what it says is the participant that
 cannot reach the supply: a publisher that has lost its station cannot see
 which district tripped either, and naming one it can no longer observe is the
-stand-in ADR-0050 refuses. The trip is named again once the link is back, the
+stand-in control's ADR-0050 refuses. The trip is named again once the link is back, the
 row being a retained level and a trip a condition that holds until somebody
 resets it.
 
@@ -2219,29 +2219,29 @@ carries the name the hardware knows each sensor by**, one per block end and
 defaulting to `<block>.<end>`, and whoever publishes the row reads it from the
 store: a camera can be told what to call itself, and a system whose sensors
 are named by that system and whose protocol requires the name cannot be
-([ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md),
-[ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
+([control's control's ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md),
+[control's control's ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
 The name stays out of the payload: the row is retained, so a name published
 before a drawing edit would sit on the broker contradicting the drawing, and
 one place for it is what keeps it from drifting. Nothing above the layout
-interface learns detector geometry either way (ADR-0043). Never a
+interface learns detector geometry either way (control's ADR-0043). Never a
 whole-railroad map either: a map would make one camera the single writer of
 every sensor on the railroad, and a second camera could then not join without
 overwriting the first one's view, which is the reason
-[ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md) gives for one writing
+[control's control's ADR-0035](../../control/docs/adr/0035-a-topic-has-one-writing-role.md) gives for one writing
 role per state topic.
 
 **A publisher that reads the store follows the railroad.** The names are a
 railroad's, so it subscribes `tc49/layout/state/railroad` and builds them
 again when another railroad is named, like every other app that reads the
 store
-([ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
+([control's control's ADR-0060](../../control/docs/adr/0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)).
 It remains a translator — no ownership table, acting on the addresses it
 recognises, importing no app but `tc49.lib` and itself — and it now has a
 railroad identity, where a translator was configured by its command line
 alone. One that reads nothing still does not follow the row, hardware needing
 no layout
-([ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
+([control's control's ADR-0059](../../control/docs/adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md),
 decision 5): the rule narrows rather than gaining an exception.
 
 **A detector reports each sensor at least once a second, changed or not, and
@@ -2278,19 +2278,19 @@ the `clear` ([#1663](https://github.com/rails49/control/issues/1663),
 it cannot reach its hardware says so as observed state like any other, so a UI
 can say the command station is unreachable instead of the railroad merely
 looking idle, and goes on saying so while the failure lasts
-([ADR-0050](../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+([control's control's ADR-0050](../../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 That is where verifying the link belongs: at runtime, with a person present
 who can act on it, and not in a test suite that would need a powered layout to
 pass. For an address the drawing lists as `reported`, `device/point` is where
 the point lies: the translator that drives it publishes the position the
 hardware measured, or, where it measures none, the position it last put the
 hardware in, whether from `wanted/point` or from its own logic
-([ADR-0097](../../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
+([control's control's ADR-0097](../../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
 For any other address a translator publishes `device/point` only where its
 hardware actually reports a position, a commanded one never being echoed back
-as a measured one (ADR-0043), and `wanted/point` stands for where the point
+as a measured one (control's ADR-0043), and `wanted/point` stands for where the point
 lies; turnouts without feedback
-([ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)) get none, a
+([control's control's ADR-0022](../../control/docs/adr/0022-a-symbol-carries-its-hardware-address.md)) get none, a
 faked reply being worse than silence. `layout` and the Run view read
 `device/point`; the dispatcher does not.
 
@@ -2305,7 +2305,7 @@ misconfiguration: an address the hardware does not have, a value out of range,
 an aspect a mast will not accept, which is common and otherwise entirely
 silent. What it misses is hardware that answers and does not obey, which no
 protocol reports and this row does not pretend to
-([ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md),
+([control's control's ADR-0063](../../control/docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md),
 [#463](https://github.com/rails49/control/issues/463)). A refusal that is
 published happened, and one that is not published is no evidence that none
 occurred: where a participant cannot attribute a refusal to its own command it
@@ -2334,7 +2334,7 @@ is the settled row
 Every row of both halves is state rather than command because that is what
 makes the extra hop safe under at-least-once delivery: a replayed message
 carries the value that is already current, and a translator coming up finds
-the retained value waiting (ADR-0043).
+the retained value waiting (control's ADR-0043).
 
 **A CV request is a command and not a state, so it is a row of neither half.**
 Reading or writing a CV is done once. A retained row would be written to the
