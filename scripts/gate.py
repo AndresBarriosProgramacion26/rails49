@@ -90,13 +90,17 @@ def gate_command(folder: Path) -> str | None:
 def run_gates(names: Iterable[str], root: Path) -> list[str]:
     """Run each folder's gate from its folder; return the folders that failed."""
     failed = []
+    # `uv run scripts/gate.py` points VIRTUAL_ENV at the script's environment;
+    # a gate's own `uv run` targets its folder's `.venv` and would warn.
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     for name in names:
         command = gate_command(root / name)
         if command is None:
             print(f"== {name}: no gate", flush=True)
             continue
         print(f"== {name}: {command}", flush=True)
-        if subprocess.run(["bash", "-c", command], cwd=root / name, check=False).returncode != 0:
+        done = subprocess.run(["bash", "-c", command], cwd=root / name, env=env, check=False)
+        if done.returncode != 0:
             failed.append(name)
     return failed
 

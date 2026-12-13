@@ -96,6 +96,18 @@ def test_the_gates_run_from_their_folders_and_a_failure_is_reported(tmp_path: Pa
     assert not (tmp_path / "none" / "ran").exists()
 
 
+def test_a_gate_does_not_inherit_the_gate_scripts_virtual_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `uv run scripts/gate.py` sets VIRTUAL_ENV to the script's own environment;
+    # a folder gate's `uv run` would warn that it does not match `.venv`.
+    monkeypatch.setenv("VIRTUAL_ENV", "/elsewhere")
+    write(tmp_path / "a" / "CLAUDE.md", 'gate: echo "${VIRTUAL_ENV-unset}" > ran\n')
+
+    assert run_gates(["a"], tmp_path) == []
+    assert (tmp_path / "a" / "ran").read_text().strip() == "unset"
+
+
 def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "uv run scripts/gate.py --select" in workflow
