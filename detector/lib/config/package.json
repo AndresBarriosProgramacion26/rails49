@@ -12,7 +12,8 @@
   "devDependencies": {
     "@rails49/r49": "catalog:",
     "@types/node": "^24.9.2",
-    "typescript": "^5.4.5",
-    "vitest": "^1.6.0"
+    "typescript": "^7.0.2",
+    "vite": "^6.4.2",
+    "vitest": "^5.1.2"
   }
 }
