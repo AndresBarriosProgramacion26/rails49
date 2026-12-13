@@ -129,7 +129,18 @@ def test_each_build_is_given_the_commit_for_its_revision() -> None:
     steps = items(under("jobs", "build", "steps"))
     build = next(step for step in steps if "id: build\n" in step)
     assert within(build, "with", "build-args") == "DCCEX_COMMIT=${{ inputs.commit }}"
-    assert within(build, "with", "context") == "."
+    assert within(build, "with", "context") == "dccex"
+
+
+def test_each_build_has_look_beside_it() -> None:
+    """The page takes look from the folder beside this one, and compose and
+    the workflow hand the build the same folder as the `look` context
+    (#1703)."""
+    steps = items(under("jobs", "build", "steps"))
+    build = next(step for step in steps if "id: build\n" in step)
+    assert within(build, "with", "file") == "dccex/${{ matrix.image.file }}"
+    assert within(build, "with", "build-contexts") == "look=look"
+    assert "additional_contexts:\n        look: ../look\n" in BASE.read_text()
 
 
 def test_the_box_files_are_the_compose_files_and_what_they_mount() -> None:

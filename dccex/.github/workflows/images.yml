@@ -81,9 +81,10 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
+      # The one repository: the page takes look from the folder beside dccex.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/dccex
+          repository: rails49/control
           ref: ${{ inputs.commit }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -94,8 +95,9 @@ jobs:
       - id: build
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ${{ matrix.image.file }}
+          context: dccex
+          file: dccex/${{ matrix.image.file }}
+          build-contexts: look=look
           build-args: DCCEX_COMMIT=${{ inputs.commit }}
           outputs: type=image,name=ghcr.io/rails49/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
           # Layers that did not change since the last build are taken from GHCR,

@@ -165,7 +165,11 @@ def serving() -> Iterator[Serving]:
         pytest.skip(f"the page cannot be served here: {why}")
 
     tag = f"dccex-ui:check-{uuid.uuid4().hex[:8]}"
-    docker("build", "-f", DOCKERFILE, "-t", tag, ".", seconds=BUILD_SECONDS)
+    docker(
+        "build",
+        *("-f", DOCKERFILE, "--build-context", "look=../look", "-t", tag, "."),
+        seconds=BUILD_SECONDS,
+    )
     container = ""
     try:
         container = docker("run", "-d", "-p", "127.0.0.1:0:80", tag)

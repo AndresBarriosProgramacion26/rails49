@@ -20,6 +20,13 @@
 # it: a host's binaries are not this image's, and a build that copied them in
 # would serve whatever was last built on somebody's laptop.
 #
+# look is a second build context named `look`: the `look` folder beside this
+# one (`additional_contexts` in `compose.yaml`). The page takes it as
+# `file:../../look`, so the stage lays the two out as they are in the
+# checkout, `ui/` at `/src/dccex/ui` and look at `/src/look`. Only look's
+# `package.json` and its committed `dist` are copied, which is what pnpm
+# installs of it.
+#
 # **Both bases are pinned by digest, with the tag kept in front of it.** A tag
 # is republished: `node:22-alpine` is whatever was pushed under that name this
 # morning, so two builds of this commit a month apart are two different images
@@ -49,7 +56,7 @@
 
 FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
 
-WORKDIR /ui
+WORKDIR /src/dccex/ui
 
 # pnpm, which is what the project builds pages with (#1, #58), at the version
 # `package.json` names. `corepack` reads that field, so the pnpm that installs
@@ -60,6 +67,8 @@ RUN corepack enable
 # The dependencies in a layer of their own, ahead of the sources. The sources
 # change on nearly every commit and the lock file seldom does; a single copy
 # would put them in one layer and reinstall packages that did not move.
+COPY --from=look package.json /src/look/
+COPY --from=look dist /src/look/dist
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 
 # `--frozen-lockfile`: the lock file is honoured rather than updated, so the
@@ -68,8 +77,8 @@ COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 # inside it where nobody would see it. The workflow's `node` job installs from
 # this lock file the same way and catches the same drift, which it did not
 # before the components were mounted there (#126,
-# `.github/workflows/ci.yml`) — but the gate does not, so this is still where a
-# pull request that nothing else installed for goes red. The other half of that
+# `.github/workflows/ci.yml`), and the gate does too (`scripts/check.sh`).
+# The other half of that
 # job installs nothing at all: the page's own functions are run under a bare
 # node (`tests/ui/test_decoder.py`), and neither half is collected by
 # `scripts/check.sh`.
@@ -108,4 +117,4 @@ LABEL org.opencontainers.image.revision=$DCCEX_COMMIT
 # exists.
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 
-COPY --from=build /ui/dist /usr/share/nginx/html
+COPY --from=build /src/dccex/ui/dist /usr/share/nginx/html
