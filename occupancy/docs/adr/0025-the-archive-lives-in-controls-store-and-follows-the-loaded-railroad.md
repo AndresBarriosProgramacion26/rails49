@@ -47,10 +47,10 @@ This has run on a layout box, a 2018 Mac mini with a USB camera:
    first archive from them.
 
 The path pattern and the profile's fields are in the README's
-[Run](../../README.md#run), [Profile files](../../README.md#profile-files) and
-[Box](../../README.md#box). What the service answers with no archive, and how
-a page creates one, are in LIVE.md's [No archive](../../LIVE.md#no-archive)
-and [Creating an archive](../../LIVE.md#creating-an-archive).
+[Run](../../service/README.md#run), [Profile files](../../service/README.md#profile-files) and
+[Box](../../service/README.md#box). What the service answers with no archive, and how
+a page creates one, are in LIVE.md's [No archive](../../service/LIVE.md#no-archive)
+and [Creating an archive](../../service/LIVE.md#creating-an-archive).
 
 ## Consequences
 

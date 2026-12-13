@@ -690,7 +690,7 @@ archive's DPT (0.45 or 0.51 mm per pixel).
 - **[fact]** The archive holds the data: `layout.tracks` and `layout.sensors`
   (`r49/FORMAT.md` § The manifest). The service holds the archive. control does nothing with
   archives, though on a box the archive's folder is inside control's store
-  (`occupancy-service/docs/adr/0001-…md` decisions 2 and 3; `occupancy-service/README.md`
+  (`occupancy/docs/adr/0025-…md` decisions 2 and 3; `occupancy-service/README.md`
   § Box).
 
 #### Which block that is
@@ -804,7 +804,7 @@ archive's DPT (0.45 or 0.51 mm per pixel).
     and fills `{railroad}` from `name` on `tc49/layout/state/railroad`, which the `control`
     profile names. A new name or stamp opens that railroad's archive
     (`occupancy-service/README.md` § Run, § The shipped profiles;
-    `occupancy-service/docs/adr/0001-…md` decision 4).
+    `occupancy/docs/adr/0025-…md` decision 4).
   - Sensor ids, `<block>.<end>`, typed by a person. Nothing checks them against the drawing
     on the service's side. On control's side a reading for a block end not on the drawing is
     settled and never listed, and a drawing's block end with no reading is listed as
@@ -927,7 +927,7 @@ archive's DPT (0.45 or 0.51 mm per pixel).
   what L0 and L1 mean and says nothing about how either is served"
   (`.github/docs/adr/0006-…md:114-116`). MQTT is not in the service's live contract
   (`occupancy-service/LIVE.md` § Rules for every part).
-- **[fact]** control does nothing with archives (`occupancy-service/docs/adr/0001-…md`
+- **[fact]** control does nothing with archives (`occupancy/docs/adr/0025-…md`
   decision 3).
 - **[fact]** Nothing here is a safety interlock:
   - "The detector sometimes misses rolling stock and sometimes reports trains where there
@@ -1563,7 +1563,7 @@ Projects:
 
 6. The publisher. It turns boxes into stretches per block and sends R1's report. It sits
    with the archive, in occupancy-service or a republisher beside it: control does nothing
-   with archives (occupancy-service ADR-0001 decision 3). It has to settle the three blocks
+   with archives (occupancy ADR-0025 decision 3). It has to settle the three blocks
    whose sensors lie on two traces, and withhold the report while the alignment is
    refused.
 7. The bus rows. control owns docs/BUS.md, so control defines them: one event per run under
