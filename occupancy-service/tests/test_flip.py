@@ -332,3 +332,14 @@ def test_an_area_that_is_not_four_whole_numbers_is_refused(area: Any) -> None:
     with serving() as service:
         service.source.show(WHITE)
         assert service.flip(json.dumps({"area": area}).encode()) == (422, {"error": "area/number"})
+
+
+def test_a_frame_after_the_flip_that_the_area_does_not_fit_is_left_out() -> None:
+    small = jpeg(width=CORNER.x + CORNER.width - 1, height=HEIGHT, color="white")
+    with serving() as service:
+        service.source.show(CORNER_WHITE)
+        service.flip(asking(CORNER))
+        service.source.show(BLACK)
+        with awaited_flip(service, asking(CORNER)) as answer:
+            service.source.show(small)
+        assert answer.result() == (200, {"delay_ms": None})

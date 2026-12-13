@@ -505,6 +505,8 @@ def main(argv: list[str] | None = None) -> None:
             path = finish_sheet(
                 args.base_url, args.screen, args.firmware, args.out, answers, window=args.window
             )
+    except urllib.error.HTTPError as refused:
+        sys.exit(f"spec-sheet: {refused}: {refused.read().decode()}")
     except OSError as error:
         sys.exit(f"spec-sheet: {error}")
     print(path)

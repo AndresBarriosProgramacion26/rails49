@@ -1,5 +1,6 @@
 """spec-sheet against a stub service, with the window replaced."""
 
+import io
 import json
 import re
 import sys
@@ -7,6 +8,7 @@ import threading
 import types
 import urllib.error
 from datetime import date
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -505,6 +507,26 @@ def test_an_area_that_is_not_four_whole_numbers_is_a_usage_error(
         spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--area", area])
 
     assert "argument --area: give x,y,width,height in whole frame pixels" in capsys.readouterr().err
+
+
+def test_a_refusal_s_body_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    refusal = b'{"error": "area/frame", "reason": "the frame is 1920 \xc3\x97 1080"}'
+
+    def refused(*_: Any, **__: Any) -> Path:
+        raise urllib.error.HTTPError(
+            "http://box/live/flip", 422, "Unprocessable Entity", Message(), io.BytesIO(refusal)
+        )
+
+    monkeypatch.setattr(spec_sheet, "TkScreen", FakeScreen)
+    monkeypatch.setattr(spec_sheet, "write_sheet", refused)
+
+    with pytest.raises(SystemExit) as exited:
+        spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--area", "0,0,2000,10"])
+
+    assert exited.value.code == (
+        "spec-sheet: HTTP Error 422: Unprocessable Entity:"
+        ' {"error": "area/frame", "reason": "the frame is 1920 × 1080"}'
+    )
 
 
 def test_with_an_area_every_flip_sends_it(tmp_path: Path) -> None:

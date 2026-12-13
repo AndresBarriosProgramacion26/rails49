@@ -20,7 +20,7 @@ _WAIT = timedelta(seconds=1)  # How long a flip waits for a frame that shows it.
 _SHRINK = 8  # A frame is decoded at an eighth of its size, the smallest a JPEG decodes at.
 _NOT_JSON = "body/json"
 _NOT_AN_AREA = "area/number"
-_OUTSIDE = "area/frame"
+_NOT_IN_FRAME = "area/frame"
 _FIELDS = ("x", "y", "width", "height")
 
 
@@ -103,9 +103,8 @@ def flip_delay_ms(
 
 def brightness(jpeg: bytes, area: Area | None = None) -> float | None:
     """The mean brightness, from 0 to 255, of ``area`` of the frame, or with None of the middle
-    quarter of its width and of its height. None when the frame does not decode. Refused with 422
-    and the frame's size when ``area`` is not wholly inside the frame, or has no width or
-    height."""
+    quarter of its width and of its height. None when the frame does not decode, and when
+    ``area`` is not wholly inside it."""
     try:
         with Image.open(io.BytesIO(jpeg)) as image:
             width, height = image.size
@@ -116,22 +115,42 @@ def brightness(jpeg: bytes, area: Area | None = None) -> float | None:
     if area is None:
         x, y = width * 3 // 8, height * 3 // 8
         area = Area(x, y, width * 5 // 8 - x, height * 5 // 8 - y)
-    if not (
-        0 <= area.x < area.x + area.width <= width and 0 <= area.y < area.y + area.height <= height
-    ):
-        raise FlipRefused(422, _OUTSIDE, f"the frame is {width} × {height}")
+    if not _inside(area, width, height):
+        return None
     # The decoded frame is smaller. Its pixels that the area touches, at least one each way.
-    across, down = gray.shape[1] / width, gray.shape[0] / height
-    left, right = math.floor(area.x * across), math.ceil((area.x + area.width) * across)
-    top, bottom = math.floor(area.y * down), math.ceil((area.y + area.height) * down)
+    x_scale, y_scale = gray.shape[1] / width, gray.shape[0] / height
+    left, right = math.floor(area.x * x_scale), math.ceil((area.x + area.width) * x_scale)
+    top, bottom = math.floor(area.y * y_scale), math.ceil((area.y + area.height) * y_scale)
     return float(gray[top:bottom, left:right].mean())
+
+
+def _refuse_outside(jpeg: bytes, area: Area | None) -> None:
+    """Refuse with 422 and the frame's size when ``area`` is not wholly inside the frame, or has
+    no width or height. A frame that does not decode is not refused."""
+    if area is None:
+        return
+    try:
+        with Image.open(io.BytesIO(jpeg)) as image:
+            width, height = image.size
+    except UNDECODABLE:
+        return
+    if not _inside(area, width, height):
+        raise FlipRefused(422, _NOT_IN_FRAME, f"the frame is {width} × {height}")
+
+
+def _inside(area: Area, width: int, height: int) -> bool:
+    """Whether ``area`` has a width and a height and is wholly inside a frame of this size."""
+    return (
+        0 <= area.x < area.x + area.width <= width and 0 <= area.y < area.y + area.height <= height
+    )
 
 
 def _arrivals(
     frames: queue.SimpleQueue[Frame], until: datetime, area: Area | None
 ) -> Iterator[tuple[float, float]]:
     """The arrival time in seconds and the brightness of ``area`` of each frame put on ``frames``
-    that arrived by ``until``. A frame that does not decode is left out."""
+    that arrived by ``until``. A frame that does not decode, or that ``area`` is not wholly inside,
+    is left out."""
     while True:
         try:
             frame = frames.get(timeout=max((until - datetime.now(UTC)).total_seconds(), 0))
@@ -157,13 +176,16 @@ class FlipTimer:
     def delay_ms(self, flipped_at: datetime, area: Area | None = None) -> float | None:
         """The camera's delay for a flip at ``flipped_at``: the milliseconds until the first frame
         that shows it arrived. None when none arrived within 1 s, for the first flip, with no
-        frame before the flip, and at once while another flip is awaited. Refused, as ``brightness``
-        refuses ``area`` on the newest frame, with nothing measured."""
+        frame before the flip, and at once while another flip is awaited. Refused when ``area`` is
+        not wholly inside the newest frame, or has no width or height, with nothing measured."""
         if not self._lock.acquire(blocking=False):
             return None
         try:
             with self._camera.every_frame() as (newest, frames):
-                level = None if newest is None else brightness(newest.jpeg, area)
+                level = None
+                if newest is not None:
+                    _refuse_outside(newest.jpeg, area)
+                    level = brightness(newest.jpeg, area)
                 last_level, self._last_level = self._last_level, level
                 if level is None:
                     return None
