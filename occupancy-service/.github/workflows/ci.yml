@@ -107,15 +107,15 @@ jobs:
           password: ${{ github.token }}
 
       - id: args
-        run: |
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          docker compose -f compose.yaml config --format json --no-interpolate \
-            | jq -r '"occupancy=" + .services.page.build.args.OCCUPANCY_COMMIT' >> "$GITHUB_OUTPUT"
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: .
-          file: deploy/service.Dockerfile
+          context: occupancy-service
+          file: occupancy-service/deploy/service.Dockerfile
+          build-contexts: |
+            classifier=classifier
+            detector=detector
           build-args: OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
           load: true
           tags: occupancy-service:ci
@@ -123,16 +123,16 @@ jobs:
 
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: .
-          file: deploy/page.Dockerfile
-          build-args: |
-            OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
-            OCCUPANCY_COMMIT=${{ steps.args.outputs.occupancy }}
+          context: occupancy-service
+          file: occupancy-service/deploy/page.Dockerfile
+          build-contexts: occupancy=occupancy
+          build-args: OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
           load: true
           tags: occupancy-page:ci
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-page:buildcache-${{ runner.arch }}
 
       - shell: bash
+        working-directory: occupancy-service
         env:
           OCCUPANCY_SERVICE_IMAGE: occupancy-service:ci
           OCCUPANCY_PAGE_IMAGE: occupancy-page:ci

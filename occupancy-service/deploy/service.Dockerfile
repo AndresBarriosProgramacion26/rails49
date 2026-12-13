@@ -1,18 +1,16 @@
 # The occupancy service, with OpenVINO, and on amd64 the Intel compute runtime
-# for the GPU. The build context is the repository root.
-#
-# DETECTOR_VERSION installs that version of rails49-detector (AGPL) from PyPI,
-# with its license text and source URL in /usr/share/doc/rails49-detector.
-# Set empty, the image holds no detector code.
+# for the GPU. The build context is the occupancy-service folder. Two more
+# build contexts are the folders beside it: `classifier`, which the service's
+# path source names, and `detector`, whose rails49-detector (AGPL) the image
+# installs, with its license text and source URL in
+# /usr/share/doc/rails49-detector.
 #
 # The model pins, one per file: rails49/.github docs/MODELS.md gives their
 # shape, and docs/PINS.md what moves them. deploy/fetch-model.sh puts each
 # pinned file in /opt/models (occupancy_service.models). An empty detector pin
-# builds an image with no detector model, and the detector off. A set
-# DETECTOR_ONNX needs DETECTOR_VERSION set: the detector model's license, in
-# /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
-# rails49-detector carries.
-ARG DETECTOR_VERSION=0.0.5
+# builds an image with no detector model, and the detector off. The detector
+# model's license, in /usr/share/doc/rails49-detector-model with its model tag
+# URL, is the one that rails49-detector carries.
 ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.onnx#sha256=793ba63b47a5a3f557179bf5fa5b76898672aab4fcc78bdde65ae28410818e5b
 ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.json#sha256=30655c3e1fa53c1e09471975dfa4e269b61b3361a33b630ccc756b2732cf2cbe
 ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-13/detector.onnx#sha256=9e13794cb2438bbe5c39240761759a6fdcdb55e71f2599cc9c0c508c452107fa
@@ -22,19 +20,12 @@ FROM ghcr.io/astral-sh/uv:0.12.6 AS uv
 
 FROM ubuntu:24.04 AS models
 
-ARG DETECTOR_VERSION
-ARG DETECTOR_ONNX
-RUN if [ -n "$DETECTOR_ONNX" ] && [ -z "$DETECTOR_VERSION" ]; then \
-    echo "service.Dockerfile: DETECTOR_ONNX is set and DETECTOR_VERSION is empty, so there is" \
-    "no license for the detector model" >&2; \
-    exit 1; \
-    fi
-
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 ARG CLASSIFIER_ONNX
 ARG CLASSIFIER_JSON
+ARG DETECTOR_ONNX
 ARG DETECTOR_JSON
 RUN --mount=type=bind,source=deploy/fetch-model.sh,target=/fetch-model.sh \
     for pin in "$CLASSIFIER_ONNX" "$CLASSIFIER_JSON" "$DETECTOR_ONNX" "$DETECTOR_JSON"; do \
@@ -85,30 +76,29 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1
 
-WORKDIR /app
+# The folders lie as in the checkout, so the path source ../classifier resolves.
+WORKDIR /src/occupancy-service
+COPY --from=classifier pyproject.toml README.md LICENSE /src/classifier/
+COPY --from=classifier src /src/classifier/src
 
 # uv and its cache are mounted for each step, and stay out of the image.
 COPY pyproject.toml uv.lock .python-version README.md ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra openvino --no-install-project
+    uv sync --locked --no-dev --extra openvino --no-install-project --no-editable
 
 COPY src ./src
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --extra openvino --no-editable
 
-ARG DETECTOR_VERSION
+COPY --from=detector lib/detector-py/pyproject.toml lib/detector-py/README.md \
+    /src/detector/lib/detector-py/
+COPY --from=detector lib/detector-py/src /src/detector/lib/detector-py/src
+COPY --from=detector LICENSE /usr/share/doc/rails49-detector/
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    if [ -n "$DETECTOR_VERSION" ]; then \
-    uv pip install --python /opt/venv/bin/python "rails49-detector==$DETECTOR_VERSION" \
-    && mkdir -p /usr/share/doc/rails49-detector \
-    && cp /opt/venv/lib/python*/site-packages/rails49_detector-*.dist-info/licenses/LICENSE \
-    /usr/share/doc/rails49-detector/ \
-    && echo "https://github.com/rails49/detector/tree/v$DETECTOR_VERSION" \
-    > /usr/share/doc/rails49-detector/SOURCE; \
-    fi
+    uv pip install --python /opt/venv/bin/python /src/detector/lib/detector-py
 
 ARG DETECTOR_ONNX
 RUN if [ -n "$DETECTOR_ONNX" ]; then \
@@ -122,8 +112,10 @@ RUN if [ -n "$DETECTOR_ONNX" ]; then \
 ENV PATH=/opt/venv/bin:$PATH HOME=/tmp
 
 # This repository's commit, which compose.yaml passes. Empty for a build that
-# names none.
+# names none, whose detector source URL then names main.
 ARG OCCUPANCY_SERVICE_COMMIT=
+RUN echo "https://github.com/rails49/rails49/tree/${OCCUPANCY_SERVICE_COMMIT:-main}/detector" \
+    > /usr/share/doc/rails49-detector/SOURCE
 LABEL org.opencontainers.image.revision=$OCCUPANCY_SERVICE_COMMIT
 
 ENTRYPOINT ["python", "-m", "occupancy_service"]

@@ -1,14 +1,14 @@
 """The two images, as built. Each test runs only when its environment variable names a built image:
 the `images` workflow sets them for a release, and the `ci` workflow's `images` job for a pull
 request that could change an image, each with the commit it built them from. They check only what a
-built image can show, not text that a unit test checks. They need a docker daemon. The
-tests of a build that fails early run wherever a docker daemon answers."""
+built image can show, not text that a unit test checks. They need a docker daemon."""
 
 import json
 import os
-import shutil
+import re
 import subprocess
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
@@ -24,10 +24,7 @@ from rails49_testing.ports import free_port
 SERVICE = os.environ.get("OCCUPANCY_SERVICE_IMAGE")
 PAGE = os.environ.get("OCCUPANCY_PAGE_IMAGE")
 COMMIT = os.environ.get("OCCUPANCY_SERVICE_COMMIT")
-DOCKER = (
-    shutil.which("docker") is not None
-    and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
-)
+DETECTOR_PY = ROOT.parent / "detector" / "lib" / "detector-py"
 CHECK_ARCHIVE = ROOT / "deploy" / "check.r49"
 CHECK_WAIT = 60  # Seconds the release check waits before it looks: rails49/.github#71 decision 12.
 
@@ -37,21 +34,23 @@ def run(*args: str) -> str:
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
-def test_the_service_image_holds_the_pinned_detector() -> None:
+def test_the_service_image_holds_the_detector_of_the_detector_folder() -> None:
     assert SERVICE is not None
     script = "import detector, importlib.metadata as m; print(m.version('rails49-detector'))"
     found = run("run", "--rm", "--entrypoint", "python", SERVICE, "-c", script).strip()
-    assert found == pinned("DETECTOR_VERSION")
+    manifest = tomllib.loads((DETECTOR_PY / "pyproject.toml").read_text())
+    assert found == manifest["project"]["version"]
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
+@pytest.mark.skipif(COMMIT is None, reason="OCCUPANCY_SERVICE_COMMIT names no commit")
 def test_the_service_image_carries_the_detectors_license_and_source() -> None:
     assert SERVICE is not None
     doc = "/usr/share/doc/rails49-detector"
     text = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/LICENSE")
     assert text.split()[:4] == ["GNU", "AFFERO", "GENERAL", "PUBLIC"]
     source = run("run", "--rm", "--entrypoint", "cat", SERVICE, f"{doc}/SOURCE").strip()
-    assert source == f"https://github.com/rails49/detector/tree/v{pinned('DETECTOR_VERSION')}"
+    assert source == f"https://github.com/rails49/rails49/tree/{COMMIT}/detector"
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
@@ -127,17 +126,6 @@ def test_a_model_pin_whose_sha256_does_not_match_fails_the_build() -> None:
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode != 0
     assert "classifier.json does not match the sha256 of its pin" in done.stderr
-
-
-@pytest.mark.skipif(not DOCKER, reason="no docker daemon answers")
-def test_a_detector_model_pin_with_no_detector_version_fails_the_build() -> None:
-    pin = "https://example.org/detector.onnx#sha256=" + "0" * 64
-    command = ["docker", "build", "--progress=plain", "--target=models"]
-    command += ["--build-arg", f"DETECTOR_ONNX={pin}", "--build-arg", "DETECTOR_VERSION="]
-    command += ["-f", str(DOCKERFILE), str(ROOT)]
-    done = subprocess.run(command, capture_output=True, text=True)
-    assert done.returncode != 0
-    assert "DETECTOR_ONNX is set and DETECTOR_VERSION is empty" in done.stderr
 
 
 # The loop with the image's classifier model, at its fixed path, on a gray frame.
@@ -299,3 +287,13 @@ def headers(url: str) -> Message:
 @pytest.mark.skipif(PAGE is None, reason="OCCUPANCY_PAGE_IMAGE names no image")
 def test_nginx_serves_the_built_page_as_html(page: str) -> None:
     assert headers(page + "/").get_content_type() == "text/html"
+
+
+@pytest.mark.skipif(PAGE is None, reason="OCCUPANCY_PAGE_IMAGE names no image")
+def test_the_page_is_built_from_the_occupancy_folder(page: str) -> None:
+    title = re.compile(r"<title>(.*?)</title>")
+    with urllib.request.urlopen(page + "/") as answer:
+        served = title.search(answer.read().decode())
+    built_from = title.search((ROOT.parent / "occupancy" / "ui" / "index.html").read_text())
+    assert served is not None and built_from is not None
+    assert served.group(1) == built_from.group(1)

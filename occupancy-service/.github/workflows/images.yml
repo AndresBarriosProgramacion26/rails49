@@ -91,9 +91,11 @@ jobs:
       COMMIT: ${{ needs.commit.outputs.commit }}
       ROLE: ${{ matrix.role }}
     steps:
+      # The one repository: the images take classifier, detector and occupancy from the folders
+      # beside occupancy-service.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/occupancy-service
+          repository: rails49/control
           ref: ${{ needs.commit.outputs.commit }}
 
       - uses: astral-sh/setup-uv@v10.3.0
@@ -109,24 +111,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # The page is built from the rails49/occupancy commit that compose.yaml names.
-      - id: args
+      - id: contexts
         run: |
           {
-            echo "args<<EOF"
-            echo "OCCUPANCY_SERVICE_COMMIT=$COMMIT"
+            echo "contexts<<EOF"
             if [ "$ROLE" = page ]; then
-              docker compose -f compose.yaml config --format json --no-interpolate \
-                | jq -r '"OCCUPANCY_COMMIT=" + .services.page.build.args.OCCUPANCY_COMMIT'
+              echo occupancy=occupancy
+            else
+              echo classifier=classifier
+              echo detector=detector
             fi
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: .
-          file: deploy/${{ matrix.role }}.Dockerfile
-          build-args: ${{ steps.args.outputs.args }}
+          context: occupancy-service
+          file: occupancy-service/deploy/${{ matrix.role }}.Dockerfile
+          build-contexts: ${{ steps.contexts.outputs.contexts }}
+          build-args: OCCUPANCY_SERVICE_COMMIT=${{ env.COMMIT }}
           load: true
           tags: occupancy-${{ matrix.role }}:ci
           # Layers that did not change since the last build are taken from GHCR,
@@ -134,7 +137,8 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-${{ matrix.role }}:buildcache-${{ runner.arch }}
           cache-to: type=registry,ref=ghcr.io/rails49/occupancy-${{ matrix.role }}:buildcache-${{ runner.arch }},mode=max
 
-      - run: |
+      - working-directory: occupancy-service
+        run: |
           export "OCCUPANCY_${ROLE^^}_IMAGE=occupancy-$ROLE:ci" OCCUPANCY_SERVICE_COMMIT="$COMMIT"
           uv run pytest -q tests/test_images.py
 
@@ -142,9 +146,10 @@ jobs:
       - id: push
         uses: docker/build-push-action@v7.4.0
         with:
-          context: .
-          file: deploy/${{ matrix.role }}.Dockerfile
-          build-args: ${{ steps.args.outputs.args }}
+          context: occupancy-service
+          file: occupancy-service/deploy/${{ matrix.role }}.Dockerfile
+          build-contexts: ${{ steps.contexts.outputs.contexts }}
+          build-args: OCCUPANCY_SERVICE_COMMIT=${{ env.COMMIT }}
           outputs: type=image,name=ghcr.io/rails49/occupancy-${{ matrix.role }},push-by-digest=true,name-canonical=true,push=true
 
       - env:

@@ -3,7 +3,6 @@
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -204,20 +203,20 @@ def test_the_detector_gets_only_its_threads_and_interval_and_its_model_is_the_im
     assert [c for c in command if c.startswith("--detect")] == flags
 
 
-def test_compose_leaves_the_detector_version_to_the_dockerfile(project: dict[str, Any]) -> None:
-    assert "DETECTOR_VERSION" not in project["services"]["service"]["build"]["args"]
-
-
-# The matchStrings of the OCCUPANCY_COMMIT rule in rails49/.github's renovate-config.json.
-RENOVATE_OCCUPANCY_COMMIT = r"OCCUPANCY_COMMIT: (?P<currentDigest>[0-9a-f]{40})"
-
-
-def test_a_bump_pr_finds_the_occupancy_commit_the_page_is_built_from(
-    project: dict[str, Any],
+@pytest.mark.parametrize(
+    ("role", "folders"),
+    [("service", ["classifier", "detector"]), ("page", ["occupancy"])],
+)
+def test_each_image_takes_its_sibling_folders_from_the_same_checkout(
+    project: dict[str, Any], role: str, folders: list[str]
 ) -> None:
-    text = (ROOT / "compose.yaml").read_text()
-    found = [m["currentDigest"] for m in re.finditer(RENOVATE_OCCUPANCY_COMMIT, text)]
-    assert found == [project["services"]["page"]["build"]["args"]["OCCUPANCY_COMMIT"]]
+    build = project["services"][role]["build"]
+    found = {name: Path(path).resolve() for name, path in build["additional_contexts"].items()}
+    assert found == {folder: ROOT.parent / folder for folder in folders}
+
+
+def test_the_page_names_no_commit_of_occupancy(project: dict[str, Any]) -> None:
+    assert list(project["services"]["page"]["build"]["args"]) == ["OCCUPANCY_SERVICE_COMMIT"]
 
 
 @pytest.mark.parametrize(

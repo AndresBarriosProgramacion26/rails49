@@ -12,6 +12,10 @@ services:
     build:
       context: .
       dockerfile: deploy/service.Dockerfile
+      # The folders beside this one, at the same commit.
+      additional_contexts:
+        classifier: ../classifier
+        detector: ../detector
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
     restart: unless-stopped
@@ -68,10 +72,11 @@ services:
     build:
       context: .
       dockerfile: deploy/page.Dockerfile
+      # The page is built from the occupancy folder beside this one, at the same commit.
+      additional_contexts:
+        occupancy: ../occupancy
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
-        # The rails49/occupancy commit the page is built from.
-        OCCUPANCY_COMMIT: 4c53f0784f2268ef9864ce3fd2b5f73f4b05c90e
     restart: unless-stopped
     labels:
       - traefik.enable=true
