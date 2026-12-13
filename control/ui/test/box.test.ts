@@ -169,7 +169,7 @@ describe("asking for the box to be turned off", () => {
 const CAN = { status: 200, body: '{"can_turn_off": true}' };
 
 /** How often the dialog asked for the box to be turned off. */
-let asked: number;
+let asked = 0;
 
 beforeEach(() => {
   brokering();
