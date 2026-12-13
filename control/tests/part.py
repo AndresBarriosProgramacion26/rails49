@@ -1,4 +1,4 @@
-"""One part of the suite, for CI, which runs the suite in two jobs.
+"""One part of the suite.
 
 With `PYTEST_PART=k/n` set, pytest runs part k of n and reports the rest as
 deselected. Unset, it runs the whole suite.
@@ -25,6 +25,6 @@ def pytest_collection_modifyitems(
     if not spec:
         return
     kept = part(items, spec)
-    ids = {id(item) for item in kept}
-    config.hook.pytest_deselected(items=[item for item in items if id(item) not in ids])
+    keep = set(kept)
+    config.hook.pytest_deselected(items=[item for item in items if item not in keep])
     items[:] = kept

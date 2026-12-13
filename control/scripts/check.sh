@@ -20,7 +20,7 @@
 #   scripts/check.sh --pytest  pytest alone
 #
 # With PYTEST_PART=k/n set, pytest runs part k of n of the suite
-# (tests/part.py). CI runs the gate with part 1/2 and `--pytest` with 2/2.
+# (tests/part.py).
 
 set -uo pipefail
 
