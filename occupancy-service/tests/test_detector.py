@@ -278,17 +278,22 @@ def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_pas
             assert detector.started.acquire(timeout=5)  # For the first frame.
             assert detector.started.acquire(timeout=5)  # It now hangs on the second.
 
-            calls = scorer.calls
-            start = time.monotonic()
-            while time.monotonic() - start < 1.0:
-                source.show()
-                time.sleep(0.02)
-            result = loop.latest()
+            newest(loop, lambda r: r.frame == source.frame)
+            calls, shown = scorer.calls, 0
+
+            def stale() -> L1Result | None:
+                nonlocal shown
+                frame = source.show()
+                shown += 1
+                result = newest(loop, lambda r: r.frame == frame)
+                return result if result.l1["s1"] == L1Entry("clear") else None
+
+            result = wait_for(stale)
             stats = loop.stats()
     finally:
         release.set()
 
-    assert scorer.calls - calls > 25  # Every new frame is scored, at about 50 a second.
+    assert scorer.calls - calls == shown  # Every new frame is scored.
     assert result.frame is not None
     assert result.l0 is not None and result.l0.frame != result.frame
     assert result.l1["s1"] == L1Entry("clear")
