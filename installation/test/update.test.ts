@@ -290,7 +290,7 @@ describe("an update that passes", () => {
     const { io, asked } = box();
     await run("update", OLD, NEW, ENV, io);
     const part = `${RELEASES}/${NEW}.part`;
-    const base = "https://github.com/rails49/installation/releases/download/2026.11.1";
+    const base = "https://github.com/rails49/rails49/releases/download/2026.11.1";
     expect(asked.slice(0, 19)).toEqual([
       // What ran before, for pruning.
       "ps -aq",

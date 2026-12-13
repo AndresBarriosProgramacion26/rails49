@@ -178,7 +178,7 @@ describe("a download that passes", () => {
   it("fetches the release's files, then pulls every image of every declared stack, and touches no container", async () => {
     const { io, asked } = box();
     await run(OLD, NEW, ENV, io);
-    const base = `https://github.com/rails49/installation/releases/download/${NEW}`;
+    const base = `https://github.com/rails49/rails49/releases/download/${NEW}`;
     expect(asked.filter((line) => line.startsWith("download"))).toEqual([
       `download ${base}/manifest.json`,
       `download ${base}/box-files.tar.gz`,
@@ -432,7 +432,7 @@ describe("starting a download", () => {
       "ps -a --filter name=^rails49-download$ --format {{.State}}",
       "ps -a --filter name=^rails49-update$ --format {{.State}}",
       `write ${DOWNLOADING}`,
-      `fetch https://github.com/rails49/installation/releases/download/${NEW}/manifest.json`,
+      `fetch https://github.com/rails49/rails49/releases/download/${NEW}/manifest.json`,
       `image inspect ${BOX_IMAGE}`,
       "ps -a --filter name=^rails49-download$ --format {{.State}}",
       "rm rails49-download",

@@ -47,7 +47,7 @@ import {
   STACKS,
 } from "./status.mjs";
 
-export const DOWNLOAD = "https://github.com/rails49/installation/releases/download";
+export const DOWNLOAD = "https://github.com/rails49/rails49/releases/download";
 const CONTAINER = "rails49-update";
 const WAIT = 60_000;
 /** The least time between two writes of the progress file while it pulls. */
