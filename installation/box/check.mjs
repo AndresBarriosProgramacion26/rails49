@@ -6,7 +6,8 @@
 
 import { message, older } from "./status.mjs";
 
-/** Every release, pre-releases and model releases included, up to 100. */
+/** The first page of every release, pre-releases and model releases
+ *  included. Each page names the next in its `Link` header. */
 export const RELEASES = "https://api.github.com/repos/rails49/rails49/releases?per_page=100";
 /** An installation release's tag. */
 const RELEASE = /^\d{4}\.\d{1,2}\.\d+$/;
@@ -36,12 +37,19 @@ export async function check(io) {
   /** @type {State} */
   let after;
   try {
-    const answer = await io.fetch(RELEASES, {
-      headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-    const found = newest(/** @type {Release[]} */ (await answer.json()), prereleases);
+    /** @type {string | undefined} */
+    let url = RELEASES;
+    /** @type {Release | undefined} */
+    let found;
+    while (url && !found) {
+      const answer = await io.fetch(url, {
+        headers: { accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+      found = newest(/** @type {Release[]} */ (await answer.json()), prereleases);
+      url = answer.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+    }
     after = { checked: now, succeeded: now, latest: found?.tag_name ?? null, prerelease: found?.prerelease ?? false };
   } catch (error) {
     console.error(`checking for a new release: ${message(error)}`);

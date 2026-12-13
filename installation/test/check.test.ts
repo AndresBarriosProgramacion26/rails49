@@ -36,6 +36,28 @@ const releases = (...list: [string, boolean, boolean?][]) =>
     { status: 200 },
   );
 
+/** The second page of the list, as GitHub names it in the `Link` header. */
+const PAGE_2 = "https://api.github.com/repositories/1/releases?per_page=100&page=2";
+
+/** GitHub's list in two pages, each as `[tag, prerelease]`; the first names
+ *  the second in its `Link` header. */
+function paged(first: [string, boolean][], second: [string, boolean][]) {
+  const on = io(new Error("unused"));
+  const pages: Record<string, Response> = {
+    [RELEASES]: releases(...first),
+    [PAGE_2]: releases(...second),
+  };
+  pages[RELEASES].headers.set(
+    "link",
+    `<${PAGE_2}>; rel="next", <${PAGE_2}>; rel="last"`,
+  );
+  on.fetch = async (url: string) => {
+    on.seen.asked.push(url);
+    return pages[url];
+  };
+  return on;
+}
+
 /** The one repository's releases: installation releases and model releases. */
 const MIXED = releases(
   ["classifier-model-2026-11-20", false],
@@ -51,6 +73,30 @@ describe("a check", () => {
     await check(on);
     expect(on.seen.asked).toEqual([RELEASES]);
     expect(RELEASES).toBe("https://api.github.com/repos/rails49/rails49/releases?per_page=100");
+  });
+
+  it("follows the list to its next page when the first holds no installation release", async () => {
+    const on = paged(
+      Array.from({ length: 100 }, (_, n) => [`detector-model-2026-11-${n}`, false] as [string, boolean]),
+      [["2026.11.3", false], ["2026.11.2", false]],
+    );
+    await check(on);
+    expect(on.seen.asked).toEqual([RELEASES, PAGE_2]);
+    expect(on.seen.written).toMatchObject({ latest: "2026.11.3", prerelease: false });
+  });
+
+  it("asks for no next page when the first holds an installation release", async () => {
+    const on = paged([["2026.11.3", false]], [["2026.11.9", false]]);
+    await check(on);
+    expect(on.seen.asked).toEqual([RELEASES]);
+    expect(on.seen.written).toMatchObject({ latest: "2026.11.3" });
+  });
+
+  it("succeeds with no release when the list ends without one", async () => {
+    const on = paged([["detector-model-2026-11-12", false]], [["2026.11.3", true]]);
+    await check(on);
+    expect(on.seen.asked).toEqual([RELEASES, PAGE_2]);
+    expect(on.seen.written).toMatchObject({ succeeded: "2026-11-12T10:00:00.000Z", latest: null });
   });
 
   it("keeps the latest release and when it succeeded", async () => {
