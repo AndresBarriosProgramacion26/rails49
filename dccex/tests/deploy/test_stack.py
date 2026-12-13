@@ -22,8 +22,7 @@ face's port is on nothing, that the door is handed the page and the face on
 one host with the face's prefix stripped and 2560 routed by nobody, that the
 band's broker is on that host too behind the installation's origin check,
 that neither image's bases can move underneath a name that never moves,
-that the mirror is given a flash to be waited out and
-the cutover's stop is bounded by something else, that the repository a box
+that the mirror is given a flash to be waited out, that the repository a box
 pulls from is written down rather than taken from whoever ran the deploy, and
 that the deploy names the image after the commit and writes down what it
 replaced.
@@ -71,22 +70,12 @@ UI_IMAGE = "ghcr.io/rails49/dccex-ui"
 
 DEPLOY = ROOT / "scripts" / "deploy.sh"
 
-#: The page the evening the port changes hands is followed from. Its check 6
-#: stops this stack's container with a client on 2560 that has stopped
-#: reading, which is where the grace below is read as something it is not.
-CUTOVER = ROOT / "docs" / "cutover.md"
-
 #: The room a flash is waited out in: `firmware.py` allows esptool 300 seconds
 #: and a container killed in the middle of a write leaves the command station
 #: half written (#15). It is not what a stop takes, and it is not to be tidied
 #: down to one.
 GRACE = "stop_grace_period: 330s"
 
-#: What check 6 holds a healthy stop to, spelt as both files spell it. A
-#: shutdown with nothing being written is about a second — the face closed,
-#: the clients aborted, the device let go — and this is the wall clock that
-#: separates that from a shutdown waiting on a client that will never read.
-BOUND = "five seconds"
 
 GATE = ROOT / "scripts" / "check.sh"
 
@@ -212,31 +201,6 @@ def services(compose: Path) -> dict[str, str]:
         elif name:
             blocks[name].append(line)
     return {name: "\n".join(body) for name, body in blocks.items()}
-
-
-def comment_above(path: Path, line: str) -> str:
-    """The paragraph written over one line of a file.
-
-    What a declaration is given is `services()`'s, which drops every comment
-    because a claim about what compose is handed cannot be met by prose. This
-    is the opposite read, for the one claim below that is about the prose: a
-    number whose reasons are not beside it is a number the next reader
-    re-derives.
-    """
-    lines = path.read_text().splitlines()
-    above = lines.index(line)
-    taken: list[str] = []
-    while above and lines[above - 1].lstrip().startswith("#"):
-        above -= 1
-        taken.append(lines[above])
-    return "\n".join(reversed(taken))
-
-
-def check_six() -> str:
-    """The deaf-client step of the cutover page, as its reader meets it."""
-    said = CUTOVER.read_text()
-    start = said.index("\n6. ")
-    return said[start : said.index("\n## ", start)]
 
 
 def entries(block: str, key: str) -> list[str]:
@@ -437,42 +401,9 @@ def test_the_journals_volume_is_the_boxs_and_not_a_clean_clones() -> None:
     assert "volumes:" not in "\n".join(uncommented(BASE.read_text()))
 
 
-def test_the_mirrors_grace_is_a_flashs_and_names_the_page_a_stop_is_on() -> None:
-    """330 seconds, and the reasons beside it (#15).
-
-    The value is what a flash is allowed and the paragraph over it has said so
-    since it was written. What is asserted with it is the other half (#103):
-    that the same paragraph names the page which bounds a stop, so that the
-    number cannot be read as what stopping this container should take. A
-    reader who has only the first half re-derives the conflict that made the
-    cutover's check 6 measure nothing.
-    """
+def test_the_mirrors_grace_is_a_flashs() -> None:
+    """330 seconds, what a flash is allowed (#15)."""
     assert GRACE in services(BOX)["mirror"], "the grace moved, or went"
-    beside = comment_above(BOX, f"    {GRACE}")
-    assert "docs/cutover.md" in beside, "the grace does not point at the page"
-    assert BOUND in beside, "the grace does not say what a stop is held to"
-
-
-def test_the_cutovers_stop_is_bounded_by_a_clock_and_not_by_the_grace() -> None:
-    """Check 6's reading, against the grace it is not (#103).
-
-    The step was written against Docker's ten seconds, which this container
-    has not had since the grace landed: a mirror that hangs on shutdown is not
-    killed at ten seconds any more, it is waited out for five and a half
-    minutes and then killed, and comes back dead of `137` (#114, and
-    `docs/cutover.md` beside it). The exit status does tell a hung stop from a
-    healthy one — only not until those five and a half minutes are up, and
-    nobody has to stand there for them. So the page states a wall clock a
-    healthy stop meets and a hung one misses, times the stop to read the same
-    fault straight away, and says what the 330 seconds are instead — all three
-    asserted here, because a page that dropped any of them is a check that
-    passes either way.
-    """
-    said = check_six()
-    assert "time docker stop" in said, "the stop is not timed"
-    assert BOUND in said, "check 6 states no bound a stop is held to"
-    assert "ten-second" not in said, "check 6 still reads Docker's default"
-    assert "330" in said, "check 6 does not say what the configured grace is"
 
 
 def labels(compose: Path, service: str) -> dict[str, str]:

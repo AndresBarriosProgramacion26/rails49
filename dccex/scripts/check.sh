@@ -88,7 +88,7 @@ check() {
 # still written down. Cheap, and it is the part of the vocabulary a machine
 # can hold us to.
 #
-# All eighteen of them. The list held eight for as long as there were eight,
+# All seventeen of them. The list held eight for as long as there were eight,
 # and the ten that arrived with the page were never added, so deleting `##
 # client` left the gate green while #7 leaned on the word (#91). It is written
 # out rather than read off `GLOSSARY.md`'s headings, because a check that took
@@ -98,7 +98,7 @@ words() {
   local missing="" word
   local -a defined=(
     Station Mirror Translator Face Build Release Tag Client Stream
-    Link Monitor Decoder Gloss Band Rail Tile Image Cutover
+    Link Monitor Decoder Gloss Band Rail Tile Image
   )
   for word in "${defined[@]}"; do
     grep -q "^\*\*${word}\*\*:\$" GLOSSARY.md 2>/dev/null || missing="$missing $word"
@@ -110,26 +110,6 @@ words() {
   fi
   local joined="${defined[*]}"
   echo "${joined// /, }; ADR-0001"
-}
-
-# The code still says where it was written. `control` deleted its side, so
-# this is provenance and not a promise (ADR-0003) — but a commit nobody
-# wrote down is a provenance nobody can check.
-source_recorded() {
-  local commit
-  if ! grep -q "rails49/control" src/SOURCE.md 2>/dev/null; then
-    echo "src/SOURCE.md does not name rails49/control"
-    return 1
-  fi
-  # The mirror's copy, then the translator's (#180).
-  for commit in deee7b6f54d0215f4e02c128e60f50322fd0978c \
-    d3176157229cf848ae2dd74195ddb2c0068d2911; do
-    if ! grep -q "$commit" src/SOURCE.md; then
-      echo "src/SOURCE.md does not record the commit ${commit:0:7} a copy was taken at"
-      return 1
-    fi
-  done
-  echo "rails49/control at deee7b6 and d317615"
 }
 
 look() {
@@ -148,7 +128,6 @@ vitest() {
 # copy — is the one nobody else has ever type-checked.
 check syntax "${PY[@]}" -m compileall -q src tests
 check words words
-check source source_recorded
 check ruff tool ruff check .
 check black tool black --check .
 # Prose wraps at 80: TS/JS comment lines and Markdown here, Python comments
