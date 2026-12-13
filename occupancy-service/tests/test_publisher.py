@@ -177,22 +177,32 @@ def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(broker: Br
             assert [message for message in late.messages if message.retain] == []
 
 
-def test_every_sensor_goes_out_at_least_once_a_second_with_nothing_changing(
-    broker: Broker,
+def test_every_sensor_goes_out_every_repeat_with_nothing_changing(
+    broker: Broker, tmp_path: Path
 ) -> None:
+    """On a topic per sensor and on one topic for all. The shipped profiles' repeats are
+    ``test_profile``'s."""
+    repeat = 0.1
+    own = profile_file(tmp_path, repeat=repeat)
+    addr = '{ addr = "{sensor}" }'
+    listed = profile_file(tmp_path, "listed", "list", repeat, addr, addr, addr)
     source = FakeResults({"a": CLEAR, "b": OCCUPIED})
-    settings = settings_for(broker, "occupancy", "control")
-    with subscribed(broker) as subscriber, publishing(source, settings):
-        time.sleep(3.2)
-    for messages in (
-        subscriber.on(OWN + "a"),
-        subscriber.on(OWN + "b"),
-        [m for m in subscriber.on(CONTROL) if payload(m)["addr"] == "a"],
-        [m for m in subscriber.on(CONTROL) if payload(m)["addr"] == "b"],
-    ):
-        assert len(messages) >= 3
+    with subscribed(broker) as subscriber, publishing(source, settings_for(broker, own, listed)):
+
+        def each() -> list[list[Received]]:
+            listed = subscriber.on("list")
+            return [
+                subscriber.on("own/a"),
+                subscriber.on("own/b"),
+                [m for m in listed if payload(m)["addr"] == "a"],
+                [m for m in listed if payload(m)["addr"] == "b"],
+            ]
+
+        wait_for(lambda: all(len(messages) >= 3 for messages in each()))
+    for messages in each():
         # Some room for a busy machine: the exact interval is what the profile says.
-        assert max(b.at - a.at for a, b in zip(messages, messages[1:], strict=False)) < 1.25
+        intervals = [b.at - a.at for a, b in zip(messages, messages[1:], strict=False)]
+        assert max(intervals) < repeat + 0.25
 
 
 def test_a_change_goes_out_at_once_and_only_for_that_sensor(broker: Broker, tmp_path: Path) -> None:
@@ -225,7 +235,7 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
 ) -> None:
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     source = FakeSource()
-    loop = L1Loop(L1Settings(archive), source, FakeScorer({"s1": 0.9}))
+    loop = L1Loop(L1Settings(archive, stalled_after=0.2), source, FakeScorer({"s1": 0.9}))
     path = profile_file(tmp_path, topic="own/{sensor}", repeat=0.1)
     with (
         running(loop),
@@ -277,7 +287,7 @@ def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
 ) -> None:
     path = profile_file(tmp_path, repeat=0.2)
     source = FakeResults({"a": CLEAR, "b": CLEAR})
-    settings = settings_for(broker, path)
+    settings = settings_for(broker, path, retry_every=0.1)
     with publishing(source, settings):
         with subscribed(broker) as before:
             wait_for(lambda: before.on("own/a") and before.on("own/b"))
@@ -293,7 +303,7 @@ def test_a_restarted_broker_gets_every_sensor_with_no_restart_here(
 def test_it_connects_to_a_broker_that_starts_later(broker: Broker) -> None:
     broker.stop()
     source = FakeResults({"a": CLEAR})
-    with publishing(source, settings_for(broker)):
+    with publishing(source, settings_for(broker, retry_every=0.1)):
         time.sleep(0.2)
         broker.start()
         with subscribed(broker) as subscriber:
@@ -302,7 +312,7 @@ def test_it_connects_to_a_broker_that_starts_later(broker: Broker) -> None:
 
 def test_a_stop_with_no_broker_returns(broker: Broker) -> None:
     broker.stop()
-    publisher = Publisher(settings_for(broker), FakeResults({"a": CLEAR}))
+    publisher = Publisher(settings_for(broker, retry_every=0.1), FakeResults({"a": CLEAR}))
     publisher.start()
     time.sleep(0.1)
     started = time.monotonic()
@@ -399,7 +409,7 @@ def test_the_real_service_reports_what_it_sent_in_latest(broker: Broker, tmp_pat
         subscribed(broker) as subscriber,
         publishing(loop, settings_for(broker)) as publisher,
     ):
-        server = LiveServer(ServerSettings(port=0), loop, publisher.last_messages)
+        server = LiveServer(ServerSettings(port=0, after_wait=0.1), loop, publisher.last_messages)
         server.start()
         try:
             source.show()
@@ -426,7 +436,7 @@ def test_a_clear_is_published_on_the_first_clear_result(broker: Broker, tmp_path
 def test_a_reconnect_reports_the_newest_reading(broker: Broker, tmp_path: Path) -> None:
     path = profile_file(tmp_path, repeat=0.2)
     source = FakeResults({"a": OCCUPIED})
-    with publishing(source, settings_for(broker, path)):
+    with publishing(source, settings_for(broker, path, retry_every=0.1)):
         with subscribed(broker) as before:
             wait_for(lambda: before.on("own/a"))
         source.show({"a": CLEAR})
@@ -497,7 +507,7 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_pa
     source = FakeSource()
     source.show()
     detector = FakeDetector([detection(160, 120)])
-    settings = L1Settings(archive, detect_every=0.3, combine_l0=True)
+    settings = L1Settings(archive, detect_every=0.1, combine_l0=True)
     loop = L1Loop(settings, source, FakeScorer({"a": 0.1}), detector=detector)
     with (
         subscribed(broker) as subscriber,
@@ -511,7 +521,9 @@ def test_one_l0_message_per_detector_run_on_the_real_loop(broker: Broker, tmp_pa
             return detector.runs
 
         wait_for(lambda: runs() >= 4)
-        time.sleep(0.2)
+        assert source.frame is not None
+        newest = source.frame.arrived_at.isoformat()  # The last frame it runs on.
+        subscriber.wait_for(lambda m: m.topic == OWN_L0 and payload(m)["captured_at"] == newest)
         sent = len(subscriber.on(OWN_L0))
         ran = detector.runs
     assert ran - 1 <= sent <= ran  # A run before the broker connected sends nothing.
@@ -533,10 +545,14 @@ def test_the_paho_connection_is_fresh_once_and_ends_with_a_disconnect(broker: Br
     assert disconnected_clients(broker) == ["occupancy-service-clean"]
 
 
-def test_a_paho_connection_that_never_connected_ends_after_disconnect() -> None:
-    nothing_listens = PublisherSettings(host="127.0.0.1", port=free_port())
-    connection = paho_connect(nothing_listens)("occupancy-service-alone", "alone")
-    time.sleep(0.2)  # Past its first connect attempt, in its wait to retry.
+def test_a_paho_connection_that_never_connected_ends_after_disconnect(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nothing_listens = PublisherSettings(host="127.0.0.1", port=free_port(), retry_every=0.3)
+    with caplog.at_level(logging.WARNING, "occupancy_service.publisher"):
+        connection = paho_connect(nothing_listens)("occupancy-service-alone", "alone")
+        # Past its first connect attempt, in its wait to retry.
+        wait_for(lambda: "cannot reach" in caplog.text)
     assert not connection.is_connected() and not connection.has_ended()
     connection.disconnect()
     wait_for(connection.has_ended)
