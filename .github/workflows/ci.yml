@@ -1,9 +1,11 @@
 # The gate on every pull request. `select` runs the root checks and picks the
 # folders to gate with `scripts/gate.py`, as the root gate does. One job per
 # folder with a gate runs that folder's gate after the setup its CI had before
-# the move. `occupancy-service-images` builds occupancy-service's images beside
-# them. The last job, `gate`, always runs, fails if any job before it failed,
-# and is the one required check. Each job stops after 8 min.
+# the move. control's Python tests run in two halves: `control` runs the gate
+# with the first, `control-part-2` the second. `occupancy-service-images`
+# builds occupancy-service's images beside them. The last job, `gate`, always
+# runs, fails if any job before it failed, and is the one required check. Each
+# job stops after 8 min.
 name: ci
 
 on:
@@ -66,6 +68,7 @@ jobs:
     timeout-minutes: 8
     env:
       CI: "true"
+      PYTEST_PART: 1/2
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -112,6 +115,51 @@ jobs:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
       - run: uv run scripts/gate.py --folder control
+
+  control-part-2:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.folders), 'control')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CI: "true"
+      PYTEST_PART: 2/2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync
+        working-directory: control
+      # The broker, as in `control`.
+      - name: cache key, from the runner image
+        id: image
+        run: echo "key=mosquitto-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: mosquitto packages, restored
+        id: debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/mosquitto-debs/*.deb
+          key: ${{ steps.image.outputs.key }}
+      - name: mosquitto
+        id: mosquitto
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          HIT: ${{ steps.debs.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            mkdir -p ~/mosquitto-debs/partial
+            sudo apt-get update
+            sudo apt-get install -y --download-only -o Dir::Cache::archives="$HOME/mosquitto-debs" mosquitto
+          fi
+          sudo dpkg -i ~/mosquitto-debs/*.deb
+      - name: mosquitto packages, saved
+        if: steps.debs.outputs.cache-hit != 'true' && steps.mosquitto.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/mosquitto-debs/*.deb
+          key: ${{ steps.image.outputs.key }}
+      - run: scripts/check.sh --pytest
+        working-directory: control
 
   # The gate, then the checks dccex's gate does not collect: those that need
   # a Docker daemon (#54, #56), a node (#101, #126) and a broker (#180). `CI`
@@ -437,6 +485,7 @@ jobs:
       - select
       - classifier
       - control
+      - control-part-2
       - dccex
       - detector
       - installation

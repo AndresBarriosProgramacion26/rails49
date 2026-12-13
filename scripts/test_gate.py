@@ -324,6 +324,15 @@ def test_every_ci_job_has_a_timeout() -> None:
         assert re.search(r"^    timeout-minutes: \d+$", body, re.MULTILINE), name
 
 
+def test_the_gate_job_needs_every_other_job() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
+    names = jobs[1::2]
+    gate = jobs[2::2][names.index("gate")]
+    needs = re.findall(r"^      - ([a-z0-9-]+)$", gate.split("    needs:\n")[1], re.MULTILINE)
+    assert sorted(needs) == sorted(set(names) - {"gate"})
+
+
 def test_ci_runs_the_root_checks_through_the_gate() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "uv run scripts/gate.py --root" in workflow
