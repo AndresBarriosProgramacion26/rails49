@@ -13,3 +13,4 @@ Each folder below holds the history of a former repository, imported by
 | occupancy-service | rails49/occupancy-service | 754a60f823fbe20be37b2a0436e3438dc9abbf8c |
 | detector | rails49/detector | e2fde701a28f38d54215dce35d2504897e21381a |
 | classifier | rails49/classifier | 52a54c01d5030a71aad47fd8e21654d604013d47 |
+| rails49.org | rails49/rails49.org | 688afb6b2fb151a0bb1234bdb35f8be83cf1b2bf |
