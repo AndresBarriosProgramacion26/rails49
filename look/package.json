@@ -26,7 +26,7 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/build-css.ts && vite build",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/build-css.ts && vite build && chmod +x dist/look-check.js",
     "dev": "vite"
   },
   "peerDependencies": {
