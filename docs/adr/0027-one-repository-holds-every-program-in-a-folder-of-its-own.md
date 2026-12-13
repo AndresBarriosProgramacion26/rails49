@@ -1,5 +1,7 @@
 # One repository holds every program, in a folder of its own
 
+*Rule 6 superseded by [#1785](https://github.com/rails49/rails49/issues/1785): a folder named only in another's `image_from` selects no gate of that folder.*
+
 Resolves [#1697](https://github.com/rails49/rails49/issues/1697). Supersedes
 [ADR-0008](0008-the-dcc-ex-ui-and-its-python-share-a-repository-of-their-own.md),
 [ADR-0009](0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)
@@ -99,10 +101,6 @@ What ran:
    folder that takes it.** One required check, `gate`, always reports, and
    fails if a folder's gate failed. The root gate command picks folders the
    same way.
-   *Superseded by [#1785](https://github.com/rails49/rails49/issues/1785): the
-   allowed list names in `image_from` the folders an image is built from that
-   its folder does not import. A change in one runs no gate of the image's
-   folder; CI's image job builds the image.*
 7. **dccex is the command station's project:** its UI and the two processes
    that talk to the station, in one folder, MIT. **The installation is what a
    box installs before any railroad:** the door, the page, the box's
