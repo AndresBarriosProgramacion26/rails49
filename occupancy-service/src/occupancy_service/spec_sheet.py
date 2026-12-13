@@ -2,6 +2,7 @@
 whose screen faces the camera."""
 
 import argparse
+import dataclasses
 import json
 import math
 import random
@@ -19,6 +20,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
+
+from occupancy_service.flip import Area
 
 _FLIPS = 11  # The first is answered with one level only, and dropped.
 _INTERVAL_S = (0.5, 1.5)
@@ -80,16 +83,18 @@ def write_sheet(
     wait: Callable[[float], None] = time.sleep,
     flips: int = _FLIPS,
     window: int = _WINDOW_S,
+    area: Area | None = None,
 ) -> Path:
     """Flip ``screen`` up to ``flips`` times to measure the camera's delay, close it, and finish
     the sheet from the answers as ``finish_sheet`` does, reading for ``window`` seconds. Each
+    flip asks the service to read ``area`` of the frame, or with None the middle quarter. Each
     answer is appended to a samples file in ``out`` as it arrives. The person ends the flipping
     early through ``screen``, or with Ctrl-C. Returns the sheet's path."""
     out.mkdir(parents=True, exist_ok=True)
     samples = out / f"flips-{datetime.now():%Y%m%d-%H%M%S}.txt"
     print(f"spec-sheet: each flip's answer goes to {samples}", file=sys.stderr)
     try:
-        answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples)
+        answers = _flips(base_url.rstrip("/"), screen, wait, flips, samples, area)
     finally:
         screen.close()
     return finish_sheet(base_url, screen_name, firmware, out, answers, wait, window)
@@ -151,10 +156,17 @@ def finish_sheet(
 
 
 def _flips(
-    base: str, screen: Screen, wait: Callable[[float], None], flips: int, path: Path
+    base: str,
+    screen: Screen,
+    wait: Callable[[float], None],
+    flips: int,
+    path: Path,
+    area: Area | None,
 ) -> list[float | None]:
-    """The service's answer to each of up to ``flips`` flips, each written to ``path`` as a line
-    of JSON as it arrives. Ends early when the person asks ``screen`` to stop, or on Ctrl-C."""
+    """The service's answer to each of up to ``flips`` flips of ``area``, each written to ``path``
+    as a line of JSON as it arrives. Ends early when the person asks ``screen`` to stop, or on
+    Ctrl-C."""
+    body = b"" if area is None else json.dumps({"area": dataclasses.asdict(area)}).encode()
     answers: list[float | None] = []
     with path.open("w") as file:
         try:
@@ -164,7 +176,7 @@ def _flips(
                 started = time.monotonic()
                 if not screen.show(flip % 2 == 0):
                     break
-                answers.append(json.loads(_send("POST", f"{base}/flip", b""))["delay_ms"])
+                answers.append(json.loads(_send("POST", f"{base}/flip", body))["delay_ms"])
                 file.write(f"{json.dumps(answers[-1])}\n")
                 file.flush()
                 wait(max(0.0, random.uniform(*_INTERVAL_S) - (time.monotonic() - started)))
@@ -416,6 +428,15 @@ def _ms(ms: float) -> str:
     return f"{ms:.1f} ms"
 
 
+def _area(text: str) -> Area:
+    """The area in ``--area``'s ``x,y,width,height``."""
+    try:
+        x, y, width, height = (int(part) for part in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError("give x,y,width,height in whole frame pixels") from None
+    return Area(x, y, width, height)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="spec-sheet",
@@ -437,6 +458,12 @@ def main(argv: list[str] | None = None) -> None:
         type=int,
         default=_FLIPS,
         help=f"how many times the screen flips, {_FLIPS} by default; the first gives no delay",
+    )
+    parser.add_argument(
+        "--area",
+        type=_area,
+        help="x,y,width,height: the area of the frame, in frame pixels, that the screen covers;"
+        " the middle quarter of the frame by default",
     )
     parser.add_argument(
         "--samples",
@@ -471,6 +498,7 @@ def main(argv: list[str] | None = None) -> None:
                 TkScreen(),
                 flips=args.flips,
                 window=args.window,
+                area=args.area,
             )
         else:
             answers = _read_samples(args.samples)

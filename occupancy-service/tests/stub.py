@@ -122,6 +122,7 @@ class Stub:
     no_railroad_409: bool = False
     creates: list[bytes] = field(default_factory=list)
     flip_answers: list[float | None] = field(default_factory=list)
+    flip_bodies: list[bytes] = field(default_factory=list)
     camera_delays: list[Any] = field(default_factory=list)
     camera_delay_status: int = 204
     setup: dict[str, Any] = field(default_factory=dict)
@@ -188,8 +189,10 @@ def serving(stub: Stub) -> Iterator[str]:
                 self.send_error(404)
 
         def do_POST(self) -> None:
-            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             stub.requests.append(self.path)
+            if self.path == "/base/flip":
+                stub.flip_bodies.append(body)
             if self.path == "/base/flip" and stub.flip_answers:
                 delay = stub.flip_answers.pop(0)
                 self.reply(json.dumps({"delay_ms": delay}).encode(), "application/json")

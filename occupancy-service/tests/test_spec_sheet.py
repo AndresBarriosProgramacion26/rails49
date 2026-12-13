@@ -1,5 +1,6 @@
 """spec-sheet against a stub service, with the window replaced."""
 
+import json
 import re
 import sys
 import threading
@@ -15,6 +16,7 @@ from stub import Stub, answer, serving
 
 from occupancy_service import spec_sheet
 from occupancy_service.capture import Mode
+from occupancy_service.flip import Area
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.server import LiveServer, ServerSettings
 from occupancy_service.setup import Processor
@@ -464,12 +466,13 @@ def test_a_samples_file_finishes_the_sheet_with_no_flipping(tmp_path: Path) -> N
 def test_the_command_line_takes_flips_samples_and_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[str, Any, int]] = []
+    calls: list[tuple[Any, ...]] = []
     monkeypatch.setattr(spec_sheet, "TkScreen", FakeScreen)
     monkeypatch.setattr(
         spec_sheet,
         "write_sheet",
-        lambda *_, flips, window: calls.append(("flips", flips, window)) or tmp_path / "sheet.md",
+        lambda *_, flips, window, area: calls.append(("flips", flips, window, area))
+        or tmp_path / "sheet.md",
     )
     monkeypatch.setattr(
         spec_sheet,
@@ -483,13 +486,54 @@ def test_the_command_line_takes_flips_samples_and_window(
     spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--flips", "5"])
     spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--samples", str(samples)])
     spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--window", "5"])
+    spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--area", "8,16,64,48"])
 
     assert calls == [
-        ("flips", 11, 60),
-        ("flips", 5, 60),
+        ("flips", 11, 60, None),
+        ("flips", 5, 60, None),
         ("answers", [500.0, 80.0, None], 60),
-        ("flips", 11, 5),
+        ("flips", 11, 5, None),
+        ("flips", 11, 60, Area(x=8, y=16, width=64, height=48)),
     ]
+
+
+@pytest.mark.parametrize("area", ["8,16,64", "8,16,64,48,1", "8,16,64,4.5", "a,b,c,d"])
+def test_an_area_that_is_not_four_whole_numbers_is_a_usage_error(
+    area: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        spec_sheet.main(["http://box/live", "--screen", "Studio Display", "--area", area])
+
+    assert "argument --area: give x,y,width,height in whole frame pixels" in capsys.readouterr().err
+
+
+def test_with_an_area_every_flip_sends_it(tmp_path: Path) -> None:
+    served = stub()
+    with serving(served) as base:
+        write_sheet(
+            base,
+            "Studio Display",
+            None,
+            tmp_path,
+            FakeScreen(),
+            wait=lambda _: None,
+            flips=4,
+            window=1,
+            area=Area(x=8, y=16, width=64, height=48),
+        )
+
+    sent = {"area": {"x": 8, "y": 16, "width": 64, "height": 48}}
+    assert [json.loads(body) for body in served.flip_bodies] == [sent] * 4
+
+
+def test_with_no_area_a_flip_sends_no_body(tmp_path: Path) -> None:
+    served = stub()
+    with serving(served) as base:
+        write_sheet(
+            base, "Studio Display", None, tmp_path, FakeScreen(), lambda _: None, flips=4, window=1
+        )
+
+    assert served.flip_bodies == [b""] * 4
 
 
 def test_with_flips_and_the_default_window_the_sheet_is_laid_out_as_before(
