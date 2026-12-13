@@ -1,0 +1,37 @@
+# Which folder may import which.
+#
+# One table per folder, so this file also lists every folder. `takes` names
+# the folders it may import. `modules.<folder>` narrows one of those to the
+# modules named. A change in a folder runs its gate and the gates of the
+# folders that take it (scripts/gate.py). A change to this file runs every
+# gate.
+
+[classifier]
+
+[control]
+takes = ["look", "testing"]
+
+[dccex]
+takes = ["control", "look", "testing"]
+modules.control = ["tc49.lib.bus", "tc49.lib.clock", "tc49.lib.inventory", "tc49.lib.mqtt"]
+
+[detector]
+
+[installation]
+takes = ["look"]
+
+[jmri]
+
+[look]
+
+[occupancy]
+takes = ["look"]
+
+# occupancy: the page image is built from it.
+[occupancy-service]
+takes = ["classifier", "detector", "occupancy", "testing"]
+
+["rails49.org"]
+takes = ["look"]
+
+[testing]

@@ -1,0 +1,100 @@
+"""Tests of scripts/gate.py.
+
+Run from the repository root:
+    uv run --no-project --with pytest pytest -p no:cacheprovider scripts
+"""
+
+from pathlib import Path
+
+import pytest
+
+from gate import ALLOWED, folders, gate_command, run_gates, select
+
+ROOT = Path(__file__).resolve().parent.parent
+EVERY_FOLDER = [
+    "classifier",
+    "control",
+    "dccex",
+    "detector",
+    "installation",
+    "jmri",
+    "look",
+    "occupancy",
+    "occupancy-service",
+    "rails49.org",
+    "testing",
+]
+
+
+@pytest.mark.parametrize(
+    ("paths", "selected"),
+    [
+        (
+            ["look/src/look-panel.ts"],
+            ["control", "dccex", "installation", "look", "occupancy", "rails49.org"],
+        ),
+        (["dccex/src/dccex/translator.py"], ["dccex"]),
+        (
+            ["testing/src/rails49_testing/broker.py"],
+            ["control", "dccex", "occupancy-service", "testing"],
+        ),
+        (["README.md"], []),
+        ([ALLOWED], EVERY_FOLDER),
+        (["control/src/tc49/lib/bus.py"], ["control", "dccex"]),
+        (["detector/bin/test.sh", "classifier/README.md"], ["classifier", "detector", "occupancy-service"]),
+        ([], []),
+    ],
+)
+def test_a_change_selects_its_folders_and_their_dependents(
+    paths: list[str], selected: list[str]
+) -> None:
+    assert select(paths, ROOT) == selected
+
+
+def test_the_allowed_list_names_every_folder() -> None:
+    assert folders(ROOT) == EVERY_FOLDER
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_a_folder_gate_is_its_claude_md_gate_line(tmp_path: Path) -> None:
+    write(tmp_path / "CLAUDE.md", "# x\n\nThe gate:\n\ngate: pnpm install && bin/test.sh\n")
+    assert gate_command(tmp_path) == "pnpm install && bin/test.sh"
+
+
+def test_a_folder_with_no_gate_line_runs_its_check_script(tmp_path: Path) -> None:
+    write(tmp_path / "CLAUDE.md", "# x\n")
+    write(tmp_path / "scripts" / "check.sh", "#!/bin/sh\n")
+    (tmp_path / "scripts" / "check.sh").chmod(0o755)
+    assert gate_command(tmp_path) == "./scripts/check.sh"
+
+
+def test_a_folder_with_neither_has_no_gate(tmp_path: Path) -> None:
+    write(tmp_path / "CLAUDE.md", "# x\n")
+    assert gate_command(tmp_path) is None
+
+
+def test_the_gates_run_from_their_folders_and_a_failure_is_reported(tmp_path: Path) -> None:
+    write(tmp_path / "good" / "CLAUDE.md", "gate: pwd > ran\n")
+    write(tmp_path / "bad" / "CLAUDE.md", "gate: pwd > ran && exit 3\n")
+    write(tmp_path / "none" / "CLAUDE.md", "# no gate\n")
+
+    failed = run_gates(["bad", "good", "none"], tmp_path)
+
+    assert failed == ["bad"]
+    assert (tmp_path / "good" / "ran").read_text().strip() == str((tmp_path / "good").resolve())
+    assert (tmp_path / "bad" / "ran").exists()
+    assert not (tmp_path / "none" / "ran").exists()
+
+
+def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "python3 scripts/gate.py --select" in workflow
+    for folder in folders(ROOT):
+        if gate_command(ROOT / folder) is None:
+            continue
+        assert f"contains(fromJSON(needs.select.outputs.folders), '{folder}')" in workflow
+        assert f"python3 scripts/gate.py --folder {folder}" in workflow
