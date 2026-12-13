@@ -130,8 +130,7 @@ def install(
 
 @cache
 def _script() -> Path:
-    """The fake's script, written once for each process. Each fake is a link to it: macOS checks
-    a new executable the first time it runs, which takes about 0.3 s."""
+    """The fake's script, written once for each process. Each fake is a link to it."""
     directory = Path(tempfile.mkdtemp(prefix="fake-ffmpeg-"))
     atexit.register(shutil.rmtree, directory, ignore_errors=True)
     script = directory / "ffmpeg"
