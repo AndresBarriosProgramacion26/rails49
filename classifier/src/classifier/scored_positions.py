@@ -16,6 +16,15 @@ from .data import Index
 FORMAT = "scored-positions-2"
 
 
+def _rounded(score: float, threshold: float) -> float:
+    """``score`` to 4 decimals, or to as many more as keep it on its side of
+    ``threshold``."""
+    decimals = 4
+    while (round(score, decimals) >= threshold) != (score >= threshold):
+        decimals += 1
+    return round(score, decimals)
+
+
 def write(
     out: Path,
     scored: Sequence[tuple[Index, npt.NDArray[np.float64]]],
@@ -51,7 +60,7 @@ def write(
                     "x": x[on].astype(int).tolist(),
                     "y": y[on].astype(int).tolist(),
                     "occupied": occupied[on].astype(int).tolist(),
-                    "score": np.round(score[on], 4).tolist(),
+                    "score": [_rounded(s, threshold) for s in score[on].tolist()],
                     "end_g": [None if np.isnan(g) else round(float(g), 1) for g in end_g[on]],
                     "car_class": [c or None for c in car_class[on].tolist()],
                 }

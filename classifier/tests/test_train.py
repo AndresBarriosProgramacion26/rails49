@@ -372,7 +372,7 @@ def test_the_scored_positions_file_holds_each_position_once_with_its_model_s_sco
     write_cache(cache)
     commit = "3425d0e" + "0" * 33
     (cache / "r49-commit").write_text(f"{commit}\n")
-    scored: dict[tuple[str, str, bool], float] = {}
+    scored: dict[tuple[str, str, bool], Any] = {}
     models: list[str] = []
 
     def spy_predict(model: nn.Module, cut: Cutter, index: Index, *args: Any) -> np.ndarray:
@@ -381,7 +381,8 @@ def test_the_scored_positions_file_holds_each_position_once_with_its_model_s_sco
         for archive, image, occupied, s in zip(
             index.archive, index.image, index.occupied, score, strict=True
         ):
-            scored[(str(archive), str(image), bool(occupied))] = round(float(s), 4)
+            # 4 decimals, or more where 4 would cross the threshold.
+            scored[(str(archive), str(image), bool(occupied))] = pytest.approx(float(s), abs=5e-5)
         return score
 
     monkeypatch.setattr(classifier.train, "predict", spy_predict)
