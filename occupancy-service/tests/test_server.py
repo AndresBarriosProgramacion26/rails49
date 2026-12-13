@@ -576,7 +576,12 @@ def test_latest_has_l0_and_the_classifiers_l1_with_combine_l0_off(tmp_path: Path
     detector = FakeDetector([detection(160, 120)])
     with live(folder_archive(tmp_path), {"s1": 0.1}, detector=detector) as service:
         service.source.show()
-        fields = wait_for(lambda: (f := read_latest(service).fields).get("l0") and f)
+        # L0 and the classifier's result come from threads of their own, so wait for both.
+        fields = wait_for(
+            lambda: (f := read_latest(service).fields).get("l0")
+            and f["l1"] != {"s1": {"state": "unknown", "reason": "no frames"}}
+            and f
+        )
         assert check(service.base) == []
 
     assert len(fields["l0"]["detections"]) == 1
