@@ -21,8 +21,8 @@ app, never a field, a topic or a branch in any other app
 
 Apps import `tc49.lib`, `bus` and themselves, never each other;
 `tests/system/test_app_boundaries.py` enforces it. The `bus` folder holds the
-bus, its MQTT binding, the inventory and the clock. dccex
-dials three deploy names
+bus, its MQTT binding, the inventory and the clock. dccex dials three deploy
+names
 ([ADR-0075](docs/adr/0075-another-repository-uses-the-bus-binding-the-inventory-and-three-deploy-names.md));
 changing one files an issue in dccex and jmri. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
