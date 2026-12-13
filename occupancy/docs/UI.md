@@ -1177,9 +1177,8 @@ judged by hand in both OS settings and no browser runner was added for it.
 ## The chrome is `@rails49/look`'s (#161)
 
 The band, the rail, the dialog shell and the Shoelace theme layer come from
-[`@rails49/look`](https://github.com/rails49/look), a git dependency pinned to a tag. A tag there
-opens a bump pull request here
-([rails49/look#10](https://github.com/rails49/look/issues/10)).
+`@rails49/look`, a `file:` dependency on the `look` folder beside this one. pnpm copies look's
+built files into `ui/node_modules` at each install, and the gate installs on every run.
 
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` naming

@@ -36,8 +36,8 @@ importers:
         specifier: ^2.1.2
         version: 2.1.2
       '@rails49/look':
-        specifier: github:rails49/look#v0.18.0
-        version: https://codeload.github.com/rails49/look/tar.gz/21f43c0a9799263d98c4ddf59e28eae6e78a8bf7(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)
+        specifier: file:../../look
+        version: file:../look(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)
       '@rails49/r49':
         specifier: 'catalog:'
         version: 0.6.0
@@ -547,9 +547,8 @@ packages:
   '@open-wc/testing@4.0.0':
     resolution: {integrity: sha512-KI70O0CJEpBWs3jrTju4BFCy7V/d4tFfYWkg8pMzncsDhD7TYNHLw5cy+s1FHXIgVFetnMDhPpwlKIPvtTQW7w==}
 
-  '@rails49/look@https://codeload.github.com/rails49/look/tar.gz/21f43c0a9799263d98c4ddf59e28eae6e78a8bf7':
-    resolution: {tarball: https://codeload.github.com/rails49/look/tar.gz/21f43c0a9799263d98c4ddf59e28eae6e78a8bf7}
-    version: 0.18.0
+  '@rails49/look@file:../look':
+    resolution: {directory: ../look, type: directory}
     hasBin: true
     peerDependencies:
       '@shoelace-style/shoelace': ^2.20.1
@@ -2582,7 +2581,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@rails49/look@https://codeload.github.com/rails49/look/tar.gz/21f43c0a9799263d98c4ddf59e28eae6e78a8bf7(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)':
+  '@rails49/look@file:../look(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)':
     dependencies:
       '@shoelace-style/shoelace': 2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14)
       lit: 3.3.2

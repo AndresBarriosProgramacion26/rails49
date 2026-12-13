@@ -39,8 +39,8 @@ PY_DEPS=(
 uv tool run "${PY_DEPS[@]}" pyright@1.1.414 bin/*.py
 uv run --no-project "${PY_DEPS[@]}" pytest bin/
 
-# A green gate merges a look bump pull request on its own (rails49/look#10), so
-# the gate has to build the UI as well as test it.
+# The gate builds the UI as well as tests it, so a look change that breaks the
+# build fails here.
 echo "📦 Building the UI..."
 pnpm --filter @occupancy/ui build
 

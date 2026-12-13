@@ -79,7 +79,7 @@ pane still states outright: [`../docs/UI.md`](../docs/UI.md) § The panes follow
 
 ## The chrome is `@rails49/look`'s (#161)
 
-What `rr-app` declares on look's elements, and how a look release reaches this repository:
+What `rr-app` declares on look's elements, and how a look change reaches this folder:
 [`../docs/UI.md`](../docs/UI.md) § The chrome is `@rails49/look`'s.
 
 * Every component puts `lookTheme` first in its `static styles`: a `::part()` rule reaches only the
