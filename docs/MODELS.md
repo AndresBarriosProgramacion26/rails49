@@ -1,22 +1,22 @@
 # Models
 
 How a model is published, and how a consumer pins it, downloads it and checks
-it. Renovate moves the pins: [`PINS.md`](PINS.md).
+it. The command that publishes a model moves the pins: [`PINS.md`](PINS.md).
 
 ## Model tag
 
-A model is published as a GitHub Release in the repository that trains it,
-under a model tag apart from the runtime's `vX.Y.Z`. The tag is
-`model-YYYY-MM-DD`, dated on the day it is published. A second one that day
-adds `b`, a third `c`: `model-2026-12-08b`.
+A model is published as a GitHub Release of `rails49/rails49`, under a model
+tag. The tag is `detector-model-YYYY-MM-DD` or `classifier-model-YYYY-MM-DD`,
+dated on the day it is published. A second one that day adds `b`, a third `c`:
+`detector-model-2026-12-08b`.
 
-| Repository | Files |
+| Model | Files |
 | --- | --- |
-| `rails49/detector` | `detector.onnx` (FP32, for the occupancy service), `detector.json`, `predictions.json` |
-| `rails49/classifier` | `classifier.onnx`, `classifier.json`, `scored-positions.json` |
+| detector | `detector.onnx` (FP32, for the occupancy service), `detector.json`, `predictions.json` |
+| classifier | `classifier.onnx`, `classifier.json`, `scored-positions.json` |
 
-Each file keeps its name in every model tag. Renovate finds a pinned file in
-a new model tag by its name. The publisher gives the trained files these names
+Each file keeps its name in every model tag. The publishing command finds a
+pinned file in a new model tag by its name. The publisher gives the trained files these names
 before attaching them. The classifier's `uv run train` writes
 `runs/baseline/<size>.onnx` and the JSON file beside it, the main model, with
 a pair for each fold beside them that a model tag does not hold. The
@@ -28,7 +28,7 @@ A findings file is the run's score of the model on the held-out images, the
 file a person reviews labels with. The detector's is the run's
 `predictions.json`; the classifier's is the run's `scored-positions.json`. Both
 are in the model tag, and neither is pinned. The occupancy service fetches the
-newest model tag's copy of each for label review. Occupancy defines both formats
+newest model tag's copy of each, of its own model, for label review. Occupancy defines both formats
 in [`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files).
 
 The JSON file holds the values a runtime needs beside the model, and a
@@ -72,7 +72,7 @@ Both trainers follow these rules. The words are in
 - A fold model trains on the other two folds for a fixed length and keeps its
   last weights. It predicts its own fold. The main model predicts the held-out
   images.
-- Each run scores the newest model tag of its repository on the held-out list,
+- Each run scores the newest model tag of its model on the held-out list,
   with the code that scores the new model. Figures are given per archive, per
   [pose](../GLOSSARY.md) and in total. Archives that share a reference image
   count as one pose. With no model tag, the run says so.
@@ -84,13 +84,10 @@ Both trainers follow these rules. The words are in
 
 ## Publish a model
 
-From the machine that trained the model, in the training repository's
-checkout, with the files under their model tag names:
-
-```bash
-gh release create model-2026-12-08 --title model-2026-12-08 --notes-file notes.md \
-  detector/models/detector.onnx detector/models/detector.json detector/runs/<name>/predictions.json
-```
+From the machine that trained the model, in a checkout of this repository,
+with the files under their model tag names, one command creates the release
+with the files, opens the pull request that moves the model's pins, and sets
+it to merge when the `gate` check is green.
 
 No workflow publishes a model: CI has no model.
 
@@ -100,7 +97,7 @@ A consumer pins each file it loads with one pin: the file's download URL in
 its model tag, and `#sha256=` with the file's sha256.
 
 ```text
-https://github.com/rails49/<repository>/releases/download/<model tag>/<file>#sha256=<64 hex digits>
+https://github.com/rails49/rails49/releases/download/<model tag>/<file>#sha256=<64 hex digits>
 ```
 
 | Consumer | Where | Pins |
@@ -110,12 +107,16 @@ https://github.com/rails49/<repository>/releases/download/<model tag>/<file>#sha
 In a Dockerfile a pin is an `ARG`:
 
 ```dockerfile
-ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-08/detector.onnx#sha256=0f3c9b1e6d2a4c8e7b5f1a9d3e6c2b8f4a7d1e5c9b3f6a2d8e4c1b7f5a9d3e6c
-ARG DETECTOR_JSON=https://github.com/rails49/detector/releases/download/model-2026-12-08/detector.json#sha256=7a1d4e8b2c6f9a3d5e1b7c4f8a2d6e9b3c5f1a7d4e8b2c6f9a3d5e1b7c4f8a2d
+ARG DETECTOR_ONNX=https://github.com/rails49/rails49/releases/download/detector-model-2026-12-08/detector.onnx#sha256=0f3c9b1e6d2a4c8e7b5f1a9d3e6c2b8f4a7d1e5c9b3f6a2d8e4c1b7f5a9d3e6c
+ARG DETECTOR_JSON=https://github.com/rails49/rails49/releases/download/detector-model-2026-12-08/detector.json#sha256=7a1d4e8b2c6f9a3d5e1b7c4f8a2d6e9b3c5f1a7d4e8b2c6f9a3d5e1b7c4f8a2d
 ```
 
+Pins set before the first `detector-model-` and `classifier-model-` tags name
+`model-YYYY-MM-DD` releases of the archived `rails49/detector` and
+`rails49/classifier` repositories. The next model of each replaces them.
+
 The URL and its sha256 stay on one line. A model's pins in one consumer name
-the same model tag, and Renovate moves them in one bump PR.
+the same model tag, and the publishing command moves them in one pull request.
 
 ## The build
 
@@ -134,7 +135,7 @@ the model tag URL. The model tag URL is the pin with
 A consumer may leave its detector pins empty. What it builds then is in its
 own doc: occupancy-service's
 [README § Models](https://github.com/rails49/occupancy-service#models).
-Renovate moves only a pin that is set; a person sets the first one.
+The publishing command moves only a pin that is set; a person sets the first one.
 
 ## Try an unpublished model on a box
 
