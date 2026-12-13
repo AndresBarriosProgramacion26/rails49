@@ -928,15 +928,22 @@ them. A row's figures and release are replaced only when a rounded figure
 moves by more than 10%; otherwise the row keeps its older release. The mini
 PC's row stays until someone measures it.
 
-**3. Mark it as a full release.** Edit the release on GitHub and clear "Set as
-a pre-release". A box with pre-releases off is never offered a pre-release,
-so this step is what offers it to every other box. In the same edit, put a
-summary in plain words above the commit in the notes: what changed since the
-previous full release, each change linked to its pull request. A box goes
-from one full release to the next, so that is the change it sees.
-`scripts/changes.sh <previous full release> <number>` lists the pull requests
-merged between the two tags. A pre-release that fails the hand check is never
-marked.
+**3. Mark it as a full release.** Put a summary in plain words above the
+commit in the notes: what changed since the previous full release, each
+change linked to its pull request. A box goes from one full release to the
+next, so that is the change it sees. `scripts/changes.sh <previous full
+release> <number>` lists the pull requests merged between the two tags. Then
+mark it full and GitHub's latest in one edit:
+
+```bash
+gh release edit <number> --repo rails49/rails49 --prerelease=false --latest --notes-file notes.md
+```
+
+A box with pre-releases off is never offered a pre-release, so this step is
+what offers it to every other box. GitHub's latest release is what
+`rails49.org/install` downloads `install.sh` from. The repository's model
+releases are made with `--latest=false`, so only this step moves it. A
+pre-release that fails the hand check is never marked.
 
 ## Working on this
 
