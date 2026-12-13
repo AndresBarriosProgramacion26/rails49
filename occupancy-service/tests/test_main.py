@@ -72,14 +72,17 @@ class Service:
 
 
 # ``python -m occupancy_service``, with the paths of ``occupancy_service.models`` that this
-# process has: the test's models.
+# process has: the test's models. It tries the broker again every 0.1 s, and starts the next
+# ``ffmpeg`` 0.1 s after one ends.
 CHILD = """
+from functools import partial
 from pathlib import Path
-from occupancy_service import models
-from occupancy_service.__main__ import main
+from occupancy_service import __main__ as service, models
 models.CLASSIFIER = Path({classifier!r})
 models.DETECTOR = Path({detector!r})
-main()
+service.PublisherSettings = partial(service.PublisherSettings, retry_every=0.1)
+service.CaptureSettings = partial(service.CaptureSettings, retry_wait=0.1)
+service.main()
 """
 
 
