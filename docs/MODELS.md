@@ -118,9 +118,8 @@ ARG DETECTOR_ONNX=https://github.com/rails49/rails49/releases/download/detector-
 ARG DETECTOR_JSON=https://github.com/rails49/rails49/releases/download/detector-model-2026-12-08/detector.json#sha256=7a1d4e8b2c6f9a3d5e1b7c4f8a2d6e9b3c5f1a7d4e8b2c6f9a3d5e1b7c4f8a2d
 ```
 
-Pins set before the first `detector-model-` and `classifier-model-` tags name
-`model-YYYY-MM-DD` releases of the archived `rails49/detector` and
-`rails49/classifier` repositories. The next model of each replaces them.
+The `model-` tags before `2026-12-13` stay in the archived `rails49/detector`
+and `rails49/classifier` repositories. No pin names them.
 
 The URL and its sha256 stay on one line. A model's pins in one consumer name
 the same model tag, and the publishing command moves them in one pull request.
