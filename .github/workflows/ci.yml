@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync
+      - run: uv sync --locked
         working-directory: bus
       # The broker the tests run against, from a cache keyed on the runner image.
       - name: cache key, from the runner image
