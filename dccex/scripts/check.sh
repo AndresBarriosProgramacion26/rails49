@@ -150,7 +150,7 @@ check black tool black --check .
 # and docstrings in the ruff step above (#335).
 check width "${PY[@]}" scripts/prose_width.py
 check pyright tool pyright
-check tests "${PY[@]}" -m pytest -q -m "not docker and not node and not broker"
+check tests "${PY[@]}" -m pytest -q -n auto -m "not docker and not node and not broker"
 check look look
 
 if [ -n "$red" ]; then

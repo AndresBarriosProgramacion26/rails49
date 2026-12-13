@@ -16,7 +16,7 @@ tc49 = { path = "../control", editable = true }
 rails49-testing = { path = "../testing", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff", "black", "pyright", "rails49-testing"]
+dev = ["pytest>=8", "pytest-xdist", "ruff", "black", "pyright", "rails49-testing"]
 
 [build-system]
 requires = ["hatchling"]
