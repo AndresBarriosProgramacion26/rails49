@@ -14,3 +14,4 @@ Each folder below holds the history of a former repository, imported by
 | detector | rails49/detector | e2fde701a28f38d54215dce35d2504897e21381a |
 | classifier | rails49/classifier | 52a54c01d5030a71aad47fd8e21654d604013d47 |
 | rails49.org | rails49/rails49.org | 688afb6b2fb151a0bb1234bdb35f8be83cf1b2bf |
+| jmri | rails49/jmri | 736c911f6c331dce6b94b5ab904da852f7ac9a0a |
