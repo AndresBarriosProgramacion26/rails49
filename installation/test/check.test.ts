@@ -5,7 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { check, due, LATEST, RELEASES } from "../box/check.mjs";
+import { check, due, RELEASES } from "../box/check.mjs";
 
 const NOW = new Date("2026-11-12T10:00:00Z");
 const BEFORE = { checked: "2026-11-11T08:00:00Z", succeeded: "2026-11-11T08:00:00Z", latest: "2026.11.0" };
@@ -29,18 +29,32 @@ function io(answer: Response | Error, saved: object | null = BEFORE, now = NOW, 
   };
 }
 
-const latest = (tag: string) => new Response(JSON.stringify({ tag_name: tag }), { status: 200 });
+/** GitHub's list of releases, each as `[tag, prerelease, draft]`. */
+const releases = (...list: [string, boolean, boolean?][]) =>
+  new Response(
+    JSON.stringify(list.map(([tag_name, prerelease, draft = false]) => ({ tag_name, prerelease, draft }))),
+    { status: 200 },
+  );
+
+/** The one repository's releases: installation releases and model releases. */
+const MIXED = releases(
+  ["classifier-model-2026-11-20", false],
+  ["2026.11.2", true],
+  ["detector-model-2026-11-12a", false],
+  ["2026.11.10", false],
+  ["2026.11.9", false],
+);
 
 describe("a check", () => {
-  it("without pre-releases, asks GitHub for the installation's latest release, which is never a pre-release", async () => {
-    const on = io(latest("2026.11.1"));
+  it("asks GitHub for every release of the one repository", async () => {
+    const on = io(releases(["2026.11.1", false]));
     await check(on);
-    expect(on.seen.asked).toEqual([LATEST]);
-    expect(LATEST).toBe("https://api.github.com/repos/rails49/installation/releases/latest");
+    expect(on.seen.asked).toEqual([RELEASES]);
+    expect(RELEASES).toBe("https://api.github.com/repos/rails49/rails49/releases?per_page=100");
   });
 
   it("keeps the latest release and when it succeeded", async () => {
-    const on = io(latest("2026.11.1"));
+    const on = io(releases(["2026.11.1", false]));
     await check(on);
     expect(on.seen.written).toEqual({
       checked: "2026-11-12T10:00:00.000Z",
@@ -50,8 +64,14 @@ describe("a check", () => {
     });
   });
 
+  it("takes the newest full release by number, never a pre-release or a model release", async () => {
+    const on = io(MIXED);
+    await check(on);
+    expect(on.seen.written).toMatchObject({ latest: "2026.11.10", prerelease: false });
+  });
+
   it("succeeds with no release when none has been marked full yet", async () => {
-    const on = io(new Response('{"message":"Not Found"}', { status: 404 }));
+    const on = io(releases(["2026.11.1", true], ["detector-model-2026-11-12", false]));
     await check(on);
     expect(on.seen.written).toMatchObject({ succeeded: "2026-11-12T10:00:00.000Z", latest: null });
   });
@@ -76,18 +96,10 @@ describe("a check", () => {
 });
 
 describe("a check on a box offered pre-releases", () => {
-  /** GitHub's list of releases, each as `[tag, prerelease, draft]`. */
-  const releases = (...list: [string, boolean, boolean?][]) =>
-    new Response(
-      JSON.stringify(list.map(([tag_name, prerelease, draft = false]) => ({ tag_name, prerelease, draft }))),
-      { status: 200 },
-    );
-
-  it("asks GitHub for every release, and takes a pre-release newer than the latest full one", async () => {
+  it("takes a pre-release newer than the latest full one", async () => {
     const on = io(releases(["2026.11.2", true], ["2026.11.1", false]), BEFORE, NOW, true);
     await check(on);
     expect(on.seen.asked).toEqual([RELEASES]);
-    expect(RELEASES).toBe("https://api.github.com/repos/rails49/installation/releases?per_page=100");
     expect(on.seen.written).toEqual({
       checked: "2026-11-12T10:00:00.000Z",
       succeeded: "2026-11-12T10:00:00.000Z",
@@ -105,6 +117,17 @@ describe("a check on a box offered pre-releases", () => {
     );
     await check(on);
     expect(on.seen.written).toMatchObject({ latest: "2026.11.10", prerelease: false });
+  });
+
+  it("never takes a model release", async () => {
+    const on = io(
+      releases(["classifier-model-2026-11-20", true], ["detector-model-2026-11-12", false], ["2026.11.1", true]),
+      BEFORE,
+      NOW,
+      true,
+    );
+    await check(on);
+    expect(on.seen.written).toMatchObject({ latest: "2026.11.1", prerelease: true });
   });
 
   it("succeeds with no release when there is none", async () => {
@@ -129,7 +152,7 @@ describe("a check is due (#144)", () => {
   beforeAll(() => void (process.env.TZ = "America/Los_Angeles"));
   afterAll(() => void (zone === undefined ? delete process.env.TZ : (process.env.TZ = zone)));
   const succeeded = (at: string) => ({ checked: at, succeeded: at, latest: "2026.11.0" });
-  const at = async (last: string, now: string) => await due(io(latest("x"), succeeded(last), new Date(now)));
+  const at = async (last: string, now: string) => await due(io(releases(), succeeded(last), new Date(now)));
 
   it("at 2:00 on the box's clock, after one that succeeded before it", async () => {
     // 1:00 and 1:59, then 2:00, Pacific time.
@@ -150,7 +173,7 @@ describe("a check is due (#144)", () => {
   });
 
   it("when none has ever succeeded", async () => {
-    expect(await due(io(latest("x"), null))).toBe(true);
-    expect(await due(io(latest("x"), { checked: BEFORE.checked, succeeded: null, latest: null }))).toBe(true);
+    expect(await due(io(releases(), null))).toBe(true);
+    expect(await due(io(releases(), { checked: BEFORE.checked, succeeded: null, latest: null }))).toBe(true);
   });
 });

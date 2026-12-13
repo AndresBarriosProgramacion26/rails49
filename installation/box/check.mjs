@@ -1,14 +1,15 @@
-// The check for a new release (#65 decision 4): GitHub's latest release of
-// the installation, which is never a pre-release. On a box whose `box.env`
-// sets `BOX_PRERELEASES=yes`, the newest release by number instead,
-// pre-releases included (#105). What a check found is kept in `CHECK`, which the status
+// The check for a new release (#65 decision 4): the newest full release by
+// number among the one repository's `YYYY.M.N` releases. Its model releases
+// are never taken. On a box whose `box.env` sets `BOX_PRERELEASES=yes`,
+// pre-releases count too (#105). What a check found is kept in `CHECK`, which the status
 // page reads; a check that fails keeps when the last one succeeded.
 
 import { message, older } from "./status.mjs";
 
-export const LATEST = "https://api.github.com/repos/rails49/installation/releases/latest";
-/** Every release, pre-releases included, up to 100. */
-export const RELEASES = "https://api.github.com/repos/rails49/installation/releases?per_page=100";
+/** Every release, pre-releases and model releases included, up to 100. */
+export const RELEASES = "https://api.github.com/repos/rails49/rails49/releases?per_page=100";
+/** An installation release's tag. */
+const RELEASE = /^\d{4}\.\d{1,2}\.\d+$/;
 
 /**
  * @typedef {{ checked: string | null, succeeded: string | null, latest: string | null, prerelease: boolean }} State
@@ -35,19 +36,12 @@ export async function check(io) {
   /** @type {State} */
   let after;
   try {
-    const answer = await io.fetch(prereleases ? RELEASES : LATEST, {
+    const answer = await io.fetch(RELEASES, {
       headers: { accept: "application/vnd.github+json" },
       signal: AbortSignal.timeout(15_000),
     });
-    // 404 is a repository with no full release yet.
-    if (answer.status !== 404 && !answer.ok) throw new Error(`GitHub answered ${answer.status}`);
-    /** @type {Release | undefined} */
-    const found =
-      answer.status === 404
-        ? undefined
-        : prereleases
-          ? newest(/** @type {Release[]} */ (await answer.json()))
-          : /** @type {Release} */ (await answer.json());
+    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+    const found = newest(/** @type {Release[]} */ (await answer.json()), prereleases);
     after = { checked: now, succeeded: now, latest: found?.tag_name ?? null, prerelease: found?.prerelease ?? false };
   } catch (error) {
     console.error(`checking for a new release: ${message(error)}`);
@@ -56,10 +50,14 @@ export async function check(io) {
   await io.write(`${JSON.stringify(after)}\n`);
 }
 
-/** The newest of GitHub's releases by number, drafts left out.
- *  @param {Release[]} releases */
-function newest(releases) {
-  return releases.filter((release) => !release.draft).sort((a, b) => (older(a.tag_name, b.tag_name) ? 1 : -1))[0];
+/** The newest `YYYY.M.N` release by number, drafts and model releases left
+ *  out, and pre-releases unless `prereleases`.
+ *  @param {Release[]} releases
+ *  @param {boolean} prereleases */
+function newest(releases, prereleases) {
+  return releases
+    .filter((release) => !release.draft && (prereleases || !release.prerelease) && RELEASE.test(release.tag_name))
+    .sort((a, b) => (older(a.tag_name, b.tag_name) ? 1 : -1))[0];
 }
 
 /** Whether no check has succeeded since the last 2:00 on the box's clock
