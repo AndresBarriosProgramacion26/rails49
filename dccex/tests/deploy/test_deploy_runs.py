@@ -180,6 +180,7 @@ def deployed(
     comes_up: bool,
     remote: Remote = Remote.AS_CLONED,
     settings: bool = True,
+    records: bool = True,
 ) -> Box:
     """The deploy, run against a box made here.
 
@@ -187,6 +188,8 @@ def deployed(
     never had one — the first deploy onto a fresh box. `comes_up` is whether
     the `up` succeeds. `remote` is what the clone's `origin` says before the
     run. `settings` is whether the box has this stack's settings file.
+    `records` is whether the folder of deploy records is there and this
+    account can write it; where it is not, the folder is there and read-only.
     """
     home = tmp_path / "home"
     home.mkdir()
@@ -221,6 +224,9 @@ def deployed(
     if settings:
         stack_settings.write_text("")
     record = tmp_path / "var" / "lib" / "rails49" / "deploys" / "dccex"
+    if not records:
+        record.parent.mkdir(parents=True)
+        record.parent.chmod(0o555)
 
     saved = tmp_path / "remote.sh"
     told = tmp_path / "told"
@@ -518,3 +524,24 @@ def test_the_up_reads_the_declaration_then_the_settings_then_the_commit(
         f"--env-file {tmp_path / 'box.env'} --env-file {tmp_path / 'dccex.env'}"
         " --env-file .env up "
     ) in box.called
+
+
+def test_a_folder_of_records_it_cannot_write_stops_before_the_up_with_the_fix(
+    tmp_path: Path,
+) -> None:
+    """A box installed before #1770 has the folder, owned by root. The deploy
+    says the one command that gives it to this account, and compose is never
+    called."""
+    box = deployed(tmp_path, env=None, comes_up=True, records=False)
+    assert box.ran.returncode != 0
+    user = subprocess.run(
+        ("id", "-un"), capture_output=True, text=True, check=True
+    ).stdout.strip()
+    group = subprocess.run(
+        ("id", "-gn"), capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert (
+        f"sudo install -d -o {user} -g {group} {box.record.parent}"
+        in box.ran.stderr
+    )
+    assert box.called == ""
