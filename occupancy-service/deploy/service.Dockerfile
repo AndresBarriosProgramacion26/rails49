@@ -3,14 +3,17 @@
 # build contexts are the folders beside it: `classifier`, which the service's
 # path source names, and `detector`, whose rails49-detector (AGPL) the image
 # installs, with its license text and source URL in
-# /usr/share/doc/rails49-detector.
+# /usr/share/doc/rails49-detector. Set DETECTOR empty, the image holds no
+# detector code.
 #
 # The model pins, one per file: the root docs/MODELS.md gives their
 # shape, and the root's scripts/model.py moves them. deploy/fetch-model.sh puts each
 # pinned file in /opt/models (occupancy_service.models). An empty detector pin
-# builds an image with no detector model, and the detector off. The detector
-# model's license, in /usr/share/doc/rails49-detector-model with its model tag
-# URL, is the one that rails49-detector carries.
+# builds an image with no detector model, and the detector off. A set
+# DETECTOR_ONNX needs DETECTOR set: the detector model's license, in
+# /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
+# rails49-detector carries.
+ARG DETECTOR=yes
 ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.onnx#sha256=793ba63b47a5a3f557179bf5fa5b76898672aab4fcc78bdde65ae28410818e5b
 ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.json#sha256=30655c3e1fa53c1e09471975dfa4e269b61b3361a33b630ccc756b2732cf2cbe
 ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-13/detector.onnx#sha256=9e13794cb2438bbe5c39240761759a6fdcdb55e71f2599cc9c0c508c452107fa
@@ -20,12 +23,19 @@ FROM ghcr.io/astral-sh/uv:0.12.6 AS uv
 
 FROM ubuntu:24.04 AS models
 
+ARG DETECTOR
+ARG DETECTOR_ONNX
+RUN if [ -n "$DETECTOR_ONNX" ] && [ -z "$DETECTOR" ]; then \
+    echo "service.Dockerfile: DETECTOR_ONNX is set and DETECTOR is empty, so there is" \
+    "no license for the detector model" >&2; \
+    exit 1; \
+    fi
+
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 ARG CLASSIFIER_ONNX
 ARG CLASSIFIER_JSON
-ARG DETECTOR_ONNX
 ARG DETECTOR_JSON
 RUN --mount=type=bind,source=deploy/fetch-model.sh,target=/fetch-model.sh \
     for pin in "$CLASSIFIER_ONNX" "$CLASSIFIER_JSON" "$DETECTOR_ONNX" "$DETECTOR_JSON"; do \
@@ -58,6 +68,12 @@ RUN curl -fsSLo ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSIO
     && cp COPYING.LGPLv2.1 LICENSE.md /out/usr/share/doc/ffmpeg/ \
     && echo "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" \
     > /out/usr/share/doc/ffmpeg/SOURCE
+
+# The detector's files, which the image installs only with DETECTOR set.
+FROM scratch AS detector-files
+COPY --from=detector lib/detector-py/pyproject.toml lib/detector-py/README.md /lib/detector-py/
+COPY --from=detector lib/detector-py/src /lib/detector-py/src
+COPY --from=detector LICENSE /
 
 FROM ubuntu:24.04
 
@@ -94,13 +110,15 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra openvino --no-editable
 
-COPY --from=detector lib/detector-py/pyproject.toml lib/detector-py/README.md \
-    /src/detector/lib/detector-py/
-COPY --from=detector lib/detector-py/src /src/detector/lib/detector-py/src
-COPY --from=detector LICENSE /usr/share/doc/rails49-detector/
+ARG DETECTOR
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python /src/detector/lib/detector-py
+    --mount=from=detector-files,target=/src/detector,rw \
+    if [ -n "$DETECTOR" ]; then \
+    uv pip install --python /opt/venv/bin/python /src/detector/lib/detector-py \
+    && mkdir -p /usr/share/doc/rails49-detector \
+    && cp /src/detector/LICENSE /usr/share/doc/rails49-detector/; \
+    fi
 
 ARG DETECTOR_ONNX
 RUN if [ -n "$DETECTOR_ONNX" ]; then \
@@ -116,8 +134,10 @@ ENV PATH=/opt/venv/bin:$PATH HOME=/tmp
 # This repository's commit, which compose.yaml passes. Empty for a build that
 # names none, whose detector source URL then names main.
 ARG OCCUPANCY_SERVICE_COMMIT=
-RUN echo "https://github.com/rails49/rails49/tree/${OCCUPANCY_SERVICE_COMMIT:-main}/detector" \
-    > /usr/share/doc/rails49-detector/SOURCE
+RUN if [ -n "$DETECTOR" ]; then \
+    echo "https://github.com/rails49/rails49/tree/${OCCUPANCY_SERVICE_COMMIT:-main}/detector" \
+    > /usr/share/doc/rails49-detector/SOURCE; \
+    fi
 LABEL org.opencontainers.image.revision=$OCCUPANCY_SERVICE_COMMIT
 LABEL org.opencontainers.image.source=https://github.com/rails49/rails49
 
