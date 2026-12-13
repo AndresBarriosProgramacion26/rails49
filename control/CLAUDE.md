@@ -27,7 +27,9 @@ changing one files an issue in rails49/dccex and rails49/jmri. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **control speaks the bus language only.** No command station, station
-protocol or translator is named in its code, docs or ADRs. A translator owns
+protocol or translator is named in its code, docs or ADRs. It holds none of a
+station's syntax and imports nothing from a translator; the root
+`scripts/imports.py` fails the gate on such an import. A translator owns
 its station's protocol and reads an address as a string in its own terms. The
 store keeps a script as text it never reads. Existing mentions stay
 (rails49/.github#83).
