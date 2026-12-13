@@ -13,6 +13,7 @@ import {
   countFindings,
   loadFindings,
   loadStatistics,
+  NO_MODEL_TAGS,
   openCorpusArchive,
   readCorpus,
   type Corpus,
@@ -1145,7 +1146,7 @@ export class RRApp extends LitElement {
     return html`<rr-corpus-list
       .commit=${this._corpus?.commit ?? null}
       .rows=${this._picked ? this._pickedRows : this._corpusRows}
-      .modelTags=${this._findings?.modelTags ?? { predictions: null, scoredPositions: null }}
+      .modelTags=${this._findings?.modelTags ?? NO_MODEL_TAGS}
       .open=${this._corpusOpen}
       .rowLabel=${this._picked?.label ?? null}
       .unsent=${this._unsent}

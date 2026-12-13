@@ -32,6 +32,15 @@ export {
   type CorpusMain,
 } from './liveContract.js';
 
+/** The model tag of each findings file, or `null` for a file not served. */
+export interface FindingsModelTags {
+  readonly predictions: string | null;
+  readonly scoredPositions: string | null;
+}
+
+/** No findings file served. */
+export const NO_MODEL_TAGS: FindingsModelTags = { predictions: null, scoredPositions: null };
+
 /** The findings files the service serves, read. */
 export interface ServedFindings {
   /** Whether the service served either file, so the page offers Review. */
@@ -39,7 +48,7 @@ export interface ServedFindings {
   /** Each file the reader took. */
   readonly files: FindingsFiles;
   /** The model tag of each file served, or `null`. */
-  readonly modelTags: { readonly predictions: string | null; readonly scoredPositions: string | null };
+  readonly modelTags: FindingsModelTags;
   /** Why a file served was not read, or `null`. */
   readonly refusal: string | null;
 }

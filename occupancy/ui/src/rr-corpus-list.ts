@@ -1,17 +1,11 @@
 import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import { customElement, property } from 'lit/decorators.js';
-import type { CorpusRow } from './serviceCorpus.js';
+import { NO_MODEL_TAGS, type CorpusRow, type FindingsModelTags } from './serviceCorpus.js';
 
 /** Detail of `rr-corpus-open`: the archive picked, by its path in the corpus. */
 export interface CorpusOpenDetail {
   readonly path: string;
-}
-
-/** The model tag of each findings file, or `null` for a file not served. */
-export interface FindingsModelTags {
-  readonly predictions: string | null;
-  readonly scoredPositions: string | null;
 }
 
 /**
@@ -35,7 +29,7 @@ export interface FindingsModelTags {
 export class RRCorpusList extends LitElement {
   @property({ attribute: false }) commit: string | null = null;
   @property({ attribute: false }) rows: readonly CorpusRow[] | null = null;
-  @property({ attribute: false }) modelTags: FindingsModelTags = { predictions: null, scoredPositions: null };
+  @property({ attribute: false }) modelTags: FindingsModelTags = NO_MODEL_TAGS;
   @property({ attribute: false }) open: string | null = null;
   @property({ attribute: false }) rowLabel: string | null = null;
   @property({ attribute: false }) unsent: readonly string[] | null = null;
