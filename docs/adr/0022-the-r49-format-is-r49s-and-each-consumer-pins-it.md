@@ -1,5 +1,7 @@
 # The .r49 format is r49's, and each consumer pins it
 
+*Rule 5 superseded by [ADR-0027](0027-one-repository-holds-every-program-in-a-folder-of-its-own.md) (#1697): the format is still r49's; rails49/rails49 pins it once, and an r49 release moves that pin by one pull request there.*
+
 Resolves [#56](https://github.com/rails49/.github/issues/56). Supersedes
 [rails49/r49 ADR 0018](https://github.com/rails49/r49/blob/main/docs/adr/0018-the-r49-format-is-defined-in-rails49-r49.md).
 

@@ -1,5 +1,7 @@
 # The chrome comes from look
 
+*Rules 1 and 4 superseded in part by [ADR-0027](0027-one-repository-holds-every-program-in-a-folder-of-its-own.md) (#1697): every UI still draws its chrome with look, and takes it from the look folder; look has no tags and no bump pull requests.*
+
 Resolves [#34](https://github.com/rails49/.github/issues/34), the org decision
 on the [look map](https://github.com/rails49/look/issues/1). Supersedes
 [ADR-0005](0005-the-look-rules-travel-as-a-copied-file-not-a-package.md) and
