@@ -744,9 +744,9 @@ with no archive (#382). Any other answer, and any network failure, is no service
 not a boolean; for an archive it carries the **`Response`**, so the version in its `ETag` is read
 before anything is loaded.
 
-`/live` is one constant and not a setting. A cross-origin service is out of scope, everything the app
-fetches comes from origin anyway (ADR 0006), and a base somebody could type would be a second way for
-the page to be wrong about what it is watching.
+`/live` is one constant and not a setting. The page is served by the occupancy service it watches,
+so the service is always on the page's own origin, and a base somebody could type would be a second
+way for the page to be wrong about what it is watching.
 
 **`liveContract.ts` is the only file that names the wire.** The paths, the part names (`json` and
 `frame`), the field names, the version, the five-second timeout, and the methods, headers and
