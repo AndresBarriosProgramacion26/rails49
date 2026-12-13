@@ -34,7 +34,7 @@ EVERY_FOLDER = [
     [
         (
             ["look/src/look-panel.ts"],
-            ["control", "dccex", "installation", "look", "occupancy", "rails49.org"],
+            ["control", "dccex", "installation", "look", "occupancy"],
         ),
         (["dccex/src/dccex/translator.py"], ["dccex"]),
         (["occupancy/ui/src/main.ts"], ["occupancy"]),

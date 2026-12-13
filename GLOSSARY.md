@@ -9,8 +9,7 @@ owns it ([ADR-0025](docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-
 
 **UI**:
 A page a browser loads by an address of its own, about a subject of its own:
-the landing page, an installation page, `occupancy`, the control UI, the dcc-ex
-UI and JMRI's. The control UI is `control`'s browser app; its package keeps the
+an installation page, `occupancy`, the control UI, the dcc-ex UI and JMRI's. The control UI is `control`'s browser app; its package keeps the
 name `ui`
 ([ADR-0001](docs/adr/0001-a-ui-of-its-own-is-about-something-other-than-the-loaded-railroad.md)).
 _Avoid_: surface, frontend, app (a deployment unit in `control`)
@@ -42,8 +41,8 @@ _Avoid_: deployment, instance, site (which is a compose profile in `control`)
 The page at an installation's own name that lists the UIs the box serves
 ([ADR-0024](docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md),
 [ADR-0009](docs/adr/0009-the-door-and-the-page-are-the-installations-in-a-repository-of-their-own.md)).
-Not the **landing page**, the project's page at the apex of `rails49.org`,
-which names no installation.
+Not the **landing page**, the project's public site at the apex of
+`rails49.org`, which names no installation and is not a UI.
 _Avoid_: home page, index, dashboard, portal
 
 **Installation release**:

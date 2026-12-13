@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 #
 # Publish site/ to Cloudflare Pages by direct upload, with no git connection.
-#
-# What is uploaded is site/ with look's stylesheet and bundle added at /look/,
-# copied from look's committed build (`scripts/assemble.sh`). Nothing is built.
+# Nothing is built.
 #
 set -euo pipefail
 
@@ -25,8 +23,4 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
 fi
 
-upload=$(mktemp -d)
-trap 'rm -rf "$upload"' EXIT
-scripts/assemble.sh "$upload/site"
-
-npx wrangler@3 pages deploy "$upload/site" --project-name="$PROJECT_NAME" --branch=main
+npx wrangler@3 pages deploy site --project-name="$PROJECT_NAME" --branch=main

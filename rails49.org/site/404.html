@@ -9,95 +9,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="/look/look.css">
-    <script type="module" src="/look/look.bundle.js"></script>
-
-    <style>
-        :root {
-            /* The band is look's, as on the landing page: a person who lands
-               here has not left the project. */
-            --bg: #f8fafc;
-            --accent: var(--band);
-            --text-main: #0f172a;
-            --text-muted: #475569;
-            --font-display: 'Outfit', sans-serif;
-            --font-sans: 'Inter', sans-serif;
-        }
-
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg: #0b0d12;
-                /* Lighter than the band, which would be unreadable here. The
-                   band keeps its one value in both schemes. */
-                --accent: #60a5fa;
-                --text-main: #f3f4f6;
-                --text-muted: #9ca3af;
-            }
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            background-color: var(--bg);
-            color: var(--text-main);
-            font-family: var(--font-sans);
-        }
-
-        main {
-            min-height: 100%;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem;
-            text-align: center;
-        }
-
-        .code {
-            font-family: var(--font-display);
-            font-size: clamp(4rem, 18vw, 9rem);
-            font-weight: 800;
-            line-height: 1;
-            color: var(--accent);
-        }
-
-        h1 {
-            font-family: var(--font-display);
-            font-size: clamp(1.25rem, 4vw, 1.75rem);
-            font-weight: 600;
-            margin-top: 0.5rem;
-        }
-
-        p {
-            color: var(--text-muted);
-            margin-top: 1rem;
-            max-width: 34rem;
-            line-height: 1.6;
-        }
-
-        .links {
-            margin-top: 2rem;
-            display: flex;
-            gap: 1.5rem;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-
-        .links a {
-            color: var(--accent);
-            text-decoration: none;
-            font-weight: 500;
-            border-bottom: 1px solid transparent;
-            transition: border-color 0.2s;
-        }
-
-        .links a:hover { border-bottom-color: var(--accent); }
-    </style>
+    <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<look-shell>
-    <look-band></look-band>
-
+<body class="not-found">
     <main>
         <div class="code">404</div>
         <h1>No such page</h1>
@@ -110,6 +24,5 @@
             <a href="https://github.com/rails49/rails49/tree/main/occupancy">Source on GitHub</a>
         </div>
     </main>
-</look-shell>
 </body>
 </html>

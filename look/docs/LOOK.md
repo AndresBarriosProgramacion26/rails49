@@ -13,7 +13,6 @@ to either reaches every UI at its next install or build.
 | `control` | everything |
 | `occupancy` | everything |
 | dcc-ex UI | everything |
-| landing page (`rails49.org`) | the band; no rail |
 | installation page (`installation`) | the band; no rail |
 | JMRI | nothing |
 
@@ -71,7 +70,7 @@ Typeface and type scale are Shoelace's theme's.
   | a UI over HTTP | the page's host name or address, port 80 | `http://box.local:8081/` → `http://box.local/` |
   | a UI over HTTPS at `<UI name>.<rest>` | `https://<rest>/` | `https://control.example.org/` → `https://example.org/` |
   | a UI over HTTPS at any other host | the root of the same host and port | `https://example.org/box/` → `https://example.org/` |
-  | no UI name: the installation page, the landing page | `https://rails49.org` | |
+  | no UI name: the installation page | `https://rails49.org` | |
 - The band's right is, from left to right, the UI's items, the gear, then Help
   at the far right. The UI's items are what is true of the whole system the UI
   is about, pressable or not, in the order the UI chooses; track power and the

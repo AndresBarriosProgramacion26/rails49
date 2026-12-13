@@ -34,6 +34,5 @@ takes = ["classifier", "detector", "testing"]
 image_from = ["look", "occupancy"]
 
 ["rails49.org"]
-takes = ["look"]
 
 [testing]

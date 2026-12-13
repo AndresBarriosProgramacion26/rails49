@@ -28,23 +28,16 @@ See [rails49/control#47](https://github.com/rails49/control/issues/47).
 
 ## The look
 
-The band across the top is not this site's to draw. Both pages load
-[look](../look/)'s single-file build from
-`/look/look.bundle.js`, with `/look/look.css` linked ahead of it so the first
-paint is already styled, and put `look-band` in a `look-shell`, so a person
-clicking from here to `occupancy` sees the same band. There is no rail: the
-site offers nothing to press. The rest of each page is the site's own.
+The landing page is a public site, not a rails49 UI, so it takes nothing from
+[look](../look/): no band and no rail. Both pages share one stylesheet,
+`site/style.css`. The theme follows the operating system's light or dark
+setting.
 
-CI runs `look-check`, from the look folder beside this one, on `site/`. It
-fails on a selector naming a `look-` element, on setting one of look's tokens or a `--sl-*` property, and on
-`sl-*::part()`. To run it locally:
+The gate checks that no page names look by a CDN URL or a tag:
 
 ```
 ./scripts/check.sh
 ```
-
-The gate also checks that no page names look by a CDN URL or a tag, and that
-the folder the deploy uploads holds look's files at the paths the pages name.
 
 ## Deploying
 
@@ -60,19 +53,17 @@ use. Wrangler's own `login` is not involved, so a stale OAuth token in
 `~/Library/Preferences/.wrangler` says nothing about whether a deploy will
 work.
 
-What ships is `site/` with look's `look.css` and `look.bundle.js` added at
-`/look/`, copied from look's committed build in `look/dist/`
-(`scripts/assemble.sh`). Nothing is built. To look at the pages styled before
-a deploy, assemble the folder and serve it:
+What ships is `site/`, as it is. Nothing is built. To look at the pages
+before a deploy, serve the folder:
 
 ```
-scripts/assemble.sh /tmp/rails49-org && python3 -m http.server -d /tmp/rails49-org
+python3 -m http.server -d site
 ```
 
-Nothing outside `site/` is served besides those two files: `README.md` at the
-root is not served, and anything added beside it is not served either. Put a file in
-`site/` and it is public. The exception is `site/_redirects`, which Cloudflare
-reads as configuration and does not serve: it sends `/install` to the
+Nothing outside `site/` is served: `README.md` at the root is not served, and
+anything added beside it is not served either. Put a file in `site/` and it is
+public. The exception is `site/_redirects`, which Cloudflare reads as
+configuration and does not serve: it sends `/install` to the
 [installation](../installation/)'s install script.
 
 ## License
