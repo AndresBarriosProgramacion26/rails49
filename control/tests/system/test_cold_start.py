@@ -62,7 +62,7 @@ GONE_S = 3.0
 """How long an app is given to end once its broker has restarted. The client
 hears the connection drop at once, and the process ends about a second later,
 when the client's network thread has finished its wait to reconnect
-(`lib/mqtt.py`)."""
+(`bus.mqtt`)."""
 
 UP_S = 30.0
 """How long an app is given to publish, once it has everything. It covers the

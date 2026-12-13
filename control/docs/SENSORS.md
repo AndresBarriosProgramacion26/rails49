@@ -3,7 +3,7 @@
 How a layout owner with detectors of their own on the track, wired to hardware
 of their own, gets the readings to `control`. A script of the owner's reads the
 hardware and publishes each reading on the bus. The contract it meets is
-[`tc49/layout/sensor` in BUS.md](BUS.md#event-inventory), which says what a
+[`tc49/layout/sensor` in BUS.md](../../bus/docs/BUS.md#event-inventory), which says what a
 report carries and what a publisher owes. No script is kept in any repository.
 
 ## The broker
@@ -44,7 +44,7 @@ side: the block end it was meant for stays listed, with the reason
 ## One publisher per block end
 
 Each block end gets its reports from one source
-([BUS.md](BUS.md#event-inventory)). A railroad may mix sources across block
+([BUS.md](../../bus/docs/BUS.md#event-inventory)). A railroad may mix sources across block
 ends, for example a camera in the open and the owner's detectors in a tunnel.
 
 The camera's publisher is [occupancy-service](../../occupancy/service/),

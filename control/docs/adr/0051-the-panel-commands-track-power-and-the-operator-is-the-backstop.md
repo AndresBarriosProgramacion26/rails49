@@ -27,7 +27,7 @@ safe to remove *because* the command arrives.
 
 The topic is `layout`'s because `layout` is what answers it: a topic names the
 component that responds to it and never the one that sent the frame
-([BUS.md](../BUS.md#event-inventory), rule 4). One topic and one axis in
+([BUS.md](../../../bus/docs/BUS.md#event-inventory), rule 4). One topic and one axis in
 the command direction, for ADR-0041's own reason — two topics would make every
 consumer decide what powered-off-and-emergency-stopped means. The bridge picks
 the row up with no change of its own, the inbound set being read off the mark

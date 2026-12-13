@@ -194,8 +194,9 @@ translator is fixed here (ADR-0003).
 
 ## What was copied from `tc49` later
 
-control ADR-0075 declares `tc49.lib.bus`, `mqtt`, `clock` and `inventory` for
-another repository, and the translator imports only those (#299). What it
+The `bus` folder holds `bus.bus`, `bus.mqtt`, `bus.clock` and `bus.inventory`
+(control ADR-0075 declared them for another repository), and the translator
+imports only those (#299). What it
 took from the rest is copied from `control` at `8950c92`:
 
 | In `control` at `8950c92` | Here |

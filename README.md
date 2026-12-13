@@ -14,6 +14,7 @@ AGPL-3.0-only.
 | Folder | What it is | Licence |
 | --- | --- | --- |
 | [`control`](control) | Schedules, dispatches and drives trains over the bus. | MIT |
+| [`bus`](bus) | The bus modules and the bus contract: the `Bus` interface and its bindings, the topic inventory and the run clock. | MIT |
 | [`dccex`](dccex) | The DCC-EX command station's UI and the processes that talk to it. | MIT |
 | [`installation`](installation) | What a box installs before any railroad: the door, the page listing what the box serves, the install instructions. | MIT |
 | [`look`](look) | The band, rail, dialogs and widget styling shared by the UIs. | MIT |

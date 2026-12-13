@@ -54,7 +54,7 @@ class Topic(NamedTuple):
 AT = "at"
 """The **stamp** every state payload carries and no event payload does: the
 run clock's reading when the value was published, in seconds since the
-session started (`tc49.lib.clock`).
+session started (`bus.clock`).
 
 It leads the field order of every state row, so a trace line shows it in a
 fixed place. What it is for is ordering: MQTT promises order only from one

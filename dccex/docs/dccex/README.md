@@ -14,7 +14,7 @@ Every other component is oblivious to what powers the layout: nothing above the
 layout interface expects DCC-EX, or Lenz, or NCE, or anything else — those are
 one family of devices among many. The `<…>` syntax appears on no bus topic, in
 no other package and in no normative document
-([BUS.md](../../../control/docs/BUS.md#device-vocabulary)
+([BUS.md](../../../bus/docs/BUS.md#device-vocabulary)
 is the contract, and a test keeps protocol names off the pages that are not
 about hardware). A different command station gets a different translator, or
 reaches the system through JMRI, and nothing else moves.
@@ -607,7 +607,7 @@ the drawing lists as `reported`
 **No `device/refused`.** The station answers a command it rejects with a bare
 `<X>`, and the mirror passes every line to every client, so an `<X>` cannot be
 told apart from one answering another client's command. A refusal this app
-cannot attribute is not published (control `tc49.lib.inventory`). The one
+cannot attribute is not published (`bus.inventory`). The one
 `<X>` this app acts on is one that arrives while a programming command of its
 own is outstanding, and it is answered on `cv_answered`
 ([CV requests](#cv-requests)).

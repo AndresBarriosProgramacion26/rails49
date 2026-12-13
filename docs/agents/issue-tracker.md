@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues, specs and tickets are GitHub issues in the one repository, `rails49/rails49`. Each carries a label naming its folder: `control`, `dccex`, `installation`, `look`, `testing`, `occupancy`, `detector`, `classifier`, `rails49.org` or `jmri`. An issue about several folders carries the label of each. Use the `gh` CLI for all operations. A folder with rules of its own keeps them in its `docs/agents/issue-tracker.md`.
+Issues, specs and tickets are GitHub issues in the one repository, `rails49/rails49`. Each carries a label naming its folder: `control`, `bus`, `dccex`, `installation`, `look`, `testing`, `occupancy`, `detector`, `classifier`, `rails49.org` or `jmri`. An issue about several folders carries the label of each. Use the `gh` CLI for all operations. A folder with rules of its own keeps them in its `docs/agents/issue-tracker.md`.
 
 ## Conventions
 

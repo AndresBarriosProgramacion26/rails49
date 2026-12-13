@@ -112,7 +112,7 @@ def test_the_page_subscribes_to_the_two_rows_the_band_reads() -> None:
 
 def test_a_press_publishes_the_wanted_row_at_qos_0_and_not_retained() -> None:
     """The row a browser may write, as `control`'s band writes it (ADR-0026
-    d.2, `control`'s `docs/BUS.md`).
+    d.2, `bus`'s `docs/BUS.md`).
 
     Not retained: it is a request and not a state, and a retained one would be
     answered again by every `layout` that started afterwards. One publish, so

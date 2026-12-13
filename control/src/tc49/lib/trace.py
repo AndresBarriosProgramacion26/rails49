@@ -78,7 +78,7 @@ def _row(topic: str) -> tuple[str, tuple[str, ...]]:
     the leaf of `tc49/layout/state/wanted/point/5` is `5` and says
     nothing, while the key past `tc49/layout/state/` is `wanted/point` and
     says which half of the vocabulary the line records. The two namespaces are
-    one, so a name still tells one row from every other (`lib.inventory`).
+    one, so a name still tells one row from every other (`bus.inventory`).
     An addressed row is named by the leaf above its address.
     """
     addressed = split_addressed(topic)

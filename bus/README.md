@@ -9,6 +9,12 @@ The bus every rails49 program is on, as the Python package `bus`:
 - `bus.inventory`: every topic, its fields, and whether it is state or event.
 - `bus.clock`: `Clock`, the run clock.
 
+## Contract
+
+[docs/BUS.md](docs/BUS.md) is the bus contract: what the bus promises, every
+topic and payload, time, and the device vocabulary. `bus.inventory` is its
+inventory in code.
+
 ## Use
 
 Add it by path, as a uv path source of the folder beside yours (see

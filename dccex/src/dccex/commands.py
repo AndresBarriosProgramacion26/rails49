@@ -198,7 +198,7 @@ def track(power: str) -> bytes:
     `on` and `off` reach every track the station has, a power district being
     a hardware fact that does not reach the bus: there is one railroad-wide
     desired power and a translator maps it onto however many districts its
-    hardware drives (`control`'s `docs/BUS.md`, *Device vocabulary*).
+    hardware drives (`bus`'s `docs/BUS.md`, *Device vocabulary*).
     """
     if power == ON:
         return b"<1>"

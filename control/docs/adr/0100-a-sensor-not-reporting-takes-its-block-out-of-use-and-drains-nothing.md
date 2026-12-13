@@ -30,7 +30,7 @@ What has run:
   layout have caused no trouble in operation.
 - Not measured: how far a train travels before it stops when its sensors go
   `unknown`, how often sensors fail intermittently, and whether the report
-  interval and the silence limit in [BUS.md](../BUS.md) are right. The silence
+  interval and the silence limit in [BUS.md](../../../bus/docs/BUS.md) are right. The silence
   limit is a setting with a default. No measurement on a layout stands behind
   either value.
 

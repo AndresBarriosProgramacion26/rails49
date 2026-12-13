@@ -28,7 +28,7 @@ on either.
    A rename changes the topic. The railroad is not in it: a toggle named
    `lights` on any railroad is the same lights on the same box.
 3. **Text and toggle rows take any writer.** Rule 1 of
-   [BUS.md](../BUS.md#the-bus) forbids several writers on a state topic,
+   [BUS.md](../../../bus/docs/BUS.md#the-bus) forbids several writers on a state topic,
    because each may supply only part of the value
    ([ADR-0035](0035-a-topic-has-one-writing-role.md)). A widget row is
    always the whole value and the last one written is the right one, so

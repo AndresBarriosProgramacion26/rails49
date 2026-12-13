@@ -1,5 +1,7 @@
 # One repository holds every program, in a folder of its own
 
+*Superseded in part by [#1829](https://github.com/rails49/rails49/issues/1829): the folder list has `bus` and no `occupancy-service`.*
+
 *Rule 6 superseded by [#1785](https://github.com/rails49/rails49/issues/1785): a folder named only in another's `image_from` selects no gate of that folder.*
 
 Resolves [#1697](https://github.com/rails49/rails49/issues/1697). Supersedes

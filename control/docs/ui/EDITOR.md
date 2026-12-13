@@ -305,7 +305,7 @@ command station cut itself is named in the free text of
 districts still carrying trains that frame reads `power: on`, which is what a
 railroad with nothing wrong with it reads as
 ([ADR-0050](../adr/0050-broken-hardware-is-reported-never-worked-around.md),
-[BUS.md](../BUS.md#device-vocabulary)). So it reads whichever way the supply
+[BUS.md](../../../bus/docs/BUS.md#device-vocabulary)). So it reads whichever way the supply
 stands: the power toggle says where it stands and can say nothing about
 this, a toggle at off being a railroad at rest since #585. It is shown verbatim
 and nothing branches on it, and it clears when a frame arrives carrying no

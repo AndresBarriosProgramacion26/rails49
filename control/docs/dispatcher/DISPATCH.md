@@ -34,7 +34,7 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
   ([LAYOUT.md](../store/LAYOUT.md#reading-a-layout)).
 - **Event-driven** — the dispatcher reacts to bus events and never reads a
   clock — it never learns what time it is
-  ([BUS.md](../BUS.md#time)) — so a simulator and a physical layout drive
+  ([BUS.md](../../../bus/docs/BUS.md#time)) — so a simulator and a physical layout drive
   it the same way.
 - **Signalled** — how far the dispatcher has locked ahead of a train is what
   the signal it faces shows. The aspect is published on the grant and on a
@@ -260,7 +260,7 @@ need different information:
 
 Either stage rejects the request if it empties the set. The admission stage
 records what it dropped, with reasons, on `request_admitted`
-([BUS.md](../BUS.md#event-inventory)) — that is where an authoring
+([BUS.md](../../../bus/docs/BUS.md#event-inventory)) — that is where an authoring
 slip shows up, so a mistyped end is visible when it is made instead of
 silently narrowing the experiment. The launch stage records nothing unless it rejects,
 because a prune that leaves candidates standing changes nothing observable: the

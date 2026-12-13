@@ -117,8 +117,8 @@ _Avoid_: backend, service, dependency
 **Bus contract**:
 What the bus promises and what may be published on it: the promises, the topic
 rules, the event inventory, the payload schemas and the device vocabulary. It
-is `control`'s and lives in
-[`docs/BUS.md`](control/docs/BUS.md)
+is `bus`'s and lives in
+[`bus/docs/BUS.md`](bus/docs/BUS.md)
 ([ADR-0006](docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)).
 _Avoid_: protocol, schema, API, SYSTEM.md (`control`'s whole system, of which
 the contract is one part)
@@ -152,7 +152,7 @@ _Avoid_: a translator mapping an `occupancy` id to `<block>.<end>`
 The time from a train's head reaching the point a sensor watches to the
 `occupied` report on the bus. It is a figure of the hardware that watches the
 sensor, measured for each setup
-([`tc49/layout/sensor`](control/docs/BUS.md#event-inventory)).
+([`tc49/layout/sensor`](bus/docs/BUS.md#event-inventory)).
 _Avoid_: latency, lag
 
 **Spread**:

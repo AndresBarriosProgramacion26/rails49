@@ -1,7 +1,7 @@
 """The bus: the interface every app is handed, and the in-process binding.
 
 ``Bus`` is the interface — subscribe, publish, drain, last values — and
-``InProcessBus`` below is one binding of it. The other is `tc49.lib.mqtt`,
+``InProcessBus`` below is one binding of it. The other is `bus.mqtt`,
 over a broker, which is what the deployed apps run on (ADR-0059).
 An app names the interface and never a binding: which one it was handed is
 the business of whatever assembled it, and `bench`, `sweep` and the property

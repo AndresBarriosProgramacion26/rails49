@@ -1,6 +1,6 @@
 """The MQTT binding of the bus: the same interface, over a broker.
 
-One `Bus` (`tc49.lib.bus`) and two bindings of it. This one is what the
+One `Bus` (`bus.bus`) and two bindings of it. This one is what the
 deployed apps run on, each in its own process, and it is what lets hardware
 built to speak the bus find our topics where it looks for them — on the
 broker, rather than inside somebody's Python queue
@@ -253,7 +253,7 @@ class MqttBus:
 
     def publish_text(self, topic: str, text: str) -> None:
         """The text's UTF-8 bytes, retained on a state topic. Not stamped and
-        not kept in `last_values`, which holds payloads (`lib.bus.Bus`)."""
+        not kept in `last_values`, which holds payloads (`bus.bus.Bus`)."""
         self._client.publish(
             topic, text.encode(), qos=QOS, retain=is_state_topic(topic)
         )
@@ -265,7 +265,7 @@ class MqttBus:
 
         The local last value goes with it rather than waiting for the echo,
         so a caller clearing a row and reading `last_values` afterwards sees
-        what it did (`lib.bus.Bus.clear`). A saved copy that cannot be deleted
+        what it did (`bus.bus.Bus.clear`). A saved copy that cannot be deleted
         is said on stderr and the clear goes ahead.
         """
         if not is_state_topic(topic):
@@ -288,7 +288,7 @@ class MqttBus:
         subscribed would be handed messages nothing here matches any more,
         and because subscribing again is what makes the broker send its
         retained values a second time — which is how the app that replaces
-        this one finds the rows it has to read (`lib.bus.Bus.forget`).
+        this one finds the rows it has to read (`bus.bus.Bus.forget`).
 
         `last_values` is kept: it is this client's picture of what the broker
         holds, and clearing the rows a reload has to clear is exactly what it

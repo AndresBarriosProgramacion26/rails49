@@ -35,7 +35,7 @@ export function widgetFootprint(kind: WidgetKind): [number, number] {
 
 /**
  * The topic each kind's row is on, without the widget's name, which is the
- * one level past it (`tc49.lib.inventory.WIDGET_TOPICS`, ADR-0087 decision 2).
+ * one level past it (`bus.inventory.WIDGET_TOPICS`, ADR-0087 decision 2).
  */
 const TOPICS: Record<WidgetKind, string> = {
   text: "tc49/ui/state/text",

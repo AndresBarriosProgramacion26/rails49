@@ -827,8 +827,8 @@ archive's DPT (0.45 or 0.51 mm per pixel).
   `profiles/control.toml`). Its contract is rails49/control#1147.
 - **[fact]** control's row: `tc49/layout/sensor`, an event, not retained, from any publisher,
   "what one sensor reads, from whatever watches it, at least once a second"
-  (`control/docs/BUS.md:344`, `:638-661`; rails49/control#1147).
-- **[fact]** What control asks of a publisher (`control/docs/BUS.md:638-661`;
+  (`bus/docs/BUS.md:344`, `:638-661`; rails49/control#1147).
+- **[fact]** What control asks of a publisher (`bus/docs/BUS.md:638-661`;
   `control/docs/SENSORS.md` § Which detectors fit):
   - each sensor at least once a second, changed or not, and at once on a change;
   - each change as soon as it is seen, with no filter in time;
@@ -845,10 +845,10 @@ archive's DPT (0.45 or 0.51 mm per pixel).
     for the clear hold, 1 s unless changed.
   - A sensor with no report for the sensor silence, 3 s unless changed, is listed on
     `tc49/layout/state/unknown_sensors`, and the dispatcher grants nothing into, out of or
-    through its block (`control/docs/BUS.md:662-680`, `:1186-1200`).
+    through its block (`bus/docs/BUS.md:662-680`, `:1186-1200`).
   - The settled level goes out on `tc49/layout/state/settled/sensor/<block>.<end>`
-    (`control/docs/BUS.md:728-740`).
-- **[fact]** There is no row for L0. `control/docs/BUS.md` lists 87 topic rows, all under
+    (`bus/docs/BUS.md:728-740`).
+- **[fact]** There is no row for L0. `bus/docs/BUS.md` lists 87 topic rows, all under
   `tc49/`. Neither `docs/BUS.md` nor `src/tc49/lib/inventory.py` names `occupancy/…` or a
   detection. A search of control's source and docs for L0 and "car detector" finds nothing.
   control consumes no car detections.
@@ -997,7 +997,7 @@ Coverage and mapping:
   track have no mapping today (`r49/FORMAT.md` § Track; computed here).
 - control holds block lengths and stopping distances in millimetres and no positions; it
   reads no archive and has no bus row for L0 (`control/docs/store/LAYOUT.md:129-150`;
-  `control/docs/BUS.md`).
+  `bus/docs/BUS.md`).
 
 ### Computed figures
 

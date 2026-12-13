@@ -1,5 +1,5 @@
 """The readers of the desired half of the device vocabulary, one per row this
-app acts on (`control`'s `docs/BUS.md`, *Device vocabulary*).
+app acts on (`bus`'s `docs/BUS.md`, *Device vocabulary*).
 
 Each answers `None` where the row cannot be read. A translator answers
 nothing, so a frame it cannot read is dropped, and one that raised would be

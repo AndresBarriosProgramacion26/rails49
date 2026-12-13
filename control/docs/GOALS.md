@@ -496,7 +496,7 @@ B is the block a train is granted into and the train's nose is known to be
 short of the sensor it leaves by, the move is taken back: the train stops at
 its own block's far sensor, keeps its route and its locks, and is granted the
 move again when B is no longer disputed
-([BUS.md](BUS.md#layout), `withdraw_wanted`). So a hand over the layout stops
+([BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`). So a hand over the layout stops
 no train at once, bar a train whose nose comes into a block while the hand is
 over that block's far sensor: `layout` stops it there, and gives it its speed
 back when the sensor reads `clear`. A hand's disputes end when it leaves. A

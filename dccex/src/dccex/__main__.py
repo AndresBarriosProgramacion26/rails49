@@ -72,11 +72,11 @@ worker thread so the loop runs on) and a drain each time it returns.
 
 **asyncio owns this process**, so the thread that drains the bus is the thread
 that writes to the station and no write is marshalled across one
-(`DccEx._send`, `tc49.lib.mqtt`,
+(`DccEx._send`, `bus.mqtt`,
 [docs/dccex/README.md](../../docs/dccex/README.md)).
 
 **A broker that restarts ends the process.** The client does not rejoin
-(`rejoin=False`, as control's `docs/BUS.md` has every app). The next drain
+(`rejoin=False`, as `bus`'s `docs/BUS.md` has every app). The next drain
 raises `BrokerLost`, the process ends non-zero with "lost, exiting" on stderr,
 and `restart: unless-stopped` brings it up cold. A broker not reached yet is
 still waited for.
@@ -142,7 +142,7 @@ CLIENT_PREFIX = "tc49-"
 """What this app calls itself to the broker, in front of its id, so the log
 names a translator rather than a random string and two of them on one railroad
 are two clients. Nothing in the contract reads it: a topic has one writing
-role and no payload says who published (`control`'s `docs/BUS.md`, rule 4)."""
+role and no payload says who published (`bus`'s `docs/BUS.md`, rule 4)."""
 
 JOURNAL_EXAMPLE = "/var/lib/dccex/journal.jsonl"
 """What a journal's path looks like, for the help. On the box it is a file on

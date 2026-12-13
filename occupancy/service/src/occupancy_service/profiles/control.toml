@@ -2,7 +2,7 @@
 topic = "tc49/layout/sensor"
 # That timer wants every sensor at least once a second, so a repeat a little late must still do.
 repeat = 0.9
-# The loaded railroad, which names its archive: control/docs/BUS.md.
+# The loaded railroad, which names its archive: bus/docs/BUS.md.
 railroad_topic = "tc49/layout/state/railroad"
 railroad_field = "name"
 railroad_stamp = "at"

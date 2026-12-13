@@ -159,7 +159,7 @@ _Avoid_: point delay, throw interval
 **Arrival allowance**:
 How long `layout` lets a move it drives run without arriving before it stops
 the train and lists it on `tc49/layout/state/overdue`: one for the
-installation, set from the Settings dialog ([BUS.md](docs/BUS.md)).
+installation, set from the Settings dialog ([BUS.md](../bus/docs/BUS.md)).
 _Avoid_: timeout, deadline, expiry
 
 **Position**:
@@ -547,7 +547,7 @@ _Avoid_: busy, in motion, rolling, quiet, still (say not moving)
 Of a train: stopped by `layout` because its move did not arrive within the
 arrival allowance, and listed on `tc49/layout/state/overdue` until it arrives, a
 throttle takes it, or it is placed or removed. Its route and locks stay held, and
-nothing retries ([BUS.md](docs/BUS.md)).
+nothing retries ([BUS.md](../bus/docs/BUS.md)).
 _Avoid_: late, stalled (one cause), timed out, expired
 
 **Cancellation**:
@@ -571,7 +571,7 @@ in use at once)
 **Unfit**:
 The trains the last rebuild of the railroad under the same name took off the
 layout, each with its block and why: the block is gone or too short
-([BUS.md](docs/BUS.md#dispatch)).
+([BUS.md](../bus/docs/BUS.md#dispatch)).
 _Avoid_: invalid, orphaned, disputed (a placement against the detectors)
 
 **Unexplained reading**:
@@ -677,32 +677,32 @@ _Avoid_: home, origin, start position
 **Topic**:
 A named bus channel, `tc49/<component>/<leaf>`, declared by the component that
 writes its events or answers its requests
-([BUS.md](docs/BUS.md#the-bus)).
+([BUS.md](../bus/docs/BUS.md#the-bus)).
 _Avoid_: channel, queue
 
 **Event topic / state topic**:
 Every topic is one of the two. An event topic carries facts that happened and
 is never replayed; a state topic keeps its last value for late subscribers and
-is marked in the path, `…/state/<name>` ([BUS.md](docs/BUS.md#the-bus)).
+is marked in the path, `…/state/<name>` ([BUS.md](../bus/docs/BUS.md#the-bus)).
 _Avoid_: retained message (the MQTT mechanism)
 
 **Stamp**:
 The `at` every state payload carries and no event payload does: the run
 clock's reading when the value was published. It orders two values of one
-topic within one run ([BUS.md](docs/BUS.md#the-bus)).
+topic within one run ([BUS.md](../bus/docs/BUS.md#the-bus)).
 _Avoid_: timestamp, clock time, sequence number, counter, version
 
 **Device vocabulary**:
 The retained state topics naming one device each, in two halves: what a device
 should do, under `tc49/layout/state/wanted/`, and what it is observed to do,
 under `tc49/layout/state/device/`
-([BUS.md](docs/BUS.md#device-vocabulary)).
+([BUS.md](../bus/docs/BUS.md#device-vocabulary)).
 _Avoid_: device layer, hardware topics, driver (an app)
 
 **Address**:
 The string a piece of hardware answers to, typed by whoever wired it. It names
 no system, and on a device topic it is the trailing levels, repeated in the
-payload as `addr` ([BUS.md](docs/BUS.md#device-vocabulary)).
+payload as `addr` ([BUS.md](../bus/docs/BUS.md#device-vocabulary)).
 _Avoid_: id (a link row's key), number, cab, dcc address, loco address,
 suffix, path
 
@@ -719,7 +719,7 @@ A point near one block end being watched, `<block>.<end>`. A block has two,
 and the drawing defines them. It reads `occupied`, `clear` or `unknown`, and
 `unknown` until a report arrives and again once reports stop. A reading says
 what is at the point, not what is in the block
-([BUS.md](docs/BUS.md#event-inventory)).
+([BUS.md](../bus/docs/BUS.md#event-inventory)).
 _Avoid_: detector (what reports on it)
 
 **Detector**:
@@ -742,20 +742,20 @@ _Avoid_: settling time, debounce
 **Link**:
 Whether a participant can reach the hardware it drives, `up` or `down`. It is
 published like any other device state and keyed by the id the publisher calls
-itself ([BUS.md](docs/BUS.md#device-vocabulary)).
+itself ([BUS.md](../bus/docs/BUS.md#device-vocabulary)).
 _Avoid_: connection (between blocks), health, heartbeat, status, system
 (formerly, for the id)
 
 **Enum**:
 A field whose values are a closed set the contract names
-([BUS.md](docs/BUS.md#payload-schemas)).
+([BUS.md](../bus/docs/BUS.md#payload-schemas)).
 _Avoid_: word (formerly), status
 
 **Command**:
 An imperative event the layout interface executes: `align`, which sets a
 connection to a transit, and `move`, which takes a train across a transit into
 a block. They are the only imperatives on the bus
-([BUS.md](docs/BUS.md#event-inventory)).
+([BUS.md](../bus/docs/BUS.md#event-inventory)).
 _Avoid_: instruction, cross (formerly, for `move`; the verb is fine)
 
 **Gesture**:

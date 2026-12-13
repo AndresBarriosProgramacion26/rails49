@@ -3,7 +3,7 @@
 The editor and the run view name a widget's kinds, its text sizes and
 alignments, its keys, the rule for its name and the rows it is on, and each of
 those is a fact Python owns: `tc49.store.drawing` for the document,
-`tc49.lib.inventory.WIDGET_TOPICS` for the rows (ADR-0087). A second copy of a
+`bus.inventory.WIDGET_TOPICS` for the rows (ADR-0087). A second copy of a
 contract drifts unless something fails when it does, and this is that
 something — the names are read out of the TypeScript with regular expressions
 and compared with the Python, as `test_state_names` does for `STATE_NAMES`.
@@ -75,7 +75,7 @@ def test_the_topics_are_the_inventorys_widget_rows() -> None:
     body = find(WIDGETS_TS, r"const TOPICS\b[^=]*=\s*\{(.*?)\}", "TOPICS")
     assert set(re.findall(r':\s*"([^"]*)"', body)) == set(
         WIDGET_TOPICS
-    ), f"{WIDGETS_TS} TOPICS and tc49.lib.inventory.WIDGET_TOPICS disagree"
+    ), f"{WIDGETS_TS} TOPICS and bus.inventory.WIDGET_TOPICS disagree"
 
 
 def test_every_widget_row_starts_with_the_prefix() -> None:
@@ -84,7 +84,7 @@ def test_every_widget_row_starts_with_the_prefix() -> None:
     )
     assert all(topic.startswith(prefix) for topic in WIDGET_TOPICS), (
         f"{WIDGETS_TS} WIDGET_PREFIX does not start every key of "
-        "tc49.lib.inventory.WIDGET_TOPICS"
+        "bus.inventory.WIDGET_TOPICS"
     )
 
 

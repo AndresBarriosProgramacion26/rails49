@@ -1,7 +1,7 @@
 # Architecture
 
 How the repository is organized and how it is tested. The contracts *between*
-apps — the bus, the event inventory and time in [BUS.md](BUS.md), the asset
+apps — the bus, the event inventory and time in [BUS.md](../../bus/docs/BUS.md), the asset
 store and the footprints in [SYSTEM.md](SYSTEM.md) — are those pages' and are
 not repeated here. Each app's internals are its own page: the dispatcher's are
 [dispatcher/INTERNALS.md](dispatcher/INTERNALS.md), the metrics derivations
@@ -38,8 +38,8 @@ table exists anywhere (ADR-0043).
 #567 and the translator with #587, and both are
 [`dccex`](../../dccex/)
 ([its ADR-0014](../../dccex/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md)).
-That repository depends on this one as a package, for `tc49.lib.bus`,
-`tc49.lib.mqtt`, `tc49.lib.clock` and `tc49.lib.inventory` and nothing else
+That folder takes the [`bus`](../../bus/) folder, as this one does, and
+nothing of this one
 ([ADR-0075](adr/0075-another-repository-uses-the-bus-binding-the-inventory-and-three-deploy-names.md)):
 a translator meets these apps on the bus and over the store's face, on the
 terms every app meets them on. Every translator after it is on those
@@ -49,9 +49,9 @@ Apps import `tc49.lib` and themselves, **never each other**. They meet only
 over the event bus and the asset store's CRUD contract, so each one can be
 read, tested and eventually deployed without the others.
 
-[BUS.md](BUS.md) and [SYSTEM.md](SYSTEM.md) are the normative definition of
-those contracts; `lib/bus.py` and `lib/mqtt.py` are the bus's Python binding,
-and `lib/documents.py` the store's. A TypeScript UI gets a sibling language
+[BUS.md](../../bus/docs/BUS.md) and [SYSTEM.md](SYSTEM.md) are the normative definition of
+those contracts; `bus.bus` and `bus.mqtt`, in the [`bus`](../../bus/) folder,
+are the bus's Python binding, and `lib/documents.py` the store's. A TypeScript UI gets a sibling language
 binding of the same spec
 ([ADR-0014](adr/0014-python-apps-typescript-ui.md)), so nothing an app depends
 on is defined only in Python. `BUS.md` says what such a binding implements and
@@ -61,7 +61,7 @@ so none of it carries over to another language.
 
 ### Bindings
 
-A **binding** is one implementation of a contract that [BUS.md](BUS.md) or
+A **binding** is one implementation of a contract that [BUS.md](../../bus/docs/BUS.md) or
 [SYSTEM.md](SYSTEM.md) defines. The contract is the authority, and replacing a
 binding changes no app.
 
@@ -522,7 +522,7 @@ Five properties:
 5. **Any order MQTT delivers** — properties 1–4 run on the in-process bus,
    which delivers from one queue, each message to every subscriber before
    the next. Over a broker each app is a process of its own, and
-   [BUS.md](BUS.md) ("Order from one publisher") promises order only for
+   [BUS.md](../../bus/docs/BUS.md) ("Order from one publisher") promises order only for
    what one writer sends on one topic: none between two writers, none
    between two topics, and one message's copies to different subscribers
    arrive independently. `tests/interleaving.py`'s `InterleavingBus` keeps

@@ -1,5 +1,7 @@
 # ADR-0014 — the translator is on the bus through `control`'s package
 
+*Superseded in part by [#1829](https://github.com/rails49/rails49/issues/1829): the translator is on the bus through the `bus` folder's package, and dccex takes nothing from `control`.*
+
 - **Status:** accepted, 2026-09-30
 - **Ticket:** #180
 - **Related:** ADR-0001 (the mirror leaves the bus), ADR-0003 (the copy has no

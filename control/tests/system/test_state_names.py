@@ -6,7 +6,7 @@ it has to name the state topics to do it: the relay hands a page `{topic,
 payload}` and the model keeps the topic's name alone, so
 `ui/src/model/trace.ts` carries its own list. A second copy of a contract
 drifts unless something fails when it does, and this is that something — the
-list is read out of the TypeScript and compared with `tc49.lib.inventory`.
+list is read out of the TypeScript and compared with `bus.inventory`.
 
 A test rather than a generated file, unlike the rejection reasons: the list is
 a handful of names that move when the contract does, and what is worth pinning
@@ -63,7 +63,7 @@ def test_the_browsers_state_names_are_the_inventorys_state_rows() -> None:
         leaf(topic) for topic in TOPICS if is_state_topic(topic)
     } | READ | {
         leaf(key) for key in ADDRESSED_TOPICS
-    }, f"{TRACE_TS} and tc49.lib.inventory disagree about the state topics"
+    }, f"{TRACE_TS} and bus.inventory disagree about the state topics"
 
 
 def test_the_device_rows_a_view_reads_are_device_rows() -> None:
@@ -82,6 +82,6 @@ def test_the_browsers_written_topics_are_the_inventorys_browser_rows() -> None:
     has its constant in `trace.ts` (#1314)."""
     source = (ROOT / TRACE_TS).read_text()
     assert set(WRITTEN.findall(source)) == INBOUND, (
-        f"{TRACE_TS} and tc49.lib.inventory disagree about the topics a browser"
+        f"{TRACE_TS} and bus.inventory disagree about the topics a browser"
         " writes"
     )

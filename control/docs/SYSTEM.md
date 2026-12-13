@@ -6,7 +6,7 @@ component. The current ones are the asset store, the scheduler, the
 dispatcher, the layout interface and the UI; the hardware
 translators under the layout interface already join them
 ([ADR-0043](adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)),
-and others will. This page and [BUS.md](BUS.md) define the contracts they
+and others will. This page and [BUS.md](../../bus/docs/BUS.md) define the contracts they
 meet over.
 
 Communication is by MQTT events and REST requests exclusively. Each component
@@ -28,7 +28,7 @@ For example, the **dispatcher** accepts the `request_submitted` topic from the
 `ui`, the `scheduler`, and any other scheduler introduced later, without any
 change to its implementation.
 
-To implement one component you need this page, [BUS.md](BUS.md) — the bus
+To implement one component you need this page, [BUS.md](../../bus/docs/BUS.md) — the bus
 contract, every topic and every payload — and at most one internals doc
 ([dispatcher/INTERNALS.md](dispatcher/INTERNALS.md) for the dispatcher).
 Nothing here requires another component's internals. Terminology follows
@@ -81,7 +81,7 @@ flowchart TB
 - **UI** — the panel and the throttle a person drives from. It watches the bus
   and writes
   **gestures** on the browser-writable topics of the inventory
-  ([BUS.md](BUS.md#event-inventory)). A gesture is not a request: it names a
+  ([BUS.md](../../bus/docs/BUS.md#event-inventory)). A gesture is not a request: it names a
   train and where to put it, and the scheduler composes the request
   ([ADR-0036](adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md)).
 
@@ -107,7 +107,7 @@ The trace tap watches all of it.
 
 ## The bus
 
-The bus contract is [BUS.md](BUS.md): what the bus promises and the four rules
+The bus contract is [BUS.md](../../bus/docs/BUS.md): what the bus promises and the four rules
 that govern its topics, the event inventory and every payload schema, time and
 the stamp that orders a state topic, and the device vocabulary the hardware
 under the layout interface speaks. It is normative, and the footprints below
@@ -539,8 +539,8 @@ LAN is still the trust boundary and a browser is not on it
 ## Track power
 
 Who may change track power, what each value means, and what each app does
-with it. Payloads are in [BUS.md](BUS.md#payload-schemas) and the device rows
-in [BUS.md](BUS.md#device-vocabulary).
+with it. Payloads are in [BUS.md](../../bus/docs/BUS.md#payload-schemas) and the device rows
+in [BUS.md](../../bus/docs/BUS.md#device-vocabulary).
 
 1. `tc49/layout/state/power` says whether a train may move. It is retained
    and reads `on`, `draining` or `off`. Its one writer is the binding of the
@@ -679,7 +679,7 @@ them apart keeps a page reload from being treated like a power cut
 
 - A **rejoin** is a client reconnecting to a run that never stopped. Nothing
   was lost: the dispatcher holds the truth, and the client catches up from the
-  retained state the broker holds ([BUS.md](BUS.md#the-bus)).
+  retained state the broker holds ([BUS.md](../../bus/docs/BUS.md#the-bus)).
 - A **restart** is the apps coming back up while the rails stayed as they
   were. What is lost is the dispatcher's lock table, which no sensor can give
   back because sensors are anonymous. So placement is seeded before the first
@@ -691,7 +691,7 @@ them apart keeps a page reload from being treated like a power cut
   A broker restart is a restart of every app: the broker holds nothing
   afterwards, so each app ends and comes back rather than rejoining, and
   the placement and facing come from the saved copy
-  ([BUS.md](BUS.md#the-bus)).
+  ([BUS.md](../../bus/docs/BUS.md#the-bus)).
 - **Recovery** is coming back after the layout lost power. Everything a
   restart loses is lost, and what was believed is now suspect: a train that
   stalled in a tunnel gets lifted out by hand. As after a restart, the
@@ -713,7 +713,7 @@ Three other things sit beside them and are none of them:
 - A **cold start** is an app clearing the retained rows it owns and building
   them again, with no process restarting. It happens on the way up and each
   time a person loads another railroad
-  ([BUS.md](BUS.md#layout)). Every restart contains one; not every cold start
+  ([BUS.md](../../bus/docs/BUS.md#layout)). Every restart contains one; not every cold start
   is a restart.
 - An app that is up with no railroad **stands**. That is a state, not
   something that happened: nothing was lost, and the app is built on the first
@@ -728,7 +728,7 @@ Three other things sit beside them and are none of them:
 
 ## Component footprints
 
-Each component in terms of those contracts — [BUS.md](BUS.md) and the store
+Each component in terms of those contracts — [BUS.md](../../bus/docs/BUS.md) and the store
 above: what it reads from the store, what it subscribes to, what it publishes,
 and the responsibility that accounts for exactly that much and no more.
 
@@ -1252,7 +1252,7 @@ transit of the same route that the train still holds gets its `align` when
 the train releases the last such transit
 ([#1430](https://github.com/rails49/control/issues/1430)). A move granted
 again after `layout` took it back gets an `align` of its own
-([BUS.md](BUS.md#layout), `tc49/layout/align`). Right after each
+([BUS.md](../../bus/docs/BUS.md#layout), `tc49/layout/align`). Right after each
 `move_granted` at `caution` or `clear` it publishes `tc49/layout/move`,
 the grant's train and block with its transit split into `connection` and
 `transit`, and no speed; a grant at `stop` gets none
@@ -1397,7 +1397,7 @@ sensor, at which it then stops
 ([#1495](https://github.com/rails49/control/issues/1495)). A move held for
 its train's arrival and asked back while the train runs is answered at the
 far sensor, where the train stops and the move never starts (#1176).
-[BUS.md](BUS.md#layout), `withdraw_wanted`, has each case. It says so on
+[BUS.md](../../bus/docs/BUS.md#layout), `withdraw_wanted`, has each case. It says so on
 `tc49/layout/move_withdrawn`; the request then retires as `request_cancelled`
 at once, keeping the block the train is still in. A cancel with the head in asks nothing, and with its newest move ended it
 retires at once. Otherwise it retires when that move's entry sensor clears or its
@@ -1604,7 +1604,7 @@ simulator nothing answers a CV request, and an action fails after 15 s.
 `state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
 `state/unknown_sensors`, `state/overdue`, `pass_timed`, `cv_asked` and
 `cv_answered` (`layout` only) and the desired half of the device vocabulary
-([BUS.md](BUS.md#device-vocabulary)).
+([BUS.md](../../bus/docs/BUS.md#device-vocabulary)).
 
 That is the **role's** footprint, and its two bindings meet all of it. The
 core app `layout` holds each sensor's level, settles it and passes it on
@@ -1883,14 +1883,14 @@ main to an address whose last `wanted/traction` is not `0.0`. An address it
 has written no traction for counts as standing. A request it cannot read is
 answered `failed` where its `id` reads and dropped where it does not
 ([ADR-0034](adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
-It is the one frame `layout` answers ([BUS.md](BUS.md#event-inventory),
+It is the one frame `layout` answers ([BUS.md](../../bus/docs/BUS.md#event-inventory),
 [rails49/.github#116](https://github.com/rails49/.github/issues/116)).
 
 On the physical railroad the layout interface is the core app `layout`, and
 hardware sits under it by address, as thin translators speaking a device-level
 vocabulary on the bus
 ([ADR-0043](adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)),
-which is the device vocabulary of [BUS.md](BUS.md#device-vocabulary).
+which is the device vocabulary of [BUS.md](../../bus/docs/BUS.md#device-vocabulary).
 The control loop that carries out a `move` — throttle up, watch the detector,
 stop — stays private hardware configuration.
 
@@ -2056,7 +2056,7 @@ components exchange, so a UI later subscribes to exactly what the trace has
 already shown to be enough.
 
 Each line is flat: `{"time": …, "event": …, …payload}`. `event` is the
-topic's leaf, which the inventory ([BUS.md](BUS.md#event-inventory)) keeps
+topic's leaf, which the inventory ([BUS.md](../../bus/docs/BUS.md#event-inventory)) keeps
 unique — except on a **device row**, where it is the key past
 `tc49/layout/state/`, `wanted/point` or `device/point`: the address is
 trailing levels rather than a leaf, so a leaf there would be an accessory
@@ -2081,7 +2081,7 @@ decision 5) and the tap does not deploy with them: it lives in `bench`, on the
 in-process bus the harness wires, so the tap and every app it records are one
 build of this repository and there is no older tap for a newer publisher to
 take down. It therefore **stays strict**. A row or a field it raises on is one
-the inventory is missing, and the fix is to add it to `lib/inventory.py`.
+the inventory is missing, and the fix is to add it to `bus.inventory`.
 
 On the topics a client writes, the tap records what it was given: the
 inventory's fields in order, then anything else, and a payload that is not an

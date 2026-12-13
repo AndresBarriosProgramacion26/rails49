@@ -947,7 +947,7 @@ class LayoutInterface:
 
         `clock`: the run clock, read and never advanced here — the one thing
         the confirm time and the clear hold are measured against. Required
-        rather than defaulted for `lib.bus`'s reason: an app given none would
+        rather than defaulted for `bus.bus`'s reason: an app given none would
         wait against a clock that never moves, and no level would ever have
         stood.
 

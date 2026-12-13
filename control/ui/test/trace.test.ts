@@ -484,7 +484,7 @@ describe("Ordering", () => {
     expect(ordering.accepts(power(1, "on"))).toBe(true);
   });
 
-  /** The names are the state rows of `tc49.lib.inventory`, and a Python
+  /** The names are the state rows of `bus.inventory`, and a Python
    *  test reads this list out of the file to keep the two from drifting. The
    *  device rows a view reads are among them under the name `Live` gives
    *  each: a state row like the rest, so a pair delivered backwards must not

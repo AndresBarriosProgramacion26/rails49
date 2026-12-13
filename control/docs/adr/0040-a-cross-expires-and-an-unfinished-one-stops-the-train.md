@@ -99,7 +99,7 @@ Rejected: **a liveness state topic**, the dispatcher republishing the boundary
 it last handled. It detects a wedged dispatcher, which the expiry window
 already covers by starving the adapter of fresh commands, and it writes a
 retained value every boundary — which the durable binding answers with a
-whole-file rewrite per beat ([BUS.md](../BUS.md#the-bus)).
+whole-file rewrite per beat ([BUS.md](../../../bus/docs/BUS.md#the-bus)).
 
 ## An unfinished transit stops the train, and wedges the block
 

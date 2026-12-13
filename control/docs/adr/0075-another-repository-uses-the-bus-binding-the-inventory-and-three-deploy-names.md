@@ -1,5 +1,7 @@
 # Another repository uses the bus binding, the inventory and three deploy names
 
+*Superseded in part by [#1829](https://github.com/rails49/rails49/issues/1829): the bus, mqtt, inventory and clock modules are the `bus` folder's.*
+
 Resolves [#766](https://github.com/rails49/control/issues/766). Applies the
 organisation's
 [ADR-0006](../../../docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)

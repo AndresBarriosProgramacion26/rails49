@@ -281,7 +281,7 @@ class Answering(Loaded):
         frame is not news about the rails.
 
         **Readable is the closed set and not merely a string.** Power is three
-        values (`lib/inventory.py`), and a frame naming a fourth says nothing
+        values (`bus.inventory`), and a frame naming a fourth says nothing
         about the rails — but adopted, it is a value that is not `off`, and
         `_wanted` below then refuses every railroad a person picks until the
         next true frame lands. Falling to `off` instead is not the answer

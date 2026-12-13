@@ -125,7 +125,7 @@ all (#240): it is a field like any other, arriving from another process,
 and a reader that subscripted it would be taken down by whatever wrote it.
 `Ordering` is the comparison a consumer makes with it, and it lives here
 because this is where payloads are read — the stamping lives where the
-binding publishes, in `lib.bus`.
+binding publishes, in `bus.bus`.
 
 The scheduler's **timetable** payloads are read here (#1345, #1352): the
 gestures a page writes, `wanted_timetable`, `wanted_record`, `wanted_entry`,
@@ -1813,7 +1813,7 @@ def _named(stated: dict[object, object]) -> dict[str, str]:
 def stamp(payload: object) -> float | None:
     """The instant a state payload states it was published at, or None where
     it states none — seconds since the session started, the run clock's own
-    reading (`lib.clock`).
+    reading (`bus.clock`).
 
     A **boolean is not a stamp**, and is the one shape refused ahead of the
     numeric read: JSON `true` is an `int` in Python and would otherwise be

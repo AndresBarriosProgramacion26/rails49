@@ -5,7 +5,7 @@ hardware-independent, and the only writer of what the hardware is asked to do
 ([ADR-0043](../adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
 Above it the railroad is blocks, transits and trains; below it is the **device
 vocabulary**, one retained state topic per device
-([BUS.md](../BUS.md#device-vocabulary)). Nothing above this app names a
+([BUS.md](../../../bus/docs/BUS.md#device-vocabulary)). Nothing above this app names a
 device and nothing below it names a transit, which is what lets two hardware
 systems drive one railroad with no ownership table anywhere.
 
@@ -252,7 +252,7 @@ A held or kept command meets all three at the moment it is acted on and not at t
 moment it arrived, since the railroad can move under it while it waits.
 
 **Every payload is read and never trusted**
-([BUS.md](../BUS.md#event-inventory), rule 4). Nine topics from six
+([BUS.md](../../../bus/docs/BUS.md#event-inventory), rule 4). Nine topics from six
 publishers reach this app and it answers none of them — it reports observations
 — so a frame that cannot be read is **dropped**, silently and to the trace, and
 so is a command the layout contradicts: one naming a transit this railroad does
@@ -798,7 +798,7 @@ driving and arrival allowance. The train is then handled as one with no
 further grant: the speed limit of X, and the stop at X's far sensor. Nothing is
 written at the take-back, so a train a throttle holds keeps the person's speed,
 and `move_withdrawn` answers at once. A move granted again comes with its own
-`align` ([BUS.md](../BUS.md), `tc49/layout/align`). Every other running
+`align` ([BUS.md](../../../bus/docs/BUS.md), `tc49/layout/align`). Every other running
 train gives no move back, bar one held for its arrival (*A move that reverses
 the train* above).
 
@@ -812,7 +812,7 @@ first `occupied` report in the order of the move's sensors to the far
 sensor's first, on this app's run clock,
 the block's length, how many cars the train has, its locomotive's address and
 the speed last written to it, signed as written. The fields are in
-[BUS.md](../BUS.md).
+[BUS.md](../../../bus/docs/BUS.md).
 
 It is published once per move acted on, at the far sensor's first `occupied`
 report in order since then and before anything that report writes: the
@@ -1215,7 +1215,7 @@ running included, and `0` is no wait: the level is applied at the next call.
 A `clear` that outlasts the clear hold is a `clear` like any other, and is
 taken for the train's tail. Reading no `clear` that long under a train is
 asked of whatever reports
-([BUS.md](../BUS.md#event-inventory),
+([BUS.md](../../../bus/docs/BUS.md#event-inventory),
 [#1167](https://github.com/rails49/control/issues/1167)).
 
 **`unknown` gives no level for that end.** No row comes of it, it does not

@@ -1,8 +1,8 @@
 # The device rows, and how JMRI carries them
 
 The rows themselves are normative in
-[BUS.md](../../control/docs/BUS.md#device-vocabulary) and bound in code as
-`tc49.lib.inventory.DEVICE_TOPICS`. This page adds a column for one
+[BUS.md](../../bus/docs/BUS.md#device-vocabulary) and bound in code as
+`bus.inventory.DEVICE_TOPICS`. This page adds a column for one
 translator: what JMRI does with each row, and where it cannot do it at all.
 How DCC-EX carries them is
 [`dccex`](../../dccex/)'s:
@@ -43,7 +43,7 @@ protocol surface, not of JMRI, and not of the hardware underneath it.
 
 A sensor is not one of the rows above. Its reports go on `tc49/layout/sensor`,
 an event and not retained.
-[BUS.md](../../control/docs/BUS.md#event-inventory)
+[BUS.md](../../bus/docs/BUS.md#event-inventory)
 gives the payload and the reporting rate, and defines the setting
 `sensor_silence`, how long a sensor may go unheard.
 
@@ -71,7 +71,7 @@ would read `occupied`.
 
 A CV request is not one of the rows above. It is a command and not a state, so
 it is an event, not retained and never replayed.
-[BUS.md](../../control/docs/BUS.md#event-inventory)
+[BUS.md](../../bus/docs/BUS.md#event-inventory)
 gives the payloads.
 
 | Topic | Payload | Description | JMRI |

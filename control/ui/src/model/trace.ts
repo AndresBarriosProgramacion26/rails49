@@ -34,16 +34,16 @@ export interface Frame {
 
 /** What a device row's name starts past: the layout interface's own state
  *  prefix, which a device topic carries two levels under where every other
- *  row carries one (`tc49.lib.inventory`,
+ *  row carries one (`bus.inventory`,
  *  [ADR-0043](../../../docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)). */
 const DEVICE = "tc49/layout/state/";
 
 /** The topic above a locomotive's speed curve, its address the level under
- *  it (`ADDRESSED_TOPICS`, `tc49.lib.inventory`, #1469). */
+ *  it (`ADDRESSED_TOPICS`, `bus.inventory`, #1469). */
 const CURVE = "tc49/curves/state/curve/";
 
 /** The topic above how the last action on a decoder stands, its address the
- *  level under it (`ADDRESSED_TOPICS`, `tc49.lib.inventory`,
+ *  level under it (`ADDRESSED_TOPICS`, `bus.inventory`,
  *  [rails49/.github#116](https://github.com/rails49/.github/issues/116)). */
 const SETUP = "tc49/curves/state/setup/";
 
@@ -503,7 +503,7 @@ export function sensorReport(
  *
  *  A name and not a topic because the relay hands the model the name alone,
  *  which is all `Live` keeps of a frame. The list is the state rows of
- *  `tc49.lib.inventory` and cannot drift from them: a Python test reads it
+ *  `bus.inventory` and cannot drift from them: a Python test reads it
  *  out of this file and asserts the two match. The device rows are here only
  *  where a view reads one, which is `device/track` and
  *  `device/point` (ADR-0097) — a

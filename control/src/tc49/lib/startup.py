@@ -40,7 +40,7 @@ and reads the store on each request (ADR-0082). `recorder` takes only the
 first: it publishes nothing and reads no documents, and records from the
 moment it connects (#1418).
 
-Here rather than in an app, for the reason `lib.mqtt.address` is here: an app
+Here rather than in an app, for the reason `bus.mqtt.address` is here: an app
 imports `lib` and itself and never another app (ADR-0013), so `lib` is the
 only place a shape seven of them share can live. Beside `loading.py` rather
 than inside it — what an app does when the railroad moves under it is that

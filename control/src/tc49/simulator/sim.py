@@ -68,7 +68,7 @@ travel-time model in the one place ADR-0030 says the physical railroad
 decides.
 
 One event queue, ordered by (time, sequence), advances the run clock
-(`tc49.lib.clock`), with the wait injected: batch (``run``) jumps the clock
+(`bus.clock`), with the wait injected: batch (``run``) jumps the clock
 to the next scheduled event and stops when the queue is empty — nothing is
 pending and no train is rolling — or when everything queued waits on a
 supply that is off; the event budget is a backstop against live-lock bugs only. Live (``run_live``, #69) sleeps the same spans on a

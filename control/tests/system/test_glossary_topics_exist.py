@@ -1,7 +1,7 @@
 """Every topic the glossary names, against the inventory (#433).
 
 `GLOSSARY.md` is the canonical glossary and names topics to explain the words
-that ride on them; `tc49.lib.inventory` is the list the apps publish and
+that ride on them; `bus.inventory` is the list the apps publish and
 subscribe. Nothing compared the two, so the glossary could describe a topic
 that does not exist. It named `tc49/layout/railroad_wanted` two batches
 before the topic reached the inventory — right in advance rather than wrong,
@@ -76,7 +76,7 @@ def test_every_topic_the_glossary_names_is_in_the_inventory() -> None:
         if not inventoried(found.group(0))
     ]
     assert not missing, "topics named in the glossary and not in " + (
-        "tc49.lib.inventory:\n" + "\n".join(missing)
+        "bus.inventory:\n" + "\n".join(missing)
     )
 
 

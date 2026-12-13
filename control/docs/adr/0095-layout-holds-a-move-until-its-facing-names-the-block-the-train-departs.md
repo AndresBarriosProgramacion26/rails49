@@ -8,7 +8,7 @@ Two apps react to one arrival. The scheduler moves the train's facing to the
 block entered when the allocation records it there (#1025), and the driver
 turns the next `move_granted` into a `move`. They are separate processes, and
 the bus promises no order between two writers
-([BUS.md](../BUS.md#the-bus), "Order from one publisher"). Under ADR-0052 a
+([BUS.md](../../../bus/docs/BUS.md#the-bus), "Order from one publisher"). Under ADR-0052 a
 `move` that reached `layout` first was dropped. On the railroad, a train with
 an address stopped in the block it had entered, kept its locks, and its
 request never completed. A locomotive running alone, which clears its origin

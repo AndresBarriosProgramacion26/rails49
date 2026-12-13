@@ -161,7 +161,7 @@ SCRIPT_ROW = {
 """What a script calls each row this app acts on. The bus carries the
 railroad's power on `wanted/track` and a script is written about `power`: the
 topic is the contract's word and the other is the one a person writes in a
-document (`control`'s `docs/BUS.md`, *Device vocabulary*, GLOSSARY.md
+document (`bus`'s `docs/BUS.md`, *Device vocabulary*, GLOSSARY.md
 **script**)."""
 
 WANTED_BY_ROW = {row: topic for topic, row in SCRIPT_ROW.items()}
@@ -1014,7 +1014,7 @@ class DccEx:
         the loop thread is the wait for the bus (`__main__._driving`), which
         delivers nothing. What the answer is made of happens back here, on the
         loop, because the bus is the loop thread's — one binding of it is
-        single-threaded by contract (`tc49.lib.bus`) and this app's own rows
+        single-threaded by contract (`bus.bus`) and this app's own rows
         are published from whichever thread drains it.
 
         Where there is no store there is nothing to ask and this never comes
@@ -1671,7 +1671,7 @@ def _value(wanted: Wanted) -> object | None:
 
     The value and not the frame, and read with the library's own readers, so
     a handler compares against the same words the contract carries and never
-    against a key of a payload (`control`'s `docs/BUS.md`, rule 4)."""
+    against a key of a payload (`bus`'s `docs/BUS.md`, rule 4)."""
     row, payload = wanted.row, wanted.payload
     if row == WANTED_TRACTION:
         return desired_speed(payload)

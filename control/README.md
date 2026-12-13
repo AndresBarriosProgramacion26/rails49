@@ -13,7 +13,7 @@ This repo (eventually) implements the features described in the docs:
   driving.
 - [System](docs/SYSTEM.md) — the apps: the asset store's contract, each
   component's footprint, and the trace.
-- [Bus](docs/BUS.md) — the bus contract: what it promises, every topic and
+- [Bus](../bus/docs/BUS.md) — the bus contract: what it promises, every topic and
   payload, time, and the device vocabulary the hardware speaks.
 - [Architecture](docs/ARCHITECTURE.md) — how the repository is organized and
   how it is tested.

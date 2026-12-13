@@ -2,7 +2,7 @@
 
 **Amended by [ADR-0066](0066-the-link-is-the-station-answering-not-the-socket-being-open.md), 2026-09-19:** the illustration under *Where the repo already does this* — a client staying connected while the device is away — no longer holds. An outage that outlasts the mirror's grace now disconnects every client on the port, because a client cannot tell an away device from a quiet one and the socket closing is the only way to say so. The drop is unchanged, and so is the ruling: it is the working-around that is gone, not the reporting.
 
-**Amended for [#601](https://github.com/rails49/control/issues/601), 2026-10-01:** *No silence a reader mistakes for success* gains an instance on the supply row. A command station that cuts one district by itself leaves `tc49/layout/state/device/track` reading `power: on` for as long as the rest of the railroad is powered — the reading a railroad with nothing wrong with it gives — and a district reaches no topic of its own, so the tripped one is named in that row's free-text `reason` ([`rails49/dccex`](https://github.com/rails49/dccex) ADR-0016, [BUS.md](../BUS.md#device-vocabulary)). It is this rule rather than a new one: the trip is a condition, it holds until somebody resets it, and the row keeps saying so while it does. It is also *the least it can that stays truthful* and not more — a sentence a person reads, where folding the railroad-wide value to `off` would report the districts still carrying trains as dark. `power` is unchanged and so is every consumer: nothing branches on a reason, and no code changes with this either.
+**Amended for [#601](https://github.com/rails49/control/issues/601), 2026-10-01:** *No silence a reader mistakes for success* gains an instance on the supply row. A command station that cuts one district by itself leaves `tc49/layout/state/device/track` reading `power: on` for as long as the rest of the railroad is powered — the reading a railroad with nothing wrong with it gives — and a district reaches no topic of its own, so the tripped one is named in that row's free-text `reason` ([`rails49/dccex`](https://github.com/rails49/dccex) ADR-0016, [BUS.md](../../../bus/docs/BUS.md#device-vocabulary)). It is this rule rather than a new one: the trip is a condition, it holds until somebody resets it, and the row keeps saying so while it does. It is also *the least it can that stays truthful* and not more — a sentence a person reads, where folding the railroad-wide value to `off` would report the districts still carrying trains as dark. `power` is unchanged and so is every consumer: nothing branches on a reason, and no code changes with this either.
 
 Resolves [#280](https://github.com/rails49/control/issues/280). Two findings
 in the batch review of [#273](https://github.com/rails49/control/issues/273)
@@ -58,7 +58,7 @@ and wrong for a process holding a cable somebody can trip over.
 
 This is the distinction a reader will get wrong, so it is stated plainly.
 
-[BUS.md](../BUS.md) rule 4 says a consumer validates every payload it
+[BUS.md](../../../bus/docs/BUS.md) rule 4 says a consumer validates every payload it
 reads and **never raises on one**: an unreadable payload is dropped, or
 answered where the payload carries an id
 ([ADR-0034](0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
