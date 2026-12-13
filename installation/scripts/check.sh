@@ -123,8 +123,9 @@ if [ -f page/render.sh ]; then
     '<li><span class="item"><svg' \
     '<span class="name">Server (box) status &amp; updates</span>'
 
-  # Fails when the page or the status page styles look's band.
-  run look-check pnpm --package=github:rails49/look#v0.18.0 dlx look-check \
+  # Fails when the page or the status page styles look's band. The rules of
+  # look as it is now, from the look folder beside this one.
+  run look-check node ../look/dist/look-check.js \
     page status-page/src status-page/index.html
 fi
 
