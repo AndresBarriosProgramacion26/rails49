@@ -71,7 +71,7 @@ services:
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
         # The rails49/occupancy commit the page is built from.
-        OCCUPANCY_COMMIT: 9362c5c7a1fd6888eb5fcb9441d34073d10a2dad
+        OCCUPANCY_COMMIT: 4c53f0784f2268ef9864ce3fd2b5f73f4b05c90e
     restart: unless-stopped
     labels:
       - traefik.enable=true
