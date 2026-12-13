@@ -44,8 +44,14 @@ if ! MERGE_BASE=$(git merge-base HEAD origin/main); then
   echo "   Run: git fetch origin main"
   exit 1
 fi
+# The path is relative to this folder, which is not the repository root. Where
+# the merge base has no detector folder yet, the folder is new and the base is
+# HEAD.
+if ! git cat-file -e "$MERGE_BASE:./config.yaml" 2>/dev/null; then
+  MERGE_BASE=HEAD
+fi
 BASE_CONFIG="$STALE_DIR/base-config.yaml"
-if ! git show "$MERGE_BASE:config.yaml" >"$BASE_CONFIG"; then
+if ! git show "$MERGE_BASE:./config.yaml" >"$BASE_CONFIG"; then
   echo "❌ Could not read config.yaml at the merge base $MERGE_BASE."
   exit 1
 fi
