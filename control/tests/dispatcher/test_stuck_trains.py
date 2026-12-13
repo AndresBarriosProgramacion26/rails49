@@ -9,13 +9,14 @@ reached by grants at all. Only a person placing the trains gets there.
 from collections.abc import Iterable, Mapping
 from itertools import pairwise
 
+from bus.inventory import Refusal
+
 from tc49.dispatcher import Incremental
 from tc49.dispatcher.dispatch import State
 from tc49.dispatcher.locking import Move, Refused, safety_view
 from tc49.dispatcher.routing import Route
 from tc49.dispatcher.safety import safe
 from tc49.dispatcher.table import Active, Table
-from tc49.lib.inventory import Refusal
 from tests.harness import load
 
 STUCK = ("X", "Y", "STILL", "Z")

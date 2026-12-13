@@ -34,12 +34,13 @@ import sys
 import threading
 from collections.abc import Callable
 
+from bus.mqtt import MqttBus, address
+
 from tc49.curves.curves import SETTINGS, Curves
 from tc49.lib.decoder_setup import SETUP
 from tc49.lib.decoders import Decoder
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
-from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.roster import Roster
 from tc49.lib.startup import (
     PERIOD_S,

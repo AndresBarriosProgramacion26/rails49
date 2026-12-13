@@ -22,9 +22,9 @@ from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 
 import pytest
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import TOPICS
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import TOPICS
 
 from dccex import sample, translator
 from dccex.journal import Journal

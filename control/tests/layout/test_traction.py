@@ -22,13 +22,13 @@ unless they say so, so every end reads `stop` and a train started out of
 from dataclasses import replace
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC
 
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tc49.lib.speed_curve import curve_topic
 from tc49.scheduler import Scheduler

@@ -93,7 +93,9 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 
-from tc49.lib.clock import Clock
+from bus.clock import Clock
+from bus.mqtt import MqttBus, address
+
 from tc49.lib.clock_row import (
     FastClockRow,
     Keeping,
@@ -105,7 +107,6 @@ from tc49.lib.documents import Documents
 from tc49.lib.fast_clock import FastClock, KeptClock
 from tc49.lib.layout import Layout
 from tc49.lib.loading import NO_RAILROAD, Running, dropped, rebuilding
-from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.settings import KeptInstallation, KeptSettings
 from tc49.lib.startup import PERIOD_S, RETAINED_S, Alive, command_line, connected
 from tc49.simulator.sim import Simulator

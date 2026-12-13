@@ -48,10 +48,11 @@ import time
 from collections.abc import Callable
 from typing import TextIO
 
-from tc49.lib.bus import Bus
-from tc49.lib.inventory import CLEAR, OCCUPIED, UNKNOWN
+from bus.bus import Bus
+from bus.inventory import CLEAR, OCCUPIED, UNKNOWN
+from bus.mqtt import MqttBus
+
 from tc49.lib.layout import Layout
-from tc49.lib.mqtt import MqttBus
 from tc49.lib.startup import PERIOD_S, connected
 
 SENSOR = "tc49/layout/sensor"

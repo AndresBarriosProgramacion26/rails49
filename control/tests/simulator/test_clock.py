@@ -10,12 +10,13 @@ Driven at the layout interface with a bus and a railroad, as the pacing is:
 nothing here sleeps, the live loop's wait being injected.
 """
 
+from bus.bus import InProcessBus
+from bus.clock import Clock
+from bus.inventory import leaf
+
 from tc49.bench.runner import placement, powered
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
 from tc49.lib.clock_row import CLOCK, CLOCK_WANTED, FastClockRow
 from tc49.lib.fast_clock import FastClock, KeptClock
-from tc49.lib.inventory import leaf
 from tc49.simulator import Simulator
 from tests.harness import load
 

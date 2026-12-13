@@ -15,7 +15,9 @@ section 1.4.
 
 from collections.abc import Mapping
 
-from tc49.lib.bus import Bus, Payload
+from bus.bus import Bus, Payload
+from bus.inventory import PROGRAMMING
+
 from tc49.lib.cv_request import (
     CV_ANSWERED,
     CV_WANTED,
@@ -26,7 +28,6 @@ from tc49.lib.cv_request import (
 )
 from tc49.lib.decoder_setup import DECODER_WANTED, SETUP, SetupRow, setup_row
 from tc49.lib.decoders import Decoder
-from tc49.lib.inventory import PROGRAMMING
 from tc49.lib.makes import Make
 from tests.curves.test_curves import Running, Store
 

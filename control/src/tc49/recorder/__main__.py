@@ -13,12 +13,12 @@ import contextlib
 import signal
 from pathlib import Path
 
+from bus.mqtt import QOS, address
 from paho.mqtt import client as paho
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from tc49.lib.mqtt import QOS, address
 from tc49.lib.startup import command_line
 from tc49.recorder.journal import Journal
 

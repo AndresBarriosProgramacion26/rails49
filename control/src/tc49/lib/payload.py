@@ -142,7 +142,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import cast
 
-from tc49.lib.inventory import (
+from bus.inventory import (
     AT,
     CLEAR,
     CLOSED,
@@ -159,6 +159,7 @@ from tc49.lib.inventory import (
     Link,
     is_state_topic,
 )
+
 from tc49.lib.layout import LEADING_ENDS, Point
 from tc49.lib.rejection import Reason
 from tc49.lib.settings import (

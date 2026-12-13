@@ -7,7 +7,7 @@ import pytest
 
 from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
 from tc49.lib.decoder_setup import DECODER_WANTED, MAKES_ROW, SETUP, setup_topic
-from tc49.lib.inventory import (
+from bus.inventory import (
     ADDRESSED_TOPICS,
     AT,
     CV_TRACKS,

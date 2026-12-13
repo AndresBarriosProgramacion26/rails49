@@ -10,8 +10,8 @@ each row is the km/h over the 250 km/h assumed at full.
 """
 
 import pytest
+from bus.inventory import MANUAL
 
-from tc49.lib.inventory import MANUAL
 from tests.layout.railroad import (
     POWER_WANTED,
     fitted,

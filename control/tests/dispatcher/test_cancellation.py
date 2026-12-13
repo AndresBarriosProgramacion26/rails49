@@ -17,10 +17,11 @@ Driven at the bus, which is where a person's press arrives.
 
 from typing import Any, cast
 
+from bus.bus import Payload
+from bus.inventory import DRAINING, OFF, ON
+
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import DRAINING, OFF, ON
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     events,

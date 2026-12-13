@@ -21,12 +21,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import OFF, ON
 
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import OFF, ON
 from tc49.lib.rejection import PlacementRefusal
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec

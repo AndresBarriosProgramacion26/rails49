@@ -34,7 +34,8 @@ import math
 from dataclasses import dataclass
 from typing import cast
 
-from tc49.lib.bus import Payload
+from bus.bus import Payload
+
 from tc49.lib.settings import mm_per_s
 
 CURVE = "tc49/curves/state/curve"

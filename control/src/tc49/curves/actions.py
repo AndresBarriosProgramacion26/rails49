@@ -26,8 +26,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from bus.bus import Bus, Payload
+from bus.inventory import MAIN, PROGRAMMING, DecoderAction, SetupState
+
 from tc49.curves.steps import Ask, Done, Failed, Steps
-from tc49.lib.bus import Bus, Payload
 from tc49.lib.cv_request import (
     ANSWER_LIMIT_S,
     CV_ANSWERED,
@@ -45,7 +47,6 @@ from tc49.lib.decoder_setup import (
     wanted_decoder,
 )
 from tc49.lib.decoders import Decoder
-from tc49.lib.inventory import MAIN, PROGRAMMING, DecoderAction, SetupState
 
 
 @dataclass(frozen=True)

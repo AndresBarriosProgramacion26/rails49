@@ -10,8 +10,8 @@ from copy import deepcopy
 from typing import Any, cast
 
 import pytest
+from bus.bus import Payload
 
-from tc49.lib.bus import Payload
 from tc49.lib.invariants import (
     ALIGN,
     ALLOCATION,

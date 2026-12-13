@@ -9,8 +9,8 @@ nothing about a request.
 """
 
 import pytest
+from bus.bus import InProcessBus, Payload
 
-from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
 from tests.layout.railroad import (
     NEVER_SILENT_S,

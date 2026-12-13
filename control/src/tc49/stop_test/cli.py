@@ -17,10 +17,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from tc49.lib.clock import Clock
+from bus.clock import Clock
+from bus.mqtt import MqttBus, address
+
 from tc49.lib.documents import Documents
 from tc49.lib.loading import RAILROAD
-from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.settings import SPEED_MAX_KMH, scale
 from tc49.lib.startup import connected, retained
 from tc49.stop_test.occupancy import HttpRows

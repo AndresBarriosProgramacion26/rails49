@@ -44,12 +44,13 @@ import sys
 import threading
 from collections.abc import Callable
 
+from bus.mqtt import MqttBus, address
+
 from tc49.dispatcher.dispatch import ALLOCATION, Dispatcher
 from tc49.dispatcher.locking import Incremental
 from tc49.lib.documents import Documents, reread_roster
 from tc49.lib.layout import Layout
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
-from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.roster import Roster
 from tc49.lib.startup import (
     PERIOD_S,

@@ -9,9 +9,9 @@ on the line of `test_block_speeds.py`, where `express` has maximum speed 80.
 """
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import MANUAL
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import MANUAL
 from tests.layout import test_block_speeds as block_speeds
 from tests.layout.railroad import (
     BENCH_DOWN_KMH_S,

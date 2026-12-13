@@ -9,8 +9,9 @@ nobody in `manual`, where the train stands at its signal until a throttle
 takes it.
 """
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.inventory import AUTOMATIC, MANUAL
+from bus.bus import InProcessBus, Payload
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tests.layout.railroad import (
     DRIVING,
     DRIVING_WANTED,

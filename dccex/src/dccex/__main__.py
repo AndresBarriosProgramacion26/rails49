@@ -104,8 +104,8 @@ import threading
 import time
 from collections.abc import Callable
 
-from tc49.lib.bus import Payload
-from tc49.lib.mqtt import BROKER_EXAMPLE, MqttBus, address
+from bus.bus import Payload
+from bus.mqtt import BROKER_EXAMPLE, MqttBus, address
 
 from dccex.journal import Journal
 from dccex.log import Log, teed

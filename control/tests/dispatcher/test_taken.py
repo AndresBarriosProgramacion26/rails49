@@ -10,11 +10,12 @@ Driven at the bus, `state/taken` pressed as `layout` publishes it, as
 `test_out_of_use.py` presses `state/unknown_sensors`.
 """
 
+from bus.bus import Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING
+
 from tc49.bench.runner import Assembly
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.lib.bus import Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import DRAINING
 from tests.dispatcher.test_out_of_use import (
     YARD,
     crossing_into_dn_w,

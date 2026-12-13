@@ -16,9 +16,9 @@ and `local_3`, which is off the layout, in `yard_e`.
 import itertools
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.invariants import HISTORY_INVARIANTS, Record, View
 from tc49.lib.timetable import Entry, Timetable, TrainStart

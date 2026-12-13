@@ -8,8 +8,9 @@ state row and the document the store was given.
 
 from typing import Any
 
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
+from bus.bus import InProcessBus
+from bus.clock import Clock
+
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.timetable import Timetable, read_timetable
 from tc49.scheduler import Scheduler

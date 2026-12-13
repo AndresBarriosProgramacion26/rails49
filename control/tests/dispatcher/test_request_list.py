@@ -14,9 +14,10 @@ scheduler would, so `depart` and `after` are the test's to state.
 from dataclasses import replace
 from typing import Any
 
+from bus.bus import Payload
+from bus.inventory import OFF, ON
+
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import OFF, ON
 from tc49.lib.scenario import TrainSpec
 from tests.harness import events, leaves, load, power, press, stock, ticks, train
 

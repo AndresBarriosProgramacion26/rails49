@@ -10,8 +10,8 @@ sensor reads `clear`, and the train runs on (#1499).
 """
 
 import pytest
+from bus.inventory import AUTOMATIC, MANUAL
 
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import ALIGN, heard, speeds, switches
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 

@@ -200,8 +200,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
+from bus.inventory import OFF, ON
+
 from tc49.lib.fast_clock import DAY_S, start_of
-from tc49.lib.inventory import OFF, ON
 from tc49.lib.timetable import (
     Entry,
     Timetable,

@@ -66,6 +66,9 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 
+from bus.bus import Bus, Payload
+from bus.inventory import DRAINING, OFF, ON, Aspect, split_device
+
 from tc49.dispatcher.locking import (
     FullRoute,
     Launched,
@@ -111,9 +114,7 @@ from tc49.dispatcher.table import (
     transit_blocks,
     withdrawing,
 )
-from tc49.lib.bus import Bus, Payload
 from tc49.lib.cancellation import Reason as Cancellation
-from tc49.lib.inventory import DRAINING, OFF, ON, Aspect, split_device
 from tc49.lib.layout import (
     Layout,
     Point,

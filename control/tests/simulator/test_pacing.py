@@ -16,9 +16,10 @@ injected, and what it asked for is what is asserted.
 
 from io import StringIO
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import placement, powered
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.trace import TraceTap
 from tc49.simulator import Simulator
 from tests.harness import load

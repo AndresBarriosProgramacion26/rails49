@@ -4,6 +4,8 @@ each is read (rails49/.github#116)."""
 
 import json
 
+from bus.inventory import DecoderAction, SetupState
+
 from tc49.lib.decoder_setup import (
     DecoderWanted,
     ListedMake,
@@ -15,7 +17,6 @@ from tc49.lib.decoder_setup import (
     setup_row,
     wanted_decoder,
 )
-from tc49.lib.inventory import DecoderAction, SetupState
 
 
 def test_a_request_reads_as_the_action_it_names() -> None:

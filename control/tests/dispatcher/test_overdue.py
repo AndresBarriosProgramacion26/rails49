@@ -11,12 +11,12 @@ Driven at the bus, the row pressed as `layout` publishes it, as
 """
 
 import pytest
+from bus.bus import Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING
 
 from tc49.bench.runner import Assembly
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.lib.bus import Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import DRAINING
 from tc49.lib.payload import moving
 from tests.dispatcher.test_out_of_use import drawing
 from tests.dispatcher.test_power import Reordering

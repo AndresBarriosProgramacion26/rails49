@@ -9,9 +9,10 @@ Driven at the layout interface: `align` in, the row out.
 
 from typing import cast
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import placement
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tests.harness import load
 from tests.simulator.test_placement import simulator
 

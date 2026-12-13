@@ -16,9 +16,10 @@ Every one of these runs under `Incremental`: `FullRoute` never consults
 
 from typing import Any
 
+from bus.inventory import ON
+
 from tc49.bench.runner import assemble_live
 from tc49.dispatcher import Incremental
-from tc49.lib.inventory import ON
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER_WANTED,

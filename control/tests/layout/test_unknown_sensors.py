@@ -6,11 +6,12 @@ into `up_e` comes in at `up_e.A`, the entry sensor, and is fully in at `up_e.B`,
 the far one.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import SENSOR_SILENCE_S
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tests.layout.railroad import (
     NEVER_SILENT_S,

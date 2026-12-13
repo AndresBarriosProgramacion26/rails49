@@ -40,9 +40,10 @@ import sys
 import threading
 from collections.abc import Callable
 
+from bus.mqtt import MqttBus, address
+
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
-from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.startup import (
     PERIOD_S,
     RETAINED_S,

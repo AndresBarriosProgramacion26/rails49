@@ -15,11 +15,12 @@ on after a restart: a name is on where any of its rows is.
 
 from dataclasses import replace
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import MANUAL
+
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import THROTTLE_SILENCE_S
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import MANUAL
 from tc49.lib.roster import Colour, Coupled, Function, Roster, Train
 from tests.layout.railroad import (
     FUNCTIONS,

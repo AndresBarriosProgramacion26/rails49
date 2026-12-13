@@ -5,7 +5,8 @@ It holds no table of points. The pairs were read off the layout by the
 dispatcher, which is what lets a railroad be rewired by redrawing it.
 """
 
-from tc49.lib.bus import InProcessBus, Payload
+from bus.bus import InProcessBus, Payload
+
 from tests.layout.railroad import (
     ALIGN,
     WANTED_POINT,

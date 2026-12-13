@@ -18,10 +18,11 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from bus.inventory import Refusal
+
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.safety import finishable, safe
 from tc49.dispatcher.table import Active, Move, Route
-from tc49.lib.inventory import Refusal
 from tc49.lib.layout import Layout
 
 if TYPE_CHECKING:

@@ -10,9 +10,9 @@ whoever published it, leaving the railroad running with nothing watching it.
 from typing import Any, cast
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import MANUAL
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import MANUAL
 from tests.layout.railroad import (
     ALIGN,
     ASPECTS,

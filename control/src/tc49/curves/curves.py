@@ -52,10 +52,12 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol, cast
 
+from bus.bus import Bus, Payload
+from bus.inventory import DecoderAction
+
 from tc49.curves.actions import Actions
 from tc49.curves.fit import fitted, points
 from tc49.curves.steps import Failed, Steps, adjust, setup
-from tc49.lib.bus import Bus, Payload
 from tc49.lib.decoder_setup import (
     MAKES_ROW,
     DecoderWanted,
@@ -64,7 +66,6 @@ from tc49.lib.decoder_setup import (
     said_makes,
 )
 from tc49.lib.decoders import Decoder, Measurement, passes_since
-from tc49.lib.inventory import DecoderAction
 from tc49.lib.makes import Make, shipped
 from tc49.lib.payload import timed_pass
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Car, Roster

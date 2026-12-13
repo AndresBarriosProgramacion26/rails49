@@ -13,8 +13,9 @@ Driven at the bus: the gestures and `state/power` in, `state/moving` and the
 trace out.
 """
 
+from bus.inventory import DRAINING, OFF
+
 from tc49.bench.runner import Assembly
-from tc49.lib.inventory import DRAINING, OFF
 from tests.harness import live, movings, power, press, ticks
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"

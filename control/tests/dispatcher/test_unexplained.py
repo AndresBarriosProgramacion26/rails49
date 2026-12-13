@@ -22,11 +22,11 @@ scenario at all — which is exactly the railroad a hand reaches onto.
 """
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import AT, DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import AT, DRAINING, OFF, ON
 from tc49.lib.scenario import TrainSpec
 from tests.harness import POWER, drains, events, load, power, press, run, settled
 from tests.invariants import check

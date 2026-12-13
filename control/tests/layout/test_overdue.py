@@ -12,11 +12,12 @@ settles once a step. The confirm time and the clear hold are half a second
 here, so a reading has stood by the next whole second, and nothing sleeps.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import ARRIVAL_ALLOWANCE_S, STEP_S
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
 from tests.layout.railroad import (
     ALIGN,

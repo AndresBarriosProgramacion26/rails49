@@ -18,11 +18,11 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import OFF, ON
 
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.table import broken
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import OFF, ON
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver, drains
 from tests.harness import POWER, settled
 

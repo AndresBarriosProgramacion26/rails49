@@ -22,9 +22,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from tc49.lib.bus import Payload
+from bus.bus import Payload
+from bus.inventory import DecoderAction, SetupState
+
 from tc49.lib.cv_request import CV_MAX, VALUE_MAX, stated_text, stated_whole
-from tc49.lib.inventory import DecoderAction, SetupState
 
 DECODER_WANTED = "tc49/curves/decoder_wanted"
 SETUP = "tc49/curves/state/setup"

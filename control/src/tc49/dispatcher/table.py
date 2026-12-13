@@ -21,8 +21,9 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
 
+from bus.inventory import Refusal
+
 from tc49.lib.following import Facts, Seen, follow
-from tc49.lib.inventory import Refusal
 from tc49.lib.layout import (
     Layout,
     block_of,

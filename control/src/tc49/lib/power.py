@@ -28,8 +28,9 @@ undone by `on`, over it.
 
 import logging
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import DRAINING, OFF, ON
+from bus.bus import Payload
+from bus.inventory import DRAINING, OFF, ON
+
 from tc49.lib.payload import Ordering, moving, wanted_power
 
 _log = logging.getLogger(__name__)

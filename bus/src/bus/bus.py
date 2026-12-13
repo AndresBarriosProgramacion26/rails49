@@ -39,8 +39,8 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, Protocol, cast
 
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AT, is_state_topic
+from bus.clock import Clock
+from bus.inventory import AT, is_state_topic
 
 Payload = dict[str, Any]
 Handler = Callable[[str, Payload], None]

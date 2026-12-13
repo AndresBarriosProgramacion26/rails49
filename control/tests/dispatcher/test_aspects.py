@@ -6,6 +6,8 @@ from dataclasses import replace
 from itertools import pairwise
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import Assembly, assemble, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
@@ -17,8 +19,6 @@ from tc49.dispatcher.dispatch import (
 from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.table import Active, Table, broken
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import DRAINING, OFF, ON
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver

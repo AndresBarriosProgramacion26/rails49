@@ -37,8 +37,9 @@ cannot be stood up is a broken fixture rather than a run to report on.
 
 from collections import deque
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.inventory import ON
+from bus.bus import Bus, Payload
+from bus.inventory import ON
+
 from tc49.lib.payload import named_train, readable_id
 from tc49.lib.scenario import RequestSpec, Scenario
 

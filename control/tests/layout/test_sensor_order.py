@@ -12,9 +12,9 @@ was placed. The confirm time is 0.3 s and the clear hold 1 s.
 """
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import MANUAL
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import MANUAL
 from tests.layout.railroad import elapse, heard, reads, stand, takes, turns
 from tests.layout.test_arrival import (
     CLEAR,

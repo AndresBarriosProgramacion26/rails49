@@ -6,9 +6,10 @@ because `tc49/dispatch/state/aspects` is read by the panel and by a person
 driving by eye, and neither of them wants an address.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tests.layout.railroad import (
     ASPECTS,
     WANTED_SIGNAL,

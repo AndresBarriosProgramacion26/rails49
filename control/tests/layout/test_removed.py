@@ -10,7 +10,8 @@ nothing more for it: the readings it was waiting on now belong to whatever the
 detectors see, which is no longer this train.
 """
 
-from tc49.lib.bus import InProcessBus, Payload
+from bus.bus import InProcessBus, Payload
+
 from tests.layout.railroad import (
     DEVICE_TRACK,
     align,

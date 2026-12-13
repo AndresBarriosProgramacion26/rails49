@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import MANUAL
 
 from tc49.layout.interface import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import MANUAL
 from tc49.lib.settings import (
     POINT_GAP_S,
     KeptInstallation,

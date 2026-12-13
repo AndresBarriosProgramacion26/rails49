@@ -12,8 +12,9 @@ import json
 from itertools import pairwise
 from typing import Any
 
+from bus.inventory import OFF, ON
+
 from tc49.dispatcher import Incremental
-from tc49.lib.inventory import OFF, ON
 from tests.harness import events, live, load, power, press, run
 
 

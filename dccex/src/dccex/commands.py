@@ -30,7 +30,7 @@ has a vocabulary for setting either; the two that ask are the station's own
 questions and name no mode and no number (ADR-0013, `script.py`).
 """
 
-from tc49.lib.inventory import OFF, ON
+from bus.inventory import OFF, ON
 
 STEPS = 126
 """What a speed's magnitude is scaled to. The station takes `0..126` and

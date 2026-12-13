@@ -17,9 +17,10 @@ goes on at ON with the time it had left.
 
 from collections.abc import Callable
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import placement
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.simulator import Simulator
 from tests.harness import build, events, load
 

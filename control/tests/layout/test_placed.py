@@ -11,8 +11,9 @@ move of the train's this app holds is forgotten, and a running train no
 throttle holds is stopped (#1061).
 """
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.inventory import AUTOMATIC, MANUAL
+from bus.bus import InProcessBus, Payload
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
     NEVER_SILENT_S,

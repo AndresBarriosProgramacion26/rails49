@@ -9,13 +9,13 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import MAIN, DecoderAction, SetupState
 
 from tc49.curves.curves import locomotive_cars, locomotives
-from tc49.lib.bus import Payload
 from tc49.lib.cv_request import CV_WANTED, cv_request
 from tc49.lib.decoder_setup import SetupRow, setup_topic
 from tc49.lib.decoders import Decoder, Measurement
-from tc49.lib.inventory import MAIN, DecoderAction, SetupState
 from tests.curves.decoder import DH, LENZ, WithDecoder
 from tests.curves.test_curves import NOW, SET_AT, SETTINGS, passed, roster
 

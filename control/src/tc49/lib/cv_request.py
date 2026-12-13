@@ -24,8 +24,8 @@ and none is ever replayed, so a request made while nothing serves it is lost.
 from dataclasses import dataclass
 from typing import cast
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import CV_TRACKS
+from bus.bus import Payload
+from bus.inventory import CV_TRACKS
 
 CV_WANTED = "tc49/layout/cv_wanted"
 CV_ASKED = "tc49/layout/cv_asked"

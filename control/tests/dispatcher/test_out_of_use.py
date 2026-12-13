@@ -17,6 +17,9 @@ from dataclasses import replace
 from typing import cast
 
 import pytest
+from bus.bus import Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING, ON, Aspect, Refusal
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
@@ -25,9 +28,6 @@ from tc49.dispatcher.locking import Move, Refused, safety_view
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.safety import finishable
 from tc49.dispatcher.table import Active, Table
-from tc49.lib.bus import Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import DRAINING, ON, Aspect, Refusal
 from tc49.lib.layout import Layout, transit_ends
 from tc49.lib.scenario import TrainSpec
 from tc49.store import AssetStore

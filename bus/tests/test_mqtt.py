@@ -17,8 +17,8 @@ from paho.mqtt import client as paho
 from paho.mqtt.enums import CallbackAPIVersion
 from rails49_testing.broker import Broker, until
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.mqtt import BrokerLost, MqttBus, address
+from bus.bus import Bus, Payload
+from bus.mqtt import BrokerLost, MqttBus, address
 from tests.brokers import drained, settle
 
 POWER = "tc49/layout/state/power"

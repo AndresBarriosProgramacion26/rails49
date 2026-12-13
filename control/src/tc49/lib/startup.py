@@ -66,8 +66,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.mqtt import BROKER_EXAMPLE, MqttBus
+from bus.bus import Bus, Payload
+from bus.mqtt import BROKER_EXAMPLE, MqttBus
 
 PERIOD_S = 0.1
 """Seconds an app's loop waits with nothing arriving, between two turns that

@@ -52,6 +52,8 @@ from pathlib import Path
 from types import FrameType
 from typing import TextIO
 
+from bus.mqtt import BROKER_EXAMPLE, MqttBus, address
+
 from tc49.bench.detector import CLIENT_ID, serve
 from tc49.bench.metrics import Metrics, Stall, metrics
 from tc49.bench.runner import (
@@ -66,7 +68,6 @@ from tc49.bench.sweep import sweep
 from tc49.lib import rejection
 from tc49.lib.documents import Documents
 from tc49.lib.layout import Layout
-from tc49.lib.mqtt import BROKER_EXAMPLE, MqttBus, address
 from tc49.lib.roster import COLOUR_PATH, render_colours
 from tc49.store import DEFAULT_STORE, STORE_ENV, AssetStore, Backup, store_root, symbols
 from tc49.store.backup import IDLE_S, NOT_CONFIGURED, PUSH_S, Watch

@@ -13,9 +13,10 @@ Times are seconds from the moment the train's nose comes into `b`, the block
 it runs through.
 """
 
+from bus.bus import Payload
+from bus.inventory import INBOUND
+
 from tc49.layout.interface import STEP_S
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import INBOUND
 from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tests.layout.railroad import reads, settle
 from tests.system.test_far_sensor_stop import BLOCKS, TRAIN, Railroad

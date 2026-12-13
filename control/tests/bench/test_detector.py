@@ -21,12 +21,12 @@ import time
 from dataclasses import dataclass
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import TOPICS, is_state_topic
 
 from tc49.bench.detector import ENDS, LEVELS, SENSOR, SHAPE, HandFed
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import TOPICS, is_state_topic
 from tc49.lib.layout import Layout, block_of, opposite_end
 from tc49.lib.settings import CONFIRM_TIME_S
 from tests.harness import a_railroad

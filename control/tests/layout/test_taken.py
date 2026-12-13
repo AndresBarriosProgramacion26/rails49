@@ -21,11 +21,12 @@ after its steps (`runs`): 0.1 s for each km/h up.
 
 from collections.abc import Callable
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import THROTTLE_SILENCE_S
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
     DEVICE_TRACK,

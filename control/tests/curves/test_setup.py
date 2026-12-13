@@ -10,12 +10,12 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from bus.bus import Payload
+from bus.inventory import PROGRAMMING, DecoderAction, SetupState
 
-from tc49.lib.bus import Payload
 from tc49.lib.cv_request import CV_ANSWERED, CV_WANTED, cv_request
 from tc49.lib.decoder_setup import DECODER_WANTED, SetupRow, setup_topic
 from tc49.lib.decoders import Decoder, Measurement
-from tc49.lib.inventory import PROGRAMMING, DecoderAction, SetupState
 from tc49.lib.makes import shipped
 from tc49.lib.speed_curve import assumed
 from tests.curves.decoder import DH, ESU, KATO, LENZ, NO_ACK, WithDecoder

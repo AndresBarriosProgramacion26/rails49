@@ -97,10 +97,11 @@ import time
 from collections.abc import Callable
 from heapq import heapify, heappop, heappush
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.clock import Clock
+from bus.bus import Bus, Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING, OFF, ON, device_topic
+
 from tc49.lib.clock_row import FastClockRow
-from tc49.lib.inventory import DRAINING, OFF, ON, device_topic
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.loading import BUILT
 from tc49.lib.payload import (

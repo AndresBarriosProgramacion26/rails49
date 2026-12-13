@@ -4,14 +4,14 @@ import json
 from dataclasses import fields
 
 import pytest
-
-from tc49.lib.inventory import (
+from bus.inventory import (
     AUTOMATIC,
     DRAINING,
     MANUAL,
     OFF,
     ON,
 )
+
 from tc49.lib.layout import Point
 from tc49.lib.payload import (
     Alignment,

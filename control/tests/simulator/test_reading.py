@@ -12,9 +12,10 @@ Driven at the layout interface: a command in, sensor events out.
 
 from typing import cast
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import placement
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.simulator import Simulator
 from tests.harness import load
 from tests.simulator.test_placement import MOVE, simulator, tick

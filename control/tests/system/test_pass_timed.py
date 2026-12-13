@@ -11,8 +11,8 @@ train once that report has stood.
 """
 
 import pytest
+from bus.bus import Payload
 
-from tc49.lib.bus import Payload
 from tests.layout.railroad import alive, heard, reads, speeds, takes, turns
 from tests.system.test_far_sensor_stop import (
     GRANTED,

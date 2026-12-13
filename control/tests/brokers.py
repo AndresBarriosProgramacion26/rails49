@@ -12,11 +12,11 @@ import time
 from collections.abc import Callable, Iterator
 
 import pytest
+from bus.bus import Payload
+from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
 from tc49.lib import startup
-from tc49.lib.bus import Payload
-from tc49.lib.mqtt import MqttBus
 
 
 def drained(bus: MqttBus, predicate: Callable[[], bool], timeout: float = 5.0) -> bool:

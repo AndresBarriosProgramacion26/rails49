@@ -15,11 +15,11 @@ from collections.abc import Callable
 from typing import cast
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live, placement
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.scenario import Scenario, TrainSpec
 from tests.harness import events, load, press, stock
 

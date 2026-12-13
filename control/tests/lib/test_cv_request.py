@@ -4,6 +4,7 @@
 import json
 
 import pytest
+from bus.inventory import MAIN, PROGRAMMING
 
 from tc49.lib.cv_request import (
     CvAnswer,
@@ -13,7 +14,6 @@ from tc49.lib.cv_request import (
     said_answer,
     said_request,
 )
-from tc49.lib.inventory import MAIN, PROGRAMMING
 
 READ: dict[str, object] = {"id": "k3x9-1", "track": "programming", "cv": 8}
 """A read on the programming track."""

@@ -20,10 +20,10 @@ from collections.abc import Callable
 from typing import Protocol
 
 import pytest
+from bus.bus import Payload
+from bus.clock import Clock
 
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import Payload
-from tc49.lib.clock import Clock
 from tc49.lib.settings import KeptSettings
 from tc49.simulator import Simulator
 from tests.layout.railroad import (

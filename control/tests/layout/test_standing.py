@@ -13,7 +13,8 @@ is 0.3 s and the clear hold 1 s.
 
 from dataclasses import replace
 
-from tc49.lib.inventory import AUTOMATIC, MANUAL
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
     POWER_WANTED,

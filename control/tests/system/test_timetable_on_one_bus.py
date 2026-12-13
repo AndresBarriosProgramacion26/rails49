@@ -34,13 +34,14 @@ to `up_e.A`.
 from collections.abc import Callable
 from typing import Any
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import leaf
+
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.clock_row import FastClockRow
 from tc49.lib.fast_clock import FastClock, KeptClock
-from tc49.lib.inventory import leaf
 from tc49.lib.scenario import TrainSpec
 from tc49.lib.timetable import Timetable, read_timetable
 from tc49.scheduler import Scheduler

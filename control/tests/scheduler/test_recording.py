@@ -11,8 +11,9 @@ in `up_e`.
 
 from typing import Any
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.scenario import TrainSpec
 from tc49.lib.timetable import Timetable, TrainStart

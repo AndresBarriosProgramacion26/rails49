@@ -6,7 +6,7 @@ The cases for the five are `control`'s for the same functions at 8950c92
 (`tests/lib/test_payload.py`), where they were taken from.
 """
 
-from tc49.lib.inventory import OFF, ON
+from bus.inventory import OFF, ON
 
 from dccex.rows import (
     CvRequest,

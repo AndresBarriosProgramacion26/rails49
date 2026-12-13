@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
+from bus.bus import Payload
 from hypothesis import given, note, settings
 from hypothesis import strategies as st
 
@@ -21,7 +22,6 @@ from tc49.dispatcher.locking import congested, state_view
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.safety import safe
 from tc49.dispatcher.table import broken
-from tc49.lib.bus import Payload
 from tc49.store import AssetStore
 from tests.generate import fixture_yaml, scenarios
 from tests.harness import ASSETS, Assembly, build, events, run

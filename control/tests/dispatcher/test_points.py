@@ -14,8 +14,9 @@ then j1. The address `align`s ride on are read off the trace.
 from dataclasses import replace
 from typing import Any, cast
 
+from bus.bus import Payload
+
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.lib.bus import Payload
 from tc49.lib.layout import Layout
 from tests.harness import events, live, load, press, ticks
 

@@ -2,10 +2,10 @@
 history invariants on which bus (ADR-0096)."""
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
 from tc49.dispatcher import FullRoute, Incremental
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.invariants import (
     ALLOCATION,
     ASPECTS,

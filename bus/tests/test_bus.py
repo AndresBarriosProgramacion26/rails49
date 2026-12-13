@@ -4,8 +4,8 @@ from typing import cast
 
 import pytest
 
-from tc49.lib.bus import Handler, InProcessBus, Payload
-from tc49.lib.clock import Clock
+from bus.bus import Handler, InProcessBus, Payload
+from bus.clock import Clock
 
 
 def test_publish_queues_without_delivering() -> None:

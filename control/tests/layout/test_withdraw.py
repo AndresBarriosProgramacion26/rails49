@@ -9,10 +9,11 @@ been written for the train since it acted on the move. Otherwise it says
 nothing, and the cancel waits for the sensors.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC, MANUAL
+
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
     NEVER_SILENT_S,
     align,

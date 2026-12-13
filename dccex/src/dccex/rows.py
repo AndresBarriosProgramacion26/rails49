@@ -20,7 +20,7 @@ import math
 from dataclasses import dataclass
 from typing import cast
 
-from tc49.lib.inventory import MAIN, OFF, ON, PROGRAMMING
+from bus.inventory import MAIN, OFF, ON, PROGRAMMING
 
 from dccex.commands import CV_MAX, VALUE_MAX
 

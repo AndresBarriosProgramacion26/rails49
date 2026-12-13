@@ -17,7 +17,7 @@ is about words and not about every row.
 import re
 from pathlib import Path
 
-from tc49.lib.inventory import (
+from bus.inventory import (
     ADDRESSED_TOPICS,
     DEVICE_TOPICS,
     TOPICS,

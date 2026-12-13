@@ -5,8 +5,9 @@ passes a request on and nothing answers it, and the asker counts it failed
 after its limit.
 """
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
 from tc49.simulator import Simulator
 from tests.harness import load

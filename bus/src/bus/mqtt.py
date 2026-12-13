@@ -72,8 +72,8 @@ from paho.mqtt.enums import CallbackAPIVersion, MQTTErrorCode
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from tc49.lib.bus import Handler, Payload, matches, stamped, validate_filter
-from tc49.lib.inventory import is_state_topic
+from bus.bus import Handler, Payload, matches, stamped, validate_filter
+from bus.inventory import is_state_topic
 
 _Subscription = tuple[str, Handler]
 

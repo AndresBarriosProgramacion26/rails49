@@ -16,12 +16,12 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
 from tc49.curves import Curves
 from tc49.curves.curves import listed
 from tc49.curves.fit import fitted
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.decoder_setup import MAKES_ROW, ListedMake, NeverWrite, listed_makes
 from tc49.lib.decoders import Decoder, Measurement, appended
 from tc49.lib.makes import Make, shipped

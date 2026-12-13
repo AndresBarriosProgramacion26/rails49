@@ -11,6 +11,9 @@ again is honoured (ADR-0078, #811).
 from dataclasses import replace
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING, ON
 
 from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
@@ -18,9 +21,6 @@ from tc49.dispatcher.dispatch import Request, State
 from tc49.dispatcher.locking import Move, Refused
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.table import Active, Table, broken
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import DRAINING, ON
 from tc49.lib.layout import Layout
 from tests.harness import POWER, POWER_WANTED, load
 

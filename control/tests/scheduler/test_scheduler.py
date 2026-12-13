@@ -2,9 +2,10 @@
 
 from typing import cast
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import facing as seed
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.layout import FACINGS, Layout
 from tc49.lib.scenario import RequestSpec, TrainSpec
 from tc49.scheduler import Scheduler

@@ -10,9 +10,9 @@ rows, and read each write back off the row's points.
 """
 
 import pytest
+from bus.bus import InProcessBus
+from bus.inventory import AUTOMATIC, MANUAL
 
-from tc49.lib.bus import InProcessBus
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import (
     ACCELERATION_KMH_S,
     DECELERATION_KMH_S,

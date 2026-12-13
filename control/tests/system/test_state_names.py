@@ -16,7 +16,7 @@ is that the two agree, not who typed them.
 import re
 from pathlib import Path
 
-from tc49.lib.inventory import (
+from bus.inventory import (
     ADDRESSED_TOPICS,
     DEVICE_PREFIX,
     DEVICE_TOPICS,
@@ -25,6 +25,7 @@ from tc49.lib.inventory import (
     is_state_topic,
     leaf,
 )
+
 from tests.harness import ROOT
 
 TRACE_TS = Path("ui/src/model/trace.ts")

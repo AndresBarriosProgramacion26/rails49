@@ -21,12 +21,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 import pytest
+from bus.bus import InProcessBus
+from bus.clock import Clock
+from bus.inventory import AT
 
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
 from tc49.lib.documents import Documents
 from tc49.lib.fast_clock import FastClock
-from tc49.lib.inventory import AT
 from tc49.lib.layout import Layout
 from tc49.lib.loading import (
     BUILT,

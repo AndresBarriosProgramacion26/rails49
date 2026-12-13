@@ -17,10 +17,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from bus.bus import Payload
 from rails49_testing.broker import Broker, listening, until
 from rails49_testing.ports import free_port
 
-from tc49.lib.bus import Payload
 from tc49.lib.loading import RAILROAD, RAILROAD_WANTED
 from tc49.lib.startup import RETAINED_ENV
 

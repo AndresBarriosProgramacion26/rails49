@@ -4,10 +4,11 @@ import io
 import json
 from collections.abc import Mapping
 
+from bus.bus import InProcessBus
+from bus.clock import Clock
+
 from tc49.bench.runner import NONCE, placement, powered
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
 from tc49.lib.layout import Layout, block_of, departure_end, transit_ends
 from tc49.lib.rejection import Reason
 from tc49.lib.scenario import RequestSpec, Scenario, TrainSpec

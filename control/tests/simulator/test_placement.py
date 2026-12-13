@@ -16,10 +16,11 @@ the settled reading of each sensor beside them (#1170).
 
 from dataclasses import replace
 
+from bus.bus import InProcessBus
+from bus.clock import Clock
+from bus.inventory import TOPICS
+
 from tc49.bench.runner import placement, powered
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import TOPICS
 from tc49.lib.layout import Layout
 from tc49.simulator import Simulator
 from tests.harness import load

@@ -88,8 +88,8 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import NamedTuple, cast
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.inventory import MAIN, OFF, ON, device_topic, split_device
+from bus.bus import Bus, Payload
+from bus.inventory import MAIN, OFF, ON, device_topic, split_device
 
 from dccex import commands, replies, script
 from dccex.journal import Journal, Line

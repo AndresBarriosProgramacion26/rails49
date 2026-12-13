@@ -458,24 +458,9 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
-from tc49.layout.set_transits import SetTransits
-from tc49.layout.stop import from_clear, meeting, slowing, target
-from tc49.lib import roster as rosters
-from tc49.lib import settings
-from tc49.lib.bus import Bus, Handler, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.cv_request import (
-    CV_ANSWERED,
-    CV_ASKED,
-    CV_WANTED,
-    CvAnswer,
-    CvRequest,
-    cv_request,
-    said_answer,
-    said_request,
-)
-from tc49.lib.following import Facts, Seen, follow
-from tc49.lib.inventory import (
+from bus.bus import Bus, Handler, Payload
+from bus.clock import Clock
+from bus.inventory import (
     AUTOMATIC,
     CLEAR,
     DRAINING,
@@ -491,6 +476,22 @@ from tc49.lib.inventory import (
     split_addressed,
     split_device,
 )
+
+from tc49.layout.set_transits import SetTransits
+from tc49.layout.stop import from_clear, meeting, slowing, target
+from tc49.lib import roster as rosters
+from tc49.lib import settings
+from tc49.lib.cv_request import (
+    CV_ANSWERED,
+    CV_ASKED,
+    CV_WANTED,
+    CvAnswer,
+    CvRequest,
+    cv_request,
+    said_answer,
+    said_request,
+)
+from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.layout import (
     FACINGS,
     HEAD,

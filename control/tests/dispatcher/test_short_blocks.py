@@ -11,13 +11,14 @@ sensor reads clear, which a tail that never leaves it does not do.
 from dataclasses import replace
 from typing import Any
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import ON
+
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.dispatcher.dispatch import SETTINGS
 from tc49.dispatcher.table import broken
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import ON
 from tests.dispatcher.test_lock_rules import SET, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import POWER, load, retaining, settled

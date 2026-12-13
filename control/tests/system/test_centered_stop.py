@@ -12,12 +12,13 @@ of `b`'s sensors read `clear`.
 
 from dataclasses import replace
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC
+
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tc49.scheduler import Scheduler

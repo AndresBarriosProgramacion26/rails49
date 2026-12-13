@@ -207,7 +207,8 @@ import secrets
 from collections import Counter
 from collections.abc import Sequence
 
-from tc49.lib.bus import Bus, Payload
+from bus.bus import Bus, Payload
+
 from tc49.lib.layout import (
     FACINGS,
     HEAD,

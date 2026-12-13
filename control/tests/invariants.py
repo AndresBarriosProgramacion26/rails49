@@ -20,8 +20,9 @@ test with the ADR, the rule and the line that says what broke.
 from collections.abc import Collection
 from collections.abc import Set as AbstractSet
 
+from bus.bus import InProcessBus, Payload
+
 from tc49.dispatcher import Incremental
-from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.invariants import (
     HISTORY_INVARIANTS,
     INVARIANTS,

@@ -21,9 +21,9 @@ from collections.abc import Iterator
 from typing import Protocol
 
 import pytest
+from bus.mqtt import MqttBus
 from rails49_testing.broker import until
 
-from tc49.lib.mqtt import MqttBus
 from tc49.lib.startup import RETAINED_S
 from tests.brokers import settle
 

@@ -8,10 +8,10 @@ The apps' own suites hold each one to it against a real broker and wall time
 import sys
 from pathlib import Path
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 from rails49_testing.broker import until
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.startup import RETAINED_S, Alive
 from tests.apps import APPS, Process
 

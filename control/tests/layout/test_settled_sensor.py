@@ -8,8 +8,9 @@ The bench railroad's `up_w` has the sensors `up_w.A` and `up_w.B`.
 
 from typing import cast
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.inventory import device_topic
+from bus.bus import InProcessBus, Payload
+from bus.inventory import device_topic
+
 from tests.layout.railroad import (
     SENSOR,
     elapse,

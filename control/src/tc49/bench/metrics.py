@@ -25,7 +25,7 @@ import json
 from dataclasses import dataclass
 from statistics import mean
 
-from tc49.lib.bus import Payload
+from bus.bus import Payload
 
 
 @dataclass(frozen=True)

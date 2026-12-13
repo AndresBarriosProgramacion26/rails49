@@ -24,11 +24,11 @@ mm/s², 27.8 km/h per second, and rests near 200 mm.
 from itertools import pairwise
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC
 
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tests.layout.railroad import (

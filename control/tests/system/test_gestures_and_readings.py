@@ -21,6 +21,7 @@ publishes the same two events.
 import unittest
 from typing import Any, cast
 
+from bus.bus import Payload
 from hypothesis import note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
@@ -33,7 +34,6 @@ from hypothesis.stateful import (
 from tc49.dispatcher import Incremental
 from tc49.dispatcher.locking import state_view
 from tc49.dispatcher.table import broken
-from tc49.lib.bus import Payload
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec

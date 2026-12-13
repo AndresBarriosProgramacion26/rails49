@@ -24,12 +24,12 @@ from collections import deque
 from typing import cast
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import DRAINING, OFF, ON
 
 from tc49.bench.runner import DEFAULT_K, Assembly, placement
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import DRAINING, OFF, ON
 from tests.harness import (
     POWER,
     leaves,

@@ -40,10 +40,11 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from tc49.lib.bus import Bus, Payload, matches
+from bus.bus import Bus, Payload, matches
+from bus.inventory import AT, OFF, POWERS
+
 from tc49.lib.documents import Documents
 from tc49.lib.fast_clock import FastClock
-from tc49.lib.inventory import AT, OFF, POWERS
 from tc49.lib.layout import Layout
 
 RAILROAD = "tc49/layout/state/railroad"

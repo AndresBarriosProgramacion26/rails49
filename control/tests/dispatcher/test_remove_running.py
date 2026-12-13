@@ -17,8 +17,9 @@ never made, which nothing lifts until the test says so.
 
 from typing import Any, cast
 
+from bus.inventory import OFF, ON
+
 from tc49.bench.runner import Assembly
-from tc49.lib.inventory import OFF, ON
 from tests.harness import drains, events, live, minted, power, press, settled, ticks
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"

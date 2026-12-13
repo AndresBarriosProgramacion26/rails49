@@ -11,9 +11,10 @@ in `tests/system/test_layout_bindings.py`; what stays here is the fresh move.
 Driven at the layout interface: a `move` command in, sensor events out.
 """
 
+from bus.bus import InProcessBus
+from bus.clock import Clock
+
 from tc49.bench.runner import placement
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
 from tc49.simulator import Simulator
 from tests.harness import load
 from tests.simulator.test_placement import move, settled, simulator, tick

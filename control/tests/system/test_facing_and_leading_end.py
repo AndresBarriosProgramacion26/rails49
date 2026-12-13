@@ -15,7 +15,8 @@ A train run nose-first into `d` and sent back out on a request of its own is
 
 from typing import Any
 
-from tc49.lib.inventory import MANUAL
+from bus.inventory import MANUAL
+
 from tc49.scheduler.scheduler import FACING
 from tests.layout.railroad import (
     WANTED_TRACTION,

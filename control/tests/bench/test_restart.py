@@ -30,9 +30,10 @@ own memory is `tests/simulator/test_placement.py`'s.
 from collections.abc import Callable
 from typing import Any
 
+from bus.bus import Payload
+from bus.inventory import OFF, ON
+
 from tc49.bench.runner import Assembly, assemble_live
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import OFF, ON
 from tc49.lib.layout import block_of
 from tests.harness import events, load, power
 

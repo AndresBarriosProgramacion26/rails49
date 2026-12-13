@@ -12,9 +12,10 @@ The bench railroad's `to_dn` throws `12` and `13`, and `straight` wants `12`
 closed; the suite's own `align` adds `14` where it wants three points.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tests.layout.railroad import (
     ALIGN,
     SET,

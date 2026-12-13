@@ -19,11 +19,12 @@ cut left between blocks its speed limit, so it finishes its move.
 
 from collections.abc import Callable
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked

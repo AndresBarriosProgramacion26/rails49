@@ -8,11 +8,12 @@ its tail still on `up.A`. `stub.A` then reads occupied with nothing there,
 which ends its move and its request, and clear.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import ON
+
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import ON
 from tests.dispatcher.test_aspects import each_strategy
 from tests.dispatcher.test_exhaustive import RAILROAD
 from tests.dispatcher.test_lock_rules import REQUEST_SUBMITTED, SET, deliver

@@ -6,9 +6,9 @@ railroad, stated from its constructor as `state/power` is.
 """
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,

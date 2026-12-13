@@ -10,10 +10,11 @@ request that ended, and the train's next request is submitted with no
 the power on. Nothing drives a train, so a request started stays started.
 """
 
+from bus.bus import Handler, InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.lib.bus import Handler, InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.scheduler import Scheduler
 from tests.harness import load, power
 

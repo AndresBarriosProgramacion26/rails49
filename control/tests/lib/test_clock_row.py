@@ -6,8 +6,9 @@ import time
 from collections.abc import Callable
 from typing import cast
 
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.lib.clock_row import (
     CLOCK,
     CLOCK_WANTED,

@@ -29,11 +29,11 @@ second for each down. No sensor and no throttle here goes silent in that time.
 from collections.abc import Callable
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC, MANUAL
 
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.settings import mm_per_s
 from tests.layout.railroad import (
     NEVER_SILENT_S,

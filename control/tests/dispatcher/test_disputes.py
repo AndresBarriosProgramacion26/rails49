@@ -28,13 +28,13 @@ from dataclasses import replace
 from typing import Any, cast
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.inventory import AT, DRAINING, OFF, ON, Refusal
 
 from tc49.bench.runner import DEFAULT_K, Assembly, placement
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION
 from tc49.dispatcher.locking import Move, Refused, state_view
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.inventory import AT, DRAINING, OFF, ON, Refusal
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_aspects import granted, proceed, under_way
 from tests.dispatcher.test_out_of_use import YARD, drawing, standing

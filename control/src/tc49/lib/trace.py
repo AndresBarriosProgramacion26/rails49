@@ -39,9 +39,9 @@ where it can be, verbatim where it cannot.
 import json
 from typing import TextIO, cast
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import (
+from bus.bus import Bus, Payload
+from bus.clock import Clock
+from bus.inventory import (
     ADDRESSED_TOPICS,
     DEVICE_PREFIX,
     DEVICE_TOPICS,

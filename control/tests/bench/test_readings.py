@@ -29,14 +29,14 @@ from pathlib import Path
 from typing import TextIO
 
 import pytest
+from bus.bus import Payload
+from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
 from tc49.bench.cli import main
 from tc49.bench.detector import SENSOR, serve
-from tc49.lib.bus import Payload
 from tc49.lib.layout import Layout
-from tc49.lib.mqtt import MqttBus
 from tc49.store.server import make_server
 from tests.brokers import drained, settle
 from tests.harness import ASSETS, a_railroad, railroads

@@ -21,9 +21,10 @@ into and its request has ended.
 from dataclasses import dataclass
 from enum import Enum
 
-from tc49.lib.bus import Bus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import MANUAL, ON
+from bus.bus import Bus, Payload
+from bus.clock import Clock
+from bus.inventory import MANUAL, ON
+
 from tc49.lib.layout import (
     Layout,
     block_of,

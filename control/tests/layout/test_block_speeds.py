@@ -11,11 +11,11 @@ full, and the tests read it back in km/h (`Rig.kmh`).
 """
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC
 
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tests.layout.railroad import (

@@ -21,6 +21,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from bus.bus import InProcessBus, Payload
+
 from tc49.bench.runner import DEFAULT_K, placement
 from tc49.dispatcher import Dispatcher, FullRoute
 from tc49.dispatcher.dispatch import (
@@ -29,7 +31,6 @@ from tc49.dispatcher.dispatch import (
     Adopted,
     restored,
 )
-from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     Recording,

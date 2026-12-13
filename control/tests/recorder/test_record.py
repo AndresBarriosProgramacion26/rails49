@@ -4,9 +4,9 @@ import json
 import re
 from pathlib import Path
 
+from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
-from tc49.lib.mqtt import MqttBus
 from tc49.recorder.__main__ import recording
 from tc49.recorder.journal import Journal
 

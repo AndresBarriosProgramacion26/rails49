@@ -2,8 +2,9 @@
 
 from collections.abc import Iterator
 
-from tc49.lib.bus import Payload
-from tc49.lib.clock import Clock
+from bus.bus import Payload
+from bus.clock import Clock
+
 from tests.interleaving import InterleavingBus
 
 

@@ -15,10 +15,10 @@ changes no step of it. A lever is signed at each frame.
 """
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tests.layout.railroad import (
     align,
     commanded,

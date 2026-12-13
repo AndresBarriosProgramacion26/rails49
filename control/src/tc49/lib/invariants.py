@@ -84,8 +84,8 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from typing import cast
 
-from tc49.lib.bus import Payload
-from tc49.lib.inventory import (
+from bus.bus import Payload
+from bus.inventory import (
     AUTOMATIC,
     DRAINING,
     MANUAL,
@@ -98,6 +98,7 @@ from tc49.lib.inventory import (
     is_state_topic,
     split_device,
 )
+
 from tc49.lib.layout import (
     FACINGS,
     HEAD,

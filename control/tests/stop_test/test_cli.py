@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bus.bus import InProcessBus
+from bus.clock import Clock
 
-from tc49.lib.bus import InProcessBus
-from tc49.lib.clock import Clock
 from tc49.stop_test import cli
 from tc49.stop_test.cli import main, measured, sensor_name
 from tc49.stop_test.occupancy import Row, RowFailed

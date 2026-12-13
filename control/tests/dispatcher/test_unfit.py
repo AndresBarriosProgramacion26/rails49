@@ -11,10 +11,11 @@ say which trains a person has to come and place, and why.
 from dataclasses import replace
 from typing import Any
 
+from bus.bus import InProcessBus
+
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, FullRoute
 from tc49.dispatcher.dispatch import ALLOCATION, UNFIT
-from tc49.lib.bus import InProcessBus
 from tests.harness import load, retaining
 
 MOVED: dict[str, Any] = {

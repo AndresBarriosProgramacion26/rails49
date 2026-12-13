@@ -11,9 +11,10 @@ other position stops the train, as an arrival does (#1110, #1169).
 The bench railroad's `to_dn` throws `12` and `13`; here `12` is reported.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+
 from tc49.layout import LayoutInterface
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tests.layout.railroad import (
     align,
     commanded,

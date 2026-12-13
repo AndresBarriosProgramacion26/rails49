@@ -16,11 +16,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from bus.bus import Payload
+from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
 from tc49.curves import actions
 from tc49.curves.__main__ import serve
-from tc49.lib.bus import Payload
 from tc49.lib.decoder_setup import (
     DECODER_WANTED,
     MAKES_ROW,
@@ -29,7 +30,6 @@ from tc49.lib.decoder_setup import (
 )
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, RAILROAD
-from tc49.lib.mqtt import MqttBus
 from tc49.lib.speed_curve import speed_curve
 from tests.brokers import drained, settle
 from tests.curves.decoder import PretendDecoder

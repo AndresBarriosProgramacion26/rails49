@@ -20,13 +20,14 @@ takes the far stop in `b`: the train runs on towards `b.B` while its points
 are thrown, and is written no `0.0` there.
 """
 
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
+from bus.inventory import AUTOMATIC
+
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import STEP_S
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tc49.lib.settings import mm_per_s

@@ -12,7 +12,8 @@ and compared with the Python, as `test_state_names` does for `STATE_NAMES`.
 import re
 from pathlib import Path
 
-from tc49.lib.inventory import WIDGET_TOPICS
+from bus.inventory import WIDGET_TOPICS
+
 from tc49.store import drawing
 from tests.harness import ROOT
 

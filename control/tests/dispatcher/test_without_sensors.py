@@ -19,11 +19,11 @@ route and no connection.
 from typing import Any
 
 import pytest
+from bus.bus import InProcessBus, Payload
+from bus.clock import Clock
 
 from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
-from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.clock import Clock
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
 from tests.dispatcher.test_lock_rules import SET, every_transit

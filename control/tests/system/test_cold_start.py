@@ -38,11 +38,11 @@ from json import loads
 from pathlib import Path
 
 import pytest
+from bus.mqtt import MqttBus
 from rails49_testing.broker import Broker, until
 
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.loading import RAILROAD as ROW
-from tc49.lib.mqtt import MqttBus
 from tests.apps import APPS, WINDOW_S, App, Process, Store
 from tests.brokers import drained, settle
 from tests.harness import ASSETS, catalogued

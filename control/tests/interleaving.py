@@ -21,9 +21,9 @@ from collections import deque
 from collections.abc import Callable
 from itertools import count
 
-from tc49.lib.bus import Handler, InProcessBus, Payload, matches, validate_filter
-from tc49.lib.clock import Clock
-from tc49.lib.inventory import is_state_topic
+from bus.bus import Handler, InProcessBus, Payload, matches, validate_filter
+from bus.clock import Clock
+from bus.inventory import is_state_topic
 
 OUTSIDE = "outside"
 """The publisher of what no handler published: a fired event, a gesture."""

@@ -14,10 +14,11 @@ import threading
 import time
 from collections.abc import Callable
 
-from tc49.lib.bus import Bus, Payload
+from bus.bus import Bus, Payload
+from bus.inventory import OFF
+
 from tc49.lib.documents import Documents
 from tc49.lib.fast_clock import FastClock, KeptClock, start_of, time_of_day
-from tc49.lib.inventory import OFF
 from tc49.lib.payload import power, wanted_clock
 from tc49.lib.settings import KeptInstallation, KeptSettings
 
