@@ -10,4 +10,11 @@ The skills speak in terms of five canonical triage roles. Every folder uses the 
 | `ready-for-human`          | `ready-for-human`     | Requires human implementation            |
 | `wontfix`                  | `wontfix`             | Will not be actioned                     |
 
+Two more state labels are ours and stand in place of `needs-triage`:
+
+| Label             | Meaning                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `needs-grilling`  | Evaluated; its open decisions wait for a grilling session            |
+| `needs-hardware`  | Waits on a box, a layout or other hardware before anything can be done |
+
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.

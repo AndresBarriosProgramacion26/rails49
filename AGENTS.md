@@ -69,7 +69,8 @@ clone.
 
 - Issues, specs and tickets are in `rails49/rails49`, each with the label of
   its folder. Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`. Commands and conventions:
+  `ready-for-human`, `wontfix`, and our own `needs-grilling` and
+  `needs-hardware`. Commands and conventions:
   [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md),
   [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
 - Domain docs: [`GLOSSARY.md`](GLOSSARY.md) and [`docs/adr/`](docs/adr/) hold
