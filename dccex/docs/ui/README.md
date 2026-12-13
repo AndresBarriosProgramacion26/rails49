@@ -1109,8 +1109,8 @@ building it is also the only step that catches the drift. A deploy builds it
 on the box
 ([ADR-0005](../adr/0005-the-image-is-named-by-the-commit-it-was-built-from.md)),
 and CI publishes it to GHCR for an installation release
-(`.github/workflows/images-dccex.yml`). It is named by the commit it was built from
-like everything else here, as `ghcr.io/rails49/dccex-ui:<commit>`; it is a
+(`.github/workflows/images-dccex.yml`). It is named by the commit it was built
+from like everything else here, as `ghcr.io/rails49/dccex-ui:<commit>`; it is a
 second image rather than the mirror's, which shares a lock file and an esptool
 pin with the translator and neither with a page.
 

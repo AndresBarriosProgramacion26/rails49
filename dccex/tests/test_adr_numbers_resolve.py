@@ -26,8 +26,8 @@ instead, in the **Related:** links this repository's own ADRs carry, and
 **The number this repository shares with the organisation is another
 question.** A citation can resolve to a file in `docs/adr/` and still leave a
 reader on the wrong decision: there is one numbered 0002 here and another in
-the root `docs/adr/`, and the organisation's ADR-0002 is cited here often enough
-that the number owes a reader an owner of its own. Holding it to one is
+the root `docs/adr/`, and the organisation's ADR-0002 is cited here often
+enough that the number owes a reader an owner of its own. Holding it to one is
 `tests/test_citations_resolve.py`, over the same trees as this one since #150,
 and a citation of that number saying neither owner is red there rather than
 here. Every other number is shared too, since both repositories number from

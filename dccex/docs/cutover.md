@@ -44,8 +44,8 @@ failed here failed with `control`'s mirror still serving 2560.
 long and building the image inside it was the difference between a swap and an
 outage. Cold, it was preparation that made the evening shorter.
 
-1. `~/rails49/dccex` cloned on the box, and this stack's image built there — nothing
-   started and nothing stopped, so the evening was a deploy and not the
+1. `~/rails49/dccex` cloned on the box, and this stack's image built there —
+   nothing started and nothing stopped, so the evening was a deploy and not the
    first time the image was built.
 2. The delta between the box's `control` checkout and `control`'s `main`, read
    and reported on #16 — so that what went onto the box that evening was known

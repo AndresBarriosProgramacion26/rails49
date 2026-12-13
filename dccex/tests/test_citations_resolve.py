@@ -1,9 +1,9 @@
 """A citation of ADR-0002 in this repository's prose says whose it is.
 
 There are two decisions with that number and they are not related. The
-organisation's, in the root `docs/adr/`, is that a UI talks to the bus, the store
-and its own app's face; this repository's is that a defect in copied code is
-fixed where it came from, and it is superseded (ADR-0003). A reader who
+organisation's, in the root `docs/adr/`, is that a UI talks to the bus, the
+store and its own app's face; this repository's is that a defect in copied code
+is fixed where it came from, and it is superseded (ADR-0003). A reader who
 follows a bare "ADR-0002" out of a page lands on whichever one they happened
 to look in, and ADR-0006 d.4 already records the collision: "neither
 ADR-0002 is available to carry it".
