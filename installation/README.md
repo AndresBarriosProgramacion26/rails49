@@ -769,9 +769,8 @@ For each label in `BOX_UIS` with a UI port, on every way in —
 once with that way in as `Origin`, which wants 200 or 101, and once with a
 foreign `Origin`, which wants 403. It asks port 80 whether it redirects the box
 name and serves the page at the address and the `.local` name. It asks the
-`.local` name over IPv4 only, since the box publishes no AAAA record and macOS
-waits 5 s for one. It prints every
-answer and exits 1 on any it did not want. The deploy prints that and keeps its
+`.local` name over IPv4 only. It prints every answer and exits 1 on any it did
+not want. The deploy prints that and keeps its
 own exit code, which says whether the installation came up. With
 one argument it reads the declaration, the hostname and the address over ssh;
 the second form takes them as arguments. The UIs' websocket paths are listed
