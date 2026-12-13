@@ -19,7 +19,7 @@ is:
 
 An import is allowed if the sibling is in the folder's `takes`, and, where
 `modules.<sibling>` narrows it, if the import is one of those modules or
-inside one. It prints each import that is not allowed, with the file.
+inside one. A sibling in `image_from` alone allows no import. It prints each import that is not allowed, with the file.
 """
 
 import ast

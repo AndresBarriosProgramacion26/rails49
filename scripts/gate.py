@@ -17,7 +17,9 @@ Usage, from anywhere in the checkout:
     --rerun                               run each folder's gate even if it
                                           passed before on the same files
 
-Which folder takes which is read from allowed-imports.toml. A folder's gate
+Which folder takes which is read from allowed-imports.toml. A folder's
+`image_from` selects no gate and is not in its hash: CI's image job covers a
+change there. A folder's gate
 is the `gate:` line of its AGENTS.md, else its `scripts/check.sh`; a folder
 with neither has no gate. A gate runs with bash from its folder, and the
 seconds it took are printed.

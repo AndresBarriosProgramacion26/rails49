@@ -37,6 +37,7 @@ EVERY_FOLDER = [
             ["control", "dccex", "installation", "look", "occupancy", "rails49.org"],
         ),
         (["dccex/src/dccex/translator.py"], ["dccex"]),
+        (["occupancy/ui/src/main.ts"], ["occupancy"]),
         (
             ["testing/src/rails49_testing/broker.py"],
             ["control", "dccex", "occupancy-service", "testing"],

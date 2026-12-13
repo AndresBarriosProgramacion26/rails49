@@ -2,9 +2,11 @@
 #
 # One table per folder, so this file also lists every folder. `takes` names
 # the folders it may import. `modules.<folder>` narrows one of those to the
-# modules named. A change in a folder runs its gate and the gates of the
-# folders that take it (scripts/gate.py). A change to this file runs every
-# gate.
+# modules named. `image_from` names the folders an image of this folder is
+# built from that its code does not import; it allows no import. A change in a
+# folder runs its gate and the gates of the folders that take it
+# (scripts/gate.py), not of the folders that build an image from it: CI's
+# image job builds that image. A change to this file runs every gate.
 
 [classifier]
 
@@ -27,9 +29,9 @@ takes = ["look"]
 [occupancy]
 takes = ["look"]
 
-# occupancy: the page image is built from it.
 [occupancy-service]
-takes = ["classifier", "detector", "occupancy", "testing"]
+takes = ["classifier", "detector", "testing"]
+image_from = ["look", "occupancy"]
 
 ["rails49.org"]
 takes = ["look"]

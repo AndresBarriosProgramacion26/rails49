@@ -14,6 +14,9 @@ takes = ["control", "look"]
 modules.control = ["tc49.lib.bus", "tc49.lib.mqtt"]
 
 [look]
+
+[page]
+image_from = ["look"]
 """
 
 
@@ -78,3 +81,8 @@ def test_typescript_package_and_relative_path_out_of_the_folder_fail(tmp_path: P
         "look/src/a.ts imports ../../dccex/ui/src/x",
         "look/src/b.ts imports tc49-ui",
     ]
+
+
+def test_an_import_from_a_folder_an_image_is_only_built_from_fails(tmp_path: Path) -> None:
+    root = tree(tmp_path, {"page/src/main.ts": "import { lookTheme } from '@rails49/look';\n"})
+    assert check(root) == ["page/src/main.ts imports @rails49/look"]
