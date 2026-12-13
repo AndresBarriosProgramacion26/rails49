@@ -32,10 +32,7 @@ deployed one here."""
 WINDOW_S = 0.2
 """The retained window a test gives an app it starts, in place of the
 deployed `RETAINED_S` (`lib/startup.py`): `App.process(..., retained_s=)`.
-These suites start the deployment, and the window is the one number of it
-shortened to suit them, so that no test waits out a second for rows an empty
-broker does not hold (#1791). A test that leaves `retained_s` out runs the
-deployed window."""
+A test that leaves `retained_s` out runs the deployed window."""
 
 
 def tc49() -> str:

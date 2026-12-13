@@ -86,8 +86,8 @@ while the broker is missing."""
 
 RETAINED_ENV = "TC49_RETAINED_S"
 """The environment variable that sets `RETAINED_S` for one process. The suite
-sets it on an app it starts as a process (`tests/apps.py`), so a test waits a
-window of 0.5 s or less (#1791). Compose passes it to no container."""
+sets it on an app it starts as a process (`tests/apps.py`). Compose passes it
+to no container."""
 
 RETAINED_S = float(os.environ.get(RETAINED_ENV, "1.0"))
 """How long the broker is given to hand over the rows an app owns: 1 s, or
