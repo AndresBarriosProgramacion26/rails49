@@ -6,3 +6,5 @@ catalog:
   "@rails49/r49": 0.6.0
 allowBuilds:
   esbuild: true
+overrides:
+  lit: ^3.3.2

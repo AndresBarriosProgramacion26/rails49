@@ -2,7 +2,7 @@
   "name": "rails49",
   "private": true,
   "license": "MIT",
-  "packageManager": "pnpm@9.15.9",
+  "packageManager": "pnpm@11.29.1",
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "lint": "node --test 'eslint/*.test.mjs' && eslint ui/src",
@@ -14,10 +14,5 @@
     "eslint": "^9.39.5",
     "typescript": "^5.4.5",
     "typescript-eslint": "^8.72.0"
-  },
-  "pnpm": {
-    "overrides": {
-      "lit": "^3.3.2"
-    }
   }
 }
