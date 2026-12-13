@@ -41,9 +41,7 @@ def settle(bus: MqttBus, seconds: float = 0.5) -> None:
 BEAT_S = 0.1
 """The beat a test gives an app in place of the deployed second: `ALIVE_S`
 in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in
-`simulator/sim.py`. The loops under test turn every 10 ms, so a beat of
-0.1 s is still ten turns, and a beat said once a turn is told apart from it
-(#1791)."""
+`simulator/sim.py`."""
 
 
 def beats(port: int, topic: str, count: int = 5) -> list[tuple[float, Payload]]:
