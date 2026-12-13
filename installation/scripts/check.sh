@@ -46,11 +46,10 @@ if [ -n "$shell_files" ]; then
   fi
 fi
 
-# The release workflow and the image workflows it calls, at the root of the
-# repository, with the shellcheck actionlint's image carries over each `run:`.
-# The files and the config are named, so actionlint needs no git project to
-# find them in.
-workflow_files=$(cd .. && git ls-files '.github/workflows/release.yml' '.github/workflows/images-*.yml')
+# Every workflow at the root of the repository, with the shellcheck
+# actionlint's image carries over each `run:`. The files and the config are
+# named, so actionlint needs no git project to find them in.
+workflow_files=$(cd .. && git ls-files '.github/workflows/*.yml')
 if [ -n "$workflow_files" ]; then
   # shellcheck disable=SC2086  # the list is one path per line, no spaces
   run actionlint docker run --rm -v "$ROOT/..:/repo:ro" -w /repo rhysd/actionlint:1.7.12 \

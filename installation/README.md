@@ -949,7 +949,7 @@ pre-release that fails the hand check is never marked.
     scripts/check.sh
 
 The gate, and what `main` moves by. It runs shellcheck over every shell script,
-actionlint over the root release and image workflows, `docker compose config` over every compose file
+actionlint over every root workflow, `docker compose config` over every compose file
 with `BOX_DOMAIN` set, empty and unset, the page's render in the stock image the
 page is built on for both kinds of box, and the tests: one over the page the
 render script produces, one over the box's requests and the origin check, one
