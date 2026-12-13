@@ -108,9 +108,18 @@ def model_tag_figures(
 
 
 def release_tags() -> list[str]:
-    """The tags of rails49/rails49's releases."""
-    with urllib.request.urlopen(RELEASES, timeout=30) as response:
-        return [release["tag_name"] for release in json.load(response)]
+    """The tags of rails49/rails49's releases, read page by page until a page
+    holds a model tag or the list ends."""
+    tags: list[str] = []
+    url: str | None = RELEASES
+    while url and newest_model_tag(tags) is None:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            tags += [release["tag_name"] for release in json.load(response)]
+            found = re.search(
+                r'<([^>]+)>;\s*rel="next"', response.headers.get("Link", "")
+            )
+        url = found[1] if found else None
+    return tags
 
 
 def download(tag: str, run: Path) -> Path:

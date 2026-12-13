@@ -1,11 +1,14 @@
+import io
 import json
+import urllib.response
+from email.message import Message
 from pathlib import Path
 
 import pytest
 import torch
 
 import figures as figures_py
-from figures import figures, model_tag_figures, newest_model_tag
+from figures import RELEASES, figures, model_tag_figures, newest_model_tag, release_tags
 
 # A 10×4 box centred on the origin.
 BOX = torch.tensor([[[-5.0, -2.0], [5.0, -2.0], [5.0, 2.0], [-5.0, 2.0]]])
@@ -70,6 +73,55 @@ def test_newest_model_tag_is_the_latest_date_and_letter_among_detector_model_tag
 def test_newest_model_tag_of_releases_with_no_detector_model_tag_is_none():
     tags = ["2026.12.1", "classifier-model-2026-12-10", "model-2026-12-09"]
     assert newest_model_tag(tags) is None
+
+
+PAGE_2 = "https://api.github.com/repositories/1/releases?per_page=100&page=2"
+
+
+def serve_pages(
+    monkeypatch: pytest.MonkeyPatch, first: list[str], second: list[str]
+) -> list[str]:
+    """GitHub's list of releases in two pages of `first` and `second` tags; the
+    first names the second in its `Link` header. Returns the URLs asked for."""
+    pages = {RELEASES: (first, f'<{PAGE_2}>; rel="next"'), PAGE_2: (second, None)}
+    asked: list[str] = []
+
+    def urlopen(url: str, timeout: float) -> urllib.response.addinfourl:
+        asked.append(url)
+        tags, link = pages[url]
+        headers = Message()
+        if link:
+            headers["Link"] = link
+        body = json.dumps([{"tag_name": tag} for tag in tags]).encode()
+        return urllib.response.addinfourl(io.BytesIO(body), headers, url, 200)
+
+    monkeypatch.setattr(figures_py.urllib.request, "urlopen", urlopen)
+    return asked
+
+
+def test_release_tags_follow_the_list_to_a_page_with_a_model_tag(monkeypatch):
+    others = [f"2026.12.{n}" for n in range(100)]
+    asked = serve_pages(monkeypatch, others, ["detector-model-2026-12-09"])
+    assert newest_model_tag(release_tags()) == "detector-model-2026-12-09"
+    assert asked == [RELEASES, PAGE_2]
+
+
+def test_release_tags_ask_for_no_second_page_when_the_first_has_a_model_tag(
+    monkeypatch,
+):
+    asked = serve_pages(
+        monkeypatch,
+        ["2026.12.3", "detector-model-2026-12-09"],
+        ["detector-model-2026-12-10"],
+    )
+    assert newest_model_tag(release_tags()) == "detector-model-2026-12-09"
+    assert asked == [RELEASES]
+
+
+def test_release_tags_of_a_list_with_no_model_tag_hold_none(monkeypatch):
+    asked = serve_pages(monkeypatch, ["2026.12.3"], ["classifier-model-2026-12-10"])
+    assert newest_model_tag(release_tags()) is None
+    assert asked == [RELEASES, PAGE_2]
 
 
 SCORES = {"archives": {}, "total": {"images": 0}}
