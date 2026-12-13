@@ -89,7 +89,7 @@ An image:
 | `main_model` | boolean | `true` when the main model predicted the image, `false` when a fold model did. |
 | `boxes` | array of box | The boxes the model gave, at or above `confidence_floor`, with duplicates suppressed as the detector's scoring suppresses them. Empty when the model gave none. |
 
-A box, with the fields of `@rails49/detector`'s `Detection`:
+A box:
 
 | Field | Type | What it holds |
 | :--- | :--- | :--- |
