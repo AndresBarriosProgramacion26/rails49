@@ -61,8 +61,8 @@ def provided(root: Path, paths: list[str], table: dict) -> tuple[dict, dict]:
         name = posixpath.basename(path)
         if name == "pyproject.toml":
             manifest = tomllib.loads((root / path).read_text())
-            wheel = manifest.get("tool", {}).get("hatch", {}).get("build", {})
-            packages = wheel.get("targets", {}).get("wheel", {}).get("packages")
+            build = manifest.get("tool", {}).get("hatch", {}).get("build", {})
+            packages = build.get("targets", {}).get("wheel", {}).get("packages")
             if packages is None and "name" in manifest.get("project", {}):
                 packages = [manifest["project"]["name"].replace("-", "_")]
             for package in packages or []:
