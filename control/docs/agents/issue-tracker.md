@@ -14,7 +14,8 @@ everything at once.
 - **Implementation** — work inside one component. Title `<component>: <what>`,
   e.g. `dispatcher: …`, `simulator: …`. The discussion stays inside that
   component; other components appear only as the contracts they expose
-  (BUS.md, SYSTEM.md).
+  (bus's [BUS.md](../../../bus/docs/BUS.md),
+  [SYSTEM.md](../SYSTEM.md)).
 - **Communication** — one new or changed contract element: a bus topic or a
   REST route. Title `bus: <topic> — <what>` or `rest: <path> — <what>`. The
   body carries the draft contract element itself — topic, kind, publisher,

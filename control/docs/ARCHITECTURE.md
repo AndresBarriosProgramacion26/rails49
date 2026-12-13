@@ -84,14 +84,8 @@ itself at, and is not code at all.
 
 ```
 src/tc49/
-  lib/          the Python binding of BUS.md's and SYSTEM.md's contracts
-    bus.py        the bus every app is handed — the interface, and the
-                  in-process binding of it: queued FIFO, run-to-completion,
-                  prefix-filter subscriptions (BUS.md#the-bus)
-    mqtt.py       the other binding, over an MQTT broker — retained state
-                  topics, a wall-time stamp, the network thread queueing and
-                  `drain()` delivering (ADR-0059), and a saved copy of
-                  `state/allocation` and `state/facing` (#1586)
+  lib/          the Python binding of SYSTEM.md's contract and what the
+                apps share; the bus's binding is in the bus folder
     origin.py     is_own_page — whether a browser request came from the
                   page the server is part of, read by the store's HTTP face
                   (ADR-0057)
@@ -116,7 +110,6 @@ src/tc49/
     timetable.py  Timetable, TrainStart, Entry — a railroad's timetable
                   document, its shape check and its order by time from the
                   start, read by the store and the scheduler (#1345)
-    inventory.py  the event inventory's leaf fields
     cv_request.py CvRequest, CvAnswer — a CV request and its answer on the
                   bus: the three topics, their readers and the 15 s an
                   asker waits
@@ -336,7 +329,6 @@ named for its package in `src/tc49/`.
 docs/
   GOALS.md         assets and the operations on them
   SYSTEM.md        the apps, the store's contract, the footprints, the trace
-  BUS.md           the bus contract: topics, payloads, time, device vocabulary
   ARCHITECTURE.md  this page: repo organization and tests
   OWNER.md         the owner's guide: jobs that take more than one view
   adr/             every decision, one numbered sequence

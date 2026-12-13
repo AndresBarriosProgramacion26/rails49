@@ -572,7 +572,7 @@ place a **stamp** is compared here: a supply that went off and came back on,
 delivered backwards, would otherwise leave the dispatcher routing nothing
 over live track — or worse, routing over dead track. The later `at` wins and
 the earlier value is ignored, quietly and with the frame on the trace like
-any other (BUS.md, the bus;
+any other (bus's [BUS.md](../../../bus/docs/BUS.md#the-bus);
 [#240](https://github.com/rails49/control/issues/240)). The sensor leaves
 beside it take the same guard, one stamp per sensor, and a repeat re-asserts what
 the dispatcher already holds
@@ -593,7 +593,8 @@ A clear reading under a train says nothing, since a short train stands between
 its block's sensors, and the train is granted as any other ([#1164](https://github.com/rails49/control/issues/1164)). A person is
 told and the others run. Nothing is
 guessed: occupancy is anonymous, so there is no train to place. It does not
-raise, a payload never being a reason to leave the bus (BUS.md, rule 4).
+raise, a payload never being a reason to leave the bus (bus's
+[BUS.md](../../../bus/docs/BUS.md), rule 4).
 
 **A lock table that stops agreeing with itself drains the railroad**
 ([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)), being a bug in the

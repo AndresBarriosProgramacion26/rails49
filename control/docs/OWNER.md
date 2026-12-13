@@ -44,7 +44,8 @@ press again. It writes the
 CVs that give straight-through running, and sets the top speed to the
 decoder's highest. It reads no CV back after a write: on the programming
 track whatever serves the request verifies each write, and its answer carries
-the value written (BUS.md, `tc49/layout/cv_answered`). The decoder's
+the value written (bus's [BUS.md](../../bus/docs/BUS.md),
+`tc49/layout/cv_answered`). The decoder's
 measurements start again.
 
 ### Later presses

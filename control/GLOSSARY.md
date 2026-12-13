@@ -839,7 +839,8 @@ _Avoid_: revert, roll back, undo (the editor's, over one drawing), recovery
 ### Contracts
 
 **Binding**:
-One implementation of a contract that BUS.md or SYSTEM.md defines. The
+One implementation of a contract that bus's
+[BUS.md](../bus/docs/BUS.md) or [SYSTEM.md](docs/SYSTEM.md) defines. The
 contract is the authority, and replacing a binding changes no app
 ([ARCHITECTURE.md](docs/ARCHITECTURE.md#bindings)).
 _Avoid_: implementation, adapter, backend, driver (an app)
@@ -860,7 +861,8 @@ A statement an ADR makes about what the bus shows: the retained values, and
 what the messages so far have said. It holds once the messages in flight are
 delivered. "While power is not `on`, every signal shows stop" is one
 ([ADR-0096](docs/adr/0096-invariants-are-stated-over-what-the-bus-shows-and-checked-in-tests.md)).
-_Avoid_: rule (BUS.md's rules 1–4 are the bus contract), predicate, check
+_Avoid_: rule (the rules 1–4 of bus's [BUS.md](../bus/docs/BUS.md) are the bus
+contract), predicate, check
 
 **Camera app**:
 The app `camera`: it reads a camera car's picture and serves it on control's
