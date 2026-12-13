@@ -1,8 +1,5 @@
 """Every package.json that names `typescript` or `vitest` names the same range
-for it (#1696).
-
-occupancy keeps its TypeScript until #1696 settles it: its lint loads
-typescript-eslint, which does not take TypeScript 7.
+for it (#1696). occupancy's TypeScript is a listed exception (#1696).
 """
 
 import json
@@ -43,7 +40,8 @@ def manifests() -> dict[str, dict]:
 
 def test_one_range_for_typescript_and_one_for_vitest() -> None:
     found = manifests()
-    assert ranges(found)["typescript"] and ranges(found)["vitest"]
+    named = ranges(found)
+    assert named["typescript"] and named["vitest"]
     assert disagreements(found) == {}
 
 
@@ -60,6 +58,6 @@ def test_two_ranges_disagree() -> None:
 def test_an_exception_is_left_out() -> None:
     found = {
         "look/package.json": {"devDependencies": {"typescript": "^7.0.2"}},
-        "occupancy/package.json": {"devDependencies": {"typescript": "^5.4.5"}},
+        "occupancy/ui/package.json": {"devDependencies": {"typescript": "~6.0.2"}},
     }
     assert disagreements(found) == {}
