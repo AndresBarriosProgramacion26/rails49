@@ -58,9 +58,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# `--locked`: a `uv.lock` that no longer matches `pyproject.toml`, or the
+# dependencies of `control` and `testing` as their folders declare them, is red.
 if command -v uv >/dev/null 2>&1 && [ -f uv.lock ]; then
-  PY=(uv run --frozen --quiet python)
-  tool() { uv run --frozen --quiet "$@"; }
+  PY=(uv run --locked --quiet python)
+  tool() { uv run --locked --quiet "$@"; }
 else
   # No uv: the package is where it lies and the tools are whatever is
   # installed. A tool that is not there is red rather than skipped — a gate
