@@ -81,7 +81,6 @@ _SETUP = f"{_BASE}/setup"
 _ROW = f"{_BASE}/row"
 _DELAYS_RESET = f"{_BASE}/delays/reset"
 _DETECT_EVERY = f"{_BASE}/detect-every"
-_AFTER_WAIT = 1.0  # Seconds ``after`` waits for a newer frame.
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
 _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop() again.
@@ -105,9 +104,11 @@ _JPEG_QUALITY = 95
 
 @dataclass(frozen=True)
 class ServerSettings:
-    """Where to listen, and how an ``events`` stream behaves. Port 0 takes a free port.
+    """Where to listen, and how ``latest?after`` and an ``events`` stream behave. Port 0 takes a
+    free port.
 
-    A comment line goes out every ``comment_every`` seconds. A client that takes more than
+    ``latest?after`` waits up to ``after_wait`` seconds for a newer frame. On an ``events`` stream,
+    a comment line goes out every ``comment_every`` seconds. A client that takes more than
     ``write_timeout`` seconds to take one event, or has more than ``max_backlog`` changes waiting
     for it, has fallen behind, and is dropped.
     """
@@ -117,6 +118,7 @@ class ServerSettings:
     comment_every: float = 15
     write_timeout: float = 2
     max_backlog: int = 1000
+    after_wait: float = 1
 
 
 class LiveServer:
@@ -333,9 +335,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _read(self, after: str | None) -> tuple[L1Result, L1Stats, Frame | None]:
         """The newest result and the frame to serve with it. With ``after``, the first with a newer
-        frame within about 1 s, or else the newest at the end of that."""
+        frame within ``after_wait``, or else the newest at the end of that."""
         seen = 0 if after is None else self.live.seen_frame(after)
-        deadline = time.monotonic() + _AFTER_WAIT
+        deadline = time.monotonic() + self.live.settings.after_wait
         while True:
             result, stats = self.live.loop.read()
             # The contract has a frame part at camera.resolution, and no frame part with no frame.
