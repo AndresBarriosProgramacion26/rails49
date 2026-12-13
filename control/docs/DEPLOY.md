@@ -122,14 +122,17 @@ no password to fall back on.
 **This repository names no box** — the zone is in the box's `box.env`, and
 the box and the account are in each developer's `~/.ssh/config` (#1240).
 
-**The box pulls over HTTPS — `https://github.com/rails49/control.git`.** The
+**The box pulls over HTTPS — `https://github.com/rails49/rails49`.** The
 repository is public, so an anonymous fetch needs no credential: nothing is
 registered on GitHub for this box, there is no key to rotate, and there is no
 secret on its disk beyond the door's `acme.env`. `scripts/deploy.sh` exports
 `GIT_TERMINAL_PROMPT=0`, so a request for a username fails loudly rather than
 reading the rest of the deploy as the answer.
 
-Clone with that URL. The box pulls from the `origin` its clone has.
+Clone with that URL to `~/rails49`: one checkout of the one repository, which
+every stack's deploy on the box shares. The stack is built from its `control`
+folder, so the `look` folder beside it comes from the same commit. The box
+pulls from the `origin` its clone has.
 
 **The shared network is the installation's**, made under a fixed name every
 stack on the box joins — see
@@ -139,7 +142,7 @@ that has not installed the installation is told so before anything comes up.
 
 ```
 ssh rails49
-cd ~/control
+cd ~/rails49/control
 git status --porcelain    # must print nothing
 git pull
 mkdir -p "$(scripts/store-root.sh /etc/rails49/control.env)"
@@ -350,7 +353,7 @@ deployed before the project named itself and `tc49_keys` since
 says which. Only the store mounts it, so nothing else comes down:
 
 ```
-cd ~/control
+cd ~/rails49/control
 docker compose --env-file /etc/rails49/box.env \
   --env-file /etc/rails49/control.env -f deploy/compose.yaml rm -sf store
 docker volume rm deploy_keys
@@ -424,7 +427,7 @@ about it wants restarting (ADR-0059, decision 5, #379):
 
 ```
 ssh rails49
-cd ~/control
+cd ~/rails49/control
 uv run tc49 readings --broker 127.0.0.1:1883 \
   --railroad <the railroad the box is running> --store http://127.0.0.1:8765
 ```

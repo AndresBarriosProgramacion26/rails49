@@ -13,6 +13,11 @@
 # box in `~/.ssh/config`, and `CONTROL_BOX` names another. The repository names
 # no box (#1240). ssh goes to the box rather than to the label this UI is under.
 #
+# The box holds one checkout of the one repository at ~/rails49, which every
+# stack's deploy shares, and the stack is built from its `control` folder, so
+# `../look` comes from the same commit. The checkout is a person's one-time
+# step: `git clone https://github.com/rails49/rails49 ~/rails49`.
+#
 # The box builds both images under the commit it pulled, so it needs Docker
 # and git and no node or pnpm: the UI is built inside the `control-web` image
 # (#1216). A login shell, so PATH is what it is when you log in. The strict
@@ -28,8 +33,8 @@ set -euo pipefail
 # The heredoc is this shell's stdin, so a prompt for a git credential would
 # read the rest of the script as the answer. Fail instead.
 export GIT_TERMINAL_PROMPT=0
-cd ~/control
-# The two files this box is started against, neither of them in this clone.
+cd ~/rails49/control
+# The two files this box is started against, neither of them in the checkout.
 # `box.env` is the box's declaration of itself, which every stack on the box
 # reads, and is where the name in the routers' labels comes from;
 # `control.env` is this stack's own settings, read by compose and by
@@ -43,7 +48,7 @@ CONTROL_ENV=/etc/rails49/control.env
 # before a pull merges around the changes.
 dirty=$(git status --porcelain)
 if [ -n "$dirty" ]; then
-  echo "~/control is not clean, and the images would be named after a commit" >&2
+  echo "~/rails49 is not clean, and the images would be named after a commit" >&2
   echo "that is not what was built:" >&2
   echo "$dirty" >&2
   exit 1
@@ -80,11 +85,11 @@ export TC49_UID TC49_GID
 # command station runs; a box with nothing attached asks for `sim` in its
 # place and never for both (#604). This deploy is the wired box's.
 # Nothing here answers for what is plugged into the box: the translator that
-# spoke to the command station is `rails49/dccex` now, a stack of its own on
+# spoke to the command station is `dccex` now, a stack of its own on
 # the box (#587), so `--remove-orphans` below is what takes the container this
 # stack used to start. JMRI is another again: an operator's tool with a compose
-# project of its own, started once by hand from the installation's checkout
-# (rails49/installation ADR-0002).
+# project of its own, started once by hand from the checkout's `installation` folder
+# (installation's ADR-0002).
 # `compose.https.yaml` adds the routers on the door's `websecure` entry point,
 # which need the box's name (#1243).
 docker compose --env-file "$BOX_ENV" --env-file "$CONTROL_ENV" \
