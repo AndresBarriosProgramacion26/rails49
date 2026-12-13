@@ -10,7 +10,25 @@ from PIL import Image
 
 from classifier import model_tag
 from classifier.data import HELD_OUT, Index
-from classifier.model_tag import measure
+from classifier.model_tag import measure, newest_of
+
+
+def test_the_newest_model_tag_is_the_latest_date_and_letter_among_classifier_model_tags():
+    tags = [
+        "2026.12.3",
+        "classifier-model-2026-12-08",
+        "classifier-model-2026-12-09",
+        "classifier-model-2026-12-08b",
+        "detector-model-2026-12-10",
+    ]
+    assert newest_of(tags) == "classifier-model-2026-12-09"
+    assert newest_of(["classifier-model-2026-12-09b", "classifier-model-2026-12-09"]) == (
+        "classifier-model-2026-12-09b"
+    )
+
+
+def test_tags_with_no_classifier_model_tag_have_no_newest():
+    assert newest_of(["2026.12.1", "detector-model-2026-12-10", "model-2026-12-09"]) is None
 
 
 def held_out(archives: dict[str, int]) -> tuple[Index, dict[tuple[str, str], np.ndarray]]:
@@ -110,14 +128,14 @@ def test_a_model_tag_the_run_cannot_read_is_recorded_with_the_reason(
         model.with_suffix(".json").rename(directory / "classifier.json")
         return model.rename(directory / "classifier.onnx")
 
-    monkeypatch.setattr(model_tag, "newest", lambda: "model-2026-01-01")
+    monkeypatch.setattr(model_tag, "newest", lambda: "classifier-model-2026-01-01")
     monkeypatch.setattr(model_tag, "download", download)
 
     figures = model_tag.figures(tmp_path / "cache", index, np.random.default_rng(0), REFERENCES)
 
     assert set(figures) == {"tag", "reason"}
-    assert figures["tag"] == "model-2026-01-01"
-    assert "model-2026-01-01" in figures["reason"]
+    assert figures["tag"] == "classifier-model-2026-01-01"
+    assert "classifier-model-2026-01-01" in figures["reason"]
     assert f" newest model tag not scored: {figures['reason']}" in capsys.readouterr().out
 
 

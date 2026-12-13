@@ -14,7 +14,7 @@ For each input size and fold, a model trains on the other two folds for
 out-of-fold scores of all folds together set the threshold: the highest that
 calls at most ``FALSE_CLEAR`` of their occupied positions clear. The published
 model trains on all three folds, takes that threshold and scores the held-out
-positions. The newest model tag of rails49/classifier is downloaded and scored
+positions. The newest classifier model tag of rails49/rails49 is downloaded and scored
 on them too.
 
 Writes, under the output directory:
@@ -44,8 +44,8 @@ Writes, under the output directory:
     total. Archives with the same reference image hash in the cache's
     ``references.json`` are one pose; its entry is keyed by that hash and names
     its archives. Absent when nothing is held out;
-  - ``newest_model_tag``: beside ``held_out``, the newest model tag of
-    rails49/classifier scored on the same positions at its own threshold, as
+  - ``newest_model_tag``: beside ``held_out``, the newest classifier model tag of
+    rails49/rails49 scored on the same positions at its own threshold, as
     ``model_tag.figures`` gives it: its ``tag``, ``threshold``, ``archives``
     and ``all``, or its ``tag``, ``None`` when there is none, and the
     ``reason`` it was not scored;

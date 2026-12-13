@@ -218,7 +218,7 @@ RATES = ("false_clear", "false_occupied")
 
 @pytest.fixture(autouse=True)
 def no_model_tag(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test reaches GitHub: rails49/classifier has no model tag unless a test gives one."""
+    """No test reaches GitHub: there is no model tag unless a test gives one."""
     monkeypatch.setattr(classifier.model_tag, "newest", lambda: None)
 
 
@@ -226,7 +226,7 @@ def test_the_run_scores_the_newest_model_tag_on_the_held_out_positions_beside_it
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     write_cache(tmp_path / "cache")
-    monkeypatch.setattr(classifier.model_tag, "newest", lambda: "model-2026-12-08b")
+    monkeypatch.setattr(classifier.model_tag, "newest", lambda: "classifier-model-2026-12-08b")
     downloaded: list[str] = []
 
     def download(tag: str, directory: Path) -> Path:
@@ -245,8 +245,8 @@ def test_the_run_scores_the_newest_model_tag_on_the_held_out_positions_beside_it
 
     figures = json.loads((tmp_path / "out" / "metrics.json").read_text())["tiny"]
     newest = figures["newest_model_tag"]
-    assert downloaded == ["model-2026-12-08b"]
-    assert (newest["tag"], newest["threshold"]) == ("model-2026-12-08b", 0.7)
+    assert downloaded == ["classifier-model-2026-12-08b"]
+    assert (newest["tag"], newest["threshold"]) == ("classifier-model-2026-12-08b", 0.7)
     assert set(newest["archives"]) == set(figures["held_out"]["archives"]) == {"a", "b"}
     assert set(newest["poses"]) == set(figures["held_out"]["poses"]) == {"aaaa", "bbbb"}
     rates = newest["all"]["overall"]
@@ -266,7 +266,7 @@ def test_a_run_says_when_there_is_no_model_tag(tmp_path: Path):
 
     assert metrics["tiny"]["newest_model_tag"] == {
         "tag": None,
-        "reason": "rails49/classifier has no model tag",
+        "reason": "rails49/rails49 has no classifier model tag",
     }
 
 
@@ -290,7 +290,7 @@ def test_a_run_that_cannot_reach_github_says_so_and_keeps_its_own_figures(
 
     newest = json.loads((tmp_path / "out" / "metrics.json").read_text())["tiny"]["newest_model_tag"]
     assert newest["tag"] is None
-    assert newest["reason"].startswith("could not reach rails49/classifier: ")
+    assert newest["reason"].startswith("could not reach rails49/rails49: ")
     assert "held_out" in metrics["tiny"]
 
 
