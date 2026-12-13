@@ -28,6 +28,7 @@ from fake_ffmpeg import (
 from mjpeg_server import MjpegServer, serving
 from PIL import Image
 
+from occupancy_service import capture as capture_module
 from occupancy_service.capture import Capture, CaptureSettings, Frame, Mode
 
 DHT, SOS = 0xC4, 0xDA
@@ -220,15 +221,31 @@ def test_a_stream_has_no_model_usb_id_or_mode_asked_and_has_the_size_of_its_fram
     assert status.frame_size == (WIDTH, HEIGHT)
 
 
-def test_status_reports_state_rate_and_frame_age_while_frames_arrive(tmp_path: Path) -> None:
+def test_status_reports_state_rate_and_frame_age_while_frames_arrive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every arrival counts toward the rate, however slow the machine.
+    monkeypatch.setattr(capture_module, "_RATE_WINDOW", 3600.0)
     fake = install(tmp_path, [stream(noise_jpeg(), fps=20)])
+    started = time.monotonic()
     with capturing(fake) as capture:
         wait_for(capture.latest)
-        time.sleep(1)
+        first_seen = time.monotonic()
+        newest = wait_for(lambda: (frame := capture.latest()) and frame.id >= 11 and frame.id)
+        before = time.monotonic()
         status = capture.status()
+        after = time.monotonic()
+        latest = capture.latest()
+    # The bounds come from the frames counted and the clock read either side of status(). The
+    # fake writes a frame at most every 50 ms, so frame n arrives (n - 1) / 20 s after the start
+    # or later.
+    assert latest is not None
     assert status.state == "ok"
-    assert status.frame_age_ms is not None and 0 <= status.frame_age_ms < 500
-    assert 10 < status.rate_fps <= 21
+    newest_arrived = started + (newest - 1) / 20
+    assert status.frame_age_ms is not None
+    assert 0 <= status.frame_age_ms <= (after - newest_arrived) * 1000
+    assert (newest - 1) / (after - started) <= status.rate_fps
+    assert status.rate_fps <= (latest.id - 1) / (before - first_seen)
 
 
 def test_status_is_lost_about_1_s_after_frames_stop_while_the_fake_is_hung(tmp_path: Path) -> None:
