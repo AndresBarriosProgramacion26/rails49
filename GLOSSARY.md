@@ -17,17 +17,17 @@ _Avoid_: surface, frontend, app (a deployment unit in `control`)
 
 **View**:
 `control`'s word, owned by its
-[ADR-0038](https://github.com/rails49/control/blob/main/docs/adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md).
+[ADR-0038](control/docs/adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md).
 
 **Loaded railroad**:
 `control`'s word, owned by its
-[GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md), **Railroad**.
+[GLOSSARY.md](control/GLOSSARY.md), **Railroad**.
 
 **Box**:
 The computer an installation runs on, with the apps on it. Text a person
 reads on a page calls it the **server**; code, ADRs and docs say box. What a
 box runs on is installation's
-[README](https://github.com/rails49/installation#what-a-box-runs-on).
+[README](installation/README.md#what-a-box-runs-on).
 _Avoid_: host, machine
 
 **Installation**:
@@ -85,7 +85,7 @@ _Avoid_: model release, model version
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
 **Pose**:
-`occupancy`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md).
+`occupancy`'s word, owned by its [GLOSSARY.md](occupancy/GLOSSARY.md).
 
 **Door**:
 The one thing in front of everything a browser reaches on a box. It holds the
@@ -119,7 +119,7 @@ _Avoid_: backend, service, dependency
 What the bus promises and what may be published on it: the promises, the topic
 rules, the event inventory, the payload schemas and the device vocabulary. It
 is `control`'s and lives in
-[`docs/BUS.md`](https://github.com/rails49/control/blob/main/docs/BUS.md)
+[`docs/BUS.md`](control/docs/BUS.md)
 ([ADR-0006](docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)).
 _Avoid_: protocol, schema, API, SYSTEM.md (`control`'s whole system, of which
 the contract is one part)
@@ -133,9 +133,9 @@ _Avoid_: driver, adapter, gateway, bridge
 
 **Detector**:
 Two meanings. In `occupancy`, the model that finds cars in a frame
-([its GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md)).
+([its GLOSSARY.md](occupancy/GLOSSARY.md)).
 In `control`, whatever reports on sensors and publishes its state on the bus
-([its GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md)).
+([its GLOSSARY.md](control/GLOSSARY.md)).
 _Avoid_: using it for `occupancy`'s UI, or for whatever reports `occupancy`'s
 results
 ([ADR-0024](docs/adr/0024-each-ui-has-an-origin-of-its-own-at-a-label-or-a-ui-port.md))
@@ -144,16 +144,16 @@ results
 Two meanings. In `occupancy`, a point on the layout where occupancy must be
 reported, keyed by an id the person sets in the editor to the name the
 controller knows
-([its GLOSSARY.md](https://github.com/rails49/occupancy/blob/main/GLOSSARY.md)).
+([its GLOSSARY.md](occupancy/GLOSSARY.md)).
 In `control`, a point near a block end, `<block>.<end>`, which a report names
-([its GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md)).
+([its GLOSSARY.md](control/GLOSSARY.md)).
 _Avoid_: a translator mapping an `occupancy` id to `<block>.<end>`
 
 **Report delay**:
 The time from a train's head reaching the point a sensor watches to the
 `occupied` report on the bus. It is a figure of the hardware that watches the
 sensor, measured for each setup
-([`tc49/layout/sensor`](https://github.com/rails49/control/blob/main/docs/BUS.md#event-inventory)).
+([`tc49/layout/sensor`](control/docs/BUS.md#event-inventory)).
 _Avoid_: latency, lag
 
 **Spread**:
@@ -165,7 +165,7 @@ _Avoid_: jitter, variance
 A report or a classifier's score of `occupied` with nothing at the point the
 sensor watches, such as a hand reaching over the layout. In `control` it is
 one cause of an unexplained reading
-([its GLOSSARY.md](https://github.com/rails49/control/blob/main/GLOSSARY.md)).
+([its GLOSSARY.md](control/GLOSSARY.md)).
 _Avoid_: phantom (`detector`'s word for one frame), false positive
 
 **False clear**:
@@ -195,15 +195,15 @@ r49's word, owned by its
 
 **Position**:
 `classifier`'s word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/classifier/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](classifier/GLOSSARY.md).
 
 **Occupancy service**:
 `occupancy-service`'s word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](occupancy-service/GLOSSARY.md).
 
 **Live contract**:
 `occupancy-service`'s word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/occupancy-service/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](occupancy-service/GLOSSARY.md).
 
 **Chrome**:
 The band across the top and the rail down the left of a UI's page, drawn by
@@ -214,33 +214,33 @@ _Avoid_: header, toolbar, menu bar
 The part of the chrome across the top of a UI's page. Its left holds the mark,
 the UI name and what the UI is about; its right holds what is true of the whole
 system the UI is about, then the gear and help
-(look's [`docs/LOOK.md`](https://github.com/rails49/look/blob/main/docs/LOOK.md#convention)).
+(look's [`docs/LOOK.md`](look/docs/LOOK.md#convention)).
 _Avoid_: header, top bar, nav, navbar, toolbar, title bar, status bar
 
 **Help**:
 look's word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/look/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](look/GLOSSARY.md).
 
 **Mark**:
 look's word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/look/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](look/GLOSSARY.md).
 
 **UI name**:
 look's word, owned by its
-[`GLOSSARY.md`](https://github.com/rails49/look/blob/main/GLOSSARY.md).
+[`GLOSSARY.md`](look/GLOSSARY.md).
 
 **Rail**:
 The part of the chrome down the left of a UI's page. It carries what the
 current view offers, and its first group switches views. It is never the
 track's steel
-(look's [`docs/LOOK.md`](https://github.com/rails49/look/blob/main/docs/LOOK.md#convention)).
+(look's [`docs/LOOK.md`](look/docs/LOOK.md#convention)).
 _Avoid_: sidebar, side nav, nav, navbar, drawer, menu, toolbar, the rails (the
 track's steel), strip (the rail on a short window)
 
 **Look**:
 The package `@rails49/look`, which draws every rails49 UI's chrome. Its values
 and what they mean are in look's
-[`docs/LOOK.md`](https://github.com/rails49/look/blob/main/docs/LOOK.md)
+[`docs/LOOK.md`](look/docs/LOOK.md)
 ([ADR-0016](docs/adr/0016-the-chrome-comes-from-look.md)).
 _Avoid_: look rules (formerly: the copied values and convention), style guide,
 design system, theme (which is Shoelace's light or dark)

@@ -29,15 +29,15 @@ file a person reviews labels with. The detector's is the run's
 `predictions.json`; the classifier's is the run's `scored-positions.json`. Both
 are in the model tag, and neither is pinned. The occupancy service fetches the
 newest model tag's copy of each, of its own model, for label review. Occupancy defines both formats
-in [`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files).
+in [`docs/SYSTEM.md` § Findings files](../occupancy/docs/SYSTEM.md#findings-files).
 
 The JSON file holds the values a runtime needs beside the model, and a
 `format` field. Each runtime defines the one `format` value it reads, and
 refuses a JSON file that states another, or none, so the JSON file must state
 that value. Where each runtime gives it: for the detector runtime, detector's
-[`SPEC.md` § The JSON file beside a model](https://github.com/rails49/detector/blob/main/SPEC.md#the-json-file-beside-a-model);
+[`SPEC.md` § The JSON file beside a model](../detector/SPEC.md#the-json-file-beside-a-model);
 for `rails49-classifier`, classifier's
-[README § Python package](https://github.com/rails49/classifier#python-package).
+[README § Python package](../classifier/README.md#python-package).
 
 The notes state:
 
@@ -46,7 +46,7 @@ The notes state:
   score of the newest model tag on the held-out list;
 - what was measured, and on which images. A person decides that a model is
   good enough; no gate does
-  ([detector ADR 0007](https://github.com/rails49/detector/blob/main/docs/adr/0007-no-automated-model-gate.md)).
+  ([detector ADR 0007](../detector/docs/adr/0007-no-automated-model-gate.md)).
   A model not measured on held-out images says so.
 
 ## What a model trains on and is measured on
@@ -78,7 +78,7 @@ Both trainers follow these rules. The words are in
   count as one pose. With no model tag, the run says so.
 - Each run writes its findings file to its run directory, in the format
   occupancy defines
-  ([`docs/SYSTEM.md` § Findings files](https://github.com/rails49/occupancy/blob/main/docs/SYSTEM.md#findings-files)).
+  ([`docs/SYSTEM.md` § Findings files](../occupancy/docs/SYSTEM.md#findings-files)).
 - A model tag's notes give the previous model's figures beside the new
   model's ([Model tag](#model-tag)).
 
@@ -134,7 +134,7 @@ the model tag URL. The model tag URL is the pin with
 
 A consumer may leave its detector pins empty. What it builds then is in its
 own doc: occupancy-service's
-[README § Models](https://github.com/rails49/occupancy-service#models).
+[README § Models](../occupancy-service/README.md#models).
 The publishing command moves only a pin that is set; a person sets the first one.
 
 ## Try an unpublished model on a box

@@ -4,7 +4,7 @@ What every rails49 program does when something fails while trains run. It
 binds control's apps and UI, occupancy-service, dccex, the JMRI bridge,
 installation's door and page, and look's band. Programs that run offline,
 `r49`, `classifier` and `detector`, are not bound. Control's
-[GOALS.md](https://github.com/rails49/control/blob/main/docs/GOALS.md)
+[GOALS.md](../control/docs/GOALS.md)
 applies it to the railroad.
 [ADR-0026](adr/0026-a-failure-takes-out-of-use-only-what-it-names-and-every-report-is-believed.md)
 records why. Words follow [GLOSSARY.md](../GLOSSARY.md). This states the
@@ -33,13 +33,13 @@ the trains a failure strands. A person repairs.
 2. **In control's own picture.** A broken lock-table rule. A software bug.
    It drains the railroad, and a person turning power on acknowledges it
    (control
-   [ADR-0076](https://github.com/rails49/control/blob/main/docs/adr/0076-a-broken-lock-table-holds-the-run.md),
-   [ADR-0078](https://github.com/rails49/control/blob/main/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
+   [ADR-0076](../control/docs/adr/0076-a-broken-lock-table-holds-the-run.md),
+   [ADR-0078](../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 3. **The controller silent.** `layout`, the broker or the box stops.
    Something off the box cuts track power (control
-   [ADR-0074](https://github.com/rails49/control/blob/main/docs/adr/0074-a-person-commands-track-power-and-it-is-cut-when-layout-goes-silent.md)).
+   [ADR-0074](../control/docs/adr/0074-a-person-commands-track-power-and-it-is-cut-when-layout-goes-silent.md)).
    Another control app silent stops nothing: every move is bounded (control
-   [ADR-0040](https://github.com/rails49/control/blob/main/docs/adr/0040-a-cross-expires-and-an-unfinished-one-stops-the-train.md)),
+   [ADR-0040](../control/docs/adr/0040-a-cross-expires-and-an-unfinished-one-stops-the-train.md)),
    the band names the silent app, and a person acts.
 4. **Not observed.** A wrong reading, a point that did not throw, a decoder
    that missed its packet, a district trip the station does not report, a
@@ -62,7 +62,7 @@ the trains a failure strands. A person repairs.
   failure, red, until it clears. There is no general failure topic, no
   sound and no push notification. A page not open shows the line when it is
   (control
-  [ADR-0050](https://github.com/rails49/control/blob/main/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
+  [ADR-0050](../control/docs/adr/0050-broken-hardware-is-reported-never-worked-around.md)).
 - **The failure clearing resumes use with no press.** Its consequences wait
   for a person: a placement, a cancel, a throttle, a hand. The software
   undoes no consequence by itself: no rerouting, no retry, no guess which
@@ -78,10 +78,10 @@ the trains a failure strands. A person repairs.
 | --- | --- | --- |
 | A sensor silent or `unknown` | Its block: no grant in, out or through, and a train the app drives into it stops by the sensor that still reports, or at once if neither does | The sensor reports |
 | A sensor reads occupied where no train explains it | Its block: no grant in, and none out for a train that occupies it. A move into it whose train has not reached the sensor it leaves its own block by is taken back, and that train stops at its own block's far sensor | The sensor reads clear, or a placement explains it |
-| A reported point lies wrong | The transit over it: the train waits (control [ADR-0097](https://github.com/rails49/control/blob/main/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)) | The point reports right |
+| A reported point lies wrong | The transit over it: the train waits (control [ADR-0097](../control/docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)) | The point reports right |
 | A train that does not arrive within its allowance | That train: stopped, its route held | A person drives it to its sensor, places it or removes it |
-| A throttle silent | Nothing: the train is released, and in `automatic` the app drives it on; in `manual` it stops (control [ADR-0079](https://github.com/rails49/control/blob/main/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md), [ADR-0081](https://github.com/rails49/control/blob/main/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)) | At once |
-| The station's link down | Everything: `state/power` reads `off` (control [ADR-0066](https://github.com/rails49/control/blob/main/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)) | The link is up: `state/power` reads the supply's word again, with no press |
+| A throttle silent | Nothing: the train is released, and in `automatic` the app drives it on; in `manual` it stops (control [ADR-0079](../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md), [ADR-0081](../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)) | At once |
+| The station's link down | Everything: `state/power` reads `off` (control [ADR-0066](../control/docs/adr/0066-the-link-is-the-station-answering-not-the-socket-being-open.md)) | The link is up: `state/power` reads the supply's word again, with no press |
 | A district trip the station reports | The reason shows. With another district powered, nothing in control. With none left, everything: `state/power` reads `off` | The station or a person resets it |
 
 ## Accepted limits
@@ -97,7 +97,7 @@ the trains a failure strands. A person repairs.
   requests wait in the list and run when the sensor returns.
 - Degraded running is tested by publishing the device rows and events in
   tests (control
-  [ADR-0096](https://github.com/rails49/control/blob/main/docs/adr/0096-invariants-are-stated-over-what-the-bus-shows-and-checked-in-tests.md)).
+  [ADR-0096](../control/docs/adr/0096-invariants-are-stated-over-what-the-bus-shows-and-checked-in-tests.md)).
   The simulator produces no failures. The checks on the physical layout
   ([control#1155](https://github.com/rails49/control/issues/1155)) were not
   run.
