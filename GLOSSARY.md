@@ -9,8 +9,8 @@ owns it ([ADR-0025](docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-
 
 **UI**:
 A page a browser loads by an address of its own, about a subject of its own:
-an installation page, `occupancy`, the control UI, the dcc-ex UI and JMRI's. The control UI is `control`'s browser app; its package keeps the
-name `ui`
+an installation page, `occupancy`, the control UI, the dcc-ex UI and JMRI's.
+The control UI is `control`'s browser app; its package keeps the name `ui`
 ([ADR-0001](docs/adr/0001-a-ui-of-its-own-is-about-something-other-than-the-loaded-railroad.md)).
 _Avoid_: surface, frontend, app (a deployment unit in `control`)
 
