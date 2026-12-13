@@ -1,6 +1,7 @@
 """The findings files of the newest model tags, fetched from GitHub and kept in a folder.
 LIVE.md owns what their routes answer."""
 
+import http.client
 import json
 import logging
 import os
@@ -89,7 +90,7 @@ class Findings:
             _log.warning("fetching %s from %s failed: %s", name, self.api, error)
 
 
-def _open(url: str, headers: dict[str, str] | None = None):
+def _open(url: str, headers: dict[str, str] | None = None) -> http.client.HTTPResponse:
     request = urllib.request.Request(url, headers=headers or {})
     return urllib.request.urlopen(request, timeout=_TIMEOUT_S)
 
