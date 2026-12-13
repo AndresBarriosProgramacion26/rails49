@@ -23,7 +23,6 @@ EVERY_FOLDER = [
     "jmri",
     "look",
     "occupancy",
-    "occupancy-service",
     "rails49.org",
     "testing",
 ]
@@ -40,19 +39,20 @@ EVERY_FOLDER = [
         (["occupancy/ui/src/main.ts"], ["occupancy"]),
         (
             ["testing/src/rails49_testing/broker.py"],
-            ["control", "dccex", "occupancy-service", "testing"],
+            ["control", "dccex", "occupancy", "testing"],
         ),
         (["README.md"], []),
         ([ALLOWED], EVERY_FOLDER),
         (["control/src/tc49/lib/bus.py"], ["control", "dccex"]),
         (
             ["detector/bin/test.sh", "classifier/README.md"],
-            ["classifier", "detector", "occupancy-service"],
+            ["classifier", "detector", "occupancy"],
         ),
         ([], []),
         ([".github/workflows/release.yml"], ["installation"]),
         ([".github/workflows/images-dccex.yml"], ["dccex", "installation"]),
         ([".github/workflows/images-control.yml"], ["control", "dccex", "installation"]),
+        ([".github/workflows/images-occupancy-service.yml"], ["installation", "occupancy"]),
     ],
 )
 def test_a_change_selects_its_folders_and_their_dependents(

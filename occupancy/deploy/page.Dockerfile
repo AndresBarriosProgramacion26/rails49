@@ -1,6 +1,6 @@
-# The occupancy page: node builds the occupancy folder, and nginx serves what
-# came out. The build context is the occupancy-service folder. The build
-# contexts named `occupancy` and `look` are the folders beside it.
+# The occupancy page: node builds the UI, and nginx serves what came out. The
+# build context is the occupancy folder. The build context named `look` is the
+# folder beside it.
 
 FROM node:24-slim AS build
 
@@ -8,16 +8,16 @@ FROM node:24-slim AS build
 WORKDIR /src/occupancy
 COPY --from=look package.json /src/look/
 COPY --from=look dist /src/look/dist
-COPY --from=occupancy package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY --from=occupancy ui/package.json ui/
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY ui/package.json ui/
 
 # pnpm at the version package.json names.
 RUN corepack enable && pnpm install --frozen-lockfile
 
-COPY --from=occupancy tsconfig.json tsconfig.base.json ./
-COPY --from=occupancy ui/index.html ui/railroad.png ui/tsconfig.json ui/vite.config.ts ui/
-COPY --from=occupancy ui/public ui/public
-COPY --from=occupancy ui/src ui/src
+COPY tsconfig.json tsconfig.base.json ./
+COPY ui/index.html ui/railroad.png ui/tsconfig.json ui/vite.config.ts ui/
+COPY ui/public ui/public
+COPY ui/src ui/src
 RUN pnpm --filter @occupancy/ui build
 
 FROM nginx:stable-alpine

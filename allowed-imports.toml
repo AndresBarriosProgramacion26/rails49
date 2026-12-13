@@ -27,11 +27,7 @@ takes = ["look"]
 [look]
 
 [occupancy]
-takes = ["look"]
-
-[occupancy-service]
-takes = ["classifier", "detector", "testing"]
-image_from = ["look", "occupancy"]
+takes = ["classifier", "detector", "look", "testing"]
 
 ["rails49.org"]
 

@@ -1,6 +1,6 @@
 # The occupancy service, with OpenVINO, and on amd64 the Intel compute runtime
-# for the GPU. The build context is the occupancy-service folder. Two more
-# build contexts are the folders beside it: `classifier`, which the service's
+# for the GPU. The build context is the occupancy folder. Two more build
+# contexts are the folders beside it: `classifier`, which the service's
 # path source names, and `detector`, whose rails49-detector (AGPL) the image
 # installs, with its license text and source URL in
 # /usr/share/doc/rails49-detector. Set DETECTOR empty, the image holds no
@@ -92,20 +92,20 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1
 
-# The folders lie as in the checkout, so the path source ../classifier resolves.
-WORKDIR /src/occupancy-service
+# The folders lie as in the checkout, so the path source ../../classifier resolves.
+WORKDIR /src/occupancy/service
 COPY --from=classifier pyproject.toml README.md LICENSE /src/classifier/
 COPY --from=classifier src /src/classifier/src
 
 # uv and its cache are mounted for each step, and stay out of the image.
 # --frozen: --locked would read every path source in the lock, the dev
-# group's ../testing too. The gate's `uv sync --locked` checks the lock.
-COPY pyproject.toml uv.lock .python-version README.md ./
+# group's ../../testing too. The gate's `uv sync --locked` checks the lock.
+COPY service/pyproject.toml service/uv.lock service/.python-version service/README.md ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra openvino --no-install-project --no-editable
 
-COPY src ./src
+COPY service/src ./src
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra openvino --no-editable

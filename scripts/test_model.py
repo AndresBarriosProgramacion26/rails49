@@ -96,7 +96,7 @@ def test_moving_the_classifier_pins_leaves_the_detector_pins(tmp_path: Path) -> 
 
 
 def test_the_repository_holds_the_detector_and_classifier_pins() -> None:
-    """The pins this tool moves are the ones occupancy-service builds with."""
+    """The pins this tool moves are the ones the occupancy service builds with."""
     found = pins(ROOT)
     assert sorted(found) == [
         "classifier.json",
@@ -105,7 +105,7 @@ def test_the_repository_holds_the_detector_and_classifier_pins() -> None:
         "detector.onnx",
     ]
     assert {path for paths in found.values() for path in paths} == {
-        ROOT / "occupancy-service/deploy/service.Dockerfile"
+        ROOT / "occupancy/deploy/service.Dockerfile"
     }
 
 

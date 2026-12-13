@@ -32,7 +32,7 @@ from occupancy_service.__main__ import _l1_settings, _parser
 from occupancy_service.live_check import check
 
 SENSORS = {"s1": (160.0, 120.0), "s2": (200.0, 120.0)}
-CHECK_ARCHIVE = Path(__file__).resolve().parent.parent / "deploy" / "check.r49"
+CHECK_ARCHIVE = Path(__file__).resolve().parents[2] / "deploy" / "check.r49"
 OWN = "occupancy/archive-1/sensor/"
 CONTROL = "tc49/layout/sensor"
 START_WAIT = 60  # Seconds for a child to answer: it imports the engine and loads the model.

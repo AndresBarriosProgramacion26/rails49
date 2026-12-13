@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+OCCUPANCY = Path(__file__).resolve().parents[2]
+DEPLOY = OCCUPANCY / "deploy"
 
 BOX_ENV = {"BOX_DOMAIN": "box.example"}
 
@@ -36,7 +37,7 @@ def config(
     flags += [arg for file in files for arg in ("-f", file)]
     return subprocess.run(
         ["docker", "compose", *flags, "config", "--format", "json"],
-        cwd=ROOT,
+        cwd=DEPLOY,
         env={**{k: v for k, v in os.environ.items() if k not in SETTINGS}, **settings},
         capture_output=True,
         text=True,
@@ -205,14 +206,16 @@ def test_the_detector_gets_only_its_threads_and_interval_and_its_model_is_the_im
 
 @pytest.mark.parametrize(
     ("role", "folders"),
-    [("service", ["classifier", "detector"]), ("page", ["look", "occupancy"])],
+    [("service", ["classifier", "detector"]), ("page", ["look"])],
 )
-def test_each_image_takes_its_sibling_folders_from_the_same_checkout(
+def test_each_image_builds_occupancy_with_its_sibling_folders_from_the_same_checkout(
     project: dict[str, Any], role: str, folders: list[str]
 ) -> None:
     build = project["services"][role]["build"]
+    assert Path(build["context"]).resolve() == OCCUPANCY
+    assert build["dockerfile"] == f"deploy/{role}.Dockerfile"
     found = {name: Path(path).resolve() for name, path in build["additional_contexts"].items()}
-    assert found == {folder: ROOT.parent / folder for folder in folders}
+    assert found == {folder: OCCUPANCY.parent / folder for folder in folders}
 
 
 def test_the_page_names_no_commit_of_occupancy(project: dict[str, Any]) -> None:

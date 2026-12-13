@@ -29,7 +29,7 @@ _ROUND_TRIPS = 10
 _WINDOW_S = 60  # Read once a second.
 _TIMEOUT_S = 10
 _NOT_STORED = 409  # The service's answer to a camera delay measured on a stream.
-_OUT = Path("docs/hardware")
+_OUT = Path("../docs/hardware")
 
 
 class Screen(Protocol):

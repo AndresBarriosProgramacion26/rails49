@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 from fake_l1 import write_archive
-from pins import DOCKERFILE, ROOT, ModelPin, model_pins, pinned
+from pins import DOCKERFILE, OCCUPANCY, ModelPin, model_pins, pinned
 from rails49_testing.ports import free_port
 
 SERVICE = os.environ.get("OCCUPANCY_SERVICE_IMAGE")
@@ -30,8 +30,9 @@ DOCKER = (
     shutil.which("docker") is not None
     and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
 )
-DETECTOR_PY = ROOT.parent / "detector" / "lib" / "detector-py"
-CHECK_ARCHIVE = ROOT / "deploy" / "check.r49"
+TESTS = Path(__file__).resolve().parent
+DETECTOR_PY = OCCUPANCY.parent / "detector" / "lib" / "detector-py"
+CHECK_ARCHIVE = OCCUPANCY / "deploy" / "check.r49"
 CHECK_WAIT = 60  # Seconds the release check waits before it looks: rails49/.github#71 decision 12.
 
 
@@ -128,7 +129,7 @@ def test_the_service_image_carries_the_detector_models_license_and_model_tag() -
 def test_a_model_pin_whose_sha256_does_not_match_fails_the_build() -> None:
     pin = ModelPin(pinned("CLASSIFIER_JSON")).url + "#sha256=" + "0" * 64
     command = ["docker", "build", "--progress=plain", "--target=models"]
-    command += ["--build-arg", f"CLASSIFIER_JSON={pin}", "-f", str(DOCKERFILE), str(ROOT)]
+    command += ["--build-arg", f"CLASSIFIER_JSON={pin}", "-f", str(DOCKERFILE), str(OCCUPANCY)]
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode != 0
     assert "classifier.json does not match the sha256 of its pin" in done.stderr
@@ -139,7 +140,7 @@ def test_a_detector_model_pin_with_no_detector_fails_the_build() -> None:
     pin = "https://example.org/detector.onnx#sha256=" + "0" * 64
     command = ["docker", "build", "--progress=plain", "--target=models"]
     command += ["--build-arg", f"DETECTOR_ONNX={pin}", "--build-arg", "DETECTOR="]
-    command += ["-f", str(DOCKERFILE), str(ROOT)]
+    command += ["-f", str(DOCKERFILE), str(OCCUPANCY)]
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode != 0
     assert "DETECTOR_ONNX is set and DETECTOR is empty" in done.stderr
@@ -164,7 +165,7 @@ with running(L1Loop(L1Settings(archive), source)) as loop:
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_classifies_with_its_classifier_model() -> None:
     assert SERVICE is not None
-    mount = f"type=bind,source={ROOT / 'tests'},target=/tests,readonly"
+    mount = f"type=bind,source={TESTS},target=/tests,readonly"
     found = run("run", "--rm", "--mount", mount, "--entrypoint", "python", SERVICE, "-c", CLASSIFY)
     # A gray frame shows no track, so either call is acceptable.
     engine, state = found.split()
@@ -197,7 +198,7 @@ print(None if frame is None else Image.open(io.BytesIO(frame.jpeg)).size)
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_reads_an_mjpeg_stream() -> None:
     assert SERVICE is not None
-    mount = f"type=bind,source={ROOT / 'tests'},target=/tests,readonly"
+    mount = f"type=bind,source={TESTS},target=/tests,readonly"
     found = run(
         "run", "--rm", "--mount", mount, "--entrypoint", "python", SERVICE, "-c", READ_A_STREAM
     )
@@ -319,6 +320,6 @@ def test_the_page_is_built_from_the_occupancy_folder(page: str) -> None:
     title = re.compile(r"<title>(.*?)</title>")
     with urllib.request.urlopen(page + "/") as answer:
         served = title.search(answer.read().decode())
-    built_from = title.search((ROOT.parent / "occupancy" / "ui" / "index.html").read_text())
+    built_from = title.search((OCCUPANCY / "ui" / "index.html").read_text())
     assert served is not None and built_from is not None
     assert served.group(1) == built_from.group(1)

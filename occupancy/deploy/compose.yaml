@@ -1,21 +1,21 @@
 # The occupancy service and the occupancy page, behind the door, on the UI
-# port. compose.https.yaml adds the routers at the box name. The README's
-# "Box" section gives the settings and the command that starts it.
+# port. compose.https.yaml adds the routers at the box name. The service
+# README's "Box" section gives the settings and the command that starts it.
 
 name: occupancy
 
 services:
   service:
-    # Named by the commit it was built from: scripts/deploy.sh sets it, and a
+    # Named by the commit it was built from: service/scripts/deploy.sh sets it, and a
     # build with none is `dev` and carries an empty revision.
     image: ghcr.io/rails49/occupancy-service:${OCCUPANCY_SERVICE_COMMIT:-dev}
     build:
-      context: .
+      context: ..
       dockerfile: deploy/service.Dockerfile
-      # The folders beside this one, at the same commit.
+      # The folders beside occupancy, at the same commit.
       additional_contexts:
-        classifier: ../classifier
-        detector: ../detector
+        classifier: ../../classifier
+        detector: ../../detector
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
     restart: unless-stopped
@@ -70,13 +70,11 @@ services:
   page:
     image: ghcr.io/rails49/occupancy-page:${OCCUPANCY_SERVICE_COMMIT:-dev}
     build:
-      context: .
+      context: ..
       dockerfile: deploy/page.Dockerfile
-      # The page is built from the occupancy folder beside this one, at the same commit,
-      # with look, which occupancy's UI takes.
+      # With look, which occupancy's UI takes, beside occupancy at the same commit.
       additional_contexts:
-        look: ../look
-        occupancy: ../occupancy
+        look: ../../look
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
     restart: unless-stopped

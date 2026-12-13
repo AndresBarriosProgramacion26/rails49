@@ -211,8 +211,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "paho-mqtt", specifier = ">=2.1" },
     { name = "pillow", specifier = ">=12.0" },
-    { name = "rails49-classifier", editable = "../classifier" },
-    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", editable = "../classifier" },
+    { name = "rails49-classifier", editable = "../../classifier" },
+    { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", editable = "../../classifier" },
     { name = "rails49-r49", specifier = "==0.6.0" },
 ]
 provides-extras = ["openvino"]
@@ -222,9 +222,9 @@ dev = [
     { name = "black", specifier = ">=25.1" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.3" },
-    { name = "pytest-xdist", specifier = ">=3.9.0" },
-    { name = "rails49-classifier", extras = ["openvino"], editable = "../classifier" },
-    { name = "rails49-testing", editable = "../testing" },
+    { name = "pytest-xdist", specifier = ">=3.9" },
+    { name = "rails49-classifier", extras = ["openvino"], editable = "../../classifier" },
+    { name = "rails49-testing", editable = "../../testing" },
     { name = "ruff", specifier = ">=0.11" },
 ]
 
@@ -640,7 +640,7 @@ wheels = [
 [[package]]
 name = "rails49-classifier"
 version = "0.3.0"
-source = { editable = "../classifier" }
+source = { editable = "../../classifier" }
 dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -690,7 +690,7 @@ wheels = [
 [[package]]
 name = "rails49-testing"
 version = "0.1.0"
-source = { editable = "../testing" }
+source = { editable = "../../testing" }
 dependencies = [
     { name = "paho-mqtt" },
     { name = "pytest" },

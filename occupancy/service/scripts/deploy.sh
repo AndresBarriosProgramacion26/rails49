@@ -3,8 +3,8 @@
 # Brings this stack up on a box, built there and named by the commit it was
 # built from.
 #
-#   scripts/deploy.sh [<branch>]
-#   OCCUPANCY_SERVICE_BOX=<user>@<host> scripts/deploy.sh [<branch>]
+#   service/scripts/deploy.sh [<branch>]
+#   OCCUPANCY_SERVICE_BOX=<user>@<host> service/scripts/deploy.sh [<branch>]
 #
 # The box is the ssh alias `rails49`, which each developer maps to their own
 # box in `~/.ssh/config`, and `OCCUPANCY_SERVICE_BOX` names another.
@@ -12,7 +12,7 @@
 # One ssh, to the box's one checkout at ~/rails49 (installation/README.md,
 # Deploying). It stops on a box with no /etc/rails49/occupancy.env, brings the
 # checkout to the head of the branch, main by default, refuses a checkout that
-# is not clean, and builds and starts both images from its `occupancy-service`
+# is not clean, and builds and starts both images from its `occupancy/deploy`
 # folder under the commit, with the settings in box.env and occupancy.env and
 # the routers in compose.https.yaml.
 set -euo pipefail
@@ -35,7 +35,7 @@ fi
 # The heredoc is this shell's stdin, so a credential prompt would read the rest
 # of the script as its answer.
 export GIT_TERMINAL_PROMPT=0
-cd ~/rails49/occupancy-service
+cd ~/rails49/occupancy/deploy
 git remote set-url origin https://github.com/rails49/rails49
 git fetch --prune origin
 git checkout "$branch"

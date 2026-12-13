@@ -5,7 +5,7 @@ from pathlib import Path
 from pins import MODEL_PINS
 
 WORKFLOW = (
-    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "images-occupancy-service.yml"
+    Path(__file__).resolve().parents[3] / ".github" / "workflows" / "images-occupancy-service.yml"
 )
 
 
@@ -25,3 +25,13 @@ def test_the_build_sets_no_model_pin_so_it_runs_with_the_dockerfiles() -> None:
     text = WORKFLOW.read_text()
     for pin in MODEL_PINS:
         assert pin not in text
+
+
+def test_the_builds_and_the_box_files_are_in_the_occupancy_folder() -> None:
+    text = WORKFLOW.read_text()
+    assert "occupancy-service/" not in text
+    assert text.count("context: occupancy\n") == 2
+    assert text.count("file: occupancy/deploy/${{ matrix.role }}.Dockerfile") == 2
+    assert "working-directory: occupancy/service\n" in text
+    for path in ("compose.yaml", "compose.https.yaml", "check.r49"):
+        assert f"            occupancy/deploy/{path}\n" in text

@@ -1,14 +1,14 @@
-"""The pins in ``deploy/service.Dockerfile``, the parts of a model pin, and the model files they
-name, fetched as the image's build fetches them."""
+"""The pins in occupancy's ``deploy/service.Dockerfile``, the parts of a model pin, and the model
+files they name, fetched as the image's build fetches them."""
 
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DOCKERFILE = ROOT / "deploy" / "service.Dockerfile"
-FETCH = ROOT / "deploy" / "fetch-model.sh"
+OCCUPANCY = Path(__file__).resolve().parents[2]
+DOCKERFILE = OCCUPANCY / "deploy" / "service.Dockerfile"
+FETCH = OCCUPANCY / "deploy" / "fetch-model.sh"
 MODEL_PINS = ("CLASSIFIER_ONNX", "CLASSIFIER_JSON", "DETECTOR_ONNX", "DETECTOR_JSON")
 
 

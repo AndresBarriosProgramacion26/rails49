@@ -77,16 +77,17 @@ def test_the_box_builds_both_images_from_one_checkout_at_the_head_of_the_branch(
     tmp_path: Path,
 ) -> None:
     """The box holds one checkout of the one repository at `~/rails49`, and
-    compose runs from its `occupancy-service` folder, so `../classifier`,
-    `../detector`, `../look` and `../occupancy` come from the same commit.
+    compose runs from its `occupancy/deploy` folder, so the images' build
+    contexts, `occupancy`, `classifier`, `detector` and `look`, come from the
+    same commit.
 
     The fake `ssh` saves the program the box runs, which is run here with the
     origin and the settings file pointed at what this machine has."""
     origin = tmp_path / "origin.git"
     seed = tmp_path / "seed"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
-    (seed / "occupancy-service").mkdir(parents=True)
-    (seed / "occupancy-service" / "compose.yaml").write_text("")
+    (seed / "occupancy" / "deploy").mkdir(parents=True)
+    (seed / "occupancy" / "deploy" / "compose.yaml").write_text("")
     (seed / "detector").mkdir()
     (seed / "detector" / "file").write_text("before\n")
     git(seed, "init", "-q", "-b", "main")
@@ -132,7 +133,7 @@ def test_the_box_builds_both_images_from_one_checkout_at_the_head_of_the_branch(
 
     assert ran.returncode == 0, ran.stderr
     where, commit, args = called.read_text().splitlines()
-    assert Path(where) == (home / "rails49" / "occupancy-service").resolve()
+    assert Path(where) == (home / "rails49" / "occupancy" / "deploy").resolve()
     assert commit == head
     assert (home / "rails49" / "detector" / "file").read_text() == "after\n"
     assert "up -d --build" in args

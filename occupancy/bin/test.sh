@@ -44,4 +44,15 @@ uv run --no-project "${PY_DEPS[@]}" pytest bin/
 echo "📦 Building the UI..."
 pnpm --filter @occupancy/ui build
 
+echo "🐍 Checking the occupancy service..."
+(
+  cd service
+  uv sync --locked --quiet
+  uv run ruff check .
+  uv run black --check .
+  uv run pyright
+  echo "🧪 Testing the occupancy service..."
+  uv run pytest -q -n auto
+)
+
 echo "🎉 All checks passed successfully!"

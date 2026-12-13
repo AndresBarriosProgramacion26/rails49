@@ -53,6 +53,8 @@ EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 # tests read its image workflow.
 RELEASE = ".github/workflows/release.yml"
 IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
+# The folder of a stack whose name is not a folder's.
+STACK_FOLDER = {"occupancy-service": "occupancy"}
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.MULTILINE)
 R49_PIN = "r49.toml"
 # The record of passes, in the git common directory, and how many it keeps of
@@ -90,8 +92,10 @@ def select(paths: Iterable[str], root: Path) -> list[str]:
         images = IMAGES.match(path)
         if path == RELEASE or images:
             touched.add("installation")
-        if images and images.group(1) in table:
-            touched.add(images.group(1))
+        if images:
+            stack = STACK_FOLDER.get(images.group(1), images.group(1))
+            if stack in table:
+                touched.add(stack)
     takers = {name for name, entry in table.items() if touched & set(entry.get("takes", []))}
     return sorted(touched | takers)
 

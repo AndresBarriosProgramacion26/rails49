@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The occupancy-service commit to build
+        description: The commit to build
         required: true
         type: string
     outputs:
@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: The occupancy-service commit to build
+        description: The commit to build
         required: true
         type: string
 
@@ -75,9 +75,9 @@ jobs:
         with:
           name: occupancy-service-box-files
           path: |
-            occupancy-service/compose.yaml
-            occupancy-service/compose.https.yaml
-            occupancy-service/deploy/check.r49
+            occupancy/deploy/compose.yaml
+            occupancy/deploy/compose.https.yaml
+            occupancy/deploy/check.r49
 
   build:
     needs: commit
@@ -91,8 +91,8 @@ jobs:
       COMMIT: ${{ needs.commit.outputs.commit }}
       ROLE: ${{ matrix.role }}
     steps:
-      # The images take classifier, detector, occupancy and look from the folders beside
-      # occupancy-service.
+      # The images build the occupancy folder, and take classifier, detector and look from
+      # the folders beside it.
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.commit.outputs.commit }}
@@ -116,7 +116,6 @@ jobs:
             echo "contexts<<EOF"
             if [ "$ROLE" = page ]; then
               echo look=look
-              echo occupancy=occupancy
             else
               echo classifier=classifier
               echo detector=detector
@@ -126,8 +125,8 @@ jobs:
 
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: occupancy-service
-          file: occupancy-service/deploy/${{ matrix.role }}.Dockerfile
+          context: occupancy
+          file: occupancy/deploy/${{ matrix.role }}.Dockerfile
           build-contexts: ${{ steps.contexts.outputs.contexts }}
           build-args: OCCUPANCY_SERVICE_COMMIT=${{ env.COMMIT }}
           load: true
@@ -137,7 +136,7 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-${{ matrix.role }}:buildcache-${{ runner.arch }}
           cache-to: type=registry,ref=ghcr.io/rails49/occupancy-${{ matrix.role }}:buildcache-${{ runner.arch }},mode=max
 
-      - working-directory: occupancy-service
+      - working-directory: occupancy/service
         run: |
           export "OCCUPANCY_${ROLE^^}_IMAGE=occupancy-$ROLE:ci" OCCUPANCY_SERVICE_COMMIT="$COMMIT"
           uv run pytest -q tests/test_images.py
@@ -146,8 +145,8 @@ jobs:
       - id: push
         uses: docker/build-push-action@v7.4.0
         with:
-          context: occupancy-service
-          file: occupancy-service/deploy/${{ matrix.role }}.Dockerfile
+          context: occupancy
+          file: occupancy/deploy/${{ matrix.role }}.Dockerfile
           build-contexts: ${{ steps.contexts.outputs.contexts }}
           build-args: OCCUPANCY_SERVICE_COMMIT=${{ env.COMMIT }}
           outputs: type=image,name=ghcr.io/rails49/occupancy-${{ matrix.role }},push-by-digest=true,name-canonical=true,push=true

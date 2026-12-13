@@ -3,7 +3,7 @@
 # folder with a gate runs that folder's gate after the setup its CI had before
 # the move. control's Python tests run in two halves: `control` runs the gate
 # with the first, `control-part-2` the second. `occupancy-service-images`
-# builds occupancy-service's images beside them. The last job, `gate`, always
+# builds occupancy's images beside them. The last job, `gate`, always
 # runs, fails if any job before it failed, and is the one required check. Each
 # job stops after 8 min.
 name: ci
@@ -43,7 +43,7 @@ jobs:
       - id: images
         run: |
           if git diff --name-only HEAD^ HEAD \
-            | grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look|occupancy)/|occupancy-service/(deploy/|src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|\.dockerignore$|compose\.yaml$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$))'
+            | grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look)/|occupancy/(\.dockerignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig(\.base)?\.json$|ui/|deploy/(.*Dockerfile$|nginx\.conf$|fetch-model\.sh$|check\.r49/|compose\.yaml$)|service/(src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$)))'
           then
             echo "images=true" >> "$GITHUB_OUTPUT"
           fi
@@ -309,20 +309,8 @@ jobs:
           node-version-file: occupancy/.nvmrc
           cache: pnpm
           cache-dependency-path: occupancy/pnpm-lock.yaml
-      # For the `bin/*.py` checks. The tool versions are pinned in `bin/test.sh`.
-      - uses: astral-sh/setup-uv@v7
-      - run: uv run scripts/gate.py --folder occupancy
-
-  occupancy-service:
-    needs: select
-    if: contains(fromJSON(needs.select.outputs.folders), 'occupancy-service')
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: occupancy-service
-    steps:
-      - uses: actions/checkout@v7
+      # For the service and the `bin/*.py` checks. The tool versions of those
+      # are pinned in `bin/test.sh`.
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           version: "0.12.6"
@@ -358,12 +346,11 @@ jobs:
         with:
           path: ~/apt-debs/*.deb
           key: ${{ steps.image.outputs.key }}
-      - run: uv run scripts/gate.py --folder occupancy-service
-        working-directory: .
+      - run: uv run scripts/gate.py --folder occupancy
 
   # On a pull request that changes a file an image is built from, both images
   # built on amd64 as the `images` workflow builds them, and tested. It runs
-  # whether or not occupancy-service's gate runs. It reads GHCR's build cache
+  # whether or not occupancy's gate runs. It reads GHCR's build cache
   # and writes nothing there.
   occupancy-service-images:
     needs: select
@@ -375,7 +362,7 @@ jobs:
       packages: read
     defaults:
       run:
-        working-directory: occupancy-service
+        working-directory: occupancy/service
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
@@ -392,8 +379,8 @@ jobs:
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: occupancy-service
-          file: occupancy-service/deploy/service.Dockerfile
+          context: occupancy
+          file: occupancy/deploy/service.Dockerfile
           build-contexts: |
             classifier=classifier
             detector=detector
@@ -403,11 +390,10 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-service:buildcache-${{ runner.arch }}
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: occupancy-service
-          file: occupancy-service/deploy/page.Dockerfile
+          context: occupancy
+          file: occupancy/deploy/page.Dockerfile
           build-contexts: |
             look=look
-            occupancy=occupancy
           build-args: OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
           load: true
           tags: occupancy-page:ci
@@ -485,7 +471,6 @@ jobs:
       - installation
       - look
       - occupancy
-      - occupancy-service
       - occupancy-service-images
       - rails49-org
       - testing
