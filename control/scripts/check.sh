@@ -27,7 +27,7 @@ set -uo pipefail
 FAST=0
 [ "${1:-}" = --fast ] && FAST=1
 
-PYTEST=(uv run pytest -q -n auto -m "not github")
+PYTEST=(uv run --locked pytest -q -n auto -m "not github")
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
@@ -48,9 +48,9 @@ run() {
 # Every run installs, so tsc and look-check see look as it is (the root
 # docs/PINS.md, A sibling folder).
 run "ui install" pnpm --dir ui install --frozen-lockfile
-run ruff uv run ruff check .
-run black uv run black --check .
-run pyright uv run pyright
+run ruff uv run --locked ruff check .
+run black uv run --locked black --check .
+run pyright uv run --locked pyright
 [ "$FAST" = 1 ] || run pytest "${PYTEST[@]}"
 # pnpm verifies node_modules against the lockfile before running a script and,
 # without a TTY, aborts rather than replace it. That happens whenever this tree
