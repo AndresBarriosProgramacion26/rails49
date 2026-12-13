@@ -165,6 +165,7 @@ def serve(
     period_s: float = PERIOD_S,
     transit_s: float = TRANSIT_S,
     clear_s: float = CLEAR_S,
+    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app: the broker, then the rebuild loop both layout bindings run
@@ -178,15 +179,18 @@ def serve(
     The gesture waits for `off` here as it does in `layout`: this binding
     answers the band's power presses as that one does and comes up `off`, so
     a railroad is picked before a person presses ON or after OFF (ADR-0070).
+
+    `retained_s` is the moment given to the broker coming up and on each
+    load (`lib/startup.py`).
     """
     if not connected(bus, stop, log):
         return
-    dropped(bus, (SETTLED,), stop, RETAINED_S)
+    dropped(bus, (SETTLED,), stop, retained_s)
     installation = kept_by_installation(documents, log)
     binding = _Binding(
         bus, documents, stop, period_s, transit_s, clear_s, installation, log
     )
-    rebuilding(bus, documents, railroad, stop, binding, log, period_s, RETAINED_S)
+    rebuilding(bus, documents, railroad, stop, binding, log, period_s, retained_s)
 
 
 type _Read = tuple[Layout, KeptClock | None, KeptSettings | None]

@@ -179,10 +179,14 @@ def serve(
     railroad: str,
     stop: threading.Event,
     period_s: float = PERIOD_S,
+    retained_s: float = RETAINED_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
     """The app: the broker, then the rebuild loop both layout bindings run
     (`lib/loading.py`, ADR-0086), handed this one's `_Binding`.
+
+    `retained_s` is the moment given to the broker before each build and on
+    each load (`retained` below, `lib/startup.py`).
 
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
@@ -208,7 +212,7 @@ def serve(
         f"a throttle silent for {installation.throttle_silence:g}s lets go of its"
         " trains"
     )
-    binding = _Binding(bus, documents, stop, period_s, installation, log)
+    binding = _Binding(bus, documents, stop, period_s, retained_s, installation, log)
     rebuilding(
         bus,
         documents,
@@ -217,7 +221,7 @@ def serve(
         binding,
         log,
         period_s,
-        RETAINED_S,
+        retained_s,
         wait=bus.wait,
     )
 
@@ -240,6 +244,7 @@ class _Binding:
         documents: Documents,
         stop: threading.Event,
         period_s: float,
+        retained_s: float,
         installation: KeptInstallation,
         log: Callable[[str], None],
     ) -> None:
@@ -247,6 +252,7 @@ class _Binding:
         self._documents = documents
         self._stop = stop
         self._period_s = period_s
+        self._retained_s = retained_s
         self._installation = installation
         self._log = log
         self._keeping = Keeping(documents, log)
@@ -312,7 +318,7 @@ class _Binding:
         time, a clear hold or a scale a person sets is kept with the
         installation and is the one every later build starts at (#1132,
         #1149, #1188, rails49/.github#88, rails49/.github#90)."""
-        retained(self._bus, self._stop)
+        retained(self._bus, self._stop, self._retained_s)
         layout, roster, kept, settings = read
         clock = Clock()
 

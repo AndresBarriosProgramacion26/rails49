@@ -21,10 +21,10 @@ from tc49.lib.bus import Payload
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.mqtt import MqttBus
-from tc49.lib.startup import RETAINED_S
 from tc49.scheduler.__main__ import ALIVE_CONFIRMED, serve
 from tc49.scheduler.scheduler import ALLOCATION, CLOCK, FACING, POWER, TIMETABLE
 from tc49.store.server import make_server
+from tests import apps
 from tests.brokers import at_least_once_in_any_two_seconds, beats, drained, settle
 from tests.harness import ASSETS, catalogued
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
@@ -99,7 +99,7 @@ class App:
         self,
         broker: Broker,
         store: Store,
-        retained_s: float = RETAINED_S,
+        retained_s: float = apps.WINDOW_S,
         railroad: str = RAILROAD,
         period_s: float = 0.01,
     ) -> None:

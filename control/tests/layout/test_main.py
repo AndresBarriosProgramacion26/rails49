@@ -69,6 +69,7 @@ from tc49.lib.settings import (
 )
 from tc49.store import AssetStore
 from tc49.store.server import make_server
+from tests.apps import WINDOW_S
 from tests.brokers import drained, settle
 from tests.harness import ASSETS, catalogued
 
@@ -149,6 +150,7 @@ class App:
         railroad: str = NAME,
         log: Callable[[str], None] | None = None,
         period_s: float = 0.01,
+        retained_s: float = WINDOW_S,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -158,7 +160,7 @@ class App:
         self._thread = threading.Thread(
             target=serve,
             args=(self.bus, self._documents, railroad, self._stop, period_s),
-            kwargs={"log": log or quiet},
+            kwargs={"retained_s": retained_s, "log": log or quiet},
             daemon=True,
         )
 
