@@ -1,7 +1,8 @@
 # rails49
 
-The words used in more than one rails49 repository. Each repository keeps a
-`GLOSSARY.md` of its own for its own words. Every entry links to the doc that
+The words used in more than one rails49 folder. Each folder in the
+[glossary map](#glossary-map) keeps a `GLOSSARY.md` of its own for its own
+words. Every entry links to the doc that
 owns it ([ADR-0025](docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md)).
 
 ## Language
@@ -122,6 +123,13 @@ is `control`'s and lives in
 ([ADR-0006](docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)).
 _Avoid_: protocol, schema, API, SYSTEM.md (`control`'s whole system, of which
 the contract is one part)
+
+**Translator**:
+A program that speaks one command station's language on one side and the
+bus contract on the other. `dccex` is one; `jmri` will be one. `dccex`'s is the app that
+turns the layout interface's desired values into the station's `<…>`
+messages ([dccex/docs/dccex/README.md](dccex/docs/dccex/README.md#dcc-ex)).
+_Avoid_: driver, adapter, gateway, bridge
 
 **Detector**:
 Two meanings. In `occupancy`, the model that finds cars in a frame
@@ -257,3 +265,20 @@ What a failure takes while it holds: a block, a transit, a train or the whole
 railroad. Nothing is granted to it until use resumes. What each failure takes
 is [docs/OPERATING.md](docs/OPERATING.md).
 _Avoid_: blocked, disabled, failed
+
+## Glossary map
+
+Every folder that has a glossary. `testing`, `rails49.org` and `jmri` have
+none. `r49` is a repository of its own; its glossary is
+[r49's](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+
+| Folder | Glossary |
+| --- | --- |
+| `classifier` | [classifier/GLOSSARY.md](classifier/GLOSSARY.md) |
+| `control` | [control/GLOSSARY.md](control/GLOSSARY.md) |
+| `dccex` | [dccex/GLOSSARY.md](dccex/GLOSSARY.md) |
+| `detector` | [detector/GLOSSARY.md](detector/GLOSSARY.md) |
+| `installation` | [installation/GLOSSARY.md](installation/GLOSSARY.md) |
+| `look` | [look/GLOSSARY.md](look/GLOSSARY.md) |
+| `occupancy` | [occupancy/GLOSSARY.md](occupancy/GLOSSARY.md) |
+| `occupancy-service` | [occupancy-service/GLOSSARY.md](occupancy-service/GLOSSARY.md) |

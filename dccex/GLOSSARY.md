@@ -25,11 +25,7 @@ does not decide, rewrite or answer for the station
 _Avoid_: proxy, bridge, relay, multiplexer, hub, serial server, daemon
 
 **Translator**:
-`dccex`: the app that turns the layout interface's desired values into the
-station's `<…>` messages and reports what it hears back. It is a client of the
-mirror's port
-([docs/dccex/README.md](docs/dccex/README.md#dcc-ex)).
-_Avoid_: driver, adapter, gateway, bridge, the dccex service
+Defined in the shared [GLOSSARY.md](../GLOSSARY.md); `dccex` is one.
 
 **Script**:
 A railroad's Python document in `control`'s store, one per railroad. It holds
