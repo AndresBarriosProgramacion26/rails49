@@ -1,7 +1,7 @@
 # Imported repositories
 
-Each folder below holds the history of a former repository, imported by
-`scripts/import_history.py` from the commit named here.
+Each folder below holds the history of a former repository, imported from
+the commit named here.
 
 | Folder | Repository | Commit |
 |---|---|---|
