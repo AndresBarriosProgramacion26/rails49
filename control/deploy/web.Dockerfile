@@ -5,12 +5,7 @@
 # The context is this folder, so the build sees `ui/` and `deploy/`.
 # `.dockerignore` keeps the host's `node_modules` and a previous `dist` out.
 #
-# look is a second build context named `look`: the `look` folder beside this
-# one (`additional_contexts` in `compose.yaml`). The UI takes it as
-# `file:../../look`, so the stage lays the two out as they are in the
-# checkout, `ui/` at `/src/control/ui` and look at `/src/look`. Only look's
-# `package.json` and its committed `dist` are copied, which is what pnpm
-# installs of it.
+# look is a second build context (the root docs/PINS.md, A sibling folder).
 
 FROM node:24-alpine AS build
 

@@ -43,11 +43,8 @@ run() {
   "$@" || failed="$failed $what"
 }
 
-# look is the `look` folder beside this one, a pnpm `file:` dependency, and
-# pnpm copies it into ui/node_modules only when it installs. So every run
-# installs from the lockfile, and tsc and look-check below see look as it is
-# now. A lockfile that records other dependencies of look than look declares
-# fails here.
+# Every run installs, so tsc and look-check see look as it is (the root
+# docs/PINS.md, A sibling folder).
 run "ui install" pnpm --dir ui install --frozen-lockfile
 run ruff uv run ruff check .
 run black uv run black --check .

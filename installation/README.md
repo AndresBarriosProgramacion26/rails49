@@ -735,8 +735,10 @@ box's same-origin rule lets them through, and a press acts on that box.
 
 `./deploy.sh` is a maintainer's convenience for pushing this checkout to a box
 from a dev machine. The box holds one checkout of the one repository at
-`~/rails49`, which every stack's deploy shares, cloned once by hand from
-`https://github.com/rails49/rails49`. Over ssh it runs `git pull` there, then
+`~/rails49`, which every stack's deploy shares, cloned once by hand with
+`git clone https://github.com/rails49/rails49 ~/rails49`. Each stack's deploy
+builds from its own folder there, so the sibling folders its images take as
+build contexts come from the same commit. Over ssh it runs `git pull` there, then
 `up -d --build` from the `installation` folder, with
 `compose.https.yaml` when the box's declaration names a box name, which
 builds the page and the box on the box under the commit it pulled

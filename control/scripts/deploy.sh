@@ -13,10 +13,8 @@
 # box in `~/.ssh/config`, and `CONTROL_BOX` names another. The repository names
 # no box (#1240). ssh goes to the box rather than to the label this UI is under.
 #
-# The box holds one checkout of the one repository at ~/rails49, which every
-# stack's deploy shares, and the stack is built from its `control` folder, so
-# `../look` comes from the same commit. The checkout is a person's one-time
-# step: `git clone https://github.com/rails49/rails49 ~/rails49`.
+# The stack is built from its `control` folder in the box's one checkout at
+# ~/rails49 (installation/README.md, Deploying).
 #
 # The box builds both images under the commit it pulled, so it needs Docker
 # and git and no node or pnpm: the UI is built inside the `control-web` image

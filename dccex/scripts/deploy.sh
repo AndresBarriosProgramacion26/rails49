@@ -5,10 +5,9 @@
 #
 #   ./scripts/deploy.sh
 #
-# One ssh, one heredoc, one login shell on the other end. The box holds one
-# checkout of the one repository at ~/rails49, which every stack's deploy
-# shares, and the stack is built from its `dccex` folder, so `../control` and
-# `../look` come from the same commit. It pulls, refuses a tree that is not
+# One ssh, one heredoc, one login shell on the other end. The stack is built
+# from its `dccex` folder in the box's one checkout at ~/rails49
+# (installation/README.md, Deploying). It pulls, refuses a tree that is not
 # clean, builds the image under the commit it built from, brings the project
 # up and appends what it did to the box's record (ADR-0005). Nothing here is run on this machine but `ssh`.
 #

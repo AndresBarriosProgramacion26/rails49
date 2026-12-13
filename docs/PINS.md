@@ -11,6 +11,22 @@ reaches its dependents in the same pull request, and the gate of each runs
 | detector model | the pins in `occupancy-service/deploy/service.Dockerfile` ([`MODELS.md`](MODELS.md#a-consumers-pin)) | a `detector-model-YYYY-MM-DD` release of this repository |
 | classifier model | the same file | a `classifier-model-YYYY-MM-DD` release of this repository |
 
+## A sibling folder
+
+A JavaScript folder takes look as `file:../../look` in its `package.json`.
+pnpm copies look's `package.json` and committed `dist` into `node_modules`
+only when it installs, so a folder's gate installs from its lockfile on every
+run and then sees look as it is. A lockfile that records other dependencies of
+look than look declares fails that install. A Python folder takes a sibling as
+an editable uv path source (`[tool.uv.sources]`).
+
+An image built from a folder gets each sibling it takes as a second build
+context named after the sibling: `additional_contexts` in the folder's compose
+file, `build-contexts` in the workflow. The build stage lays the folders out
+as they are in the checkout, each at `/src/<folder>`, so the relative path
+resolves, and copies only what the install reads of the sibling: for look,
+its `package.json` and `dist`.
+
 ## r49
 
 `r49.toml` names one version of `@rails49/r49` and one of `rails49-r49`. Every

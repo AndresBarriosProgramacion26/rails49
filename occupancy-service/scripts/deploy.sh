@@ -5,15 +5,12 @@
 #
 #   scripts/deploy.sh <user>@<box> [<branch>]
 #
-# One ssh, to the box's one checkout of the one repository at ~/rails49, which
-# every stack's deploy shares. It stops on a box with no
-# /etc/rails49/occupancy.env, brings the checkout to the head of the branch,
-# main by default, refuses a checkout that is not clean, and builds and starts
-# both images from its `occupancy-service` folder under the commit, with the
-# settings in box.env and occupancy.env and the routers in compose.https.yaml.
-# `../classifier`, `../detector`, `../look` and `../occupancy` come from the
-# same commit. The checkout is a person's one-time step:
-# `git clone https://github.com/rails49/rails49 ~/rails49`.
+# One ssh, to the box's one checkout at ~/rails49 (installation/README.md,
+# Deploying). It stops on a box with no /etc/rails49/occupancy.env, brings the
+# checkout to the head of the branch, main by default, refuses a checkout that
+# is not clean, and builds and starts both images from its `occupancy-service`
+# folder under the commit, with the settings in box.env and occupancy.env and
+# the routers in compose.https.yaml.
 set -euo pipefail
 
 box=${1:?usage: scripts/deploy.sh <user>@<box> [<branch>]}

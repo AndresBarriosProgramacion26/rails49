@@ -10,12 +10,8 @@
 # newer one is a change to both FROM lines.
 
 # The status page (`status-page/`), built with the commit baked in. Only
-# `dist/` leaves this stage. look is a second build context named `look`: the
-# `look` folder beside this one (`additional_contexts` in `compose.yaml`). The
-# page takes it as `file:../../look`, so the stage lays the two out as they
-# are in the checkout, `status-page/` at `/src/installation/status-page` and
-# look at `/src/look`. Only look's `package.json` and its committed `dist` are
-# copied, which is what pnpm installs of it.
+# `dist/` leaves this stage. look is a second build context (the root
+# docs/PINS.md, A sibling folder).
 FROM node:22-slim@sha256:18052396bf1d0c6e0a8c58181b5c1457da19409efbd5032a3f4d86974e74d13c AS status-page
 WORKDIR /src/installation/status-page
 # pnpm at the version `package.json` names.

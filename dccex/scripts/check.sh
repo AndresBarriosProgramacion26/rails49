@@ -33,13 +33,10 @@
 # **One check does need a node: `look-check`** (ADR-0023). The chrome is
 # `@rails49/look`'s, and its gate fails on app code that styles it: a selector
 # naming a `look-` element, a look token or `--sl-*` property set, or
-# `sl-*::part()`. It is look's own bin, run from `ui/node_modules`. look is
-# the `look` folder beside this one, a pnpm `file:` dependency, and pnpm
-# copies it into `ui/node_modules` only when it installs. So every run
-# installs from the lock file first, the way `uv run` builds the `.venv`, and
-# then type-checks the page against look as it is now. A tree where that
-# install fails is red on this check rather than skipping it, and so is a
-# lock file that records other dependencies of look than look declares.
+# `sl-*::part()`. It is look's own bin, run from `ui/node_modules`. Every run
+# installs first and type-checks the page against look as it is (the root
+# docs/PINS.md, A sibling folder). A tree where that install fails is red on
+# this check rather than skipping it.
 #
 # A `broker` marker is the same again, for the translator's suites that run
 # against a real `mosquitto` (#180), and this script does not collect it

@@ -20,12 +20,7 @@
 # it: a host's binaries are not this image's, and a build that copied them in
 # would serve whatever was last built on somebody's laptop.
 #
-# look is a second build context named `look`: the `look` folder beside this
-# one (`additional_contexts` in `compose.yaml`). The page takes it as
-# `file:../../look`, so the stage lays the two out as they are in the
-# checkout, `ui/` at `/src/dccex/ui` and look at `/src/look`. Only look's
-# `package.json` and its committed `dist` are copied, which is what pnpm
-# installs of it.
+# look is a second build context (the root docs/PINS.md, A sibling folder).
 #
 # **Both bases are pinned by digest, with the tag kept in front of it.** A tag
 # is republished: `node:22-alpine` is whatever was pushed under that name this

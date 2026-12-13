@@ -6,10 +6,8 @@
 #
 # On the box it pulls, refuses a clone that is not clean, and builds the page
 # and the box there under the commit it pulled. Nothing is pulled from GHCR.
-# The box holds one checkout of the one repository at ~/rails49, which every
-# stack's deploy shares, and the installation is built from its `installation`
-# folder, so `../look` comes from the same commit. The checkout is a person's
-# one-time step: `git clone https://github.com/rails49/rails49 ~/rails49`.
+# The installation is built from its folder in the box's one checkout at
+# ~/rails49 (README.md, Deploying).
 #
 #     ./deploy.sh
 #     ./deploy.sh user@host
