@@ -197,10 +197,10 @@ and "Status", with the stacks, the box and Docker. It shows:
   its manifest is `/var/lib/rails49/releases/<release>/manifest.json`. A line
   reads `<time>  <from>  ->  <to>  passed` or `failed`. A box never updated has
   none.
-- Whether a newer release is out, and when the box last checked. The box asks
-  GitHub for `rails49/installation`'s latest release, which is never a
-  pre-release, at 2:00 each night, and on "Check for update". `box` asks every
-  hour whether a check has succeeded since the last 2:00, so a box that runs
+- Whether a newer release is out, and when the box last checked. The box lists
+  `rails49/rails49`'s releases on GitHub and takes the newest full `YYYY.M.N`
+  release by number, never a pre-release or a model release, at 2:00 each
+  night, and on "Check for update". `box` asks every hour whether a check has succeeded since the last 2:00, so a box that runs
   overnight checks between 2:00 and 3:00, one that was off checks when it
   starts, and one offline tries every hour until a check succeeds. 2:00 is in
   the host's time zone, which `box` reads from where the host's
@@ -214,7 +214,7 @@ and "Status", with the stacks, the box and Docker. It shows:
   "Pre-releases" ([#105](https://github.com/rails49/installation/issues/105)).
   A change writes `BOX_PRERELEASES=yes` or `no` into `box.env`, keeping every other
   line, and checks at once. With it on, the check takes the newest release by
-  number among all of GitHub's releases, pre-releases included and drafts not,
+  number among the `YYYY.M.N` releases, pre-releases included and drafts not,
   and the page names a pre-release that is out, and the update to it, as a
   pre-release. A missing line is off, and the install script writes none.
   Turning it off leaves a box on the pre-release it runs, and the page then
@@ -518,7 +518,8 @@ network the box will serve:
 curl -fsSL https://rails49.org/install | sudo sh
 ```
 
-That installs the latest release. Another that GitHub still keeps (see
+That installs the newest full `YYYY.M.N` release by number; a model release
+in the same list is never taken. Another that GitHub still keeps (see
 [Making a release](#making-a-release)), a pre-release included, is installed
 by its own `install.sh`, named with its number:
 
