@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 #
-# The deploy: this repository's stack, brought up on the box against the box's
+# The deploy: this folder's stack, brought up on the box against the box's
 # own declaration.
 #
 #   ./scripts/deploy.sh
 #
-# One ssh, one heredoc, one login shell on the other end. It pulls, refuses a
-# tree that is not clean, builds the image under the commit it built from,
-# brings the project up and appends what it did to the box's record
-# (ADR-0005). Nothing here is run on this machine but `ssh`.
+# One ssh, one heredoc, one login shell on the other end. The box holds one
+# checkout of the one repository at ~/rails49, which every stack's deploy
+# shares, and the stack is built from its `dccex` folder, so `../control` and
+# `../look` come from the same commit. It pulls, refuses a tree that is not
+# clean, builds the image under the commit it built from, brings the project
+# up and appends what it did to the box's record (ADR-0005). Nothing here is run on this machine but `ssh`.
 #
 # **It is not the cutover.** The first time 2560 changes hands on the layout
 # box is #16 and is followed from `docs/cutover.md`: `control`'s deploy goes
@@ -21,7 +23,7 @@
 # before and skips the build:
 #
 #   ssh rails49
-#   cd ~/dccex
+#   cd ~/rails49/dccex
 #   tail -2 /var/lib/rails49/deploys/dccex
 #   echo DCCEX_COMMIT=<commit> > .env
 #   docker compose -f compose.yaml -f compose.box.yaml -f compose.https.yaml \
@@ -30,12 +32,12 @@
 
 set -euo pipefail
 
-# The box, the clone on it and the branch it is brought to. Every one of them
+# The box, the checkout on it and the branch it is brought to. Every one of them
 # is overridable, and every one of them has the answer for the box this
 # repository is deployed to: a different box or a different branch is an
 # ordinary thing to want, and neither of them decides whose code runs.
 BOX=${DCCEX_BOX:-rails49}
-STACK=${DCCEX_STACK:-dccex}
+CHECKOUT=${DCCEX_CHECKOUT:-rails49}
 BRANCH=${DCCEX_BRANCH:-main}
 
 # Where the clone came from, and the one value here the environment has no say
@@ -46,7 +48,7 @@ BRANCH=${DCCEX_BRANCH:-main}
 # comment down there claims and what a reader who trusts it can rely on. A
 # fork's origin, if it is ever genuinely wanted, is an argument to this script
 # rather than something the surrounding environment sets behind it.
-ORIGIN=https://github.com/rails49/dccex.git
+ORIGIN=https://github.com/rails49/rails49
 
 # The box's declaration of itself: root-owned, edited by hand, and the one
 # file every stack on this box is started against. It is not in this
@@ -75,7 +77,8 @@ set -euo pipefail
 box_env=$BOX_ENV
 stack_env=$STACK_ENV
 record=$RECORD
-stack=\$HOME/$STACK
+checkout=\$HOME/$CHECKOUT
+stack=\$checkout/dccex
 
 # The box guard, before anything is pulled or built. A box that has not been
 # declared is not a box this stack knows how to come up on, and coming up on
@@ -96,10 +99,10 @@ if [ ! -r "\$stack_env" ]; then
   exit 1
 fi
 
-if [ ! -d "\$stack/.git" ]; then
-  echo "no clone at \$stack." >&2
-  echo "Cloning this repository onto the box is a person's one-time step" >&2
-  echo "(rails49/dccex#42), not a deploy's: git clone $ORIGIN \$stack" >&2
+if [ ! -d "\$checkout/.git" ]; then
+  echo "no clone at \$checkout." >&2
+  echo "Cloning the repository onto the box is a person's one-time step" >&2
+  echo "(rails49/dccex#42), not a deploy's: git clone $ORIGIN \$checkout" >&2
   exit 1
 fi
 
@@ -132,7 +135,7 @@ git merge --ff-only "origin/$BRANCH"
 # typed it, so this refuses rather than lying in one.
 dirty=\$(git status --porcelain)
 if [ -n "\$dirty" ]; then
-  echo "the clone at \$stack is not clean, and the image would be named after" >&2
+  echo "the clone at \$checkout is not clean, and the image would be named after" >&2
   echo "a commit that is not what was built (ADR-0005 d.4):" >&2
   echo "\$dirty" >&2
   exit 1

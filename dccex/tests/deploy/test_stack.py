@@ -149,7 +149,7 @@ RECORD = "/var/lib/rails49/deploys/dccex"
 #: into the script rather than read out of the environment (#102): which
 #: repository a box deploys is this checkout's answer and not the surrounding
 #: shell's.
-ORIGIN = "https://github.com/rails49/dccex.git"
+ORIGIN = "https://github.com/rails49/rails49"
 
 #: The command station's device on the box this deploys to: a symlink to
 #: whichever `ttyUSB` the node came up as, which is why it is the `by-id` path

@@ -88,8 +88,11 @@ class Remote(Enum):
 class Box:
     """A box the deploy has been run against on this machine."""
 
-    #: The clone the program brought up, which is where `.env` is.
+    #: The checkout's `dccex` folder, which is where `.env` is.
     clone: Path
+
+    #: The folder compose was run from, saved by the fake `docker`.
+    where: Path
 
     #: What stands in for `/var/lib/rails49/deploys/dccex`.
     record: Path
@@ -142,12 +145,13 @@ def executable(path: Path, script: str) -> None:
 
 
 def a_clone(tmp_path: Path, home: Path) -> str:
-    """A clean clone of a repository on a box, with an origin to fetch from.
+    """A clean clone of the one repository on a box at `~/rails49`, with an
+    origin to fetch from and a `dccex` folder in it.
 
     The bare repository returned is what the script's own origin is pointed at
     in the program below, in place of this repository on GitHub.
 
-    `.gitignore` carries `.env`, as this repository's does and for the reason
+    `dccex/.gitignore` carries `.env`, as this folder's does and for the reason
     written there: the deploy writes that file into the clone, and a clone the
     file made dirty is one the very next deploy refuses (ADR-0005 d.4).
     """
@@ -156,14 +160,15 @@ def a_clone(tmp_path: Path, home: Path) -> str:
     git = ("git", "-c", "user.name=a box", "-c", "user.email=box@example.invalid")
     subprocess.run(("git", "init", "--bare", "-b", "main", str(origin)), check=True)
     subprocess.run(("git", "init", "-b", "main", str(seed)), check=True)
-    (seed / ".gitignore").write_text(".env\n")
+    (seed / "dccex").mkdir()
+    (seed / "dccex" / ".gitignore").write_text(".env\n")
     subprocess.run((*git, "-C", str(seed), "add", "."), check=True)
     subprocess.run((*git, "-C", str(seed), "commit", "-m", "a commit"), check=True)
     subprocess.run(
         (*git, "-C", str(seed), "push", "--quiet", str(origin), "main"), check=True
     )
     subprocess.run(
-        ("git", "clone", "--quiet", str(origin), str(home / "dccex")), check=True
+        ("git", "clone", "--quiet", str(origin), str(home / "rails49")), check=True
     )
     return str(origin)
 
@@ -188,13 +193,14 @@ def deployed(
     binaries = tmp_path / "bin"
     binaries.mkdir()
     origin = a_clone(tmp_path, home)
-    clone = home / "dccex"
+    checkout = home / "rails49"
+    clone = checkout / "dccex"
     if remote is Remote.REPOINTED:
         subprocess.run(
             (
                 "git",
                 "-C",
-                str(clone),
+                str(checkout),
                 "remote",
                 "set-url",
                 "origin",
@@ -204,7 +210,7 @@ def deployed(
         )
     elif remote is Remote.MISSING:
         subprocess.run(
-            ("git", "-C", str(clone), "remote", "remove", "origin"), check=True
+            ("git", "-C", str(checkout), "remote", "remove", "origin"), check=True
         )
     if env is not None:
         (clone / ".env").write_text(env)
@@ -219,6 +225,7 @@ def deployed(
     saved = tmp_path / "remote.sh"
     told = tmp_path / "told"
     called = tmp_path / "called"
+    where = tmp_path / "where"
     executable(
         binaries / "ssh",
         "#!/usr/bin/env bash\n"
@@ -230,6 +237,7 @@ def deployed(
         "#!/usr/bin/env bash\n"
         "# Compose, as far as what it is told and whether it comes up.\n"
         f'printf "%s\\n" "$*" > "{called}"\n'
+        f'pwd -P > "{where}"\n'
         f'cp .env "{told}"\n'
         f'echo "{DAEMON}" >&2\n'
         f"exit {0 if comes_up else 1}\n",
@@ -240,7 +248,7 @@ def deployed(
         "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(home),
         "DCCEX_BOX": "somebody@box.example.invalid",
-        "DCCEX_STACK": "dccex",
+        "DCCEX_CHECKOUT": "rails49",
         "DCCEX_BRANCH": "main",
     }
     subprocess.run((str(DEPLOY),), env=reached, capture_output=True, check=True)
@@ -269,6 +277,7 @@ def deployed(
     )
     return Box(
         clone=clone,
+        where=Path(where.read_text().strip()) if where.exists() else Path(),
         record=record,
         points_at=origin,
         commit=subprocess.run(
@@ -296,6 +305,16 @@ def test_the_up_is_reached_and_is_told_the_commit_being_brought_up(
     box = deployed(tmp_path, env=None, comes_up=True)
     assert "up -d --build --remove-orphans" in box.called
     assert box.told == f"DCCEX_COMMIT={box.commit}\n"
+
+
+def test_the_up_is_run_from_the_dccex_folder_of_the_one_checkout(
+    tmp_path: Path,
+) -> None:
+    """The box holds one checkout of the one repository at `~/rails49`, and
+    compose runs from its `dccex` folder, so `../control` and `../look` come
+    from the commit being brought up."""
+    box = deployed(tmp_path, env=None, comes_up=True)
+    assert box.where == box.clone.resolve()
 
 
 def test_a_failed_up_leaves_env_naming_the_commit_that_is_running(
