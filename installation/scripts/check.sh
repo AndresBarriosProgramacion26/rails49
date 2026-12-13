@@ -8,7 +8,7 @@
 #   workflows      the root release and image workflows, checked with actionlint
 #   the box        its script asked once in the stock image it is built on
 #   the pages      look-check over the page and the status page
-#   status-page/   installed from its lockfile, tsc, vitest and vite build
+#   status-page/   installed from its lockfile, tsc, and vitest, which builds it
 #   the tests      tsc over them, then vitest
 #
 # The gate is green when it finds nothing to check. Each check grows a section
@@ -147,14 +147,14 @@ if [ -f box/server.mjs ]; then
 fi
 
 # The status page, as the box image's node stage builds it: from its lockfile,
-# type-checked, tested and built.
+# type-checked and tested. One of its tests builds it
+# (`status-page/test/build.test.ts`).
 if [ -f status-page/package.json ]; then
   # From inside the folder, so pnpm takes the version its `package.json` names
   # rather than this folder's.
   run "status-page install" sh -c 'cd status-page && pnpm install --frozen-lockfile'
   run "status-page tsc" status-page/node_modules/.bin/tsc -p status-page/tsconfig.json --noEmit
   run "status-page vitest" status-page/node_modules/.bin/vitest run --root status-page
-  run "status-page build" status-page/node_modules/.bin/vite build status-page
 fi
 
 if [ -f package.json ]; then

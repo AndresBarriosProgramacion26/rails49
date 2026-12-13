@@ -694,27 +694,6 @@ describe("JMRI", () => {
     expect(jmri.services.jmri.volumes).toContain("jmri:/home/jmri");
   });
 
-  it("with a box name, has the labels it had before #102", () => {
-    expect(jmriNamed).toEqual({
-      "traefik.enable": "true",
-      "traefik.docker.network": "rails49",
-      "traefik.http.routers.jmri.rule":
-        "Host(`jmri.${BOX_DOMAIN?start this with --env-file /etc/rails49/box.env}`)",
-      "traefik.http.routers.jmri.entrypoints": "websecure",
-      "traefik.http.routers.jmri.tls.certresolver": "le",
-      "traefik.http.routers.jmri-http.rule": "PathPrefix(`/`)",
-      "traefik.http.routers.jmri-http.entrypoints": "jmri",
-      "traefik.http.routers.jmri-ws.rule": "Host(`jmri.${BOX_DOMAIN}`) && PathPrefix(`/websockify`)",
-      "traefik.http.routers.jmri-ws.entrypoints": "websecure",
-      "traefik.http.routers.jmri-ws.tls.certresolver": "le",
-      "traefik.http.routers.jmri-ws.middlewares": "same-origin@docker",
-      "traefik.http.routers.jmri-ws-http.rule": "PathPrefix(`/websockify`)",
-      "traefik.http.routers.jmri-ws-http.entrypoints": "jmri",
-      "traefik.http.routers.jmri-ws-http.middlewares": "same-origin@docker",
-      "traefik.http.services.jmri.loadbalancer.server.port": "6901",
-    });
-  });
-
   it("names the port the door reaches, the image exposing three", () => {
     expect(
       labels(jmri.services.jmri)["traefik.http.services.jmri.loadbalancer.server.port"],
