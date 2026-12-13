@@ -15,6 +15,7 @@ import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -201,7 +202,11 @@ def test_latest_names_the_engine_and_device_of_the_flags(
     flags = ("--engine", "openvino", "--device", "CPU")
     with started(tmp_path, camera, archive, None, *flags) as service:
         answer = wait_for(lambda: (latest := service.latest()).get("frame_id") and latest, 30)
-    assert answer["classifier"] == {"engine": "openvino", "device": "CPU", "version": "0.2.0"}
+    assert answer["classifier"] == {
+        "engine": "openvino",
+        "device": "CPU",
+        "version": version("rails49-classifier"),
+    }
     assert "the classifier runs on openvino CPU" in service.stderr.read_text()
 
 

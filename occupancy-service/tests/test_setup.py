@@ -4,6 +4,7 @@ import json
 import platform
 import socket
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -89,7 +90,7 @@ def test_a_running_camera_gives_the_setup_its_name_usb_id_and_mode_asked() -> No
         processor=processor,
         engine="openvino",
         device="GPU",
-        classifier_version="0.2.0",
+        classifier_version=version("rails49-classifier"),
     )
 
 
@@ -106,7 +107,7 @@ def test_recorded_frames_give_a_setup_with_no_camera() -> None:
         processor=processor,
         engine="onnxruntime",
         device="CPU",
-        classifier_version="0.2.0",
+        classifier_version=version("rails49-classifier"),
     )
 
 
@@ -152,7 +153,7 @@ def test_a_stored_setup_of_recorded_frames_leaves_out_the_camera_and_the_gpu() -
         "processor": {"cpu": "Cortex-A72"},
         "engine": "onnxruntime",
         "device": "CPU",
-        "classifier_version": "0.2.0",
+        "classifier_version": version("rails49-classifier"),
     }
 
 

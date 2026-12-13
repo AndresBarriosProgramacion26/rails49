@@ -1789,7 +1789,11 @@ def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Pa
         finally:
             server.stop()
 
-    assert fields["classifier"] == {"engine": "onnxruntime", "device": "CPU", "version": "0.2.0"}
+    assert fields["classifier"] == {
+        "engine": "onnxruntime",
+        "device": "CPU",
+        "version": version("rails49-classifier"),
+    }
 
 
 def test_with_no_model_loaded_there_is_no_classifier_version(tmp_path: Path) -> None:
