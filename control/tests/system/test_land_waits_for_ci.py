@@ -1,4 +1,4 @@
-"""`scripts/land.sh` waits for `ci` to report, pass, and the PR to merge (#931).
+"""`scripts/land.sh` waits for `gate` to report, pass, and the PR to merge (#931).
 
 Landing #930, the script stopped twice on a PR it had just opened. First with
 status 8 and no message: while no check is reported `gh pr checks` exits 1,
@@ -10,7 +10,7 @@ auto-merge GitHub started a minute later.
 Nothing here reaches the network or GitHub. The script runs on a branch of a
 repository made under `tmp_path`, whose `origin` is a bare repository beside
 it, with `gh` a stub first on `PATH`. The stub plays GitHub by counting calls:
-the first `NONE` reads of the checks find none reported, the next finds `ci`
+the first `NONE` reads of the checks find none reported, the next finds `gate`
 pending, then it has passed (or failed, for `--watch`, when `WATCH` is 1); the
 first `OPEN` reads of the PR's state find it open, then it is `FINALLY`.
 """
@@ -29,10 +29,10 @@ case "$1 $2" in
   "pr checks")
     n=$(count checks)
     [ "$n" -le "$NONE" ] && none "$@"
-    case " $* " in *" --watch "*) [ "$WATCH" = 0 ] || { echo "ci  fail"; exit 1; }; exit 0 ;; esac
-    [ "$n" -eq $(( NONE + 1 )) ] && { echo "ci  pending"; exit 8; }
-    [ "$WATCH" = 0 ] || { echo "ci  fail"; exit 1; }
-    echo "ci  pass" ;;
+    case " $* " in *" --watch "*) [ "$WATCH" = 0 ] || { echo "gate  fail"; exit 1; }; exit 0 ;; esac
+    [ "$n" -eq $(( NONE + 1 )) ] && { echo "gate  pending"; exit 8; }
+    [ "$WATCH" = 0 ] || { echo "gate  fail"; exit 1; }
+    echo "gate  pass" ;;
   "pr view")
     case " $* " in
       *" state "*) [ "$(count state)" -le "$OPEN" ] && echo OPEN || echo "$FINALLY" ;;
@@ -123,7 +123,7 @@ def test_it_waits_while_no_check_is_reported(tmp_path: Path) -> None:
 def test_a_failing_ci_is_named_and_leaves_the_pr_open(tmp_path: Path) -> None:
     done = land(tmp_path, watch=1)
     assert done.returncode == 1, done.stderr
-    assert "ci failed" in done.stderr
+    assert "gate failed" in done.stderr
 
 
 def test_it_waits_past_thirty_reads_for_the_merge(tmp_path: Path) -> None:

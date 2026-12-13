@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Land the current branch: push it, open its PR, rebase-merge it once `ci` is
+# Land the current branch: push it, open its PR, rebase-merge it once `gate` is
 # green, then delete the branch and leave the checkout on the new main (a
 # worktree is left detached there, since main is checked out elsewhere).
-# Run it from the branch with the work committed. It waits as long as `ci`
+# Run it from the branch with the work committed. It waits as long as `gate`
 # takes, about ten minutes, so an agent runs it in the background.
 #
 #   scripts/land.sh                       title and body from the commits
@@ -39,7 +39,7 @@ for _ in $(seq 30); do
 done
 gh pr checks "$branch" --watch --fail-fast --interval 20 > /dev/null || {
   gh pr checks "$branch" || true
-  echo "land.sh: ci failed; the PR stays open" >&2
+  echo "land.sh: gate failed; the PR stays open" >&2
   exit 1
 }
 
@@ -50,7 +50,7 @@ for _ in $(seq 60); do
   case $state in MERGED | CLOSED) break ;; esac
   sleep "$interval"
 done
-[ "$state" = MERGED ] || { echo "land.sh: ci passed but the PR is $state" >&2; exit 1; }
+[ "$state" = MERGED ] || { echo "land.sh: gate passed but the PR is $state" >&2; exit 1; }
 gh pr view "$branch" --json url --jq '"merged: " + .url'
 
 git fetch -q origin main
