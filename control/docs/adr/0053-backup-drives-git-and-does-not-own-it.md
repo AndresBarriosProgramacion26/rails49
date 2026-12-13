@@ -76,7 +76,7 @@ is not only a save's. Every push period, with automated backup on and no save
 waiting on the idle deadline, the store commits whatever git says has moved
 under it, whoever wrote it, so a file another program keeps in the store —
 DecoderPro's profile
-([rails49/.github ADR-0013](https://github.com/rails49/.github/blob/main/docs/adr/0013-jmris-profile-lives-in-the-store.md))
+([ADR-0013](../../../docs/adr/0013-jmris-profile-lives-in-the-store.md))
 — is backed up within one push period. The store names a path it does not
 know by its path, and learns nothing about the program that wrote it.
 

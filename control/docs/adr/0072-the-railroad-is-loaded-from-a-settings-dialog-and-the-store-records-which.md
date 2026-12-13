@@ -16,7 +16,7 @@ carries the means of loading another railroad),
 [ADR-0064](0064-the-chrome-is-a-band-and-a-rail.md) (what the band carries)
 and [ADR-0071](0071-a-rebuild-under-the-same-name-keeps-the-placements.md)
 decision 5 (Save As names nothing). The org side is
-[rails49/.github ADR-0014](https://github.com/rails49/.github/blob/main/docs/adr/0014-one-place-chooses-the-loaded-railroad-and-the-dcc-ex-ui-names-it.md).
+[ADR-0014](../../../docs/adr/0014-one-place-chooses-the-loaded-railroad-and-the-dcc-ex-ui-names-it.md).
 
 A store holds several railroads, and four things choose among them:
 

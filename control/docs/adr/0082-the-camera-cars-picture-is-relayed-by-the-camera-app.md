@@ -7,7 +7,7 @@ camera is too big for a locomotive, so it rides on a car of its own, the
 camera car, which a person couples in front of whichever train they drive. The
 camera speaks plain HTTP with Basic auth and sends MJPEG. A page cannot reach
 it: a UI talks only to the bus, the store and its own app's face
-([rails49/.github ADR-0002](https://github.com/rails49/.github/blob/main/docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)),
+([ADR-0002](../../../docs/adr/0002-a-ui-talks-to-the-bus-the-store-and-its-own-apps-face.md)),
 and an HTTPS page cannot embed an HTTP stream.
 
 ## Decision

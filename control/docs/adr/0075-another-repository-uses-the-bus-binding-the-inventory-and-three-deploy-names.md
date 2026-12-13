@@ -2,7 +2,7 @@
 
 Resolves [#766](https://github.com/rails49/control/issues/766). Applies the
 organisation's
-[ADR-0006](https://github.com/rails49/.github/blob/main/docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)
+[ADR-0006](../../../docs/adr/0006-the-bus-contract-is-controls-and-travels-when-something-reads-it.md)
 and dccex's
 [ADR-0014](https://github.com/rails49/dccex/blob/main/docs/adr/0014-the-translator-is-on-the-bus-through-controls-package.md).
 
