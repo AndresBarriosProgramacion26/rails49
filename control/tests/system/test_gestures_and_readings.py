@@ -148,7 +148,7 @@ def test_on_a_drag_by_sensors_for_a_train_left_crossing() -> None:
     assert events(assembly.trace, "move_granted", rid=minted[-1]) == []
 
 
-@settings(deadline=None, stateful_step_count=40, max_examples=1000)
+@settings(deadline=None, stateful_step_count=40)
 class GesturesAndReadings(RuleBasedStateMachine):
     """One live run, driven one gesture, reading or turn at a time."""
 

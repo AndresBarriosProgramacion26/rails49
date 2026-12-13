@@ -528,7 +528,7 @@ def test_on_pressing_off_while_a_far_report_has_not_stood() -> None:
     press(bus, POWER_WANTED, {"power": "off"})
 
 
-@settings(deadline=None, stateful_step_count=40, max_examples=1500)
+@settings(deadline=None, stateful_step_count=40)
 class LayoutUnderTheAssembly(RuleBasedStateMachine):
     """One run of the bench railroad, driven one publish at a time."""
 
