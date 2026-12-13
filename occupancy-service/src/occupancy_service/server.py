@@ -54,7 +54,7 @@ from occupancy_service.drift import (
     luma_of,
 )
 from occupancy_service.findings import FILES
-from occupancy_service.flip import EveryFrame, FlipTimer
+from occupancy_service.flip import EveryFrame, FlipRefused, FlipTimer, area_in
 from occupancy_service.l0 import L0, l0_json
 from occupancy_service.l1 import DetectorState, L1Entry, L1Loop, L1Result, L1Stats
 from occupancy_service.origin import is_own_page
@@ -663,9 +663,12 @@ class _Handler(BaseHTTPRequestHandler):
             if self._unread is None:
                 self._refuse(411)
                 return
-            for _ in self._body():
-                pass
-            body = _json({"delay_ms": flips.delay_ms(flipped_at)})
+            try:
+                area = area_in(b"".join(self._body()))
+                body = _json({"delay_ms": flips.delay_ms(flipped_at, area)})
+            except FlipRefused as refused:
+                self._refuse(refused.status, refused.rule, reason=refused.reason)
+                return
             self._reply(body, "application/json", no_store=True)
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.

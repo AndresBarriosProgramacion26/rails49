@@ -233,11 +233,23 @@ A client that closes or resets a connection ends that connection's thread, and n
 
 The camera's own delay is measured with a screen in front of it that flips between black and white. The caller sends `POST /live/flip` at the moment its screen flips. The service notes when the request arrived, on its own clock, and answers when the first frame that shows the change has arrived: `{"delay_ms": <number>}`, the time between the two. After 1 s with no such frame it answers `{"delay_ms": null}`.
 
-A frame shows the change when the mean brightness of its centre has crossed the midpoint between the two levels. The centre is the middle quarter of the frame's width and of its height. The levels are the centre brightness of the newest frame at each of the last two flips. A frame at the midpoint does not count. The first flip of a run has one level only and is answered `null` at once. So is a flip with no frame before it.
+The body may name the area of the frame the screen covers, in frame pixels: `{"area": {"x": 8, "y": 16, "width": 64, "height": 48}}`, its top left corner, its width and its height, each a whole number. With an empty body, or no `area`, the area is the middle quarter of the frame's width and of its height. The size of the area has no lower limit.
 
-While a flip is awaited, `Capture.every_frame()` gives the request's thread every frame that arrives, so none is skipped. The scoring loop still takes only the newest. Each of these frames is decoded at an eighth of its size. `occupancy_service.flip` holds the detection, as a function from the frames' centre brightness and the flip time to the delay. Flips are timed one at a time: a flip that arrives while another is awaited is answered `null` at once, and is not one of the last two flips.
+A frame shows the change when the mean brightness of the area has crossed the midpoint between the two levels. The levels are the area's brightness in the newest frame at each of the last two flips. A frame at the midpoint does not count. The first flip of a run has one level only and is answered `null` at once. So is a flip with no frame before it.
 
-A request with a foreign `Origin` is a 403, as a write is, and a body of no known length is a 411.
+While a flip is awaited, `Capture.every_frame()` gives the request's thread every frame that arrives, so none is skipped. The scoring loop still takes only the newest. Each of these frames is decoded at an eighth of its size. `occupancy_service.flip` holds the detection, as a function from the brightness of the frames' area and the flip time to the delay. Flips are timed one at a time: a flip that arrives while another is awaited is answered `null` at once, and is not one of the last two flips.
+
+`POST /live/flip` is refused:
+
+| Status | When |
+| :--- | :--- |
+| 403 | A foreign `Origin`, as for a write. |
+| 411 | No `Content-Length`. |
+| 422 `body/json` | The body is neither empty nor a JSON object. |
+| 422 `area/number` | `area` is not an object of `x`, `y`, `width` and `height`, each a whole number. |
+| 422 `area/frame` | The area is not wholly inside the newest frame, or has no width or height. A JSON `reason` field names the frame's size, as `the frame is 1920 × 1080`. |
+
+A 422 has the rule in a JSON `error` field, as a refused save has. A refused flip is not timed, and is not one of the last two flips.
 
 `PUT /live/camera-delay` takes the delays of one run of flips, `{"samples_ms": [...], "screen": "<name>"}`, and answers 204. `screen` names the screen that flipped, whose own delay is in the samples. The service stores them with the setup they were measured on, as `camera-delay.json` in the [setup folder](#stored-results). It makes the folder, writes a dot-named temp file there, flushes it to disk and renames it. A new run replaces the file.
 

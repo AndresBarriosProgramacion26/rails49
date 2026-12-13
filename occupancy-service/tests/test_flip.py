@@ -1,6 +1,7 @@
-"""Flip detection, from frames' centre brightness and a flip time to a delay, and ``POST
+"""Flip detection, from the brightness of frames' area and a flip time to a delay, and ``POST
 /live/flip`` over real HTTP, on a fake source."""
 
+import dataclasses
 import http.client
 import io
 import json
@@ -12,10 +13,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from fake_l1 import HEIGHT, WIDTH, FakeScorer, FakeSource, jpeg, wait_for
 from PIL import Image
 
-from occupancy_service.flip import centre_brightness, flip_delay_ms
+from occupancy_service.flip import Area, brightness, flip_delay_ms
 from occupancy_service.l1 import L1Loop, L1Settings
 from occupancy_service.server import LiveServer, ServerSettings
 
@@ -61,11 +63,11 @@ class Service:
     server: LiveServer
     source: FakeSource
 
-    def flip(self, **headers: str) -> tuple[int, Any]:
+    def flip(self, body: bytes | None = None, **headers: str) -> tuple[int, Any]:
         """One POST on its own connection."""
         connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
         try:
-            connection.request("POST", "/live/flip", headers=headers)
+            connection.request("POST", "/live/flip", body, headers=headers)
             response = connection.getresponse()
             body = response.read()
             return response.status, json.loads(body) if body else None
@@ -86,10 +88,10 @@ def serving() -> Iterator[Service]:
 
 
 @contextmanager
-def awaited_flip(service: Service) -> Iterator[Future[tuple[int, Any]]]:
+def awaited_flip(service: Service, body: bytes | None = None) -> Iterator[Future[tuple[int, Any]]]:
     """Send a flip, and run the block once the service awaits a frame that shows it."""
     with ThreadPoolExecutor(1) as pool:
-        answer = pool.submit(service.flip)
+        answer = pool.submit(service.flip, body)
         wait_for(lambda: service.source.queues)
         yield answer
 
@@ -171,9 +173,9 @@ def test_a_flip_with_no_frame_before_it_answers_null() -> None:
 def test_a_request_from_a_foreign_origin_is_refused() -> None:
     with serving() as service:
         service.source.show(WHITE)
-        named = {"Host": "layout.example:8000"}
-        assert service.flip(**named, Origin="http://elsewhere.example")[0] == 403
-        assert service.flip(**named, Origin="http://layout.example:8000")[0] == 200
+        host = "layout.example:8000"
+        assert service.flip(Host=host, Origin="http://elsewhere.example")[0] == 403
+        assert service.flip(Host=host, Origin="http://layout.example:8000")[0] == 200
 
 
 def test_a_body_is_read_and_one_of_no_known_length_is_refused() -> None:
@@ -182,7 +184,7 @@ def test_a_body_is_read_and_one_of_no_known_length_is_refused() -> None:
         service.source.show(WHITE)
         connection = http.client.HTTPConnection("127.0.0.1", service.server.port, timeout=10)
         try:
-            connection.request("POST", "/live/flip", b"flipped")
+            connection.request("POST", "/live/flip", b"{}")
             response = connection.getresponse()
             assert (response.status, json.loads(response.read())) == (200, {"delay_ms": None})
             # Only the head: the answer closes the connection, as the end of such a body cannot
@@ -215,12 +217,118 @@ def centre_of(inside: str, outside: str) -> bytes:
     return out.getvalue()
 
 
-def test_brightness_is_that_of_the_frames_centre() -> None:
-    bright = centre_brightness(centre_of("white", "black"))
-    dark = centre_brightness(centre_of("black", "white"))
+def test_with_no_area_brightness_is_that_of_the_frames_centre() -> None:
+    bright = brightness(centre_of("white", "black"))
+    dark = brightness(centre_of("black", "white"))
+    assert bright is not None and bright > 250
+    assert dark is not None and dark < 5
+
+
+def area_of(inside: str, outside: str, area: Area) -> bytes:
+    """A frame of ``outside`` whose ``area`` is ``inside``."""
+    image = Image.new("RGB", (WIDTH, HEIGHT), outside)
+    image.paste(inside, (area.x, area.y, area.x + area.width, area.y + area.height))
+    out = io.BytesIO()
+    image.save(out, "JPEG")
+    return out.getvalue()
+
+
+CORNER = Area(x=8, y=16, width=64, height=48)  # Wholly outside the middle quarter.
+
+
+def test_brightness_is_that_of_the_area_given() -> None:
+    bright = brightness(area_of("white", "black", CORNER), CORNER)
+    dark = brightness(area_of("black", "white", CORNER), CORNER)
     assert bright is not None and bright > 250
     assert dark is not None and dark < 5
 
 
 def test_a_frame_that_does_not_decode_has_no_brightness() -> None:
-    assert centre_brightness(b"not a jpeg") is None
+    assert brightness(b"not a jpeg") is None
+
+
+CORNER_WHITE = area_of("white", "black", CORNER)
+
+
+def asking(area: Area) -> bytes:
+    return json.dumps({"area": dataclasses.asdict(area)}).encode()
+
+
+def test_a_flip_with_an_area_reads_only_that_area() -> None:
+    with serving() as service:
+        service.source.show(CORNER_WHITE)
+        service.flip(asking(CORNER))
+        service.source.show(BLACK)
+        with awaited_flip(service, asking(CORNER)) as answer:
+            service.source.show(CORNER_WHITE)
+        status, body = answer.result()
+    assert status == 200
+    assert body["delay_ms"] > 0
+
+
+def test_a_flip_with_no_area_reads_the_middle_quarter() -> None:
+    with serving() as service:
+        service.source.show(CORNER_WHITE)
+        service.flip()
+        service.source.show(BLACK)
+        with awaited_flip(service) as answer:
+            service.source.show(CORNER_WHITE)
+        assert answer.result() == (200, {"delay_ms": None})
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        Area(x=WIDTH - 10, y=0, width=20, height=10),
+        Area(x=0, y=HEIGHT - 10, width=10, height=20),
+        Area(x=-1, y=0, width=10, height=10),
+        Area(x=0, y=-1, width=10, height=10),
+        Area(x=0, y=0, width=0, height=10),
+        Area(x=0, y=0, width=10, height=0),
+        Area(x=0, y=0, width=-10, height=10),
+    ],
+)
+def test_an_area_not_wholly_inside_the_frame_or_with_no_size_is_refused_and_not_measured(
+    area: Area,
+) -> None:
+    with serving() as service:
+        service.source.show(CORNER_WHITE)
+        service.flip(asking(CORNER))
+        service.source.show(BLACK)
+        refused = service.flip(asking(area))
+        with awaited_flip(service, asking(CORNER)) as answer:
+            service.source.show(CORNER_WHITE)
+        _, body = answer.result()
+    assert refused == (422, {"error": "area/frame", "reason": f"the frame is {WIDTH} × {HEIGHT}"})
+    assert body["delay_ms"] > 0  # Timed against the levels before the refused flip.
+
+
+def test_an_area_that_fills_the_frame_is_taken() -> None:
+    with serving() as service:
+        service.source.show(WHITE)
+        assert service.flip(asking(Area(0, 0, WIDTH, HEIGHT))) == (200, {"delay_ms": None})
+
+
+@pytest.mark.parametrize("body", [b"flipped", b"[]", b'"area"'])
+def test_a_body_that_is_not_a_json_object_is_refused(body: bytes) -> None:
+    with serving() as service:
+        service.source.show(WHITE)
+        assert service.flip(body) == (422, {"error": "body/json"})
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        None,
+        [0, 0, 10, 10],
+        {"x": 0, "y": 0, "width": 10},
+        {"x": 0, "y": 0, "width": 10, "height": 10, "depth": 1},
+        {"x": 0.5, "y": 0, "width": 10, "height": 10},
+        {"x": "0", "y": 0, "width": 10, "height": 10},
+        {"x": True, "y": 0, "width": 10, "height": 10},
+    ],
+)
+def test_an_area_that_is_not_four_whole_numbers_is_refused(area: Any) -> None:
+    with serving() as service:
+        service.source.show(WHITE)
+        assert service.flip(json.dumps({"area": area}).encode()) == (422, {"error": "area/number"})
