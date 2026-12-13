@@ -315,6 +315,15 @@ def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
         assert f"uv run scripts/gate.py --folder {folder}" in workflow
 
 
+def test_every_ci_job_has_a_timeout() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    jobs = re.split(r"^  ([a-z0-9-]+):\n", workflow.split("\njobs:\n")[1], flags=re.MULTILINE)
+    names = jobs[1::2]
+    assert "gate" in names
+    for name, body in zip(names, jobs[2::2]):
+        assert re.search(r"^    timeout-minutes: \d+$", body, re.MULTILINE), name
+
+
 def test_ci_runs_the_root_checks_through_the_gate() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "uv run scripts/gate.py --root" in workflow

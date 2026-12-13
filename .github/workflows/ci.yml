@@ -3,7 +3,8 @@
 # folder with a gate runs that folder's gate after the setup its CI had before
 # the move. `occupancy-service-images` builds occupancy-service's images beside
 # them. The last job, `gate`, always runs, fails if any job before it failed,
-# and is the one required check.
+# and is the one required check. Each job stops after 8 min, twice the
+# pull request's target of 4 min.
 name: ci
 
 on:
@@ -19,6 +20,7 @@ concurrency:
 jobs:
   select:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     outputs:
       folders: ${{ steps.select.outputs.folders }}
       images: ${{ steps.images.outputs.images }}
@@ -49,6 +51,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'classifier')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
@@ -61,6 +64,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'control')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       CI: "true"
     steps:
@@ -117,6 +121,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'dccex')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       CI: "true"
     defaults:
@@ -175,6 +180,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'detector')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       # onnxruntime-node's postinstall fetches CUDA binaries the detector
       # never loads, from a release asset that answers 404 (#85).
@@ -203,6 +209,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'installation')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       CI: "true"
     steps:
@@ -222,6 +229,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'look')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -243,6 +251,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -261,6 +270,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy-service')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     defaults:
       run:
         working-directory: occupancy-service
@@ -312,6 +322,7 @@ jobs:
     needs: select
     if: needs.select.outputs.images == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     permissions:
       contents: read
       packages: read
@@ -368,6 +379,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'rails49.org')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -383,6 +395,7 @@ jobs:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'testing')
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
       CI: "true"
     steps:
@@ -436,6 +449,7 @@ jobs:
       - testing
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - name: every job before this one passed or was skipped
         env:
