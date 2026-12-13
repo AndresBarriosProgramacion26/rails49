@@ -167,10 +167,6 @@ jobs:
       - name: the page's own functions, run
         if: ${{ !cancelled() }}
         run: uv run --frozen pytest -q -m node
-      - name: the page's components, mounted
-        if: ${{ !cancelled() }}
-        working-directory: dccex/ui
-        run: pnpm test
       - name: the translator against a broker
         if: ${{ !cancelled() }}
         run: uv run --frozen pytest -q -m broker

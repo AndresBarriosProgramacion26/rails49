@@ -916,10 +916,8 @@ dependencies of `ui/`, the five cases #1 named are asserted against a DOM
 they replace went with them. The icon is mounted the same way
 (`ui/test/icon.test.ts`): what a path reaches is a shape in the SVG namespace,
 which is what a `<path>` through an HTML parser is not and reads the same off a
-source. **That DOM is not in the gate.** It is an install,
-and `scripts/check.sh` runs with no node on the machine at all; these run in the
-root workflow's `dccex` job beside the modules a bare node runs, which is the
-same split and the same reason (#101, the root `.github/workflows/ci.yml`).
+source. That DOM is in the gate: `scripts/check.sh` runs `pnpm test` in `ui/`
+from the install `look-check` already needs (#1802).
 
 What a mounted component still cannot answer is layout: happy-dom draws no
 boxes. So the widths the band drops a reading at, the height an empty tile row

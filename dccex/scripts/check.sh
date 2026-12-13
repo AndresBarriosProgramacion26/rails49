@@ -30,13 +30,14 @@
 # every machine this gate runs on (#101). The workflow runs those too, in a
 # job of its own required on the pull request.
 #
-# **One check does need a node: `look-check`** (ADR-0023). The chrome is
-# `@rails49/look`'s, and its gate fails on app code that styles it: a selector
-# naming a `look-` element, a look token or `--sl-*` property set, or
-# `sl-*::part()`. It is look's own bin, run from `ui/node_modules`. Every run
-# installs first and type-checks the page against look as it is (the root
-# docs/PINS.md, A sibling folder). A tree where that install fails is red on
-# this check rather than skipping it.
+# **Two checks do need a node: `look-check` and the page's `vitest` suite.**
+# The chrome is `@rails49/look`'s (ADR-0023), and its gate fails on app code
+# that styles it: a selector naming a `look-` element, a look token or `--sl-*`
+# property set, or `sl-*::part()`. It is look's own bin, run from
+# `ui/node_modules`. Every run installs first and type-checks the page against
+# look as it is (the root docs/PINS.md, A sibling folder). The `vitest` suite
+# mounts the page's components in `happy-dom`, from the same install. A tree
+# where that install fails is red on both checks rather than skipping them.
 #
 # A `broker` marker is the same again, for the translator's suites that run
 # against a real `mosquitto` (#180), and this script does not collect it
@@ -137,6 +138,10 @@ look() {
   (cd ui && pnpm check)
 }
 
+vitest() {
+  (cd ui && pnpm test)
+}
+
 # ruff, black and pyright are `control`'s, over the same `src` and `tests`
 # and configured in `pyproject.toml` exactly as they are there. The code came
 # across written for them, and `__main__.py` — the one file here that is not a
@@ -152,6 +157,7 @@ check width "${PY[@]}" scripts/prose_width.py
 check pyright tool pyright
 check tests "${PY[@]}" -m pytest -q -n auto -m "not docker and not node and not broker"
 check look look
+check vitest vitest
 
 if [ -n "$red" ]; then
   printf 'red:%s\n' "$red"
