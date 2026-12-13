@@ -24,3 +24,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: uv run pytest -q -m github tests/system/test_doc_links_resolve.py
+      - name: the layout's stateful test on its full count
+        if: ${{ !cancelled() }}
+        run: uv run pytest -q --hypothesis-profile daily-layout tests/system/test_layout_stateful.py
+      - name: the gestures' stateful test on its full count
+        if: ${{ !cancelled() }}
+        run: uv run pytest -q --hypothesis-profile daily-gestures tests/system/test_gestures_and_readings.py
