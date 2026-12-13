@@ -432,8 +432,8 @@ One entry per editing session is the unit the user perceives.
 The "Ref Size (mm)" input is gone: it wrote v3's single `size_mm`, and v4's calibration points each
 carry their own world coordinate instead.
 
-Classifier selection is **not implemented**: there is no classifier tab, and nothing loads the
-classifier (ADR 0004).
+Classifier selection is **not implemented**: there is no classifier tab, and the page loads no
+model.
 
 ---
 
@@ -1268,7 +1268,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 
   * Plain drag is the gesture that has to work: touch reports the primary button, and the labeling
     device is a phone. Shift-drag is the desktop escape hatch for a frame with no empty pixel to
-    start from — the same layering as Save As. Making the plain gesture state-dependent is a real
+    start from. Making the plain gesture state-dependent is a real
     cost, accepted on the grounds right-click already accepts it: the two states differ by something
     the image itself makes obvious. Zoom is not a tool.
   * **Zoom to fit** is an `sl-icon-button` overlaid on the viewer, present **only while zoomed** —

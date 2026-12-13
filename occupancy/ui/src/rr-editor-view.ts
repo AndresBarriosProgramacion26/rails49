@@ -261,8 +261,7 @@ function isPrimaryButton(event: PointerEvent): boolean {
  * * `zoom-rect` — a plain drag from empty image while unzoomed, and a
  *   **Shift**-drag anywhere. Plain drag is the path that has to work on every
  *   engine and on touch, where the primary button is the only button; Shift is
- *   the desktop escape hatch for a frame with no empty pixel to start from, the
- *   same layering Save As already uses.
+ *   the desktop escape hatch for a frame with no empty pixel to start from.
  * * `pan` — a plain drag from empty image while zoomed. Making the plain
  *   gesture state-dependent is a real cost, accepted on the same grounds
  *   right-click already accepts it: the two states differ by something the

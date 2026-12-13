@@ -193,7 +193,7 @@ export class RRApp extends LitElement {
    * Whether a save is running (#333).
    *
    * A save is no longer instant: writing to an occupancy service is several
-   * requests over the network. A Save pressed while one is in flight does
+   * requests over the network. A save asked for while one is in flight does
    * nothing rather than starting a second pass over the same files.
    */
   private _saving = false;
