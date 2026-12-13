@@ -25,8 +25,8 @@ from tests.system.test_router_labels import NETWORK, labels
 NAMES = {
     "tc49.lib.inventory": ("DEVICE_TOPICS", "WIDGET_TOPICS"),
 }
-"""The names in the four modules another repository plans to import and does
-not import yet. `WIDGET_TOPICS` builds a text widget's topic from the key and
+"""The names in a module another repository plans to import and does not
+import yet. `WIDGET_TOPICS` builds a text widget's topic from the key and
 the name (rails49/dccex#342)."""
 
 MOSQUITTO = ROOT / "deploy/mosquitto.conf"

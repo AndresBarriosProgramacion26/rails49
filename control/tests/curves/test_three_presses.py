@@ -105,18 +105,17 @@ def run(decoder: str, speeds: str, seed: int) -> tuple[float, list[float]]:
     return maximum, after
 
 
-RIGHT = ("linear", "ratio")
+SCALE_RIGHT = ("linear", "ratio")
 """The decoders whose make file's scale is right, where one press does."""
 
 
 @pytest.mark.parametrize("seed", range(20))
 @pytest.mark.parametrize("speeds", RANGES)
 @pytest.mark.parametrize("decoder", DECODERS)
-def test_three_presses_bring_the_top_speed_within_the_band(
+def test_three_presses_bring_the_top_speed_within_the_band_and_one_does_where_the_scale_is_right(
     decoder: str, speeds: str, seed: int
 ) -> None:
-    """Where the make file is right, the first press already does."""
     maximum, after = run(decoder, speeds, seed)
     assert maximum <= after[2] <= 1.2 * maximum
-    if decoder in RIGHT:
+    if decoder in SCALE_RIGHT:
         assert maximum <= after[0] <= 1.2 * maximum
