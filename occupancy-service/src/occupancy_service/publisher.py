@@ -38,7 +38,7 @@ class PublisherSettings:
     host: str = "localhost"
     port: int = 1883
     profiles: tuple[str, ...] = ("occupancy",)
-    retry_every: int = 1
+    retry_every: float = 1
     keepalive: int = 5
     timeout: float = 2.0
 
@@ -97,7 +97,9 @@ class _Connection:
         client.on_connect_fail = self._on_connect_fail
         client.on_disconnect = self._on_disconnect
         client.connect_timeout = settings.timeout
-        client.reconnect_delay_set(settings.retry_every, settings.retry_every)
+        # paho types the delay as whole seconds, and waits a fraction of one as well.
+        retry = settings.retry_every
+        client.reconnect_delay_set(retry, retry)  # pyright: ignore[reportArgumentType]
         client.connect_async(settings.host, settings.port, settings.keepalive)
         client.loop_start()
         # paho 2.2 has no public handle on its thread: ``_thread`` is it, until it ends.
