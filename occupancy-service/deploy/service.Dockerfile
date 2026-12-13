@@ -82,15 +82,17 @@ COPY --from=classifier pyproject.toml README.md LICENSE /src/classifier/
 COPY --from=classifier src /src/classifier/src
 
 # uv and its cache are mounted for each step, and stay out of the image.
+# --frozen: --locked would read every path source in the lock, the dev
+# group's ../testing too. The gate's `uv sync --frozen` checks the lock.
 COPY pyproject.toml uv.lock .python-version README.md ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra openvino --no-install-project --no-editable
+    uv sync --frozen --no-dev --extra openvino --no-install-project --no-editable
 
 COPY src ./src
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra openvino --no-editable
+    uv sync --frozen --no-dev --extra openvino --no-editable
 
 COPY --from=detector lib/detector-py/pyproject.toml lib/detector-py/README.md \
     /src/detector/lib/detector-py/
