@@ -826,33 +826,30 @@ behind the door or nowhere, and the second is not a browser's at all.
 
 A release is one installation release
 ([rails49/.github GLOSSARY.md](https://github.com/rails49/.github/blob/main/GLOSSARY.md)):
-a commit of each stack, the digest of each of its images, and the box files
-that run them. Its number is the year, the month and a count of releases in
-that month: `2026.11.0`, then `2026.11.1`.
+one commit of rails49/rails49, the digest of each stack's images built from
+it, and the box files that run them. Its number is the year, the month and a
+count of releases in that month: `2026.11.0`, then `2026.11.1`. The number is
+the tag on that commit.
 
-The routine: merge; tag a library that changed; run the release; read the
-pre-release's notes; update the box. A release builds each stack from the
-head of its `main`. Every other rails49 repository reaches the box only
-through a pin in one of the stacks, and a bump PR moves each pin, as
-rails49/.github's
-[`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
-says.
+The routine: merge; run the release; read the pre-release's notes; update the
+box. A release builds every stack from the head of `main`. What a stack takes
+from outside the repository is pinned: the r49 format at the version
+`r49.toml` names, and the models
+([`docs/PINS.md`](../docs/PINS.md)).
 
-**1. Run the workflow.** First run `scripts/not-in-release.sh` and tag each
-library it lists. A library is listed only
-when a commit since its newest tag touches what it publishes, which the
-script names for each library. Then Actions → release → Run workflow, or:
+**1. Run the workflow.** Actions → release → Run workflow, or:
 
 ```bash
-gh workflow run release.yml --repo rails49/installation
-gh workflow run release.yml --repo rails49/installation -f control=<commit> -f release=2026.11.3
+gh workflow run release.yml --repo rails49/rails49
+gh workflow run release.yml --repo rails49/rails49 -f commit=<commit> -f release=2026.11.3
 ```
 
-Each stack's commit defaults to the head of its `main`, and the number to the
-next one this month. The workflow calls each stack's `images.yml` from the
-head of that stack's `main`, handed the commit, and each pushes its images or
-finds them already pushed. It writes `manifest.json`: the release number;
-each stack's commit and the digest of each of its images; and the digest of
+The commit defaults to the head of `main`, and the number to the next one
+this month. The workflow, at the root `.github/workflows/release.yml`, calls
+each stack's `images-<folder>.yml` beside it with that commit, and each
+builds and pushes its images or finds them already pushed. It writes
+`manifest.json`: the release number; for each stack the commit and the digest
+of each of its images; and the digest of
 every stock image a compose file starts or a Dockerfile builds on; and, in
 `layers`, for each of those images by its digest, the layers of its
 linux/amd64 and linux/arm64 variants, each by digest and compressed size,
@@ -876,10 +873,10 @@ door's log has to hold no error about a router that needs a box name
 `scripts/probe.sh` has to pass. A failure stops the workflow before any tag
 is made.
 
-Last, it tags the installation's commit with the release number and publishes
+Last, it tags the commit with the release number and publishes
 a GitHub pre-release with `manifest.json`, which now also has each runner's
 Docker Engine version, `box-files.tar.gz` and `install.sh`. It does both as the
-`rails49-release` GitHub App, installed on this repository only with Contents
+`rails49-release` GitHub App, installed on rails49/rails49 only with Contents
 and Workflows write. Its client ID is the Actions variable
 `RELEASE_APP_CLIENT_ID`; its private key is the Actions secret
 `RELEASE_APP_PRIVATE_KEY`, copied from the `rails49-release` item in
@@ -887,18 +884,15 @@ and Workflows write. Its client ID is the Actions variable
 
 ```bash
 op read "op://rails49/rails49-release/credential" |
-  gh secret set RELEASE_APP_PRIVATE_KEY --repo rails49/installation
+  gh secret set RELEASE_APP_PRIVATE_KEY --repo rails49/rails49
 ```
 
-The pre-release's notes list each stack's commit, then a "Not in this
-release" section from `scripts/not-in-release.sh`. It lists each library
-with commits on `main` since its newest tag that touch what it publishes,
-with the number of commits and the tag, and each open bump PR in the rails49
-org, Renovate's and look's, with its
-repository, title and link, and "its check failed" where it did. Each is a
-change merged in rails49 that this release does not carry. With neither, the
-section says "Nothing merged is left out." A lookup that fails is a line in
-the section, and the release goes on.
+The pre-release's notes name the commit, then a "Not in this release"
+section from `scripts/not-in-release.sh`. It counts the commits on `main` of
+rails49/r49 since the version `r49.toml` names that touch what r49
+publishes, and names that version. They are changes to the format that this
+release does not carry. With none, the section says "Nothing merged is left
+out." A lookup that fails is a line in the section, and the release goes on.
 
 Then, as the same app, it deletes every release GitHub no longer needs to
 keep, with its tag: all but the latest 5 full releases and the pre-releases
@@ -909,7 +903,8 @@ ghcr, as public packages that cost nothing to store
 ([#120](https://github.com/rails49/installation/issues/120)).
 
 **2. Check it by hand.** Read the notes first. For a line under "Not in this
-release", tag the library or see the PR merged, then run the release again.
+release", see r49 released and its bump PR merged, then run the release
+again.
 On a 2018 Mac mini with Ubuntu 26.04 and a Raspberry Pi 4, which are installed
 already, turn on "Pre-releases" on the status page and press "Update to
 pre-release <number>". Run trains on it for as long as it
@@ -919,7 +914,7 @@ Raspberry Pi OS 64-bit, following only [Install](#install) from a phone with
 the pre-release's own script:
 
 ```bash
-curl -fsSL https://github.com/rails49/installation/releases/download/<number>/install.sh | sudo sh -s -- --release <number>
+curl -fsSL https://github.com/rails49/rails49/releases/download/<number>/install.sh | sudo sh -s -- --release <number>
 ```
 
 Each has to reach `/box/` at both printed addresses, have every stack ticked
@@ -936,11 +931,11 @@ PC's row stays until someone measures it.
 **3. Mark it as a full release.** Edit the release on GitHub and clear "Set as
 a pre-release". A box with pre-releases off is never offered a pre-release,
 so this step is what offers it to every other box. In the same edit, put a
-summary in plain words above the stack commits in the notes: what changed
-since the previous full release, each change linked to its pull request. A box
-goes from one full release to the next, so that is the change it sees.
+summary in plain words above the commit in the notes: what changed since the
+previous full release, each change linked to its pull request. A box goes
+from one full release to the next, so that is the change it sees.
 `scripts/changes.sh <previous full release> <number>` lists the pull requests
-of every stack that moved. A pre-release that fails the hand check is never
+merged between the two tags. A pre-release that fails the hand check is never
 marked.
 
 ## Working on this
@@ -948,19 +943,19 @@ marked.
     scripts/check.sh
 
 The gate, and what `main` moves by. It runs shellcheck over every shell script,
-actionlint over every workflow, `docker compose config` over every compose file
+actionlint over the root release and image workflows, `docker compose config` over every compose file
 with `BOX_DOMAIN` set, empty and unset, the page's render in the stock image the
 page is built on for both kinds of box, and the tests: one over the page the
 render script produces, one over the box's requests and the origin check, one
 each over the status, the check for a new release and the log bundle, one
 over the compose files as data and the door's script, one over what a deploy
 builds and refuses, one over what the install script does to a box, in the
-stock image `box` is built on, one over the images workflow as data, and one over the release's number, its pinned box
+stock image `box` is built on, one over the images workflow as data, and one over the release workflow, the release's number, its pinned box
 files and the releases it deletes. It installs the status page from its
 lockfile, type-checks it, runs its tests and builds it. Nothing in it needs a
 box or a secret, and it builds no image.
 
-`.github/workflows/images.yml` builds `installation-page` and
+The root `.github/workflows/images-installation.yml` builds `installation-page` and
 `installation-box` at one commit, for amd64 and arm64, and pushes them to
 `ghcr.io/rails49/installation-<page|box>:<commit>`. An image already pushed for
 that commit is reused. Only `release.yml` runs it
