@@ -918,8 +918,8 @@ they replace went with them. The icon is mounted the same way
 which is what a `<path>` through an HTML parser is not and reads the same off a
 source. **That DOM is not in the gate.** It is an install,
 and `scripts/check.sh` runs with no node on the machine at all; these run in the
-workflow's `node` job beside the modules a bare node runs, which is the same
-split and the same reason (#101, `.github/workflows/ci.yml`).
+root workflow's `dccex` job beside the modules a bare node runs, which is the same
+split and the same reason (#101, the root `.github/workflows/ci.yml`).
 
 What a mounted component still cannot answer is layout: happy-dom draws no
 boxes. So the widths the band drops a reading at, the height an empty tile row

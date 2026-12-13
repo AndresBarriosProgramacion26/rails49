@@ -14,7 +14,7 @@
 
 FROM node:24-alpine AS build
 
-# The pnpm major the workflow installs with (`.github/workflows/ci.yml`).
+# The pnpm major the workflow installs with (the root `.github/workflows/ci.yml`).
 RUN npm install -g pnpm@11
 
 WORKDIR /src/control/ui

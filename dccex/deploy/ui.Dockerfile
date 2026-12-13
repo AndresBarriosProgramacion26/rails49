@@ -74,10 +74,10 @@ COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 # `--frozen-lockfile`: the lock file is honoured rather than updated, so the
 # image is the versions this repository was checked at, and a lock file that
 # has drifted from `package.json` stops the build instead of being rewritten
-# inside it where nobody would see it. The workflow's `node` job installs from
+# inside it where nobody would see it. The root workflow's `dccex` job installs from
 # this lock file the same way and catches the same drift, which it did not
 # before the components were mounted there (#126,
-# `.github/workflows/ci.yml`), and the gate does too (`scripts/check.sh`).
+# the root `.github/workflows/ci.yml`), and the gate does too (`scripts/check.sh`).
 # The other half of that
 # job installs nothing at all: the page's own functions are run under a bare
 # node (`tests/ui/test_decoder.py`), and neither half is collected by

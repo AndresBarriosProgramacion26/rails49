@@ -19,8 +19,8 @@ import { defineConfig } from "vitest/config";
 // not the build's — the page that runs on the box dials the real one.
 //
 // **This is not the gate.** `scripts/check.sh` is Python and runs with no
-// node on the machine; these run in the workflow's `node` job beside the
-// modules a bare node runs (`.github/workflows/ci.yml`, `pyproject.toml`).
+// node on the machine; these run in the root workflow's `dccex` job beside
+// the modules a bare node runs (`../.github/workflows/ci.yml`, `pyproject.toml`).
 export default defineConfig({
   resolve: {
     alias: {
