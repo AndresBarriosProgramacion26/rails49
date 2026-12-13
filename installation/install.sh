@@ -144,11 +144,14 @@ if [ ! -e "$dir/manifest.json" ]; then
   mv "$dir.part" "$dir"
 fi
 
-# 7. The store, control.env and occupancy.env, and last box.env, which
-# declares a box with no certificate that serves nothing.
+# 7. The store, the folder of deploy records, control.env and occupancy.env,
+# and last box.env, which declares a box with no certificate that serves
+# nothing.
 uid=$(id -u rails49)
 gid=$(id -g rails49)
 install -d -o rails49 -g rails49 "$STORE" "$STORE/occupancy" "$STORE/jmri"
+# The account that ran this through sudo appends its deploys' records here.
+install -d -o "${SUDO_UID:-0}" -g "${SUDO_GID:-0}" /var/lib/rails49/deploys
 install -d -m 755 /etc/rails49
 cat >/etc/rails49/control.env <<EOF
 TC49_UID=$uid

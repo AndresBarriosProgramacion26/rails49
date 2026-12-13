@@ -554,7 +554,9 @@ order, the script:
    into `/var/lib/rails49/releases/<release>/`, unless they are there.
 7. Makes the store, `/var/lib/rails49/tc49`, with `occupancy/` for
    occupancy's archives and `jmri/` for JMRI's profile, all owned by
-   `rails49`. Writes `/etc/rails49/control.env` with `rails49`'s
+   `rails49`. Makes `/var/lib/rails49/deploys`, where each deploy appends
+   its record, owned by the account that ran the script through `sudo`, or by
+   root where root ran it without `sudo`. Writes `/etc/rails49/control.env` with `rails49`'s
    `TC49_UID` and `TC49_GID`, `TC49_STORE` and
    `COMPOSE_PROFILES=layout,sim`, and `occupancy.env` with the same ids and
    store, `VIDEO_GID` and `RENDER_GID` from the box's groups, and

@@ -56,11 +56,17 @@ echo "systemctl $*" >> /out/calls
 `,
 };
 
-/** \`docker run\` writes the progress file \`rails49-update\` would leave. */
+/** \`docker run\` writes down the owner of \`/var/lib/rails49/deploys\` as it
+ *  starts, then, as root, the installation's record and the progress file
+ *  \`rails49-update\` would leave. */
 const DOCKER = `#!/bin/sh
 echo "docker $*" >> /out/calls
 case $1 in
-  run) cat /fixtures/update.json > /var/lib/rails49/update.json; echo 0123abcd ;;
+  run)
+    stat -c '%U:%G %a' /var/lib/rails49/deploys > /out/deploys 2>/dev/null || true
+    mkdir -p /var/lib/rails49/deploys
+    echo "2026-11-12T10:02:00Z  -  ->  2026.11.3  passed" >> /var/lib/rails49/deploys/installation
+    cat /fixtures/update.json > /var/lib/rails49/update.json; echo 0123abcd ;;
   wait) echo 0 ;;
 esac
 `;
@@ -113,6 +119,8 @@ type Options = {
   /** Docker Engine is installed. */
   docker?: boolean;
   user?: string;
+  /** The account that ran the script through \`sudo\`. */
+  sudo?: string;
   /** The box's `/sys/fs/cgroup/cgroup.controllers`. */
   controllers?: string;
   update?: { step: string; passed: boolean; failure: string | null };
@@ -129,6 +137,7 @@ function installed({
   before = "",
   docker = true,
   user,
+  sudo,
   controllers = "cpuset cpu io memory pids\n",
   update = PASSED,
   releases = RELEASES,
@@ -164,11 +173,12 @@ function installed({
     // GNU tar, as GitHub's runner makes the release's archive.
     "cp -r /fixtures /tmp/fixtures && tar -czf /tmp/fixtures/box-files.tar.gz -C /fixtures/files .",
     docker ? "cp /stubs/docker /usr/local/bin/docker" : "",
+    sudo ? `useradd --user-group ${sudo}` : "",
     before,
     "touch /out/calls && chmod 666 /out/calls",
   ].join("\n");
   const run = [
-    `${user ? `su -s /bin/sh ${user} -c 'sh /install.sh "$@"' -- install.sh` : "sh /install.sh"} "$@" >/out/stdout 2>/out/stderr`,
+    `${user ? `su -s /bin/sh ${user} -c 'sh /install.sh "$@"' -- install.sh` : sudo ? `SUDO_USER=${sudo} SUDO_UID=$(id -u ${sudo}) SUDO_GID=$(id -g ${sudo}) sh /install.sh` : "sh /install.sh"} "$@" >/out/stdout 2>/out/stderr`,
     "echo $? > /out/status",
     "cp /boot/firmware/cmdline.txt /out/ 2>/dev/null || true",
     `find /etc/rails49 /etc/docker /etc/avahi /var/lib/rails49 2>/dev/null | sort | while read -r path; do
@@ -219,6 +229,8 @@ function installed({
       calls: read("calls").trimEnd().split("\n").filter(Boolean),
       files,
       cmdline: existsSync(join(out, "cmdline.txt")) ? read("cmdline.txt") : undefined,
+      /** The owner of `/var/lib/rails49/deploys` as `rails49-update` started. */
+      deploys: existsSync(join(out, "deploys")) ? read("deploys").trim() : undefined,
     };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -408,6 +420,28 @@ describe("installing", () => {
     const docker = run.calls.filter((call) => call.startsWith("docker "));
     expect(docker[0]).toBe("docker rm -f rails49-update");
     expect(docker[1]).toMatch(/^docker run -d --name rails49-update /);
+  });
+});
+
+describe("the folder of deploy records", () => {
+  it("belongs to the account that ran the script through sudo before the installation starts", () => {
+    const run = installed({ sudo: "someone" });
+    expect(run.status).toBe(0);
+    expect(run.deploys).toBe("someone:someone 755");
+    expect(run.files["/var/lib/rails49/deploys"]?.owner).toBe("someone:someone 755");
+  });
+
+  it("holds the installation's own record, written as root", () => {
+    const run = installed({ sudo: "someone" });
+    expect(run.files["/var/lib/rails49/deploys/installation"]).toEqual({
+      owner: "root:root 644",
+      text: "2026-11-12T10:02:00Z  -  ->  2026.11.3  passed\n",
+    });
+  });
+
+  it("belongs to root where root ran the script without sudo", () => {
+    const run = installed();
+    expect(run.deploys).toBe("root:root 755");
   });
 });
 
