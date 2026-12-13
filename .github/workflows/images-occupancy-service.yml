@@ -1,13 +1,13 @@
 # Both images at one commit, each built on an amd64 and an arm64 runner, tested, pushed by digest
 # and joined under ghcr.io/rails49/occupancy-<role>:<commit>. An image already there for the
-# commit is not built again. The installation's release workflow calls this (rails49/.github#71):
+# commit is not built again. The release workflow beside it calls this (rails49/.github#71):
 #
-#   uses: rails49/occupancy-service/.github/workflows/images.yml@<commit>
+#   uses: ./.github/workflows/images-occupancy-service.yml
 #   with:
 #     commit: <commit>
 #
 # The caller grants `packages: write`. The outputs are the full commit and both digests.
-name: images
+name: images-occupancy-service
 
 on:
   workflow_call:
@@ -47,7 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: rails49/occupancy-service
           ref: ${{ inputs.commit }}
 
       - id: commit
@@ -70,14 +69,15 @@ jobs:
           done
           echo "missing=[$(IFS=,; echo "${missing[*]}")]" >> "$GITHUB_OUTPUT"
 
-      # The compose files and the archive the release check starts the service with.
+      # The compose files and the archive the release check starts the service with, at the
+      # archive's root.
       - uses: actions/upload-artifact@v7
         with:
           name: occupancy-service-box-files
           path: |
-            compose.yaml
-            compose.https.yaml
-            deploy/check.r49
+            occupancy-service/compose.yaml
+            occupancy-service/compose.https.yaml
+            occupancy-service/deploy/check.r49
 
   build:
     needs: commit
@@ -91,11 +91,10 @@ jobs:
       COMMIT: ${{ needs.commit.outputs.commit }}
       ROLE: ${{ matrix.role }}
     steps:
-      # The one repository: the images take classifier, detector and occupancy from the folders
-      # beside occupancy-service.
+      # The images take classifier, detector, occupancy and look from the folders beside
+      # occupancy-service.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/control
           ref: ${{ needs.commit.outputs.commit }}
 
       - uses: astral-sh/setup-uv@v10.3.0

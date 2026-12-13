@@ -1,10 +1,12 @@
-"""`.github/workflows/images.yml`, read rather than run."""
+"""The root `.github/workflows/images-occupancy-service.yml`, read rather than run."""
 
 from pathlib import Path
 
 from pins import MODEL_PINS
 
-WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "images.yml"
+WORKFLOW = (
+    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "images-occupancy-service.yml"
+)
 
 
 def test_each_build_caches_its_layers_in_ghcr() -> None:

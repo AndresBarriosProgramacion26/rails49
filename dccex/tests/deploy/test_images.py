@@ -25,7 +25,7 @@ from tests.deploy.test_stack import (
     uncommented,
 )
 
-WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
+WORKFLOW = ROOT.parent / ".github" / "workflows" / "images-dccex.yml"
 
 
 def under(*keys: str) -> str:
@@ -149,7 +149,12 @@ def test_the_box_files_are_the_compose_files_and_what_they_mount() -> None:
     (#71 d.10). A bind mount of a path in this repository starts with `.`."""
     steps = items(under("jobs", "box-files", "steps"))
     upload = next(step for step in steps if "name: dccex-box-files\n" in step)
-    uploaded = set(within(upload, "with", "path").split())
+    uploaded = {
+        path.removeprefix("dccex/") for path in within(upload, "with", "path").split()
+    }
+    assert all(
+        path.startswith("dccex/") for path in within(upload, "with", "path").split()
+    )
     mounted = {
         re.sub(r"^\./", "", volume.split(":")[0])
         for compose in (BASE, BOX, HTTPS)

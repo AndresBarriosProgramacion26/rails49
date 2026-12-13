@@ -1,29 +1,18 @@
-# One installation release: every stack's images at a chosen commit, the box
-# files pinned to their digests, checked on an amd64 and an arm64 runner, and
-# published as a GitHub pre-release (rails49/.github#71). Run by hand; README's
-# "Making a release" says how.
+# One installation release: every stack's images built from one commit of
+# this repository, the box files pinned to their digests, checked on an amd64
+# and an arm64 runner, and published as a GitHub pre-release tagged on that
+# commit (rails49/.github#71). Run by hand; installation's README, "Making a
+# release", says how.
 #
-# Each stack's own `images.yml` builds its images, or finds them already
-# pushed. Each is called from the head of its `main` and handed the commit.
+# Each stack's `images-<folder>.yml` beside this file builds its images from
+# the commit, or finds them already pushed.
 name: release
 
 on:
   workflow_dispatch:
     inputs:
-      installation:
-        description: The installation commit, branch or tag.
-        default: main
-        type: string
-      control:
-        description: The control commit, branch or tag.
-        default: main
-        type: string
-      dccex:
-        description: The dccex commit, branch or tag.
-        default: main
-        type: string
-      occupancy-service:
-        description: The occupancy-service commit, branch or tag.
+      commit:
+        description: The commit, branch or tag to release.
         default: main
         type: string
       release:
@@ -39,28 +28,26 @@ concurrency:
   group: release
 
 jobs:
-  # Each stack's commit in full, and the release number.
+  # The commit in full, and the release number.
   plan:
     runs-on: ubuntu-24.04
     outputs:
       release: ${{ steps.plan.outputs.release }}
-      installation: ${{ steps.plan.outputs.installation }}
-      control: ${{ steps.plan.outputs.control }}
-      dccex: ${{ steps.plan.outputs.dccex }}
-      occupancy-service: ${{ steps.plan.outputs.occupancy-service }}
+      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: installation/scripts
       - id: plan
+        working-directory: installation
         env:
           GH_TOKEN: ${{ github.token }}
           INPUTS: ${{ toJSON(inputs) }}
         run: |
-          for stack in installation control dccex occupancy-service; do
-            ref=$(jq -r --arg stack "$stack" '.[$stack]' <<<"$INPUTS")
-            commit=$(gh api "repos/rails49/$stack/commits/$ref" --jq .sha)
-            echo "$stack $commit"
-            echo "$stack=$commit" >> "$GITHUB_OUTPUT"
-          done
+          ref=$(jq -r '.commit // "main"' <<<"$INPUTS")
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)
+          echo "commit $commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           tags=$(git ls-remote --tags --refs origin | sed 's|.*refs/tags/||')
           release=$(jq -r '.release // ""' <<<"$INPUTS")
           if [ -z "$release" ]; then
@@ -79,36 +66,36 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/images.yml
+    uses: ./.github/workflows/images-installation.yml
     with:
-      commit: ${{ needs.plan.outputs.installation }}
+      commit: ${{ needs.plan.outputs.commit }}
 
   control:
     needs: plan
     permissions:
       contents: read
       packages: write
-    uses: rails49/control/.github/workflows/images.yml@main
+    uses: ./.github/workflows/images-control.yml
     with:
-      commit: ${{ needs.plan.outputs.control }}
+      commit: ${{ needs.plan.outputs.commit }}
 
   dccex:
     needs: plan
     permissions:
       contents: read
       packages: write
-    uses: rails49/dccex/.github/workflows/images.yml@main
+    uses: ./.github/workflows/images-dccex.yml
     with:
-      commit: ${{ needs.plan.outputs.dccex }}
+      commit: ${{ needs.plan.outputs.commit }}
 
   occupancy-service:
     needs: plan
     permissions:
       contents: read
       packages: write
-    uses: rails49/occupancy-service/.github/workflows/images.yml@main
+    uses: ./.github/workflows/images-occupancy-service.yml
     with:
-      commit: ${{ needs.plan.outputs.occupancy-service }}
+      commit: ${{ needs.plan.outputs.commit }}
 
   # `manifest.json`, `box-files.tar.gz` with one directory per stack, and the
   # install script.
@@ -117,16 +104,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # The Dockerfiles of the installation's own images, for their stock base.
+        with:
+          sparse-checkout: installation/scripts
+      # At the commit: the Dockerfiles of the installation's own images, for
+      # their stock base, and the install script.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/installation
-          ref: ${{ needs.plan.outputs.installation }}
-          path: installation
+          ref: ${{ needs.plan.outputs.commit }}
+          path: commit
           sparse-checkout: |
-            page/Dockerfile
-            box/Dockerfile
-            install.sh
+            installation/page/Dockerfile
+            installation/box/Dockerfile
+            installation/install.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
@@ -143,8 +132,8 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          jq '.plan.outputs as $commits | del(.plan) | with_entries(.value =
-            {commit: $commits[.key], images: (.value.outputs | del(.commit))})' \
+          jq '.plan.outputs.commit as $commit | del(.plan) | with_entries(.value =
+            {commit: $commit, images: (.value.outputs | del(.commit))})' \
             <<<"$NEEDS" > stacks.json
           jq -r '.[].images | to_entries[] | "\(.key) \(.value)"' stacks.json |
             while read -r image digest; do
@@ -160,7 +149,7 @@ jobs:
       - name: The stock images
         run: |
           mapfile -t composes < <(find files -name '*compose*.y*ml')
-          mapfile -t dockerfiles < <(find files installation -name Dockerfile)
+          mapfile -t dockerfiles < <(find files commit -name Dockerfile)
           {
             sed -n 's/^[[:space:]]*image:[[:space:]]*\(&[^[:space:]]* \)\{0,1\}//p' "${composes[@]}"
             sed -n 's/^FROM[[:space:]]*\([^[:space:]]*\).*/\1/p' "${dockerfiles[@]}"
@@ -181,14 +170,14 @@ jobs:
           jq -n --arg release "$RELEASE" --slurpfile stacks stacks.json --slurpfile stock stock.json \
             '{release: $release, stacks: $stacks[0], stock: $stock[0]}' > manifest.json
           # Each pinned image's layers, so a box counts a run's bytes (#118).
-          scripts/layers.sh manifest.json > layers.json
+          installation/scripts/layers.sh manifest.json > layers.json
           jq --slurpfile layers layers.json '.layers = $layers[0]' manifest.json > manifest.next
           mv manifest.next manifest.json
           cat manifest.json
-          scripts/pin.sh manifest.json files
+          installation/scripts/pin.sh manifest.json files
           tar -czf box-files.tar.gz -C files .
           tar -tzvf box-files.tar.gz
-          cp installation/install.sh install.sh
+          cp commit/installation/install.sh install.sh
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -208,9 +197,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: rails49/installation
-          ref: ${{ needs.plan.outputs.installation }}
-          sparse-checkout: scripts/probe.sh
+          ref: ${{ needs.plan.outputs.commit }}
+          sparse-checkout: installation/scripts/probe.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
@@ -295,7 +283,7 @@ jobs:
       - name: The probe
         run: |
           address=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-          scripts/probe.sh "$address" "$(hostname)" "" control dccex occupancy
+          installation/scripts/probe.sh "$address" "$(hostname)" "" control dccex occupancy
       - name: Each container's log
         if: failure()
         run: |
@@ -306,13 +294,13 @@ jobs:
             echo "::endgroup::"
           done
 
-  # The tag on the installation's commit, and the pre-release carrying the
-  # manifest, with each runner's Docker Engine version, the archive and the
-  # install script, and notes that end with what the release leaves out
-  # (`scripts/not-in-release.sh`). Both are made with the rails49-release
-  # app's token, not the job's (#76). Then the releases a box no longer needs
-  # are deleted with their tags, as the same app, which holds Contents write
-  # (#120).
+  # The tag on the commit, and the pre-release carrying the manifest, with
+  # each runner's Docker Engine version, the archive and the install script,
+  # and notes that end with what the release leaves out
+  # (`installation/scripts/not-in-release.sh`). Both are made with the
+  # rails49-release app's token, not the job's (#76). Then the releases a box
+  # no longer needs are deleted with their tags, as the same app, which holds
+  # Contents write (#120).
   release:
     needs: [plan, files, check]
     runs-on: ubuntu-24.04
@@ -320,8 +308,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
-            scripts/old-releases.sh
-            scripts/not-in-release.sh
+            installation/scripts/old-releases.sh
+            installation/scripts/not-in-release.sh
+            r49.toml
           sparse-checkout-cone-mode: false
       - id: app
         uses: actions/create-github-app-token@v3
@@ -341,14 +330,14 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           RELEASE: ${{ needs.plan.outputs.release }}
-          COMMIT: ${{ needs.plan.outputs.installation }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
         run: |
           for file in docker/*; do
             jq -n --arg runner "${file#docker/docker-}" --arg version "$(cat "$file")" '{($runner): $version}'
           done | jq -s add > docker.json
           jq --slurpfile docker docker.json '.docker = $docker[0]' release/manifest.json > manifest.json
-          notes=$(jq -r '.stacks | to_entries[] | "- \(.key) \(.value.commit)"' manifest.json)
-          notes+=$'\n\n'"$(scripts/not-in-release.sh)"
+          notes="Built from $COMMIT."
+          notes+=$'\n\n'"$(installation/scripts/not-in-release.sh)"
           gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
             --prerelease --title "$RELEASE" --notes "$notes" \
             manifest.json release/box-files.tar.gz release/install.sh
@@ -360,7 +349,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,isDraft --limit 1000 |
-            scripts/old-releases.sh |
+            installation/scripts/old-releases.sh |
             while read -r old; do
               echo "deleting $old"
               gh release delete "$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes

@@ -1,11 +1,12 @@
 # installation-page and installation-box at one commit, for a release
-# (rails49/.github#71). The release workflow calls this; nothing else runs it.
+# (rails49/.github#71). The release workflow beside it calls this; nothing
+# else runs it.
 #
 # Each image is built on an amd64 and an arm64 runner, pushed by digest, and
 # the two joined under `ghcr.io/rails49/installation-<image>:<commit>`. An
 # image already pushed for the commit is not built again. The workflow returns
 # each image's digest, and uploads the box files as `installation-box-files`.
-name: images
+name: images-installation
 
 on:
   workflow_call:
@@ -75,11 +76,9 @@ jobs:
     env:
       IMAGE: ghcr.io/rails49/installation-${{ matrix.image }}
     steps:
-      # The one repository: the page takes look from the folder beside
-      # installation.
+      # The pages take look from the folder beside installation.
       - uses: actions/checkout@v7
         with:
-          repository: rails49/control
           ref: ${{ inputs.commit }}
       - uses: docker/login-action@v4
         with:
@@ -139,7 +138,7 @@ jobs:
               # shellcheck disable=SC2086  # one reference per line, no spaces
               docker buildx imagetools create -t "$name:$COMMIT" \
                 --annotation "index:org.opencontainers.image.revision=$COMMIT" \
-                --annotation "index:org.opencontainers.image.source=https://github.com/rails49/installation" \
+                --annotation "index:org.opencontainers.image.source=https://github.com/rails49/rails49" \
                 $built
             fi
             digest=$(docker buildx imagetools inspect "$name:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)
@@ -148,19 +147,19 @@ jobs:
           done
 
   # The files a box runs this stack from: the compose files, and `jmri/`,
-  # which the box builds itself. Nothing else is mounted from the clone.
+  # which the box builds itself, at the archive's root. Nothing else is
+  # mounted from the clone.
   box-files:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: rails49/installation
           ref: ${{ inputs.commit }}
       - uses: actions/upload-artifact@v7
         with:
           name: installation-box-files
           path: |
-            compose.yaml
-            compose.https.yaml
-            jmri/
+            installation/compose.yaml
+            installation/compose.https.yaml
+            installation/jmri/
           if-no-files-found: error

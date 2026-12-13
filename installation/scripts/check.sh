@@ -5,7 +5,7 @@
 #
 #   shell scripts  checked with shellcheck
 #   compose files  parsed with `docker compose config`
-#   workflows      checked with actionlint
+#   workflows      the root release and image workflows, checked with actionlint
 #   the box        its script asked once in the stock image it is built on
 #   the pages      look-check over the page and the status page
 #   status-page/   installed from its lockfile, tsc, vitest and vite build
@@ -46,13 +46,14 @@ if [ -n "$shell_files" ]; then
   fi
 fi
 
-# The workflows, with the shellcheck actionlint's image carries over each
-# `run:`. The files and the config are named, since the folder is not the root
-# of a git repository, where actionlint would look for them.
-workflow_files=$(git ls-files '.github/workflows/*.yml')
+# The release workflow and the image workflows it calls, at the root of the
+# repository, with the shellcheck actionlint's image carries over each `run:`.
+# The files and the config are named, so actionlint needs no git project to
+# find them in.
+workflow_files=$(cd .. && git ls-files '.github/workflows/release.yml' '.github/workflows/images-*.yml')
 if [ -n "$workflow_files" ]; then
   # shellcheck disable=SC2086  # the list is one path per line, no spaces
-  run actionlint docker run --rm -v "$ROOT:/repo:ro" -w /repo rhysd/actionlint:1.7.12 \
+  run actionlint docker run --rm -v "$ROOT/..:/repo:ro" -w /repo rhysd/actionlint:1.7.12 \
     -config-file .github/actionlint.yaml $workflow_files
 fi
 

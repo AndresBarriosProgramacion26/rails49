@@ -1,14 +1,14 @@
-"""What `.github/workflows/images.yml` promises the installation's release
-workflow (rails49/.github#71 decisions 1, 2 and 8, #1216).
+"""What the root `.github/workflows/images-control.yml` promises the
+installation's release workflow (rails49/.github#71 decisions 1, 2 and 8,
+#1216).
 
 It is called, never triggered: no pull request or merge builds an image. It
 takes a commit, builds both images at it on each architecture's own runner,
 and outputs both digests. It also hands over this stack's box files: the
 two compose files and every file they mount.
 
-The workflow runs in the calling repository's context, so a checkout or a
-build that leaves the repository to its default reads `installation`, not
-this one. Each names it.
+The release and this workflow are in the one repository, so each checkout
+leaves the repository to its default and names the commit.
 """
 
 from fnmatch import fnmatch
@@ -19,7 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
-WORKFLOW = ROOT / ".github/workflows/images.yml"
+WORKFLOW = ROOT.parent / ".github/workflows/images-control.yml"
 COMPOSE = ROOT / "deploy/compose.yaml"
 HTTPS = ROOT / "deploy/compose.https.yaml"
 
@@ -70,11 +70,11 @@ def test_it_builds_on_both_native_runners() -> None:
     assert RUNNERS in matrices
 
 
-def test_every_checkout_names_this_repository_and_the_commit() -> None:
+def test_every_checkout_is_of_the_commit() -> None:
     checkouts = uses("actions/checkout")
     assert checkouts
     for step in checkouts:
-        assert step["with"]["repository"] == "rails49/control"
+        assert "repository" not in step["with"]
         assert "commit" in step["with"]["ref"]
 
 
@@ -92,7 +92,7 @@ def test_every_build_reads_the_checkout() -> None:
 
 
 def mounted() -> set[str]:
-    """The files under `deploy/` the compose files mount."""
+    """The files under `control/deploy/` the compose files mount."""
     found: set[str] = set()
     for path in (COMPOSE, HTTPS):
         document = cast(dict[str, Any], yaml.safe_load(path.read_text()))
@@ -101,7 +101,7 @@ def mounted() -> set[str]:
             for volume in service.get("volumes", []):
                 source = str(volume).split(":")[0]
                 if source.startswith("./"):
-                    found.add("deploy/" + source[2:])
+                    found.add("control/deploy/" + source[2:])
     return found
 
 
@@ -113,8 +113,15 @@ def test_the_box_files_are_the_compose_files_and_what_they_mount() -> None:
     ]
     assert len(uploads) == 1
     paths = set(str(uploads[0]["with"]["path"]).split())
-    assert paths == {"deploy/compose.yaml", "deploy/compose.https.yaml"} | mounted()
-    assert "deploy/mosquitto.conf" in paths
+    assert (
+        paths
+        == {
+            "control/deploy/compose.yaml",
+            "control/deploy/compose.https.yaml",
+        }
+        | mounted()
+    )
+    assert "control/deploy/mosquitto.conf" in paths
 
 
 def test_each_join_downloads_only_its_own_images_digests() -> None:

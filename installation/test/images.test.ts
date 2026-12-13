@@ -1,7 +1,8 @@
 /**
- * `.github/workflows/images.yml` as data: what a release calls to build and
- * publish this repository's images (rails49/.github#71). It runs only for a
- * release, so what can be held here is that it agrees with the compose files.
+ * The root `.github/workflows/images-installation.yml` as data: what a release
+ * calls to build and publish this folder's images (rails49/.github#71). It
+ * runs only for a release, so what can be held here is that it agrees with the
+ * compose files.
  */
 
 import { execFileSync } from "node:child_process";
@@ -16,7 +17,7 @@ type Node = any;
 
 const read = (path: string): Node => parse(readFileSync(new URL(path, root), "utf8"));
 
-const workflow: Node = read(".github/workflows/images.yml");
+const workflow: Node = read("../.github/workflows/images-installation.yml");
 const installation: Node = read("compose.yaml");
 
 /** The services compose builds and names on GHCR. */
@@ -85,9 +86,14 @@ describe("the images workflow", () => {
       (step: Node) => step.uses?.startsWith("actions/upload-artifact@"),
     );
     expect(upload.with.name).toBe("installation-box-files");
+    // Paths from the root of the checkout; the artifact holds them from this
+    // folder down.
     const paths: string[] = upload.with.path.trim().split("\n");
+    expect(paths.every((path) => path.startsWith("installation/"))).toBe(true);
     const covered = (file: string) =>
-      paths.some((path) => (path.endsWith("/") ? file.startsWith(path) : file === path));
+      paths.some((path) =>
+        path.endsWith("/") ? `installation/${file}`.startsWith(path) : `installation/${file}` === path,
+      );
 
     const composeFiles = execFileSync("git", ["ls-files", "*compose*.yaml", "*compose*.yml"], {
       cwd: new URL(".", root),
