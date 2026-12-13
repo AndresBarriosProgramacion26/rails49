@@ -1,21 +1,22 @@
 # Which folder may import which.
 #
 # One table per folder, so this file also lists every folder. `takes` names
-# the folders it may import. `modules.<folder>` narrows one of those to the
-# modules named. `image_from` names the folders an image of this folder is
-# built from that its code does not import; it allows no import. A change in a
-# folder runs its gate and the gates of the folders that take it
+# the folders it may import. `image_from` names the folders an image of this
+# folder is built from that its code does not import; it allows no import. A
+# change in a folder runs its gate and the gates of the folders that take it
 # (scripts/gate.py), not of the folders that build an image from it: CI's
 # image job builds that image. A change to this file runs every gate.
+
+[bus]
+takes = ["testing"]
 
 [classifier]
 
 [control]
-takes = ["look", "testing"]
+takes = ["bus", "look", "testing"]
 
 [dccex]
-takes = ["control", "look", "testing"]
-modules.control = ["tc49.lib.bus", "tc49.lib.clock", "tc49.lib.inventory", "tc49.lib.mqtt"]
+takes = ["bus", "look", "testing"]
 
 [detector]
 

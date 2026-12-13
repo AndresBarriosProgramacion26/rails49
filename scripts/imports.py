@@ -17,9 +17,9 @@ is:
 - a TypeScript or JavaScript import of a package a sibling folder names in one
   of its package.json files, or of a relative path that leads into a sibling.
 
-An import is allowed if the sibling is in the folder's `takes`, and, where
-`modules.<sibling>` narrows it, if the import is one of those modules or
-inside one. A sibling in `image_from` alone allows no import. It prints each import that is not allowed, with the file.
+An import is allowed if the sibling is in the folder's `takes`. A sibling in
+`image_from` alone allows no import. It prints each import that is not allowed,
+with the file.
 """
 
 import ast
@@ -94,15 +94,6 @@ def package_of(specifier: str) -> str:
     return "/".join(parts[:2]) if specifier.startswith("@") else parts[0]
 
 
-def allows(entry: dict, sibling: str, name: str) -> bool:
-    if sibling not in entry.get("takes", []):
-        return False
-    modules = entry.get("modules", {}).get(sibling)
-    if modules is None:
-        return True
-    return any(name == m or name.startswith(m + ".") for m in modules)
-
-
 def check(root: Path) -> list[str]:
     """Each import between folders that is not allowed, as
     '<file> imports <name>', sorted."""
@@ -132,7 +123,7 @@ def check(root: Path) -> list[str]:
                     if sibling and sibling != folder:
                         found.append((sibling, specifier))
         for sibling, name in found:
-            if not allows(table[folder], sibling, name):
+            if sibling not in table[folder].get("takes", []):
                 offences.append(f"{path} imports {name}")
     return sorted(set(offences))
 

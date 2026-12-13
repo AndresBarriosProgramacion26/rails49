@@ -5,13 +5,13 @@ description = "The command station's serial device, mirrored on a TCP port, and 
 requires-python = ">=3.12"
 dependencies = [
   "esptool>=5.4",
-  "tc49",
+  "rails49-bus",
 ]
 
-# `control`'s bus library (ADR-0014 d.2), from the `control` folder beside this
-# one. Editable, so the gate runs against control's code as it is.
+# The bus, from the `bus` folder beside this one. Editable, so the gate runs
+# against its code as it is.
 [tool.uv.sources]
-tc49 = { path = "../control", editable = true }
+rails49-bus = { path = "../bus", editable = true }
 # The broker and port helpers the tests share with the other repositories.
 rails49-testing = { path = "../testing", editable = true }
 
@@ -70,5 +70,3 @@ target-version = ["py312"]
 [tool.pyright]
 include = ["src", "tests"]
 typeCheckingMode = "strict"
-# `tc49` ships no `py.typed`, so its types are read off its source.
-reportMissingTypeStubs = false

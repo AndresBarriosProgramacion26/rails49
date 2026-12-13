@@ -6,12 +6,13 @@ from pathlib import Path
 from imports import check
 
 ALLOWED = """
+[bus]
+
 [control]
-takes = ["look"]
+takes = ["bus", "look"]
 
 [dccex]
-takes = ["control", "look"]
-modules.control = ["tc49.lib.bus", "tc49.lib.mqtt"]
+takes = ["bus", "look"]
 
 [look]
 
@@ -27,8 +28,11 @@ def tree(root: Path, files: dict[str, str]) -> Path:
         "allowed-imports.toml": ALLOWED,
         "control/pyproject.toml": '[project]\nname = "tc49"\n'
         '[tool.hatch.build.targets.wheel]\npackages = ["src/tc49"]\n',
-        "control/src/tc49/lib/bus.py": "",
+        "control/src/tc49/lib/layout.py": "",
         "control/src/tc49/store/app.py": "",
+        "bus/pyproject.toml": '[project]\nname = "rails49-bus"\n'
+        '[tool.hatch.build.targets.wheel]\npackages = ["src/bus"]\n',
+        "bus/src/bus/mqtt.py": "",
         "dccex/pyproject.toml": '[project]\nname = "dccex"\n'
         '[tool.hatch.build.targets.wheel]\npackages = ["src/dccex_usb", "src/dccex"]\n',
         "look/package.json": '{"name": "@rails49/look"}',
@@ -43,7 +47,8 @@ def test_allowed_imports_pass(tmp_path: Path) -> None:
     root = tree(
         tmp_path,
         {
-            "dccex/src/dccex/app.py": "from tc49.lib.bus import Bus\nfrom tc49.lib import mqtt\n",
+            "dccex/src/dccex/app.py": "from bus.bus import Bus\nfrom bus import mqtt\n",
+            "control/src/tc49/layout/app.py": "import bus.inventory\n",
             "dccex/ui/src/page.ts": "import { lookTheme } from '@rails49/look';\n",
             "control/ui/main.js": "import '@rails49/look/dist/look.css';\n",
             "control/src/tc49/store/run.py": "from tc49.store import app\nimport dccexample\n",
@@ -57,14 +62,25 @@ def test_control_importing_a_translator_fails(tmp_path: Path) -> None:
     assert check(root) == ["control/src/tc49/store/cs.py imports dccex.protocol.encode"]
 
 
-def test_translator_importing_control_outside_the_bus_modules_fails(tmp_path: Path) -> None:
+def test_translator_importing_control_fails(tmp_path: Path) -> None:
     root = tree(
         tmp_path,
-        {"dccex/tests/test_x.py": "import tc49.store.app\nfrom tc49.lib import clock, bus\n"},
+        {"dccex/tests/test_x.py": "import tc49.store.app\nfrom tc49.lib import layout\n"},
     )
     assert check(root) == [
-        "dccex/tests/test_x.py imports tc49.lib.clock",
+        "dccex/tests/test_x.py imports tc49.lib.layout",
         "dccex/tests/test_x.py imports tc49.store.app",
+    ]
+
+
+def test_bus_importing_control_or_a_translator_fails(tmp_path: Path) -> None:
+    root = tree(
+        tmp_path,
+        {"bus/src/bus/app.py": "from tc49.lib import layout\nimport dccex.protocol\n"},
+    )
+    assert check(root) == [
+        "bus/src/bus/app.py imports dccex.protocol",
+        "bus/src/bus/app.py imports tc49.lib.layout",
     ]
 
 

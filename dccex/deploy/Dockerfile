@@ -17,12 +17,12 @@
 #
 # Two stages, so that what ships is the interpreter and the packages and not
 # the tool that resolved them. The build context is this folder, as
-# `ui.Dockerfile`'s is, and `control` is a second build context named
-# `control`: the folder beside this one (`additional_contexts` in
-# `compose.box.yaml`), which `pyproject.toml` takes `tc49` from as
-# `../control`. The stage lays the two out as they are in the checkout,
-# this folder at `/src/dccex` and control at `/src/control`, and copies only
-# what builds `tc49`: its `pyproject.toml` and `src/tc49`.
+# `ui.Dockerfile`'s is, and `bus` is a second build context named `bus`: the
+# folder beside this one (`additional_contexts` in `compose.box.yaml`), which
+# `pyproject.toml` takes `rails49-bus` from as `../bus`. The stage lays the two
+# out as they are in the checkout, this folder at `/src/dccex` and bus at
+# `/src/bus`, and copies only what builds `rails49-bus`: its `pyproject.toml`,
+# `README.md` and `src`.
 #
 # **Both bases are pinned by digest, with the tag kept in front of it.** A tag
 # is republished, so a base moves underneath the name d.1 says never moves; a
@@ -62,8 +62,8 @@ ENV UV_PROJECT_ENVIRONMENT=/app/.venv
 
 WORKDIR /src/dccex
 
-COPY --from=control pyproject.toml /src/control/
-COPY --from=control src/tc49 /src/control/src/tc49
+COPY --from=bus pyproject.toml README.md /src/bus/
+COPY --from=bus src /src/bus/src
 
 # The dependencies in a layer of their own, ahead of the sources, for the
 # reason `ui.Dockerfile` does it: the sources change on nearly every commit

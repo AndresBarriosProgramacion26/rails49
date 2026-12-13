@@ -99,7 +99,7 @@ jobs:
     env:
       COMMIT: ${{ needs.commit.outputs.commit }}
     steps:
-      # The UI takes look from the folder beside control.
+      # The UI takes look, and the app bus, from the folders beside control.
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.commit.outputs.commit }}
@@ -114,7 +114,9 @@ jobs:
         with:
           context: control
           file: control/${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
-          build-contexts: look=look
+          build-contexts: |
+            look=look
+            bus=bus
           build-args: CONTROL_COMMIT=${{ needs.commit.outputs.commit }}
           load: true
           tags: ci/${{ matrix.image }}
@@ -136,7 +138,9 @@ jobs:
         with:
           context: control
           file: control/${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
-          build-contexts: look=look
+          build-contexts: |
+            look=look
+            bus=bus
           build-args: CONTROL_COMMIT=${{ needs.commit.outputs.commit }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
       - env:

@@ -48,6 +48,48 @@ jobs:
             echo "images=true" >> "$GITHUB_OUTPUT"
           fi
 
+  bus:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.folders), 'bus')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync
+        working-directory: bus
+      # The broker the tests run against, from a cache keyed on the runner image.
+      - name: cache key, from the runner image
+        id: image
+        run: echo "key=mosquitto-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: mosquitto packages, restored
+        id: debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/mosquitto-debs/*.deb
+          key: ${{ steps.image.outputs.key }}
+      - name: mosquitto
+        id: mosquitto
+        timeout-minutes: 5
+        env:
+          HIT: ${{ steps.debs.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            mkdir -p ~/mosquitto-debs/partial
+            sudo apt-get update
+            sudo apt-get install -y --download-only -o Dir::Cache::archives="$HOME/mosquitto-debs" mosquitto
+          fi
+          sudo dpkg -i ~/mosquitto-debs/*.deb
+      - name: mosquitto packages, saved
+        if: steps.debs.outputs.cache-hit != 'true' && steps.mosquitto.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/mosquitto-debs/*.deb
+          key: ${{ steps.image.outputs.key }}
+      - run: uv run scripts/gate.py --folder bus
+
   classifier:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'classifier')
@@ -463,6 +505,7 @@ jobs:
   gate:
     needs:
       - select
+      - bus
       - classifier
       - control
       - control-part-2

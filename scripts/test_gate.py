@@ -15,6 +15,7 @@ from gate import ALLOWED, KEPT, folders, gate_command, main, run_gates, select
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERY_FOLDER = [
+    "bus",
     "classifier",
     "control",
     "dccex",
@@ -39,11 +40,12 @@ EVERY_FOLDER = [
         (["occupancy/ui/src/main.ts"], ["occupancy"]),
         (
             ["testing/src/rails49_testing/broker.py"],
-            ["control", "dccex", "occupancy", "testing"],
+            ["bus", "control", "dccex", "occupancy", "testing"],
         ),
         (["README.md"], []),
         ([ALLOWED], EVERY_FOLDER),
-        (["control/src/tc49/lib/bus.py"], ["control", "dccex"]),
+        (["control/src/tc49/lib/layout.py"], ["control"]),
+        (["bus/src/bus/mqtt.py"], ["bus", "control", "dccex"]),
         (
             ["detector/bin/test.sh", "classifier/README.md"],
             ["classifier", "detector", "occupancy"],
@@ -51,7 +53,7 @@ EVERY_FOLDER = [
         ([], []),
         ([".github/workflows/release.yml"], ["installation"]),
         ([".github/workflows/images-dccex.yml"], ["dccex", "installation"]),
-        ([".github/workflows/images-control.yml"], ["control", "dccex", "installation"]),
+        ([".github/workflows/images-control.yml"], ["control", "installation"]),
         ([".github/workflows/images-occupancy-service.yml"], ["installation", "occupancy"]),
     ],
 )

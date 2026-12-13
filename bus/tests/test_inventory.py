@@ -5,8 +5,6 @@ ADR-0043)."""
 
 import pytest
 
-from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
-from tc49.lib.decoder_setup import DECODER_WANTED, MAKES_ROW, SETUP, setup_topic
 from bus.inventory import (
     ADDRESSED_TOPICS,
     AT,
@@ -22,7 +20,6 @@ from bus.inventory import (
     split_addressed,
     split_device,
 )
-from tc49.lib.speed_curve import CURVE, curve_topic
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
@@ -80,6 +77,13 @@ SETTINGS_WANTED = "tc49/layout/settings_wanted"
 TEXT = "tc49/ui/state/text"
 TOGGLE = "tc49/ui/state/toggle"
 BUTTON = "tc49/ui/button"
+CV_WANTED = "tc49/layout/cv_wanted"
+CV_ASKED = "tc49/layout/cv_asked"
+CV_ANSWERED = "tc49/layout/cv_answered"
+DECODER_WANTED = "tc49/curves/decoder_wanted"
+SETUP = "tc49/curves/state/setup"
+MAKES_ROW = "tc49/curves/state/makes"
+CURVE = "tc49/curves/state/curve"
 
 
 def test_an_addressed_device_topic_is_a_state_topic() -> None:
@@ -684,7 +688,7 @@ def test_a_person_stops_a_running_timetable_from_any_page() -> None:
 def test_a_speed_curve_is_a_state_row_addressed_by_the_decoder() -> None:
     """One row per decoder address, the address as the last level, outside
     the device vocabulary (rails49/.github#90)."""
-    topic = curve_topic("11")
+    topic = f"{CURVE}/11"
     assert is_state_topic(topic)
     assert split_addressed(topic) == (CURVE, "11")
     assert split_device(topic) is None
@@ -732,7 +736,7 @@ def test_the_decoder_makes_are_state_no_page_writes() -> None:
 
 
 def test_a_setup_row_is_a_state_row_addressed_by_the_decoder() -> None:
-    topic = setup_topic("11")
+    topic = f"{SETUP}/11"
     assert is_state_topic(topic)
     assert split_addressed(topic) == (SETUP, "11")
     assert split_device(topic) is None

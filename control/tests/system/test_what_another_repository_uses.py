@@ -23,7 +23,7 @@ from tests.system.test_compose import ROOT, services, words
 from tests.system.test_router_labels import NETWORK, labels
 
 NAMES = {
-    "tc49.lib.inventory": ("DEVICE_TOPICS", "WIDGET_TOPICS"),
+    "bus.inventory": ("DEVICE_TOPICS", "WIDGET_TOPICS"),
 }
 """The names in a module another repository plans to import and does not
 import yet. `WIDGET_TOPICS` builds a text widget's topic from the key and

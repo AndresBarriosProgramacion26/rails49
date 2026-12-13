@@ -98,10 +98,10 @@ services:
     build: &image
       context: .
       dockerfile: deploy/Dockerfile
-      # control, the folder beside this one, which `pyproject.toml` takes
-      # `tc49` from (`deploy/Dockerfile`).
+      # bus, the folder beside this one, which `pyproject.toml` takes
+      # `rails49-bus` from (`deploy/Dockerfile`).
       additional_contexts:
-        control: ../control
+        bus: ../bus
       args:
         # The commit, to the build and not only to the name: the image carries
         # it as `org.opencontainers.image.revision`, so a `docker inspect` on

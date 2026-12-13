@@ -68,13 +68,15 @@ from tests.system.test_app_boundaries import tc49_imports
 
 
 def test_the_release_rule_imports_only_lib() -> None:
-    """It has no bus: nothing of `tc49.lib.bus`, and no app."""
+    """It has no bus: nothing of `bus.bus`, and no app."""
     source = Path(tc49.scheduler.release.__file__).read_text()
-    names = tc49_imports(ast.parse(source))
+    tree = ast.parse(source)
+    names = tc49_imports(tree)
+    modules = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
 
     assert names
     assert all(name.startswith("tc49.lib.") for name in names)
-    assert "tc49.lib.bus" not in names
+    assert "bus.bus" not in modules
 
 
 def at(time: str) -> int:

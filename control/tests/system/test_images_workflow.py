@@ -80,15 +80,15 @@ def test_every_checkout_is_of_the_commit() -> None:
 
 def test_every_build_reads_the_checkout() -> None:
     """build-push-action's default context is the calling repository. The
-    checkout is the one repository: the context is this folder, and look, the
-    folder beside it, is a second context the UI takes as a `file:`
-    dependency."""
+    checkout is the one repository: the context is this folder, and look and
+    bus, the folders beside it, are the contexts the UI takes as a `file:`
+    dependency and the app as a path source."""
     builds = uses("docker/build-push-action")
     assert builds
     for step in builds:
         assert step["with"]["context"] == "control"
         assert str(step["with"]["file"]).startswith("control/")
-        assert step["with"]["build-contexts"] == "look=look"
+        assert step["with"]["build-contexts"] == "look=look\nbus=bus\n"
 
 
 def mounted() -> set[str]:

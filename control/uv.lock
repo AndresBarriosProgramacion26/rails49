@@ -335,6 +335,26 @@ wheels = [
 ]
 
 [[package]]
+name = "rails49-bus"
+version = "0.1.0"
+source = { editable = "../bus" }
+dependencies = [
+    { name = "paho-mqtt" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "paho-mqtt", specifier = ">=2.1" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black" },
+    { name = "pyright" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "rails49-testing", editable = "../testing" },
+    { name = "ruff" },
+]
+
+[[package]]
 name = "rails49-testing"
 version = "0.1.0"
 source = { editable = "../testing" }
@@ -406,6 +426,7 @@ source = { editable = "." }
 dependencies = [
     { name = "paho-mqtt" },
     { name = "pyyaml" },
+    { name = "rails49-bus" },
     { name = "ruamel-yaml" },
     { name = "websockets" },
 ]
@@ -426,6 +447,7 @@ dev = [
 requires-dist = [
     { name = "paho-mqtt", specifier = ">=2.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "rails49-bus", editable = "../bus" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
     { name = "websockets", specifier = ">=17.0.1" },
 ]

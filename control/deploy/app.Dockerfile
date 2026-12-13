@@ -53,6 +53,12 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
 COPY pyproject.toml uv.lock README.md ./
 
+# bus, the folder beside this one, which `pyproject.toml` takes as `../bus`:
+# a second build context named `bus` (`additional_contexts` in
+# `deploy/compose.yaml`).
+COPY --from=bus pyproject.toml README.md /bus/
+COPY --from=bus src /bus/src
+
 # The dependencies in a layer of their own, ahead of the source. `src/` changes
 # on nearly every deploy and `uv.lock` seldom does, and a single sync would put
 # them in one layer: a source change would then re-resolve and reinstall

@@ -145,6 +145,10 @@ services:
     build: &app
       context: ..
       dockerfile: deploy/app.Dockerfile
+      # bus, the folder beside this one, which `pyproject.toml` takes as a
+      # path source (`deploy/app.Dockerfile`).
+      additional_contexts:
+        bus: ../../bus
       # The commit, to the build as well as to the name, so the image carries
       # it as `org.opencontainers.image.revision` (dccex ADR-0005 d.4). Empty
       # where nobody named one: `dev` belongs in the name only.
