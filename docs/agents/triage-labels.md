@@ -1,6 +1,6 @@
 # Triage labels
 
-The skills speak in terms of five canonical triage roles. Every rails49 repository uses the role's own name as the label string. A repository with rules of its own keeps them in its `CLAUDE.md` or its `docs/agents/`.
+The skills speak in terms of five canonical triage roles. Every folder uses the role's own name as the label string, beside the label that names the folder. A folder with rules of its own keeps them in its `CLAUDE.md` or its `docs/agents/`.
 
 | Label in mattpocock/skills | Label in our trackers | Meaning                                  |
 | -------------------------- | --------------------- | ---------------------------------------- |
