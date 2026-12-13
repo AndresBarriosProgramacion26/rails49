@@ -17,21 +17,20 @@ Usage, from anywhere in the checkout:
     --rerun                               run each folder's gate even if it
                                           passed before on the same files
 
-Which folder takes which is read from allowed-imports.toml. A folder's
-`image_from` selects no gate and is not in its hash: CI's image job covers a
-change there. A folder's gate
-is the `gate:` line of its AGENTS.md, else its `scripts/check.sh`; a folder
-with neither has no gate. A gate runs with bash from its folder, and the
-seconds it took are printed.
+Which folder takes which is read from allowed-imports.toml, whose header
+says what `image_from` selects. A folder's gate is the `gate:` line of its
+AGENTS.md, else its `scripts/check.sh`; a folder with neither has no gate.
+A gate runs with bash from its folder, and the seconds it took are printed.
 
 A folder gate that passes is recorded with a hash of the files it reads: every
-file of the folder and of each folder it takes that git tracks or that is
-untracked and not ignored, the root files that select every folder, r49.toml,
-and the workflows that select the folder. A folder whose hash matches a
-recorded pass prints "passed before, not run" and counts as passed. The record
-is in the git common directory, shared by every worktree, and keeps the last
-few passes of each folder. The hash covers files, not installed packages: after
-changing those, run with --rerun. The root checks run every time.
+file of the folder and of each folder it takes, not of its `image_from`, that
+git tracks or that is untracked and not ignored, the root files that select
+every folder, r49.toml, and the workflows that select the folder. A folder
+whose hash matches a recorded pass prints "passed before, not run" and counts
+as passed. The record is in the git common directory, shared by every
+worktree, and keeps the last few passes of each folder. The hash covers files,
+not installed packages: after changing those, run with --rerun. The root
+checks run every time.
 """
 
 import argparse

@@ -21,12 +21,13 @@ look than look declares fails that install. A Python folder takes a sibling as
 an editable uv path source (`[tool.uv.sources]`).
 
 An image built from a folder gets each sibling it builds from, in the
-folder's `takes` or `image_from`, as a second build context named after the
-sibling: `additional_contexts` in the folder's compose file, `build-contexts`
-in the workflow. The build stage lays the folders out as they are in the
-checkout, each at `/src/<folder>`, so the relative path resolves, and copies
-only what the install reads of the sibling: for look, its `package.json` and
-`dist`.
+folder's `takes` or `image_from`
+([`allowed-imports.toml`](../allowed-imports.toml)), as a second build context
+named after the sibling: `additional_contexts` in the folder's compose file,
+`build-contexts` in the workflow. The build stage lays the folders out as they
+are in the checkout, each at `/src/<folder>`, so the relative path resolves,
+and copies only what the install reads of the sibling: for look, its
+`package.json` and `dist`.
 
 ## r49
 
