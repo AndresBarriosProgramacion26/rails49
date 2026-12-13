@@ -1,8 +1,9 @@
 # The gate on every pull request. `select` runs the root checks and picks the
 # folders to gate with `scripts/gate.py`, as the root gate does. One job per
 # folder with a gate runs that folder's gate after the setup its CI had before
-# the move. The last job, `gate`, always runs, fails if any job before it
-# failed, and is the one required check.
+# the move. `occupancy-service-images` builds occupancy-service's images beside
+# them. The last job, `gate`, always runs, fails if any job before it failed,
+# and is the one required check.
 name: ci
 
 on:
@@ -20,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       folders: ${{ steps.select.outputs.folders }}
+      images: ${{ steps.images.outputs.images }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,6 +35,15 @@ jobs:
           folders=$(git diff --name-only HEAD^ HEAD | uv run scripts/gate.py --select)
           echo "$folders"
           echo "folders=$folders" >> "$GITHUB_OUTPUT"
+      # A file an image is built from, this workflow, or the image tests and
+      # the modules they use.
+      - id: images
+        run: |
+          if git diff --name-only HEAD^ HEAD \
+            | grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|look|occupancy)/|occupancy-service/(deploy/|src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|\.dockerignore$|compose\.yaml$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$))'
+          then
+            echo "images=true" >> "$GITHUB_OUTPUT"
+          fi
 
   classifier:
     needs: select
@@ -252,24 +263,15 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv run scripts/gate.py --folder occupancy
 
-  # The gate, then, on a pull request that changes a file an image is built
-  # from, this workflow, or the image tests and the modules they use, both
-  # images built on amd64 as the `images` workflow builds them, and tested.
-  # It reads GHCR's build cache and writes nothing there.
   occupancy-service:
     needs: select
     if: contains(fromJSON(needs.select.outputs.folders), 'occupancy-service')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
     defaults:
       run:
         working-directory: occupancy-service
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           version: "0.12.6"
@@ -308,28 +310,35 @@ jobs:
       - run: uv run scripts/gate.py --folder occupancy-service
         working-directory: .
 
-      # The checkout is the pull request merged into its base, the first parent.
-      - id: changes
-        working-directory: .
-        run: |
-          if git diff --name-only HEAD^ HEAD \
-            | grep -qE '^(\.github/workflows/ci\.yml$|(classifier|detector|occupancy)/|occupancy-service/(deploy/|src/|pyproject\.toml$|uv\.lock$|\.python-version$|README\.md$|\.dockerignore$|compose\.yaml$|tests/(test_images|fake_l1|mjpeg_server|pins|conftest)\.py$))'
-          then
-            echo "images=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.changes.outputs.images == 'true'
-        uses: docker/setup-buildx-action@v4.4.1
-      - if: steps.changes.outputs.images == 'true'
-        uses: docker/login-action@v4.8.0
+  # On a pull request that changes a file an image is built from, both images
+  # built on amd64 as the `images` workflow builds them, and tested. It runs
+  # whether or not occupancy-service's gate runs. It reads GHCR's build cache
+  # and writes nothing there.
+  occupancy-service-images:
+    needs: select
+    if: needs.select.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    defaults:
+      run:
+        working-directory: occupancy-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.12.6"
+          enable-cache: true
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - id: args
-        if: steps.changes.outputs.images == 'true'
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - if: steps.changes.outputs.images == 'true'
-        uses: docker/build-push-action@v7.4.0
+      - uses: docker/build-push-action@v7.4.0
         with:
           context: occupancy-service
           file: occupancy-service/deploy/service.Dockerfile
@@ -340,8 +349,7 @@ jobs:
           load: true
           tags: occupancy-service:ci
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-service:buildcache-${{ runner.arch }}
-      - if: steps.changes.outputs.images == 'true'
-        uses: docker/build-push-action@v7.4.0
+      - uses: docker/build-push-action@v7.4.0
         with:
           context: occupancy-service
           file: occupancy-service/deploy/page.Dockerfile
@@ -354,7 +362,6 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/rails49/occupancy-page:buildcache-${{ runner.arch }}
       # GitHub's default shell runs with no pipefail; `shell: bash` sets it.
       - shell: bash
-        if: steps.changes.outputs.images == 'true'
         env:
           OCCUPANCY_SERVICE_IMAGE: occupancy-service:ci
           OCCUPANCY_PAGE_IMAGE: occupancy-page:ci
@@ -430,6 +437,7 @@ jobs:
       - look
       - occupancy
       - occupancy-service
+      - occupancy-service-images
       - rails49-org
       - testing
     if: always()

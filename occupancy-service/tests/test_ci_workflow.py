@@ -1,4 +1,4 @@
-"""The root `.github/workflows/ci.yml`, its `occupancy-service` job read rather than run."""
+"""The root `.github/workflows/ci.yml`, its `occupancy-service` jobs read rather than run."""
 
 import re
 from pathlib import Path
@@ -17,8 +17,8 @@ def job(name: str) -> str:
 
 
 def builds_images(paths: list[str]) -> bool:
-    """Whether the `changes` step's pattern matches one of these changed paths."""
-    pattern = re.search(r"grep -qE '([^']+)'", job("occupancy-service"))
+    """Whether `select`'s pattern of image paths matches one of these changed paths."""
+    pattern = re.search(r"grep -qE '([^']+)'", job("select"))
     assert pattern is not None
     return any(re.search(pattern.group(1), path) for path in paths)
 
@@ -38,6 +38,8 @@ def builds_images(paths: list[str]) -> bool:
         "classifier/src/classifier/model.py",
         "detector/lib/detector-py/pyproject.toml",
         "occupancy/ui/src/main.ts",
+        "look/src/chrome.ts",
+        "look/package.json",
         "occupancy-service/tests/test_images.py",
         "occupancy-service/tests/fake_l1.py",
         "occupancy-service/tests/mjpeg_server.py",
@@ -58,6 +60,8 @@ def test_a_change_to_what_an_image_is_built_from_builds_the_images(path: str) ->
         "occupancy-service/compose.https.yaml",
         "occupancy-service/docs/src/x.md",
         "README.md",
+        "control/src/look.py",
+        "testing/README.md",
     ],
 )
 def test_any_other_change_builds_nothing(path: str) -> None:
@@ -65,12 +69,37 @@ def test_any_other_change_builds_nothing(path: str) -> None:
 
 
 def test_the_images_are_built_only_when_a_change_could_change_one() -> None:
-    images = job("occupancy-service").split("- id: changes", 1)[1]
-    assert images.count("if: steps.changes.outputs.images == 'true'") == images.count("\n      - ")
+    assert "images: ${{ steps.images.outputs.images }}" in job("select")
+    assert "    if: needs.select.outputs.images == 'true'\n" in job("occupancy-service-images")
+
+
+def test_the_images_job_runs_whichever_folders_are_gated() -> None:
+    images = job("occupancy-service-images")
+    assert "folders" not in images
+    assert "    needs: select\n" in images
+
+
+def test_the_gate_waits_for_the_images_job() -> None:
+    needs = job("gate").split("    needs:\n", 1)[1].split("\n    if:", 1)[0]
+    assert "      - occupancy-service-images" in needs.splitlines()
+
+
+def test_the_gate_job_of_occupancy_service_builds_no_image() -> None:
+    gate = job("occupancy-service")
+    assert "uv run scripts/gate.py --folder occupancy-service" in gate
+    assert "docker" not in gate
+    assert "test_images" not in gate
+
+
+def test_the_images_job_builds_both_images_and_runs_their_tests() -> None:
+    images = job("occupancy-service-images")
+    assert "file: occupancy-service/deploy/service.Dockerfile" in images
+    assert "file: occupancy-service/deploy/page.Dockerfile" in images
+    assert "tests/test_images.py" in images
 
 
 def test_the_images_job_reads_ghcr_and_writes_nothing_there() -> None:
-    images = job("occupancy-service")
+    images = job("occupancy-service-images")
     assert images.count("cache-from: type=registry,ref=ghcr.io/") == 2
     assert "cache-to" not in images
     assert "push" not in images.replace("docker/build-push-action", "")
@@ -80,6 +109,6 @@ def test_the_images_job_reads_ghcr_and_writes_nothing_there() -> None:
 
 def test_a_failing_image_test_fails_the_job_though_its_output_is_piped() -> None:
     """GitHub's default shell runs with no pipefail; `shell: bash` sets it."""
-    images = job("occupancy-service")
+    images = job("occupancy-service-images")
     assert "| tee pytest.log" in images
     assert re.search(r"- shell: bash\n(.*\n)*?.*\| tee pytest.log", images)
