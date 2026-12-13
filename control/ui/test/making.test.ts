@@ -67,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   unbrokered();
 });
 
@@ -305,7 +306,8 @@ describe("with no railroad loaded", () => {
   it("leaves New train dead, and asks for no name it would drop", async () => {
     const shell = await empty();
     const button = part(shell, "button.new") as HTMLButtonElement;
-    const asked = vi.spyOn(window, "prompt").mockReturnValue("ore");
+    const asked = vi.fn(() => "ore");
+    vi.stubGlobal("prompt", asked);
 
     expect(button.disabled).toBe(true);
 

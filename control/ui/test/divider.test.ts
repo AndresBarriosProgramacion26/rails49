@@ -7,7 +7,7 @@
  * keeps.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { keep, kept, sizeAt } from "../src/model/divider.js";
 
@@ -92,17 +92,22 @@ describe("the size a divider was dragged to", () => {
 /** A browser that refuses the store throws on every read and write of it
  *  (#1414). */
 describe("the size a divider was dragged to, in a browser that refuses the store", () => {
+  // vi.restoreAllMocks leaves a spy on happy-dom's localStorage in place.
+  let refusing: MockInstance[] = [];
+
   beforeEach(() => {
-    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
-      throw new DOMException("refused", "SecurityError");
-    });
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new DOMException("refused", "SecurityError");
-    });
+    refusing = [
+      vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new DOMException("refused", "SecurityError");
+      }),
+      vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+        throw new DOMException("refused", "SecurityError");
+      }),
+    ];
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    for (const spy of refusing) spy.mockRestore();
   });
 
   it("is none, and keeping one does not throw", () => {

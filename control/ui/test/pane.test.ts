@@ -10,7 +10,7 @@
  * the sizes the view hands its stylesheet, `--pane-size` and `--lists-size`.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import "../src/ui/tc-app.js";
 import type { Point } from "../src/model/geometry.js";
@@ -193,18 +193,23 @@ describe("the run view's divider", () => {
 /** A browser that refuses the store throws on every read and write of it
  *  (#1414). */
 describe("the run view's divider in a browser that refuses the store", () => {
+  // vi.restoreAllMocks leaves a spy on happy-dom's localStorage in place.
+  let refusing: MockInstance[] = [];
+
   beforeEach(() => {
     brokering();
-    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
-      throw new DOMException("refused", "SecurityError");
-    });
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new DOMException("refused", "SecurityError");
-    });
+    refusing = [
+      vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new DOMException("refused", "SecurityError");
+      }),
+      vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+        throw new DOMException("refused", "SecurityError");
+      }),
+    ];
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    for (const spy of refusing) spy.mockRestore();
     unbrokered();
   });
 
