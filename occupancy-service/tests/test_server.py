@@ -663,21 +663,27 @@ def test_latest_says_the_detector_failed_with_the_package_not_installed(
 def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
     tmp_path: Path,
 ) -> None:
-    detector = FakeDetector()
+    started_at: list[float] = []
+
+    class Timed(FakeDetector):
+        def detect(self, frame: np.ndarray, dpt: float) -> list[Any]:
+            started_at.append(time.monotonic())
+            return list(super().detect(frame, dpt))
+
+    detector = Timed()
     named = {"Host": "layout.example:8000"}
     with live(folder_archive(tmp_path), None, None, {"detect_every": 60}, detector) as service:
         wait_until_served(service, service.source.show())
         assert detector.started.acquire(timeout=5)
         before = read_latest(service).fields
+        service.source.show()  # The next run takes it when the wait ends.
         answer = service.put(
             "/live/detect-every", {"seconds": 0.1}, **named, Origin="http://layout.example:8000"
         )
         after = read_latest(service).fields
-        end = time.monotonic() + 1.0
-        while time.monotonic() < end:
-            service.source.show()
-            time.sleep(0.01)
-        runs = detector.runs
+        assert detector.started.acquire(timeout=5)  # The wait in progress is now 0.1 s.
+        service.source.show()
+        assert detector.started.acquire(timeout=5)
         assert check(service.base) == []
 
     assert before["detector"]["every_s"] == 60
@@ -685,7 +691,7 @@ def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
     assert answer == (204, None)
     assert after["detector"]["every_s"] == 0.1
     assert "delays" not in after
-    assert 6 <= runs <= 12
+    assert started_at[2] - started_at[1] >= 0.1
 
 
 def sent_unsized(service: Live, path: str, **headers: str) -> bytes:
