@@ -76,7 +76,7 @@ jobs:
         working-directory: control
       - uses: pnpm/action-setup@v6
         with:
-          version: 11
+          package_json_file: control/ui/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 24

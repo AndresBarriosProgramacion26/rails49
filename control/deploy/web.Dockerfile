@@ -9,8 +9,8 @@
 
 FROM node:24-alpine AS build
 
-# The pnpm major the workflow installs with (the root `.github/workflows/ci.yml`).
-RUN npm install -g pnpm@11
+# The pnpm that `ui/package.json` names.
+RUN corepack enable
 
 WORKDIR /src/control/ui
 
