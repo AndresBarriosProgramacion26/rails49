@@ -25,7 +25,7 @@ noted.
 | :--- | :--- |
 | Install dependencies | `pnpm install` |
 | Full check (stale-config check, typecheck, TS tests, Python lint and tests) | `bin/test.sh` |
-| Install the hooks: pre-commit refuses commits on `main`, pre-push runs `bin/test.sh` | `bin/install-hooks.sh` |
+| Install the hooks: pre-commit refuses commits on `main`, pre-push runs the root gate | `../scripts/install-hooks.sh` |
 | Typecheck all packages | `pnpm typecheck` |
 | All TS tests | `pnpm test` |
 | Tests for one package | `pnpm --filter @rails49/detector test` |

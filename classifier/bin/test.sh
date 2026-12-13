@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks and tests a change must pass. The pre-push hook runs this.
+# The checks and tests a change must pass. The root gate runs this.
 set -e
 
 cd "$(dirname "$0")/.."
