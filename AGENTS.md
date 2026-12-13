@@ -28,6 +28,9 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
 - The root gate is `uv run scripts/gate.py`. It runs the root tests, then the
   gate of each folder the branch changed and of each folder that takes it
   ([`allowed-imports.toml`](allowed-imports.toml) lists who takes whom).
+  A folder an image is built from without being imported is in the image
+  folder's `image_from`; a change in it selects no gate there, and CI's image
+  job builds the image.
   `uv run scripts/gate.py --folder <folder>` runs one folder's.
 - A folder gate that passed is not run again on the same files: the root gate
   and `--folder` print "passed before, not run". The record of passes is in

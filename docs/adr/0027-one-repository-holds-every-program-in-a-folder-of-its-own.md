@@ -99,6 +99,10 @@ What ran:
    folder that takes it.** One required check, `gate`, always reports, and
    fails if a folder's gate failed. The root gate command picks folders the
    same way.
+   *Superseded by [#1785](https://github.com/rails49/rails49/issues/1785): the
+   allowed list names in `image_from` the folders an image is built from that
+   its folder does not import. A change in one runs no gate of the image's
+   folder; CI's image job builds the image.*
 7. **dccex is the command station's project:** its UI and the two processes
    that talk to the station, in one folder, MIT. **The installation is what a
    box installs before any railroad:** the door, the page, the box's
