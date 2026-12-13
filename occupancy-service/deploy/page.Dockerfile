@@ -1,11 +1,13 @@
 # The occupancy page: node builds the occupancy folder, and nginx serves what
-# came out. The build context is the occupancy-service folder, and a build
-# context named `occupancy` is the occupancy folder beside it.
+# came out. The build context is the occupancy-service folder. The build
+# contexts named `occupancy` and `look` are the folders beside it.
 
 FROM node:24-slim AS build
 
-# The folder lies as in the checkout, at /src/occupancy.
+# The folders lie as in the checkout, so ui/'s file:../../look resolves.
 WORKDIR /src/occupancy
+COPY --from=look package.json /src/look/
+COPY --from=look dist /src/look/dist
 COPY --from=occupancy package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --from=occupancy ui/package.json ui/
 

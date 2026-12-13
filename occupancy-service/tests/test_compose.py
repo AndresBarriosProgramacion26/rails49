@@ -205,7 +205,7 @@ def test_the_detector_gets_only_its_threads_and_interval_and_its_model_is_the_im
 
 @pytest.mark.parametrize(
     ("role", "folders"),
-    [("service", ["classifier", "detector"]), ("page", ["occupancy"])],
+    [("service", ["classifier", "detector"]), ("page", ["look", "occupancy"])],
 )
 def test_each_image_takes_its_sibling_folders_from_the_same_checkout(
     project: dict[str, Any], role: str, folders: list[str]

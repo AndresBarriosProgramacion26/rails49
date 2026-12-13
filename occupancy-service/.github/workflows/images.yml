@@ -116,6 +116,7 @@ jobs:
           {
             echo "contexts<<EOF"
             if [ "$ROLE" = page ]; then
+              echo look=look
               echo occupancy=occupancy
             else
               echo classifier=classifier

@@ -446,7 +446,7 @@ The service runs the `occupancy` and `control` profiles, pauses while control's 
 
 An archive is a folder named `*.r49`, of r49's format version 5.
 
-Each image is built from one checkout. The page is built from the occupancy folder beside this one, which `compose.yaml` gives the page's build as the build context `occupancy`. The service's build gets the classifier and detector folders as the build contexts `classifier` and `detector`.
+Each image is built from one checkout. The page is built from the occupancy folder beside this one, which `compose.yaml` gives the page's build as the build context `occupancy`, with the look folder as `look`. The service's build gets the classifier and detector folders as the build contexts `classifier` and `detector`.
 
 The service image holds `rails49-detector` (AGPL) from the detector folder at the same commit. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and in `SOURCE` beside it the URL of the detector folder in rails49/rails49 at the commit in `OCCUPANCY_SERVICE_COMMIT`, or at `main` for a build that names none. The detector runs when the image holds a [detector model](#models). To change its interval or thread count, edit `occupancy.env` and run `docker compose ... up -d` again.
 

@@ -125,7 +125,9 @@ jobs:
         with:
           context: occupancy-service
           file: occupancy-service/deploy/page.Dockerfile
-          build-contexts: occupancy=occupancy
+          build-contexts: |
+            look=look
+            occupancy=occupancy
           build-args: OCCUPANCY_SERVICE_COMMIT=${{ steps.args.outputs.commit }}
           load: true
           tags: occupancy-page:ci

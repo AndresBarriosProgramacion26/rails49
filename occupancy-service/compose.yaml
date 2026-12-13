@@ -72,8 +72,10 @@ services:
     build:
       context: .
       dockerfile: deploy/page.Dockerfile
-      # The page is built from the occupancy folder beside this one, at the same commit.
+      # The page is built from the occupancy folder beside this one, at the same commit,
+      # with look, which occupancy's UI takes.
       additional_contexts:
+        look: ../look
         occupancy: ../occupancy
       args:
         OCCUPANCY_SERVICE_COMMIT: ${OCCUPANCY_SERVICE_COMMIT:-}
