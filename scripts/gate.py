@@ -7,13 +7,13 @@ then the gate of each folder a change touches and of each folder that takes
 one of those.
 
 Usage, from anywhere in the checkout:
-    python3 scripts/gate.py [--base REF]   the root gate, for the difference
-                                           against the merge base of REF
-                                           (default main) and the work tree
-    python3 scripts/gate.py --root         run the root checks only
-    python3 scripts/gate.py --select       read changed paths on stdin, print
-                                           the folders to gate as JSON
-    python3 scripts/gate.py --folder F     run folder F's gate
+    uv run scripts/gate.py [--base REF]   the root gate, for the difference
+                                          against the merge base of REF
+                                          (default main) and the work tree
+    uv run scripts/gate.py --root         run the root checks only
+    uv run scripts/gate.py --select       read changed paths on stdin, print
+                                          the folders to gate as JSON
+    uv run scripts/gate.py --folder F     run folder F's gate
 
 Which folder takes which is read from allowed-imports.toml. A folder's gate
 is the `gate:` line of its CLAUDE.md, else its `scripts/check.sh`; a folder
@@ -48,7 +48,7 @@ ROOT_TESTS = (
     " --config 'src = [\"scripts\"]' scripts"
     " && uv run --no-project --with black black --check -q --line-length 100 scripts"
     " && uv run --no-project --with pytest --with pyright pyright scripts"
-    " && python3 scripts/imports.py"
+    " && uv run scripts/imports.py"
 )
 
 

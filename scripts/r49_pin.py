@@ -5,12 +5,12 @@
 r49.toml names: `@rails49/r49` from npm and `rails49-r49` from PyPI.
 
 Usage, from anywhere in the checkout:
-    python3 scripts/r49_pin.py check            fail where a file names
-                                                another version
-    python3 scripts/r49_pin.py move <version>   set both packages to
-                                                <version> in r49.toml and in
-                                                every file that names one,
-                                                then lock each lockfile again
+    uv run scripts/r49_pin.py check            fail where a file names
+                                               another version
+    uv run scripts/r49_pin.py move <version>   set both packages to
+                                               <version> in r49.toml and in
+                                               every file that names one,
+                                               then lock each lockfile again
 
 The files are found, not listed: every tracked or untracked, not ignored,
 file except Markdown and this tool's tests is read. A pnpm-workspace.yaml

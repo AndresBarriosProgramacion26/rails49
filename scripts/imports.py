@@ -6,7 +6,7 @@
 allowed-imports.toml does not allow.
 
 Usage, from anywhere in the checkout:
-    python3 scripts/imports.py
+    uv run scripts/imports.py
 
 It reads every Python, TypeScript and JavaScript file git lists (tracked, or
 untracked and not ignored), test files included. An import between folders

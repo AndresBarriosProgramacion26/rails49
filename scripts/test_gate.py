@@ -98,15 +98,15 @@ def test_the_gates_run_from_their_folders_and_a_failure_is_reported(tmp_path: Pa
 
 def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "python3 scripts/gate.py --select" in workflow
+    assert "uv run scripts/gate.py --select" in workflow
     for folder in folders(ROOT):
         if gate_command(ROOT / folder) is None:
             continue
         assert f"contains(fromJSON(needs.select.outputs.folders), '{folder}')" in workflow
-        assert f"python3 scripts/gate.py --folder {folder}" in workflow
+        assert f"uv run scripts/gate.py --folder {folder}" in workflow
 
 
 def test_ci_runs_the_root_checks_through_the_gate() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "python3 scripts/gate.py --root" in workflow
+    assert "uv run scripts/gate.py --root" in workflow
     assert "pytest" not in workflow.split("\n  classifier:")[0]

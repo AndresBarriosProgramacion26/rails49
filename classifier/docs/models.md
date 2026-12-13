@@ -34,7 +34,7 @@ From the root of a clean checkout, with the run's main model and its JSON file
 renamed `classifier.onnx` and `classifier.json`:
 
 ```bash
-python3 scripts/model.py publish classifier --notes-file notes.md \
+uv run scripts/model.py publish classifier --notes-file notes.md \
   <dir>/classifier.onnx <dir>/classifier.json classifier/runs/baseline/scored-positions.json
 ```
 

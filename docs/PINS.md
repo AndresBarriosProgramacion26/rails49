@@ -16,9 +16,9 @@ reaches its dependents in the same pull request, and the gate of each runs
 `r49.toml` names one version of `@rails49/r49` and one of `rails49-r49`. Every
 folder takes that version.
 
-- `python3 scripts/r49_pin.py check` fails where a file names another version.
+- `uv run scripts/r49_pin.py check` fails where a file names another version.
   The root tests run it.
-- `python3 scripts/r49_pin.py move <version>` sets both packages in
+- `uv run scripts/r49_pin.py move <version>` sets both packages in
   `r49.toml` and in every file that names one, locks each lockfile again, and
   runs the check. It commits nothing.
 - r49 publishes both packages at one version. The last step of its release

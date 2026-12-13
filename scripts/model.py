@@ -4,7 +4,7 @@
 """Publish a detector or classifier model as a release of the one repository.
 
 Usage, from anywhere in a clean checkout whose `origin` is the one repository:
-    python3 scripts/model.py publish <detector|classifier> --notes-file notes.md <file>...
+    uv run scripts/model.py publish <detector|classifier> --notes-file notes.md <file>...
 
 The files are the model's, under their model tag names (MODEL_FILES). The tag
 is `<model>-model-YYYY-MM-DD`, dated today (UTC), with `b`, `c`... when that

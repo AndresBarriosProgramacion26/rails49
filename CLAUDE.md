@@ -10,10 +10,10 @@ rules every folder shares. Read the folder's before working in it.
 
 - Each folder's gate is the `gate:` line of its `CLAUDE.md`, or
   `scripts/check.sh` where there is none.
-- The root gate is `python3 scripts/gate.py`. It runs the root tests, then the
+- The root gate is `uv run scripts/gate.py`. It runs the root tests, then the
   gate of each folder the branch changed and of each folder that takes it
   ([`allowed-imports.toml`](allowed-imports.toml) lists who takes whom).
-  `python3 scripts/gate.py --folder <folder>` runs one folder's.
+  `uv run scripts/gate.py --folder <folder>` runs one folder's.
 - CI runs the same command. Its one required check is `gate`.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.

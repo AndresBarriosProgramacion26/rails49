@@ -91,7 +91,7 @@ it to merge when the `gate` check is green. The release is never marked as
 GitHub's latest.
 
 ```bash
-python3 scripts/model.py publish detector --notes-file notes.md \
+uv run scripts/model.py publish detector --notes-file notes.md \
   detector/detector/models/detector.onnx detector/detector/models/detector.json \
   detector/detector/runs/<name>/predictions.json
 ```

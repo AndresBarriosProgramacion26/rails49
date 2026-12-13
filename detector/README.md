@@ -50,7 +50,7 @@ good enough (ADR 0007).
 From the root of a clean checkout, with the files under those names:
 
 ```bash
-python3 scripts/model.py publish detector --notes-file notes.md \
+uv run scripts/model.py publish detector --notes-file notes.md \
   detector/detector/models/detector.onnx detector/detector/models/detector.json \
   detector/detector/runs/<name>/predictions.json
 ```

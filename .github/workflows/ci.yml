@@ -26,11 +26,11 @@ jobs:
           fetch-depth: 2
       - uses: astral-sh/setup-uv@v10.4.2
       - name: the root checks
-        run: python3 scripts/gate.py --root
+        run: uv run scripts/gate.py --root
       # The checkout is the pull request merged into its base, the first parent.
       - id: select
         run: |
-          folders=$(git diff --name-only HEAD^ HEAD | python3 scripts/gate.py --select)
+          folders=$(git diff --name-only HEAD^ HEAD | uv run scripts/gate.py --select)
           echo "$folders"
           echo "folders=$folders" >> "$GITHUB_OUTPUT"
 
@@ -44,7 +44,7 @@ jobs:
         with:
           version: "0.12.6"
           enable-cache: true
-      - run: python3 scripts/gate.py --folder classifier
+      - run: uv run scripts/gate.py --folder classifier
 
   control:
     needs: select
@@ -99,7 +99,7 @@ jobs:
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
-      - run: python3 scripts/gate.py --folder control
+      - run: uv run scripts/gate.py --folder control
 
   # The gate, then the checks dccex's gate does not collect: those that need
   # a Docker daemon (#54, #56), a node (#101, #126) and a broker (#180). `CI`
@@ -150,7 +150,7 @@ jobs:
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
-      - run: python3 scripts/gate.py --folder dccex
+      - run: uv run scripts/gate.py --folder dccex
         working-directory: .
       - name: the image, built and served
         if: ${{ !cancelled() }}
@@ -192,7 +192,7 @@ jobs:
       - uses: astral-sh/setup-uv@v9.0.0
         with:
           enable-cache: true
-      - run: python3 scripts/gate.py --folder detector
+      - run: uv run scripts/gate.py --folder detector
 
   installation:
     needs: select
@@ -202,6 +202,7 @@ jobs:
       CI: "true"
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: installation/package.json
@@ -210,7 +211,7 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
         working-directory: installation
-      - run: python3 scripts/gate.py --folder installation
+      - run: uv run scripts/gate.py --folder installation
 
   look:
     needs: select
@@ -218,6 +219,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: look/package.json
@@ -230,7 +232,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install-deps chromium
-      - run: python3 scripts/gate.py --folder look
+      - run: uv run scripts/gate.py --folder look
 
   occupancy:
     needs: select
@@ -248,7 +250,7 @@ jobs:
           cache-dependency-path: occupancy/pnpm-lock.yaml
       # For the `bin/*.py` checks. The tool versions are pinned in `bin/test.sh`.
       - uses: astral-sh/setup-uv@v7
-      - run: python3 scripts/gate.py --folder occupancy
+      - run: uv run scripts/gate.py --folder occupancy
 
   # The gate, then, on a pull request that changes a file an image is built
   # from, this workflow, or the image tests and the modules they use, both
@@ -303,7 +305,7 @@ jobs:
         with:
           path: ~/apt-debs/*.deb
           key: ${{ steps.image.outputs.key }}
-      - run: python3 scripts/gate.py --folder occupancy-service
+      - run: uv run scripts/gate.py --folder occupancy-service
         working-directory: .
 
       # The checkout is the pull request merged into its base, the first parent.
@@ -367,13 +369,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: pnpm/action-setup@v6
         with:
           version: 10
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: python3 scripts/gate.py --folder rails49.org
+      - run: uv run scripts/gate.py --folder rails49.org
 
   testing:
     needs: select
@@ -414,7 +417,7 @@ jobs:
         with:
           path: ~/mosquitto-debs/*.deb
           key: ${{ steps.image.outputs.key }}
-      - run: python3 scripts/gate.py --folder testing
+      - run: uv run scripts/gate.py --folder testing
 
   gate:
     needs:

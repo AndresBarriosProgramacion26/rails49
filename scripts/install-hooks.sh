@@ -18,7 +18,7 @@ cat > "$hooks/pre-push" << 'EOF'
 #!/bin/bash
 set -e
 echo "Running the root gate (scripts/gate.py) before the push."
-python3 "$(git rev-parse --show-toplevel)/scripts/gate.py"
+uv run "$(git rev-parse --show-toplevel)/scripts/gate.py"
 EOF
 
 chmod +x "$hooks/pre-commit" "$hooks/pre-push"
