@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 PAGES = sorted(
-    [ROOT / name for name in ("README.md", "CLAUDE.md", "GLOSSARY.md")]
+    [ROOT / name for name in ("README.md", "AGENTS.md", "GLOSSARY.md")]
     + list((ROOT / "docs").rglob("*.md"))
 )
 

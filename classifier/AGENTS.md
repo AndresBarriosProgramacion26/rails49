@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 The classifier side of [occupancy](../occupancy/):
 patch export, training, the `rails49-classifier` Python package, and the

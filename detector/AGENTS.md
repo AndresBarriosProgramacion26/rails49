@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 The detector side of [occupancy](../occupancy/):
 training-data export, YOLO training, and the detector's runtime in Python for
@@ -17,7 +17,7 @@ before the split from occupancy: `docs/agents/issue-tracker.md`.
 - Commands: `README.md`.
 - How the stages fit together, configuration, models: `docs/SYSTEM.md`.
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`. Requirements: `SPEC.md`.
-- Before touching `lib/`, read `lib/CLAUDE.md`.
+- Before touching `lib/`, read `lib/AGENTS.md`.
 - Cases both packages read: `conformance/`.
 - The UI, L1, drift and the deploy are in
   [occupancy](../occupancy/).

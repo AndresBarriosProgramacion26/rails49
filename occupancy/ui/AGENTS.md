@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-Guidance for Claude Code (claude.ai/code) when working in `ui/`.
+Guidance for agents working in `ui/`.
 
 A static webapp: [Lit](https://lit.dev/) elements, [Shoelace](https://shoelace.style/) components,
 Vite, TypeScript. It runs only as an occupancy service's page: it edits the `.r49` archive of the

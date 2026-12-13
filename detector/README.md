@@ -63,7 +63,7 @@ green.
 
 See [SPEC.md](SPEC.md) for what the detector must do, and
 [docs/SYSTEM.md](docs/SYSTEM.md) for how the stages fit together.
-[lib/CLAUDE.md](lib/CLAUDE.md) holds the interface rules the TypeScript
+[lib/AGENTS.md](lib/AGENTS.md) holds the interface rules the TypeScript
 packages follow.
 
 Pull requests are welcome. By contributing you agree that your contributions

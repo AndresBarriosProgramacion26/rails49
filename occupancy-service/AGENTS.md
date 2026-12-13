@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 A process that takes one archive and one camera, and publishes each sensor's occupancy. The plan is rails49/.github#60.
 

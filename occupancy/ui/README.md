@@ -12,7 +12,7 @@ no occupancy service and offers nothing else.
 * **`../SPEC.md`** — what the system is *for*, and the requirements it is working toward. Covers the
   whole project, not just this package. Much of it is not built yet; treat it as the target, not a
   description.
-* **`CLAUDE.md`** — conventions, coding standards and testing rules.
+* **`AGENTS.md`** — conventions, coding standards and testing rules.
 * **[`../docs/UI.md`](../docs/UI.md)** — how the modules work, and the invariants an edit can break.
 * **This file** — the component reference: what exists today, and each component's interface.
 

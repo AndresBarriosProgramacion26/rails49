@@ -67,7 +67,7 @@ def detector_config() -> dict:
     """The `detector` section of config.yaml.
 
     Read from the authored YAML rather than from `lib/config`: Python does not
-    consume the generated TypeScript binding, by the rule in `lib/CLAUDE.md`.
+    consume the generated TypeScript binding, by the rule in `lib/AGENTS.md`.
     """
     return yaml.safe_load((REPO / "config.yaml").read_text())["detector"]
 

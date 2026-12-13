@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Camera-based track occupancy detection for model railroads, with an
 oriented-box object detector. The UI runs only as an occupancy service's page.
@@ -15,7 +15,7 @@ What occupancy adds to the domain docs: `docs/agents/domain.md`.
 - Commands: `README.md`.
 - How the stages fit together, models, the page: `docs/SYSTEM.md`.
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`. Requirements: `SPEC.md`.
-- Before touching `ui/`, read `ui/CLAUDE.md`.
+- Before touching `ui/`, read `ui/AGENTS.md`.
 
 ## Traps
 

@@ -1,4 +1,4 @@
-// Local rules for ui/CLAUDE.md § Coding standards.
+// Local rules for ui/AGENTS.md § Coding standards.
 
 const TAG = /^rr-[a-z0-9]+(-[a-z0-9]+)*$/;
 const HOLE = '\0';

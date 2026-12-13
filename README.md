@@ -29,6 +29,11 @@ AGPL-3.0-only.
 
 ## Working here
 
-[`CLAUDE.md`](CLAUDE.md) holds the rules every folder shares, including the
+[`AGENTS.md`](AGENTS.md) holds the rules every folder shares, including the
 gate. The shared words are in [`GLOSSARY.md`](GLOSSARY.md), the decisions in
 [`docs/adr/`](docs/adr).
+
+Claude Code skips `AGENTS.md` when a `CLAUDE.md` exists in the working
+directory or a folder above it. If you have one there, set Project
+instructions to `claude-md-and-agents-md` in `/config`. Only user settings can
+hold that option; project settings cannot.

@@ -2,7 +2,7 @@
 
 How `ui/` works today: the invariants behind each module, and why they hold. Component
 contracts (properties, events, hierarchy) are in [`ui/README.md`](../ui/README.md); the
-conventions are in [`ui/CLAUDE.md`](../ui/CLAUDE.md). Paths are relative to `ui/`.
+conventions are in [`ui/AGENTS.md`](../ui/AGENTS.md). Paths are relative to `ui/`.
 
 ## What the editor builds
 

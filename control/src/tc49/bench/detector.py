@@ -34,7 +34,7 @@ runs on, reads the railroad's layout off the store's HTTP face to know which
 block ends there are, and publishes what a person types — the same reports on
 the same topic, reaching `layout` over the broker like the camera will. It stays
 in `bench` because what it stands in for is hardware: a camera on a box of
-its own is what replaces it, and an app is not (CLAUDE.md, *Apps*).
+its own is what replaces it, and an app is not (AGENTS.md, *Apps*).
 
 Where a camera would exit on nothing but a signal, this ends when its input
 does: the whole of its work is that input, so a person pressing Ctrl-D and a

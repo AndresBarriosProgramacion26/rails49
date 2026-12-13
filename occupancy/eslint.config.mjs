@@ -1,4 +1,4 @@
-// The mechanical half of ui/CLAUDE.md § Coding standards.
+// The mechanical half of ui/AGENTS.md § Coding standards.
 import tseslint from 'typescript-eslint';
 import ui from './eslint/ui-rules.mjs';
 

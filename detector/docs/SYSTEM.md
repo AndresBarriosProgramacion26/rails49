@@ -76,7 +76,7 @@ base of `HEAD` and `origin/main`, so a reorder or a removal fails the gate
 built to `dist/`; the other TypeScript packages under `lib/` are consumed as
 source. `lib/detector-py` is the Python package `rails49-detector`, with its own
 `uv` environment. None is published.
-`lib/CLAUDE.md` holds their interface rules. The `.r49` format package,
+`lib/AGENTS.md` holds their interface rules. The `.r49` format package,
 `@rails49/r49`, comes from npm at the version `pnpm-workspace.yaml` pins
 (org [ADR-0022](../../docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
 
