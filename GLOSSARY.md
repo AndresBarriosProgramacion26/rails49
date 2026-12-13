@@ -64,9 +64,9 @@ The pull request that moves the r49 pin to a new r49 release
 ([docs/PINS.md](docs/PINS.md#r49)).
 
 **Model**:
-A trained network: its files and the JSON file beside them, published under a
-model tag in the repository that trains it
-([docs/MODELS.md](docs/MODELS.md)).
+A trained network: its files and the JSON file beside them, published as a
+release of this repository under a `detector-model-…` or `classifier-model-…`
+tag ([docs/MODELS.md](docs/MODELS.md)).
 _Avoid_: weights, checkpoint
 
 **Model tag**:
