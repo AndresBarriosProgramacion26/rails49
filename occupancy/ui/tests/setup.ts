@@ -25,27 +25,30 @@ if (hasDom && typeof Element.prototype.animate === 'undefined') {
 
 // Mock ResizeObserver
 if (typeof global.ResizeObserver === 'undefined') {
-  global.ResizeObserver = vi.fn().mockImplementation(() => ({
-    observe: vi.fn(),
-    unobserve: vi.fn(),
-    disconnect: vi.fn(),
-  }));
+  global.ResizeObserver = vi.fn().mockImplementation(function () {
+    return {
+      observe: vi.fn(),
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  });
 }
 
 // Mock IntersectionObserver
 if (typeof global.IntersectionObserver === 'undefined') {
-  global.IntersectionObserver = vi.fn().mockImplementation(() => ({
-    observe: vi.fn(),
-    unobserve: vi.fn(),
-    disconnect: vi.fn(),
-  }));
+  global.IntersectionObserver = vi.fn().mockImplementation(function () {
+    return {
+      observe: vi.fn(),
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  });
 }
 
-// Mock URL.createObjectURL and revokeObjectURL
-if (typeof global.URL.createObjectURL === 'undefined') {
+// Mock URL.createObjectURL and revokeObjectURL. Vitest's own createObjectURL
+// cannot read a jsdom Blob.
+if (hasDom) {
   global.URL.createObjectURL = vi.fn();
-}
-if (typeof global.URL.revokeObjectURL === 'undefined') {
   global.URL.revokeObjectURL = vi.fn();
 }
 
