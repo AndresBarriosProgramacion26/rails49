@@ -1,5 +1,7 @@
 # A box runs an installation release of published images
 
+*Superseded by [ADR-0027](0027-one-repository-holds-every-program-in-a-folder-of-its-own.md) (#1697): a release is one commit of rails49/rails49, and every stack's images are built from it.*
+
 Resolves [#71](https://github.com/rails49/.github/issues/71). Supersedes
 [rails49/control ADR-0067](https://github.com/rails49/control/blob/main/docs/adr/0067-the-image-names-the-store-uid-at-build.md).
 

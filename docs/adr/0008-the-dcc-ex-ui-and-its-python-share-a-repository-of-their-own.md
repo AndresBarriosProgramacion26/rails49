@@ -1,5 +1,7 @@
 # The dcc-ex UI and its Python share a repository of their own
 
+*Superseded by [ADR-0027](0027-one-repository-holds-every-program-in-a-folder-of-its-own.md) (#1697): dccex is a folder of rails49/rails49, not a repository of its own.*
+
 Resolves [Which repository holds the dcc-ex UI, and what builds
 it](https://github.com/rails49/.github/issues/10) on the [UI
 map](https://github.com/rails49/.github/issues/1).
