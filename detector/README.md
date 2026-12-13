@@ -40,11 +40,24 @@ noted.
 
 ## Models
 
-A model is published as a model tag, with `detector.onnx`, `detector.json` and
-the run's `predictions.json`, as
+A model is published as a model tag, a release of the one repository named
+`detector-model-YYYY-MM-DD` (`b`, `c`… for a second one that day), with
+`detector.onnx`, `detector.json` and the run's `predictions.json`, as
 [`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
 describes. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).
+
+From the root of a clean checkout, with the files under those names:
+
+```bash
+python3 scripts/model.py publish detector --notes-file notes.md \
+  detector/detector/models/detector.onnx detector/detector/models/detector.json \
+  detector/detector/runs/<name>/predictions.json
+```
+
+It creates the release (never GitHub's latest), opens the pull request that
+moves every detector pin to the new tag, and sets it to merge when the gate is
+green.
 
 ## Contributing
 

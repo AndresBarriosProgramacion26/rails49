@@ -5,8 +5,8 @@ phantoms at `detector.confidence_threshold`, and Ultralytics' mAP50, per
 archive and in total. The figures go to `figures.json` in the run directory,
 in the shape `README.md` § The figures gives.
 
-The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release of
-rails49/detector. Its `detector.onnx`, FP32, and `detector.json` are
+The newest model tag is the latest `detector-model-YYYY-MM-DD[b-z]` release
+of rails49/rails49. Its `detector.onnx`, FP32, and `detector.json` are
 downloaded into `<run>/<tag>/`, and the model is scored on the CPU when the
 canvas and DPT its `detector.json` states are the run's. The new model is
 `weights/best.pt`.
@@ -43,10 +43,10 @@ from evaluate import (
 HERE = Path(__file__).parent
 REPO = HERE.parent
 
-REPOSITORY = "rails49/detector"
+REPOSITORY = "rails49/rails49"
 RELEASES = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"
 DOWNLOAD = f"https://github.com/{REPOSITORY}/releases/download/{{tag}}/{{name}}"
-MODEL_TAG = re.compile(r"model-\d{4}-\d{2}-\d{2}[b-z]?")
+MODEL_TAG = re.compile(r"detector-model-\d{4}-\d{2}-\d{2}[b-z]?")
 
 
 def figures(
@@ -101,14 +101,14 @@ def model_tag_figures(
     try:
         tag = newest_model_tag(tags())
         if tag is None:
-            return {"tag": None, "reason": f"{REPOSITORY} has no model tag"}
+            return {"tag": None, "reason": f"{REPOSITORY} has no detector model tag"}
         return {"tag": tag, **score(tag)}
     except OSError as error:
         return {"tag": tag, "reason": f"could not score the newest model tag: {error}"}
 
 
 def release_tags() -> list[str]:
-    """The tags of rails49/detector's releases."""
+    """The tags of rails49/rails49's releases."""
     with urllib.request.urlopen(RELEASES, timeout=30) as response:
         return [release["tag_name"] for release in json.load(response)]
 

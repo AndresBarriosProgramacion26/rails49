@@ -53,16 +53,23 @@ def test_figures_per_archive_and_in_total_at_the_threshold():
     }
 
 
-def test_newest_model_tag_is_the_latest_date_and_letter_among_model_tags():
-    tags = ["v0.0.3", "model-2026-12-08", "model-2026-12-09", "model-2026-12-08b"]
-    assert newest_model_tag(tags) == "model-2026-12-09"
-    assert newest_model_tag(["model-2026-12-09b", "model-2026-12-09"]) == (
-        "model-2026-12-09b"
-    )
+def test_newest_model_tag_is_the_latest_date_and_letter_among_detector_model_tags():
+    tags = [
+        "2026.12.3",
+        "detector-model-2026-12-08",
+        "detector-model-2026-12-09",
+        "detector-model-2026-12-08b",
+        "classifier-model-2026-12-10",
+    ]
+    assert newest_model_tag(tags) == "detector-model-2026-12-09"
+    assert newest_model_tag(
+        ["detector-model-2026-12-09b", "detector-model-2026-12-09"]
+    ) == ("detector-model-2026-12-09b")
 
 
-def test_newest_model_tag_of_releases_with_no_model_tag_is_none():
-    assert newest_model_tag(["v0.0.1", "v0.0.2"]) is None
+def test_newest_model_tag_of_releases_with_no_detector_model_tag_is_none():
+    tags = ["2026.12.1", "classifier-model-2026-12-10", "model-2026-12-09"]
+    assert newest_model_tag(tags) is None
 
 
 SCORES = {"archives": {}, "total": {"images": 0}}
@@ -75,15 +82,22 @@ def test_model_tag_figures_score_the_newest_model_tag():
         scored.append(tag)
         return SCORES
 
-    tags = lambda: ["v0.0.3", "model-2026-12-09", "model-2026-12-08"]
-    assert model_tag_figures(tags, score) == {"tag": "model-2026-12-09", **SCORES}
-    assert scored == ["model-2026-12-09"]
+    tags = lambda: [
+        "2026.12.3",
+        "detector-model-2026-12-09",
+        "detector-model-2026-12-08",
+    ]
+    assert model_tag_figures(tags, score) == {
+        "tag": "detector-model-2026-12-09",
+        **SCORES,
+    }
+    assert scored == ["detector-model-2026-12-09"]
 
 
 def test_model_tag_figures_with_no_model_tag_say_so():
-    assert model_tag_figures(lambda: ["v0.0.3"], lambda tag: SCORES) == {
+    assert model_tag_figures(lambda: ["2026.12.3"], lambda tag: SCORES) == {
         "tag": None,
-        "reason": "rails49/detector has no model tag",
+        "reason": "rails49/rails49 has no detector model tag",
     }
 
 
@@ -97,7 +111,7 @@ def test_model_tag_figures_offline_give_the_reason():
     }
 
 
-TAG = "model-2026-12-09"
+TAG = "detector-model-2026-12-09"
 
 
 def scored_run(

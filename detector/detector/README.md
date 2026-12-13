@@ -79,17 +79,17 @@ boxes are made.
 ## The figures
 
 After training, `figures.py` scores the new model, `weights/best.pt`, and
-the newest model tag of rails49/detector on the held-out images, with the
+the newest detector model tag of rails49/rails49 on the held-out images, with the
 same code: misses and phantoms at `detector.confidence_threshold`, as
 `evaluate.py` counts them, and Ultralytics' mAP50, per archive and in total.
-The newest model tag is the latest `model-YYYY-MM-DD[b-z]` release; its
+The newest model tag is the latest `detector-model-YYYY-MM-DD[b-z]` release; its
 `detector.onnx`, FP32, and its `detector.json` are downloaded into the run
 directory, and the model is run on the CPU. `figures.json` holds:
 
 ```
 {"confidence_threshold": 0.25,
  "new":       {"weights": "weights/best.pt", "archives": {<archive id>: F}, "total": F},
- "model_tag": {"tag": "model-2026-12-09", "archives": {<archive id>: F}, "total": F}}
+ "model_tag": {"tag": "detector-model-2026-12-09", "archives": {<archive id>: F}, "total": F}}
 
 F = {"images", "cars", "misses", "phantoms", "map50"}
 ```
