@@ -36,11 +36,12 @@ DHT, SOS = 0xC4, 0xDA
 
 @contextmanager
 def capturing(fake: FakeFfmpeg, **settings: Any) -> Iterator[Capture]:
+    """Capture from ``fake``, starting it again 0.1 s after it ends unless ``settings`` say."""
     capture = Capture(
         CaptureSettings(
             resolution=r49.Resolution(width=WIDTH, height=HEIGHT),
             ffmpeg=fake.path,
-            **settings,
+            **{"retry_wait": 0.1, **settings},
         )
     )
     capture.start()
@@ -249,35 +250,40 @@ def test_status_reports_state_rate_and_frame_age_while_frames_arrive(
     assert status.rate_fps <= (latest.id - 1) / (before - first_seen)
 
 
-def test_status_is_lost_about_1_s_after_frames_stop_while_the_fake_is_hung(tmp_path: Path) -> None:
+def test_status_is_lost_once_frames_stop_while_the_fake_is_hung(tmp_path: Path) -> None:
     fake = install(tmp_path, [send(noise_jpeg()), HANG])
-    with capturing(fake, hang_limit=60) as capture:
+    with capturing(fake, hang_limit=60, lost_after=0.5) as capture:
         wait_for(capture.latest)
-        arrived = time.monotonic()
         assert capture.status().state == "ok"
         wait_for(lambda: capture.status().state == "lost")
-        waited = time.monotonic() - arrived
         status = capture.status()
-    assert 0.8 < waited < 1.5
     assert len(fake.starts()) == 1
-    assert status.frame_age_ms is not None and status.frame_age_ms >= 1000
+    assert status.frame_age_ms is not None and status.frame_age_ms > 500
     assert status.rate_fps == 0
 
 
-def test_the_time_until_lost_is_a_setting(tmp_path: Path) -> None:
+def test_the_time_until_lost_is_a_setting_of_1_s_by_default(tmp_path: Path) -> None:
+    assert CaptureSettings(resolution=None).lost_after == 1.0
     fake = install(tmp_path, [send(noise_jpeg()), HANG])
-    with capturing(fake, hang_limit=60, lost_after=0.2) as capture:
+    with capturing(fake, hang_limit=60, lost_after=0.5) as capture:
         wait_for(capture.latest)
-        arrived = time.monotonic()
-        wait_for(lambda: capture.status().state == "lost")
-        waited = time.monotonic() - arrived
-    assert waited < 0.7
+        readings = [capture.status()]
+
+        def lost() -> bool:
+            readings.append(capture.status())
+            return readings[-1].state == "lost"
+
+        wait_for(lost)
+    # The last reading that is ok and the first that is lost fall either side of the setting.
+    ok, gone = readings[-2], readings[-1]
+    assert ok.state == "ok" and ok.frame_age_ms is not None and ok.frame_age_ms <= 500
+    assert gone.frame_age_ms is not None and gone.frame_age_ms > 500
 
 
 def test_a_hung_fake_is_killed_at_the_hang_limit_and_frames_resume(tmp_path: Path) -> None:
     before, after = noise_jpeg(), noise_jpeg()
     fake = install(tmp_path, [send(before), HANG], [stream(after)])
-    with capturing(fake, hang_limit=0.5, retry_wait=0.1, lost_after=0.1) as capture:
+    with capturing(fake, hang_limit=0.5, lost_after=0.1) as capture:
         first = wait_for(capture.latest)
         wait_for(lambda: capture.status().state == "lost")
         frame = frame_of(capture, after)
@@ -360,7 +366,9 @@ def test_an_rtsp_url_is_read_over_tcp(tmp_path: Path) -> None:
 
 def test_with_no_resolution_a_url_is_read_with_no_size_listed(tmp_path: Path) -> None:
     fake = install(tmp_path, [stream(noise_jpeg())], listed=formats())
-    capture = Capture(CaptureSettings(resolution=None, device="http://cam/s", ffmpeg=fake.path))
+    capture = Capture(
+        CaptureSettings(resolution=None, device="http://cam/s", ffmpeg=fake.path, retry_wait=0.1)
+    )
     capture.start()
     try:
         wait_for(capture.latest)
@@ -420,7 +428,7 @@ def test_the_real_ffmpeg_turns_a_jpeg_with_no_huffman_tables_into_one_that_decod
 def test_with_no_resolution_the_camera_opens_at_its_largest_mjpeg_size(tmp_path: Path) -> None:
     listed = formats("1920x1080", "3840x2160", "1280x720")
     fake = install(tmp_path, [stream(noise_jpeg())], listed=listed)
-    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path))
+    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
     capture.start()
     try:
         wait_for(capture.latest)
@@ -435,10 +443,10 @@ def test_with_no_resolution_and_no_size_listed_capture_waits_for_the_camera(
     tmp_path: Path,
 ) -> None:
     fake = install(tmp_path, [stream(noise_jpeg())], listed=formats())
-    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path))
+    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
     capture.start()
     try:
-        time.sleep(1.5)
+        time.sleep(0.3)  # Capture asks for the sizes again every 0.1 s.
         assert fake.starts() == []
         assert capture.status().state == "lost"
 
@@ -451,7 +459,7 @@ def test_with_no_resolution_and_no_size_listed_capture_waits_for_the_camera(
 def test_a_new_size_starts_ffmpeg_again_at_it_and_the_same_size_does_not(tmp_path: Path) -> None:
     listed = formats("1920x1080", "3840x2160")
     fake = install(tmp_path, [stream(noise_jpeg())], listed=listed)
-    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path))
+    capture = Capture(CaptureSettings(resolution=None, ffmpeg=fake.path, retry_wait=0.1))
     capture.use(r49.Resolution(width=1920, height=1080))  # Before the start, as L1Loop does.
     capture.start()
     try:
@@ -476,8 +484,13 @@ def real_ffmpeg() -> str:
 
 @contextmanager
 def reading(url: str) -> Iterator[Capture]:
-    """Capture from ``url`` with the real ``ffmpeg``."""
-    capture = Capture(CaptureSettings(resolution=None, device=url, ffmpeg=real_ffmpeg()))
+    """Capture from ``url`` with the real ``ffmpeg``, starting it again 0.1 s after it ends. The
+    camera is lost 0.2 s after its last frame."""
+    capture = Capture(
+        CaptureSettings(
+            resolution=None, device=url, ffmpeg=real_ffmpeg(), retry_wait=0.1, lost_after=0.2
+        )
+    )
     capture.start()
     try:
         yield capture
