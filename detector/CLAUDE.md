@@ -11,7 +11,8 @@ gate: pnpm install --frozen-lockfile && bin/test.sh
 
 ## Where things are
 
-What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md). See `docs/agents/domain.md`.
+What detector adds to the domain docs: `docs/agents/domain.md`. Issues from
+before the split from rails49/occupancy: `docs/agents/issue-tracker.md`.
 
 - Commands: `README.md`.
 - How the stages fit together, configuration, models: `docs/SYSTEM.md`.
@@ -23,15 +24,6 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 
 ## Traps
 
-- `main` takes changes only through a rebase-merged PR that passes the `ci`
-  check. Start each issue on a new branch `<issue>-<slug>` from `origin/main`,
-  in a worktree: this checkout stays on `main`.
-  Every code change passes the gate and the `code-review` skill before its PR.
-- `SPEC.md` describes the target. Where it or an ADR disagrees with the code,
-  the gap is the planned migration; leave it unless the task is that
-  migration.
-- The `.r49` format is `@rails49/r49`'s, pinned once in `pnpm-workspace.yaml`.
-  A format change is a release in `rails49/r49`, then a bump here (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
 - `config.json` and `lib/config/src/` are generated. Edit `config.yaml` and run
   `pnpm config:generate`. `detector.classes` is append-only (ADR 0009).
 - The JSON file beside a model states its `format`. The exporter and the
@@ -48,17 +40,3 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   `archives/held-out.txt`. No number from these images predicts accuracy
   (`SPEC.md` § Accuracy). There is
   no automated model gate, and no substitute for one (ADR 0007).
-
-## Agent skills
-
-The rules every rails49 repository shares are the organisation's
-[`docs/agents/`](https://github.com/rails49/.github/tree/main/docs/agents):
-`issue-tracker.md`, `triage-labels.md` and `domain.md`.
-
-- Issue tracker: GitHub Issues on rails49/detector, via the `gh` CLI. Issues
-  from before the split from rails49/occupancy:
-  `docs/agents/issue-tracker.md`.
-- Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`.
-- Domain docs: `GLOSSARY.md`, `docs/adr/` and `SPEC.md`. What detector adds:
-  `docs/agents/domain.md`.

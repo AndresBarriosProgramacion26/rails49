@@ -34,34 +34,20 @@ store keeps a script as text it never reads. Existing mentions stay
 
 ## Landing work
 
-History is linear, and `main` only moves by PR with the `ci` check green — a
-ruleset with no bypass, so this applies to everyone. Open an issue, then make
-the branch in a worktree (`EnterWorktree`): this checkout stays on `main`,
-where other sessions expect it. Commit in reviewable steps referencing the
-issue. `scripts/check.sh` is the gate; `--fast` skips
-pytest, the one slow check. Land with
+`scripts/check.sh` is the gate; `--fast` skips pytest, the one slow check. Land with
 `scripts/land.sh --title … --body "Closes #<n> …"` run in the background: it
-pushes, opens the PR, rebase-merges it once `ci` is green and deletes the
+pushes, opens the PR, rebase-merges it once `gate` is green and deletes the
 branch. Rebase merge keeps the history linear. Once it prints `merged:`,
 remove the worktree with `ExitWorktree` (`action: remove`,
 `discard_changes: true`): `land.sh` leaves it at `origin/main`, ahead of this
 checkout's `main`, so its commits look unmerged and quitting would ask about
-it. Keep mechanical moves in their own commit so renames stay legible in the
-diff.
+it.
 
-## Agent skills
+## Agent docs
 
-The rules every rails49 repository shares are the organisation's
-[`docs/agents/`](https://github.com/rails49/.github/tree/main/docs/agents):
-`issue-tracker.md`, `triage-labels.md` and `domain.md`.
-
-- Issue tracker: GitHub Issues on rails49/control, via the `gh` CLI. Every
-  issue is implementation (one component, title `<component>: …`) or
+- Every issue is implementation (one component, title `<component>: …`) or
   communication (one contract element, title `bus: <topic> …` or `rest: <path>
   …`): `docs/agents/issue-tracker.md`.
-- Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`. What `ready-for-agent` asserts, and why an
-  issue does not carry it: `docs/agents/ready-for-agent.md`.
-- Domain docs: `GLOSSARY.md` at the root plus `docs/adr/`. What control adds:
-  `docs/agents/domain.md`. What each kind of doc holds: org
-  [ADR-0025](https://github.com/rails49/.github/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md).
+- What `ready-for-agent` asserts, and why an issue does not carry it:
+  `docs/agents/ready-for-agent.md`.
+- What control adds to the domain docs: `docs/agents/domain.md`.

@@ -11,10 +11,7 @@ gate: bin/test.sh
 
 ## Where things are
 
-What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/blob/main/docs/adr/0025-each-fact-has-one-owner-and-an-adr-is-written-after-its-decision-has-run.md).
-
 - Terms: `GLOSSARY.md`. Decisions: `docs/adr/`. Research notes: `docs/research/`.
-- The `.r49` format is `rails49-r49`'s, pinned to one version (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).
 
 ## Commands
 
@@ -30,15 +27,3 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
   `src/classifier/sweep.py` lists the options.
 - `pnpm -C bench bench <threads> runs/baseline/*.onnx`: times a batch of 50 patches in
   onnxruntime-web WASM under Node.
-
-## Agent skills
-
-The rules every rails49 repository shares are the organisation's
-[`docs/agents/`](https://github.com/rails49/.github/tree/main/docs/agents):
-`issue-tracker.md`, `triage-labels.md` and `domain.md`.
-
-- Issue tracker: GitHub Issues on rails49/classifier, via the `gh` CLI.
-- Triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
-  `ready-for-human`, `wontfix`.
-- Domain docs: `GLOSSARY.md` and `docs/adr/`. The terms `GLOSSARY.md` links to
-  are owned by rails49/occupancy and rails49/r49.
