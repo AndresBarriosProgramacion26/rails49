@@ -148,7 +148,9 @@ fi
 # The status page, as the box image's node stage builds it: from its lockfile,
 # type-checked, tested and built.
 if [ -f status-page/package.json ]; then
-  run "status-page install" pnpm --dir status-page install --frozen-lockfile
+  # From inside the folder, so pnpm takes the version its `package.json` names
+  # rather than this folder's.
+  run "status-page install" sh -c 'cd status-page && pnpm install --frozen-lockfile'
   run "status-page tsc" status-page/node_modules/.bin/tsc -p status-page/tsconfig.json --noEmit
   run "status-page vitest" status-page/node_modules/.bin/vitest run --root status-page
   run "status-page build" status-page/node_modules/.bin/vite build status-page
