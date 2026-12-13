@@ -1,45 +1,6 @@
-# Releasing the package
+# Classifier models
 
-A tag `vX.Y.Z` on `main` publishes `rails49-classifier` to PyPI with version
-`X.Y.Z`, then makes a GitHub Release with generated notes.
-
-1. In a pull request, set the version in `pyproject.toml`.
-2. Merge it.
-3. Tag the merge commit on `main` and push the tag:
-
-   ```sh
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-After the tag, a bump PR moves the classifier's pin in each repository that
-[`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
-lists, and merges itself on a green gate. The next installation release
-carries it to the box.
-
-The [release workflow](../.github/workflows/release.yml) publishes nothing for a
-tag that is not `vX.Y.Z`, not on `main`, or not the package's version. It
-publishes the wheel that `bin/check-wheel.sh` scored a frame with.
-
-If the publish fails, re-run that job. PyPI does not accept a version twice, so a
-version that was published stays published.
-
-## The first release
-
-PyPI needs a trusted publisher before the first tag. Add a pending publisher at
-<https://pypi.org/manage/account/publishing/>:
-
-| Field | Value |
-| :--- | :--- |
-| PyPI project name | `rails49-classifier` |
-| Owner | `rails49` |
-| Repository name | `classifier` |
-| Workflow name | `release.yml` |
-| Environment name | `release` |
-
-## What a classifier model is measured on
-
-A model is published apart from the package, as rails49/.github's
+A model is published as a model tag, as rails49/.github's
 [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)
 describes. A model is published only from a run whose directory holds
 `r49-commit`, the rails49/r49 commit the notes state. A run from archives given

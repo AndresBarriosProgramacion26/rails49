@@ -18,7 +18,7 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 
 ## Commands
 
-- `bin/test.sh`: Ruff, Black, Pyright, pytest and `bin/check-wheel.sh`. `bin/install-hooks.sh` runs it before each push. The sandbox blocks OpenVINO's JIT and the process aborts, so run it, and any test that scores on OpenVINO, outside the sandbox.
+- `bin/test.sh`: Ruff, Black, Pyright and pytest. `bin/install-hooks.sh` runs it before each push. The sandbox blocks OpenVINO's JIT and the process aborts, so run it, and any test that scores on OpenVINO, outside the sandbox.
 - `uv run export --dpt 16 [--r49 <commit>]`: exports rails49/r49's archives at the tip of
   `main`, or at `<commit>`, into `cache/`. Archives given as paths record no commit and
   hold nothing out. `src/classifier/export.py` describes the output.

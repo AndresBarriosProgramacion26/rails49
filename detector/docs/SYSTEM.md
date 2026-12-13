@@ -59,7 +59,7 @@ reads both and writes:
 | :--- | :--- | :--- |
 | `config.json` | gitignored | the model export |
 | `lib/config/src/` | committed | `dataset` |
-| `lib/detector/src/generated.ts` | committed | `@rails49/detector`, which is published and so imports no workspace package |
+| `lib/detector/src/generated.ts` | committed | `@rails49/detector`, which imports no workspace package |
 
 `bin/test.sh` regenerates both into a temporary tree and fails on a
 difference. The generator fails, naming the class, when a `detector.classes`
@@ -73,10 +73,9 @@ base of `HEAD` and `origin/main`, so a reorder or a removal fails the gate
 ## Workspace packages
 
 `pnpm-workspace.yaml` covers `lib/*` and `dataset`. `@rails49/detector` is
-built to `dist/` and published from a tag (`README.md` § Releasing); the other
-TypeScript packages under `lib/` are consumed as source and not published.
-`lib/detector-py` is a Python package with its own `uv` environment, published
-from the same tag as `rails49-detector`.
+built to `dist/`; the other TypeScript packages under `lib/` are consumed as
+source. `lib/detector-py` is the Python package `rails49-detector`, with its own
+`uv` environment. None is published.
 `lib/CLAUDE.md` holds their interface rules. The `.r49` format package,
 `@rails49/r49`, comes from npm at the version `pnpm-workspace.yaml` pins
 (org [ADR-0022](https://github.com/rails49/.github/blob/main/docs/adr/0022-the-r49-format-is-r49s-and-each-consumer-pins-it.md)).

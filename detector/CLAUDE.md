@@ -37,9 +37,8 @@ What each kind of doc holds: org [ADR-0025](https://github.com/rails49/.github/b
 - The JSON file beside a model states its `format`. The exporter and the
   runtime each hold the value once, and `conformance/` holds the cases
   (`SPEC.md` § The JSON file beside a model).
-- `@rails49/detector` and `rails49-detector` are published from one tag at one
-  version, and carry code only. A model is published as a model tag, apart from
-  that release ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+- `@rails49/detector` and `rails49-detector` carry code only and are not
+  published. A model is published as a model tag ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 - A change to the tile layout, the resample or the car width in `lib/detector`
   is a change to `lib/detector-py` too, and to `conformance/`.
 - `lib/detector/src/generated.ts` is generated too (`docs/SYSTEM.md` §

@@ -10,11 +10,10 @@ occupancy.
 trains where there are none. It is not a safety interlock. Responsibility for
 safe operation rests with the user.
 
-`lib/detector` is [`@rails49/detector`](https://www.npmjs.com/package/@rails49/detector)
-on npm: the car box, the tile layout and the resample the training-data export
-uses. `lib/detector-py` is `rails49-detector` on PyPI, the runtime with no
-Torch, for the occupancy service. A model is published as a model tag, apart from
-these packages ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
+`lib/detector` is `@rails49/detector`: the car box, the tile layout and the
+resample the training-data export uses. `lib/detector-py` is `rails49-detector`,
+the runtime with no Torch, which the occupancy service's image installs from this
+folder. Neither is published. A model is published as a model tag ([`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md)).
 
 ## Development
 
@@ -39,39 +38,10 @@ noted.
 | Train a finished run's three folds and add their predictions to its `predictions.json` | `cd detector && uv run python folds.py runs/<name>`, about two hours (see [detector/README.md](detector/README.md)) |
 | Draw a model's detections on a new, unlabeled archive | `cd detector && uv run python detect.py runs/<name>/weights/best.pt <archive.r49> --dpt <dpt> --out <dir>` (see [detector/README.md](detector/README.md)) |
 
-## Releasing
+## Models
 
-A tag `vX.Y.Z` on `main` publishes `@rails49/detector` `X.Y.Z` to npm and
-`rails49-detector` `X.Y.Z` to PyPI through trusted publishing, then makes a GitHub
-Release with generated notes.
-
-1. In a pull request, set the same version in `lib/detector/package.json` and
-   `lib/detector-py/pyproject.toml`.
-2. Merge it.
-3. Tag the merge commit on `main` and push the tag:
-
-   ```sh
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-After the tag, a bump PR moves the detector's pin in each repository that
-[`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md)
-lists, and merges itself on a green gate. The next installation release
-carries it to the box.
-
-The [release workflow](.github/workflows/release.yml) publishes nothing for a
-tag that is not `vX.Y.Z`, not on `main`, or not both packages' version. It
-publishes the tarball `bin/check-package.sh` checked and the files
-`bin/check-wheel.sh` checked. Neither registry accepts a version twice; a failed
-publish is fixed by re-running its job.
-
-PyPI needs a trusted publisher for `rails49-detector` before the first publish:
-repository `rails49/detector`, workflow `release.yml`, environment `release`.
-
-A release `vX.Y.Z` carries code only. A model is published as a model tag,
-apart from it, with `detector.onnx`, `detector.json` and the run's
-`predictions.json`, as
+A model is published as a model tag, with `detector.onnx`, `detector.json` and
+the run's `predictions.json`, as
 [`docs/MODELS.md` § Model tag](https://github.com/rails49/.github/blob/main/docs/MODELS.md#model-tag)
 describes. That doc also states that a person, not a gate, decides a model is
 good enough (ADR 0007).

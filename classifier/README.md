@@ -39,5 +39,4 @@ Update this section whenever a model change is measured, and link the new resear
 ## Development
 
 - `bin/test.sh` runs the checks and tests a change must pass.
-- `bin/check-wheel.sh <out>` builds the wheel into `<out>`, checks it holds no model, and scores a frame with it and a generated model, installed alone with no extras.
-- `docs/releasing.md` describes a release.
+- `docs/models.md` says what a published model holds and what it is measured on.

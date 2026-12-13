@@ -1,13 +1,8 @@
-"""A small ONNX graph that stands in for a classifier, since CI holds none.
-
-Run as a script, it writes `model.onnx` and `model.json` into a directory, for
-`bin/check-wheel.sh`.
-"""
+"""A small ONNX graph that stands in for a classifier, since CI holds none."""
 
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import onnx
@@ -52,7 +47,3 @@ def write_model(directory: Path, *, threshold: float = 0.5, format: object = FOR
     onnx.save(model, str(path))
     path.with_suffix(".json").write_text(json.dumps(settings))
     return path
-
-
-if __name__ == "__main__":
-    print(write_model(Path(sys.argv[1])))

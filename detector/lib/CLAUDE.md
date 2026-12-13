@@ -1,8 +1,8 @@
 # Shared Libraries
 
-All written in TypeScript except `detector-py`. `detector` is built and
-published as `@rails49/detector`, `detector-py` as `rails49-detector`, and `config`
-is consumed as source. `dataset/` is the only consumer of `detector` and
+All written in TypeScript except `detector-py`. `detector` is built as
+`@rails49/detector`, `detector-py` is `rails49-detector`, and `config` is
+consumed as source. `dataset/` is the only consumer of `detector` and
 `config`.
 
 * `detector` : what the export needs from the detector: the span→box
