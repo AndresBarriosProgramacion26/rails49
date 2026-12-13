@@ -7,7 +7,7 @@
 
 import { CHECKED_REASONS } from '@rails49/r49';
 import type { ScoredPositions } from './findingsFiles.js';
-import type { RowFilter } from './findingsQueue.js';
+import { endStep, type RowFilter } from './findingsQueue.js';
 import type { ArchiveStatistics, CorpusArchive } from './liveContract.js';
 
 /** One row of positions: how many there are and how many the classifier got wrong. */
@@ -167,7 +167,7 @@ export function statisticsTable(
         const carClassOf = position.carClass;
         if (carClassOf !== null) add(carClass, carClassOf, carClassOf, () => ({ carClass: carClassOf }), [carClassOf]);
         if (position.endG !== null) {
-          const step = Math.floor(position.endG * 2);
+          const step = endStep(position.endG);
           const stepLabel = `${(step / 2).toFixed(1)}–${((step + 1) / 2).toFixed(1)} g`;
           add(distance, String(step), stepLabel, () => ({ endStep: step }), [step]);
         }

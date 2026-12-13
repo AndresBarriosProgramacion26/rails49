@@ -158,8 +158,13 @@ export interface RowFilter {
   readonly track?: number;
   /** The class of the nearest car. */
   readonly carClass?: string;
-  /** The distance to the nearest car end in half-gauge steps: `Math.floor(endG * 2)`. */
+  /** The distance to the nearest car end in half-gauge steps, as {@link endStep} gives it. */
   readonly endStep?: number;
+}
+
+/** `endG`, a distance to the nearest car end in gauges, in half-gauge steps. */
+export function endStep(endG: number): number {
+  return Math.floor(endG * 2);
 }
 
 /** Whether a classifier finding of the archive `id` is one `row` counts. */
@@ -169,7 +174,7 @@ function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'tra
   return finding.positions.some(
     position =>
       (row.carClass === undefined || position.carClass === row.carClass) &&
-      (row.endStep === undefined || (position.endG !== null && Math.floor(position.endG * 2) === row.endStep))
+      (row.endStep === undefined || (position.endG !== null && endStep(position.endG) === row.endStep))
   );
 }
 
