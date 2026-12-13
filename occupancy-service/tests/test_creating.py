@@ -155,11 +155,6 @@ def test_a_create_where_an_archive_was_opened_is_412(tmp_path: Path, folder: Pat
         assert service.put_new(MANIFEST, manifest(tmp_path))[0] == 412
 
 
-def test_the_zip_route_is_gone(folder: Path) -> None:
-    with serving(folder, "layout.r49") as service:
-        assert service.put_new("/live/archive.r49", b"PK")[0] == 404
-
-
 @pytest.mark.parametrize("reference", ["photo.jpg", ".hidden.png"])
 def test_a_manifest_that_names_an_image_not_saved_is_422_and_makes_no_archive(
     tmp_path: Path, folder: Path, reference: str

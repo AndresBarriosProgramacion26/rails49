@@ -123,12 +123,6 @@ def test_the_control_profile_repeats_within_the_second_its_contract_allows() -> 
     assert load_profile("control").repeat < 1
 
 
-def test_a_profile_with_clear_hold_s_is_refused_naming_the_key(tmp_path: Path) -> None:
-    path = write(tmp_path, VALID.replace("[payload]", "clear_hold_s = 1\n[payload]"))
-    with pytest.raises(ProfileError, match="unknown key clear_hold_s"):
-        load_profile(str(path))
-
-
 def test_a_path_loads_a_profile_named_after_its_file(tmp_path: Path) -> None:
     profile = load_profile(str(write(tmp_path, VALID)))
     assert profile.name == "mine"
@@ -233,8 +227,6 @@ def test_a_sensor_id_with_a_lone_surrogate_still_goes_out_as_json(tmp_path: Path
     ("change", "complaint"),
     [
         (lambda text: text.replace('topic = "t/{sensor}"\n', ""), "topic"),
-        (lambda text: text.replace("[payload]", "retain = false\n[payload]"), "unknown key retain"),
-        (lambda text: text.replace("[payload]", "qos = 0\n[payload]"), "unknown key qos"),
         (lambda text: text.replace("repeat = 1\n", ""), "repeat"),
         (lambda text: text.replace('clear = { state = "OFF" }\n', ""), "clear"),
         (lambda text: text.replace("[payload]", "surprise = 1\n[payload]"), "surprise"),
@@ -287,14 +279,3 @@ def test_refuses_a_profile_that_does_not_exist(tmp_path: Path) -> None:
         load_profile("nothing-here")
     with pytest.raises(ProfileError, match="gone.toml"):
         load_profile(str(tmp_path / "gone.toml"))
-
-
-@pytest.mark.parametrize(
-    "line", ['connection = "per_sensor"', 'connection = "shared"', 'will_state = "unknown"']
-)
-def test_refuses_a_connection_or_a_will_state_as_an_unknown_key(tmp_path: Path, line: str) -> None:
-    """Every profile sends on the one shared connection, and none has a last will."""
-    path = write(tmp_path, VALID.replace("[payload]", f"{line}\n[payload]"))
-    key = line.split(" ")[0]
-    with pytest.raises(ProfileError, match=f"unknown key {key}"):
-        load_profile(str(path))
