@@ -41,7 +41,10 @@ EVERY_FOLDER = [
         (["README.md"], []),
         ([ALLOWED], EVERY_FOLDER),
         (["control/src/tc49/lib/bus.py"], ["control", "dccex"]),
-        (["detector/bin/test.sh", "classifier/README.md"], ["classifier", "detector", "occupancy-service"]),
+        (
+            ["detector/bin/test.sh", "classifier/README.md"],
+            ["classifier", "detector", "occupancy-service"],
+        ),
         ([], []),
         ([".github/workflows/release.yml"], ["installation"]),
         ([".github/workflows/images-dccex.yml"], ["dccex", "installation"]),

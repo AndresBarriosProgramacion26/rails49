@@ -61,6 +61,7 @@ def run_tool(target: Path, source: Path) -> subprocess.CompletedProcess[str]:
         cwd=target,
         capture_output=True,
         text=True,
+        check=False,
     )
 
 
@@ -109,17 +110,11 @@ def test_import_appends_the_history_in_a_folder(target: Path, source: Path) -> N
     result = run_tool(target, source)
 
     assert result.returncode == 0, result.stderr
-    assert git(target, "rev-parse", "HEAD:look") == git(
-        source, "rev-parse", "main^{tree}"
-    )
-    assert git(target, "rev-parse", "HEAD:control") == git(
-        target, "rev-parse", f"{before}:control"
-    )
+    assert git(target, "rev-parse", "HEAD:look") == git(source, "rev-parse", "main^{tree}")
+    assert git(target, "rev-parse", "HEAD:control") == git(target, "rev-parse", f"{before}:control")
     people = "%an|%ae|%aI|%cn|%ce|%cI"
     imported = git(target, "log", "--reverse", f"--format={people}", f"{before}..HEAD^")
-    assert imported == git(
-        source, "log", "--reverse", "--topo-order", f"--format={people}", "main"
-    )
+    assert imported == git(source, "log", "--reverse", "--topo-order", f"--format={people}", "main")
     messages = git(target, "log", "--reverse", "--format=%B%x00", f"{before}..HEAD^")
     assert [m.strip() for m in messages.split("\0")][:-1] == [
         "Start (rails49/look#1)",
@@ -150,10 +145,7 @@ def test_the_source_commit_is_named_in_imports(target: Path, source: Path) -> No
     assert run_tool(target, source).returncode == 0
     head = git(source, "rev-parse", "main")
     assert f"| look | rails49/look | {head} |" in (target / "IMPORTS.md").read_text()
-    assert (
-        git(target, "log", "-1", "--format=%B")
-        == "Import rails49/look into look/\n\nRefs #1."
-    )
+    assert git(target, "log", "-1", "--format=%B") == "Import rails49/look into look/\n\nRefs #1."
     assert git(target, "diff", "--name-only", "HEAD^", "HEAD") == "IMPORTS.md"
 
 
@@ -207,12 +199,8 @@ def imported_rows() -> list[tuple[str, str, str]]:
     imports = ROOT / "IMPORTS.md"
     if not imports.exists():
         return []
-    rows = [
-        line.strip("| \n").split(" | ") for line in imports.read_text().splitlines()
-    ]
-    return [
-        (row[0], row[1], row[2]) for row in rows if len(row) == 3 and len(row[2]) == 40
-    ]
+    rows = [line.strip("| \n").split(" | ") for line in imports.read_text().splitlines()]
+    return [(row[0], row[1], row[2]) for row in rows if len(row) == 3 and len(row[2]) == 40]
 
 
 def sources() -> Path:
@@ -224,9 +212,7 @@ def sources() -> Path:
 
 
 @pytest.mark.parametrize(("folder", "repository", "head"), imported_rows())
-def test_each_folder_matches_its_source(
-    folder: str, repository: str, head: str
-) -> None:
+def test_each_folder_matches_its_source(folder: str, repository: str, head: str) -> None:
     clone = sources() / folder
     if not (clone / ".git").exists():
         pytest.skip(
@@ -236,9 +222,7 @@ def test_each_folder_matches_its_source(
     recorded = git(
         ROOT, "log", "--reverse", "--format=%H", f"-S{row}", "HEAD", "--", "IMPORTS.md"
     ).split()[0]
-    first = git(
-        ROOT, "log", "--reverse", "--format=%H", recorded, "--", folder
-    ).split()[0]
+    first = git(ROOT, "log", "--reverse", "--format=%H", recorded, "--", folder).split()[0]
     assert git(ROOT, "rev-parse", f"{recorded}:{folder}") == git(
         clone, "rev-parse", f"{head}^{{tree}}"
     )

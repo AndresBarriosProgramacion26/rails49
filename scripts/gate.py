@@ -38,11 +38,16 @@ EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 # tests read its image workflow.
 RELEASE = ".github/workflows/release.yml"
 IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
-GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.M)
-# The root checks: the tests of the root scripts and the import check. The
-# root gate runs them first; CI runs them with --root in its `select` job.
+GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.MULTILINE)
+# The root checks: the root scripts' tests, ruff, Black and Pyright, and the
+# import check. The root gate runs them first; CI runs them with --root in its
+# `select` job.
 ROOT_TESTS = (
     "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
+    " && uv run --no-project --with ruff ruff check -q --line-length 100"
+    " --config 'src = [\"scripts\"]' scripts"
+    " && uv run --no-project --with black black --check -q --line-length 100 scripts"
+    " && uv run --no-project --with pytest --with pyright pyright scripts"
     " && python3 scripts/imports.py"
 )
 
@@ -91,7 +96,7 @@ def run_gates(names: Iterable[str], root: Path) -> list[str]:
             print(f"== {name}: no gate", flush=True)
             continue
         print(f"== {name}: {command}", flush=True)
-        if subprocess.run(["bash", "-c", command], cwd=root / name).returncode != 0:
+        if subprocess.run(["bash", "-c", command], cwd=root / name, check=False).returncode != 0:
             failed.append(name)
     return failed
 
@@ -107,7 +112,7 @@ def changed(base: str, root: Path) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=str(__doc__).splitlines()[0])
     parser.add_argument("--base", default="main")
     parser.add_argument("--root", action="store_true")
     parser.add_argument("--select", action="store_true")
@@ -121,7 +126,8 @@ def main() -> int:
         failed = run_gates([args.folder], ROOT)
     else:
         print(f"== root: {ROOT_TESTS}", flush=True)
-        failed = [] if subprocess.run(["bash", "-c", ROOT_TESTS], cwd=ROOT).returncode == 0 else ["root"]
+        tests = subprocess.run(["bash", "-c", ROOT_TESTS], cwd=ROOT, check=False)
+        failed = [] if tests.returncode == 0 else ["root"]
         if not args.root:
             names = select(changed(args.base, ROOT), ROOT)
             print(f"Folders to gate: {' '.join(names) or 'none'}", flush=True)

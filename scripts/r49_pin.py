@@ -43,9 +43,7 @@ WRITTEN = {
 }
 # The versions pnpm records: package keys, and an entry's specifier and version.
 PNPM_KEY = re.compile(rf"'{re.escape(NPM)}@([^'(]+)'")
-PNPM_ENTRY = re.compile(
-    rf"'{re.escape(NPM)}':\n\s+specifier: ([^\n]+)\n\s+version: ([^\n(]+)"
-)
+PNPM_ENTRY = re.compile(rf"'{re.escape(NPM)}':\n\s+specifier: ([^\n]+)\n\s+version: ([^\n(]+)")
 LOCK_COMMANDS = {
     "pnpm-lock.yaml": ["pnpm", "install", "--lockfile-only"],
     "uv.lock": ["uv", "lock"],

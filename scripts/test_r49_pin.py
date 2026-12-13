@@ -86,12 +86,8 @@ def test_an_untracked_file_is_read_and_an_ignored_one_is_not(tmp_path: Path) -> 
     )
     assert check(root) == []
     (root / "c").mkdir()
-    (root / "c/pyproject.toml").write_text(
-        TREE["b/pyproject.toml"].replace("0.6.0", "0.5.0")
-    )
-    assert check(root) == [
-        "c/pyproject.toml: rails49-r49 0.5.0, but r49.toml names 0.6.0"
-    ]
+    (root / "c/pyproject.toml").write_text(TREE["b/pyproject.toml"].replace("0.6.0", "0.5.0"))
+    assert check(root) == ["c/pyproject.toml: rails49-r49 0.5.0, but r49.toml names 0.6.0"]
 
 
 def test_the_repository_names_one_version_of_each() -> None:

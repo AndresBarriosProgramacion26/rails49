@@ -20,6 +20,7 @@ its own; `--note` is appended to that commit's message.
 """
 
 import argparse
+import itertools
 import os
 import re
 import subprocess
@@ -45,9 +46,7 @@ def rewrite_message(message: bytes, repo: str) -> bytes:
     return BARE_REFERENCE.sub(f"{ORG}/{repo}#".encode() + rb"\1", message)
 
 
-def git(
-    *args: str, input: bytes | None = None, env: dict[str, str] | None = None
-) -> bytes:
+def git(*args: str, input: bytes | None = None, env: dict[str, str] | None = None) -> bytes:
     return subprocess.run(
         ["git", *args],
         input=input,
@@ -76,12 +75,12 @@ def check_linear(commits: list[str]) -> None:
     Each commit must have the previous one as a parent, and every other
     parent must be an ancestor of the previous one.
     """
-    for previous, sha in zip(commits, commits[1:]):
+    for previous, sha in itertools.pairwise(commits):
         parents = git("rev-list", "--parents", "-n1", sha).decode().split()[1:]
         others = [parent for parent in parents if parent != previous]
         if len(others) == len(parents) or any(
             subprocess.run(
-                ["git", "merge-base", "--is-ancestor", parent, previous]
+                ["git", "merge-base", "--is-ancestor", parent, previous], check=False
             ).returncode
             for parent in others
         ):
@@ -97,16 +96,10 @@ def replay(commits: list[str], folder: str) -> str:
         raw = git("cat-file", "commit", sha)
         header, _, message = raw.partition(b"\n\n")
         fields = dict(
-            line.split(b" ", 1)
-            for line in header.split(b"\n")
-            if not line.startswith(b" ")
+            line.split(b" ", 1) for line in header.split(b"\n") if not line.startswith(b" ")
         )
         entry = b"040000 tree " + fields[b"tree"] + b"\t" + folder.encode()
-        tree = (
-            git("mktree", "-z", input=b"\0".join([*base, entry]) + b"\0")
-            .decode()
-            .strip()
-        )
+        tree = git("mktree", "-z", input=b"\0".join([*base, entry]) + b"\0").decode().strip()
         env = person_env("author", fields[b"author"]) | person_env(
             "committer", fields[b"committer"]
         )
@@ -160,9 +153,7 @@ def main() -> None:
     text = imports.read_text() if imports.exists() else IMPORTS_HEADER
     imports.write_text(text + f"| {folder} | {ORG}/{folder} | {head} |\n")
     git("add", IMPORTS)
-    message = f"Import {ORG}/{folder} into {folder}/" + (
-        f"\n\n{args.note}" if args.note else ""
-    )
+    message = f"Import {ORG}/{folder} into {folder}/" + (f"\n\n{args.note}" if args.note else "")
     git("commit", "-q", "-m", message)
     print(f"{folder}: {len(commits)} commits from {head}")
 

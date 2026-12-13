@@ -12,6 +12,7 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         ["git", "-C", str(repo), "-c", "user.name=A", "-c", "user.email=a@example.org", *args],
         capture_output=True,
         text=True,
+        check=False,
     )
 
 
@@ -23,7 +24,9 @@ def repo_with_hooks(tmp_path: Path) -> Path:
     (repo / "scripts" / "gate.py").write_text(
         "from pathlib import Path\nPath(__file__).with_name('ran').write_text('yes')\n"
     )
-    subprocess.run(["bash", str(repo / "scripts" / "install-hooks.sh")], check=True, capture_output=True)
+    subprocess.run(
+        ["bash", str(repo / "scripts" / "install-hooks.sh")], check=True, capture_output=True
+    )
     return repo
 
 
@@ -44,6 +47,8 @@ def test_a_commit_on_main_is_refused_and_one_on_a_branch_is_not(tmp_path: Path) 
 def test_the_pre_push_hook_runs_the_root_gate(tmp_path: Path) -> None:
     repo = repo_with_hooks(tmp_path)
 
-    subprocess.run([str(repo / ".git" / "hooks" / "pre-push")], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        [str(repo / ".git" / "hooks" / "pre-push")], cwd=repo, check=True, capture_output=True
+    )
 
     assert (repo / "scripts" / "ran").read_text() == "yes"

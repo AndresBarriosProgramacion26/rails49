@@ -145,7 +145,7 @@ class Published:
         if command[0] == "gh":
             self.github.append(command)
             return subprocess.CompletedProcess(command, 0, "", "")
-        return subprocess.run(command, **kwargs)  # type: ignore[call-overload]
+        return subprocess.run(command, **kwargs)  # type: ignore[call-overload]  # noqa: PLW1510
 
     def publish(self) -> str:
         return publish(self.checkout, "detector", self.paths, self.notes, run=self.run, day=DAY)
