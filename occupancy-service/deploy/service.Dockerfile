@@ -99,7 +99,7 @@ COPY --from=classifier src /src/classifier/src
 
 # uv and its cache are mounted for each step, and stay out of the image.
 # --frozen: --locked would read every path source in the lock, the dev
-# group's ../testing too. The gate's `uv sync --frozen` checks the lock.
+# group's ../testing too. The gate's `uv sync --locked` checks the lock.
 COPY pyproject.toml uv.lock .python-version README.md ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
