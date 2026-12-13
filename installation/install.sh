@@ -114,16 +114,28 @@ fi
 getent passwd rails49 >/dev/null || useradd --system --user-group --shell /usr/sbin/nologin rails49
 
 # 6. The release, unless its files are here already.
-# GitHub's list, one `"key": value` per line once split at commas; a quote
-# inside a string value is escaped, so only the release's own keys match.
+# GitHub's list, newest first, a page at a time: the newest full release of
+# the first page that holds one. Each page is one `"key": value` per line
+# once split at commas; a quote inside a string value is escaped, so only the
+# release's own keys match. The `link` header names the next page.
 if [ -z "$release" ]; then
-  releases=$(curl -fsSL "$API/releases?per_page=100") ||
-    fail "Could not ask GitHub for the latest release."
-  release=$(printf '%s\n' "$releases" | tr ',' '\n' | awk -F'"' '
-    $2 == "tag_name" { tag = $4 }
-    $2 == "draft" { draft = $3 ~ /true/ }
-    $2 == "prerelease" && $3 !~ /true/ && !draft && tag ~ /^[0-9]+[.][0-9]+[.][0-9]+$/ { print tag }
-  ' | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+  url="$API/releases?per_page=100"
+  while [ -n "$url" ] && [ -z "$release" ]; do
+    page=$(curl -fsSL -D - "$url") ||
+      fail "Could not ask GitHub for the latest release."
+    release=$(printf '%s\n' "$page" | tr ',' '\n' | awk -F'"' '
+      $2 == "tag_name" { tag = $4 }
+      $2 == "draft" { draft = $3 ~ /true/ }
+      $2 == "prerelease" && $3 !~ /true/ && !draft && tag ~ /^[0-9]+[.][0-9]+[.][0-9]+$/ { print tag }
+    ' | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+    url=$(printf '%s\n' "$page" | tr -d '\r' | awk '
+      tolower($1) == "link:" {
+        n = split($0, link, ",")
+        for (i = 1; i <= n; i++) if (link[i] ~ /rel="next"/) {
+          sub(/^[^<]*</, "", link[i]); sub(/>.*/, "", link[i]); print link[i]
+        }
+      }')
+  done
   [ -n "$release" ] || fail "GitHub has no full release yet. Name one with --release <number>."
 fi
 case $release in
