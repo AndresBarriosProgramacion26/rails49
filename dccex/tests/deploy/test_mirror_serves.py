@@ -71,7 +71,7 @@ PORT = 2560
 #: a repository and not a build, so nothing a build is or is not given moves
 #: it.
 SOURCE = "org.opencontainers.image.source"
-REPOSITORY = "https://github.com/rails49/dccex"
+REPOSITORY = "https://github.com/rails49/rails49"
 
 #: How long the app gets to say what it is serving, and the station's first
 #: line to reach a client after that. The device is opened with backoff, so

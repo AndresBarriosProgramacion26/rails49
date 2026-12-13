@@ -58,6 +58,15 @@ describe("the images workflow", () => {
     expect(build.with["cache-to"]).toBe(`${ref},mode=max`);
   });
 
+  it("labels each image with the one repository as its source", () => {
+    for (const image of built) {
+      const dockerfile = readFileSync(new URL(`${image}/Dockerfile`, root), "utf8");
+      expect(dockerfile, image).toContain(
+        "LABEL org.opencontainers.image.source=https://github.com/rails49/rails49\n",
+      );
+    }
+  });
+
   it("builds on an amd64 runner and an arm64 runner", () => {
     expect(workflow.jobs.build.strategy.matrix.runner).toEqual([
       "ubuntu-24.04",

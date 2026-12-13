@@ -78,6 +78,6 @@ ENV PATH="/app/.venv/bin:$PATH"
 # source label links the published package to this repository.
 ARG CONTROL_COMMIT=
 LABEL org.opencontainers.image.revision=$CONTROL_COMMIT \
-    org.opencontainers.image.source=https://github.com/rails49/control
+    org.opencontainers.image.source=https://github.com/rails49/rails49
 
 CMD ["tc49", "--help"]

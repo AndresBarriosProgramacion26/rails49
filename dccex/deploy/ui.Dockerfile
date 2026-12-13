@@ -110,6 +110,7 @@ FROM nginx:alpine@sha256:1ed1b0e1d7652937d6cbdaf4018c7b6fc009a7dd6c3047351e2eddd
 # the name and the label cannot disagree.
 ARG DCCEX_COMMIT=
 LABEL org.opencontainers.image.revision=$DCCEX_COMMIT
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49
 
 # The page is served, not proxied. The face the page talks to is the mirror's
 # and reaches it through the door under the `/dccex-usb` prefix, which the door

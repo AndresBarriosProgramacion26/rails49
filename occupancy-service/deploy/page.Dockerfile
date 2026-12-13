@@ -26,6 +26,7 @@ FROM nginx:stable-alpine
 # names none.
 ARG OCCUPANCY_SERVICE_COMMIT=
 LABEL org.opencontainers.image.revision=$OCCUPANCY_SERVICE_COMMIT
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/occupancy/ui/dist /usr/share/nginx/html

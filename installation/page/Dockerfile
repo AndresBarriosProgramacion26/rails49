@@ -14,4 +14,4 @@ COPY --from=look dist/look.css dist/look.bundle.js /usr/share/nginx/html/look/
 # Empty when no commit was named.
 ARG INSTALLATION_COMMIT=
 LABEL org.opencontainers.image.revision=$INSTALLATION_COMMIT
-LABEL org.opencontainers.image.source=https://github.com/rails49/installation
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49

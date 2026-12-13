@@ -40,4 +40,4 @@ COPY --from=build /src/control/ui/dist /usr/share/nginx/html
 # rebuilds nothing above. Empty where nobody named one.
 ARG CONTROL_COMMIT=
 LABEL org.opencontainers.image.revision=$CONTROL_COMMIT \
-    org.opencontainers.image.source=https://github.com/rails49/control
+    org.opencontainers.image.source=https://github.com/rails49/rails49

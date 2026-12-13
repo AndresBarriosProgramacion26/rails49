@@ -57,7 +57,7 @@ UI_DOCKERFILE = ROOT / "deploy" / "ui.Dockerfile"
 
 #: The repository, written on the image beside the revision. It names a
 #: repository and not a build, so nothing a build is or is not given moves it.
-SOURCE = "org.opencontainers.image.source=https://github.com/rails49/dccex"
+SOURCE = "org.opencontainers.image.source=https://github.com/rails49/rails49"
 
 #: A base image as either build names one: the readable tag, and beside it the
 #: one build that tag pointed at when the pin was made.
@@ -743,6 +743,7 @@ def test_the_pages_build_is_handed_the_commit_its_name_is_built_from() -> None:
         " reads like one"
     )
     assert "LABEL org.opencontainers.image.revision=$DCCEX_COMMIT" in said
+    assert f"LABEL {SOURCE}" in said
     assert "DCCEX_COMMIT: ${DCCEX_COMMIT:-}" in services(BASE)["web"]
 
 

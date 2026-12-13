@@ -305,6 +305,9 @@ def test_every_build_is_told_the_commit() -> None:
         text = (ROOT / dockerfile).read_text()
         assert "ARG CONTROL_COMMIT=\n" in text, dockerfile
         assert "org.opencontainers.image.revision=$CONTROL_COMMIT" in text, dockerfile
+        assert (
+            "org.opencontainers.image.source=https://github.com/rails49/rails49" in text
+        ), dockerfile
 
 
 def test_no_service_mounts_code_from_the_clone() -> None:

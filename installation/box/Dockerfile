@@ -51,4 +51,4 @@ COPY scripts/probe.sh /scripts/probe.sh
 # Empty when no commit was named.
 ARG INSTALLATION_COMMIT=
 LABEL org.opencontainers.image.revision=$INSTALLATION_COMMIT
-LABEL org.opencontainers.image.source=https://github.com/rails49/installation
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49

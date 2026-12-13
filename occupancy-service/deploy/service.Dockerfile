@@ -119,5 +119,6 @@ ARG OCCUPANCY_SERVICE_COMMIT=
 RUN echo "https://github.com/rails49/rails49/tree/${OCCUPANCY_SERVICE_COMMIT:-main}/detector" \
     > /usr/share/doc/rails49-detector/SOURCE
 LABEL org.opencontainers.image.revision=$OCCUPANCY_SERVICE_COMMIT
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49
 
 ENTRYPOINT ["python", "-m", "occupancy_service"]

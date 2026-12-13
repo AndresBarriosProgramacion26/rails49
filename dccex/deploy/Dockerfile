@@ -101,7 +101,7 @@ LABEL org.opencontainers.image.revision=$DCCEX_COMMIT
 # And to the process, which names it on the first line of its log
 # (`dccex.__main__`, #364).
 ENV DCCEX_COMMIT=$DCCEX_COMMIT
-LABEL org.opencontainers.image.source=https://github.com/rails49/dccex
+LABEL org.opencontainers.image.source=https://github.com/rails49/rails49
 
 # The log is what a box has of this app — connects, disconnects, the device,
 # and the line it says on its way up — and it is read with `docker logs`.

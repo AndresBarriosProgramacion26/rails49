@@ -196,6 +196,14 @@ def test_each_image_carries_its_commit(image: str | None) -> None:
     assert labels["org.opencontainers.image.revision"] == COMMIT
 
 
+@pytest.mark.parametrize("image", [SERVICE, PAGE], ids=["service", "page"])
+def test_each_image_names_the_repository(image: str | None) -> None:
+    if image is None:
+        pytest.skip("no image of this kind was built")
+    labels = json.loads(run("inspect", "--format", "{{json .Config.Labels}}", image))
+    assert labels["org.opencontainers.image.source"] == "https://github.com/rails49/rails49"
+
+
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
 def test_the_service_image_runs_the_command() -> None:
     assert SERVICE is not None
