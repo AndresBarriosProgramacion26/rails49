@@ -153,8 +153,8 @@ Build the occupancy service image with the file and deploy it:
    example
    `ARG DETECTOR_ONNX=http://192.0.2.10:8000/detector.onnx#sha256=<sha256>`,
    and push it.
-3. Deploy the branch: `scripts/deploy.sh <user>@<box> <branch>`. The box
-   builds the image and starts it.
+3. Deploy the branch: `scripts/deploy.sh <branch>`. The box builds the
+   image and starts it.
 
 Delete the branch when done. A model that is good enough is published as a
 model tag.

@@ -419,10 +419,12 @@ On a box with no box name, `-f compose.https.yaml` is left out.
 The installation runs first: it creates the network and runs `broker`, which the service dials on port 1883. Then, from a clone of this repository on another machine:
 
 ```sh
-scripts/deploy.sh <user>@<box>
+scripts/deploy.sh
+scripts/deploy.sh <branch>
+OCCUPANCY_SERVICE_BOX=<user>@<host> scripts/deploy.sh
 ```
 
-`scripts/deploy.sh` goes over ssh to the box's one checkout of the one repository at `~/rails49`, which every stack's deploy shares, cloned once by hand from `https://github.com/rails49/rails49`. It stops on a box with no `occupancy.env`. It brings the checkout to the head of `main` (or of the branch given after the box), and refuses a checkout that is not clean. It builds both images from the `occupancy-service` folder, so `../classifier`, `../detector`, `../look` and `../occupancy` come from the same commit. It starts them with both settings files and `compose.https.yaml`.
+The box is the ssh alias `rails49`, which each developer maps to their own box in `~/.ssh/config`, and `OCCUPANCY_SERVICE_BOX` names another. `scripts/deploy.sh` goes over ssh to the box's one checkout of the one repository at `~/rails49`, which every stack's deploy shares, cloned once by hand from `https://github.com/rails49/rails49`. It stops on a box with no `occupancy.env`. It brings the checkout to the head of `main` (or of the branch given as its argument), and refuses a checkout that is not clean. It builds both images from the `occupancy-service` folder, so `../classifier`, `../detector`, `../look` and `../occupancy` come from the same commit. It starts them with both settings files and `compose.https.yaml`.
 
 | Setting | Holds | Set in | Default |
 | :--- | :--- | :--- | :--- |

@@ -3,7 +3,11 @@
 # Brings this stack up on a box, built there and named by the commit it was
 # built from.
 #
-#   scripts/deploy.sh <user>@<box> [<branch>]
+#   scripts/deploy.sh [<branch>]
+#   OCCUPANCY_SERVICE_BOX=<user>@<host> scripts/deploy.sh [<branch>]
+#
+# The box is the ssh alias `rails49`, which each developer maps to their own
+# box in `~/.ssh/config`, and `OCCUPANCY_SERVICE_BOX` names another.
 #
 # One ssh, to the box's one checkout at ~/rails49 (installation/README.md,
 # Deploying). It stops on a box with no /etc/rails49/occupancy.env, brings the
@@ -13,8 +17,8 @@
 # the routers in compose.https.yaml.
 set -euo pipefail
 
-box=${1:?usage: scripts/deploy.sh <user>@<box> [<branch>]}
-branch=${2:-main}
+box=${OCCUPANCY_SERVICE_BOX:-rails49}
+branch=${1:-main}
 
 # The arguments are quoted here, for the box's shell.
 # shellcheck disable=SC2029

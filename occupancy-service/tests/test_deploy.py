@@ -19,13 +19,44 @@ def test_a_box_with_no_occupancy_env_stops_with_a_sentence_naming_it(tmp_path: P
     ssh.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith("OCCUPANCY_")}
     done = subprocess.run(
-        [str(ROOT / "scripts" / "deploy.sh"), "user@box"],
+        [str(ROOT / "scripts" / "deploy.sh")],
         env=env | {"HOME": str(tmp_path), "PATH": f"{bin_}{os.pathsep}{env['PATH']}"},
         capture_output=True,
         text=True,
     )
     assert done.returncode != 0
     assert f"this box has no {OCCUPANCY_ENV}" in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("box", "args", "to", "branch"),
+    [
+        (None, [], "rails49", "main"),
+        ("user@box", [], "user@box", "main"),
+        (None, ["try-a-model"], "rails49", "try-a-model"),
+    ],
+)
+def test_the_box_is_the_ssh_alias_rails49_unless_occupancy_service_box_names_one(
+    tmp_path: Path, box: str | None, args: list[str], to: str, branch: str
+) -> None:
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    called = tmp_path / "called"
+    ssh = bin_ / "ssh"
+    ssh.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{called}"\n')
+    ssh.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OCCUPANCY_")}
+    env |= {"PATH": f"{bin_}{os.pathsep}{env['PATH']}"}
+    if box is not None:
+        env["OCCUPANCY_SERVICE_BOX"] = box
+
+    subprocess.run(
+        [str(ROOT / "scripts" / "deploy.sh"), *args], env=env, check=True, capture_output=True
+    )
+
+    host, command = called.read_text().splitlines()
+    assert host == to
+    assert command.split()[-1] == branch
 
 
 ORIGIN = "https://github.com/rails49/rails49"
@@ -86,7 +117,7 @@ def test_the_box_builds_both_images_from_one_checkout_at_the_head_of_the_branch(
     env = {k: v for k, v in os.environ.items() if not k.startswith("OCCUPANCY_")}
     env |= {"HOME": str(home), "PATH": f"{bin_}{os.pathsep}{env['PATH']}"}
     subprocess.run(
-        [str(ROOT / "scripts" / "deploy.sh"), "user@box"],
+        [str(ROOT / "scripts" / "deploy.sh")],
         env=env,
         check=True,
         capture_output=True,
