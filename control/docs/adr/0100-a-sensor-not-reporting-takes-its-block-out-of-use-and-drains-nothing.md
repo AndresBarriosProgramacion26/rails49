@@ -1,7 +1,7 @@
 # A sensor not reporting takes its block out of use, and drains nothing
 
 Applies
-[rails49/.github ADR-0026](https://github.com/rails49/.github/blob/main/docs/adr/0026-a-failure-takes-out-of-use-only-what-it-names-and-every-report-is-believed.md)
+[ADR-0026](../../../docs/adr/0026-a-failure-takes-out-of-use-only-what-it-names-and-every-report-is-believed.md)
 to sensors. Resolves [#1155](https://github.com/rails49/control/issues/1155),
 for the design settled in [#1145](https://github.com/rails49/control/issues/1145).
 Supersedes no ADR.
