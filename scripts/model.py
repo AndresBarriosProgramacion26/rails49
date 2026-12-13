@@ -102,15 +102,10 @@ def move_pins(root: Path, model: str, tag: str, sha256: dict[str, str]) -> list[
             f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}#sha256={sha256[name]}"
         )
 
-    changed = []
-    for path in files(root):
-        text = _text(path)
-        if text is None:
-            continue
-        new = pattern.sub(moved, text)
-        if new != text:
-            path.write_text(new)
-            changed.append(path)
+    found = pins(root)
+    changed = sorted({path for name in MODEL_FILES[model] for path in found.get(name, [])})
+    for path in changed:
+        path.write_text(pattern.sub(moved, path.read_text()))
     return changed
 
 
