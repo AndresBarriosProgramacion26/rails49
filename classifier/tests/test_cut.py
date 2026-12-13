@@ -1,6 +1,5 @@
 import json
 import math
-import time
 from pathlib import Path
 from typing import Any
 
@@ -161,17 +160,3 @@ def test_a_frame_is_cut_at_its_own_dpt_so_a_gauge_covers_the_same_patch_pixels(d
     assert patch[22:26, 84:].max() < 30  # ahead of its end
     assert patch[22:26, :44].max() < 30  # behind
     assert patch[:16].max() < 30 and patch[-16:].max() < 30  # across
-
-
-def test_report_the_time_to_cut_50_patches(capsys: pytest.CaptureFixture[str]):
-    frame = np.random.default_rng(0).integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
-    rng = np.random.default_rng(1)
-    x, y, heading = rng.uniform(0, 1920, 50), rng.uniform(0, 1080, 50), rng.uniform(-3, 3, 50)
-
-    start = time.perf_counter()
-    for _ in range(10):
-        cut(frame, x, y, heading, 16.0, SHAPE)
-    ms = (time.perf_counter() - start) / 10 * 1000
-
-    with capsys.disabled():
-        print(f"\ncut 50 patches from 1920 × 1080: {ms:.1f} ms")
