@@ -40,7 +40,9 @@ asserted is that the program exits non-zero, which is the half of it that is
 this repository's.
 """
 
+import grp
 import os
+import pwd
 import stat
 import subprocess
 from dataclasses import dataclass
@@ -529,19 +531,12 @@ def test_the_up_reads_the_declaration_then_the_settings_then_the_commit(
 def test_a_folder_of_records_it_cannot_write_stops_before_the_up_with_the_fix(
     tmp_path: Path,
 ) -> None:
-    """A box installed before #1770 has the folder, owned by root. The deploy
-    says the one command that gives it to this account, and compose is never
-    called."""
+    """A box installed by root without `sudo` has the folder, owned by root.
+    The deploy says the one command that gives it to this account, and compose
+    is never called."""
     box = deployed(tmp_path, env=None, comes_up=True, records=False)
     assert box.ran.returncode != 0
-    user = subprocess.run(
-        ("id", "-un"), capture_output=True, text=True, check=True
-    ).stdout.strip()
-    group = subprocess.run(
-        ("id", "-gn"), capture_output=True, text=True, check=True
-    ).stdout.strip()
-    assert (
-        f"sudo install -d -o {user} -g {group} {box.record.parent}"
-        in box.ran.stderr
-    )
+    user = pwd.getpwuid(os.getuid()).pw_name
+    group = grp.getgrgid(os.getgid()).gr_name
+    assert f"sudo install -d -o {user} -g {group} {box.record.parent}" in box.ran.stderr
     assert box.called == ""

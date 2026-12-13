@@ -146,8 +146,7 @@ commit=\$(git rev-parse HEAD)
 # that nothing here arrives later as a root-owned directory the daemon made
 # for a bind source that was not there. It is under /var/lib, so a box where
 # this account cannot make it or write it needs one command from somebody who
-# can write there; this says which. The release install makes it this
-# account's (#1770).
+# can write there; this says which.
 if ! mkdir -p "\$(dirname "\$record")" 2>/dev/null || ! touch "\$record" 2>/dev/null; then
   echo "cannot write \$record as \$(id -un)." >&2
   echo "Once, as somebody who can write /var/lib:" >&2

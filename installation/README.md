@@ -556,8 +556,8 @@ order, the script:
    occupancy's archives and `jmri/` for JMRI's profile, all owned by
    `rails49`. Makes `/var/lib/rails49/deploys`, where each deploy appends
    its record, owned by the account that ran the script through `sudo`, or by
-   root where root ran it without `sudo`. Writes `/etc/rails49/control.env` with `rails49`'s
-   `TC49_UID` and `TC49_GID`, `TC49_STORE` and
+   root where root ran it without `sudo`. Writes `/etc/rails49/control.env`
+   with `rails49`'s `TC49_UID` and `TC49_GID`, `TC49_STORE` and
    `COMPOSE_PROFILES=layout,sim`, and `occupancy.env` with the same ids and
    store, `VIDEO_GID` and `RENDER_GID` from the box's groups, and
    `OCCUPANCY_ARCHIVES`. Last it writes `box.env` with `BOX_DOMAIN=` and
