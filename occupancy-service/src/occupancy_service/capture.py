@@ -25,7 +25,6 @@ from PIL import Image
 
 _log = logging.getLogger(__name__)
 
-_RETRY_WAIT = 1.0  # Seconds between the end of one ffmpeg and the start of the next.
 _KILL_WAIT = 1.0  # Seconds to wait for a killed ffmpeg, which may be stuck in a USB call.
 _RATE_WINDOW = 2.0  # Seconds of arrivals the capture rate is measured over.
 _POLL = 0.05  # Seconds between looks at the pipe, the hang limit and stop().
@@ -46,7 +45,8 @@ class CaptureSettings:
     largest size the camera lists for MJPEG, asked again at each start of ``ffmpeg``.
     ``Capture.use`` changes it. A stream is not asked for a size or ``frame_rate``: its source
     sets both. The camera is ``lost`` after ``lost_after`` seconds with no new
-    frame. ``sysfs`` is where Linux says what a device is."""
+    frame. The next ``ffmpeg`` starts ``retry_wait`` seconds after one ends. ``sysfs`` is where
+    Linux says what a device is."""
 
     resolution: r49.Resolution | None
     device: str = "/dev/video0"
@@ -54,6 +54,7 @@ class CaptureSettings:
     hang_limit: float = 3
     ffmpeg: str = "ffmpeg"
     lost_after: float = 1.0
+    retry_wait: float = 1.0
     sysfs: Path = Path("/sys")
 
 
@@ -336,7 +337,7 @@ class Capture:
     def _run(self) -> None:
         while not self._stopping.is_set():
             self._run_child()
-            self._stopping.wait(_RETRY_WAIT)
+            self._stopping.wait(self._settings.retry_wait)
 
     def _run_child(self) -> None:
         """One ffmpeg, from its start until it ends, hangs or stop() is called. For a device with

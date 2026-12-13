@@ -277,15 +277,16 @@ def test_the_time_until_lost_is_a_setting(tmp_path: Path) -> None:
 def test_a_hung_fake_is_killed_at_the_hang_limit_and_frames_resume(tmp_path: Path) -> None:
     before, after = noise_jpeg(), noise_jpeg()
     fake = install(tmp_path, [send(before), HANG], [stream(after)])
-    with capturing(fake, hang_limit=1.5) as capture:
+    with capturing(fake, hang_limit=0.5, retry_wait=0.1, lost_after=0.1) as capture:
         first = wait_for(capture.latest)
-        arrived = time.time()
         wait_for(lambda: capture.status().state == "lost")
         frame = frame_of(capture, after)
         status = capture.status()
     hung, restarted = fake.starts()[:2]
     assert not is_alive(hung.pid)
-    assert 1.4 < restarted.time - arrived < 3.5
+    # The hung fake is killed no sooner than the hang limit after its frame, and the next one
+    # starts before the frame that resumes.
+    assert first.arrived_at.timestamp() + 0.5 <= restarted.time <= frame.arrived_at.timestamp()
     assert frame.id > first.id
     assert status.state == "ok"
 
