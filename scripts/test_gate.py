@@ -43,6 +43,9 @@ EVERY_FOLDER = [
         (["control/src/tc49/lib/bus.py"], ["control", "dccex"]),
         (["detector/bin/test.sh", "classifier/README.md"], ["classifier", "detector", "occupancy-service"]),
         ([], []),
+        ([".github/workflows/release.yml"], ["installation"]),
+        ([".github/workflows/images-dccex.yml"], ["dccex", "installation"]),
+        ([".github/workflows/images-control.yml"], ["control", "dccex", "installation"]),
     ],
 )
 def test_a_change_selects_its_folders_and_their_dependents(

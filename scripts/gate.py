@@ -32,6 +32,11 @@ from pathlib import Path
 ALLOWED = "allowed-imports.toml"
 # A change to one of these root files selects every folder.
 EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
+# The release workflow and the image workflow of each stack it calls: a change
+# to one touches installation, whose gate lints them, and the stack, whose
+# tests read its image workflow.
+RELEASE = ".github/workflows/release.yml"
+IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
 ROOT = Path(__file__).resolve().parent.parent
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.M)
 # The tests of the root scripts and the import check. The root gate runs them
@@ -61,6 +66,11 @@ def select(paths: Iterable[str], root: Path) -> list[str]:
         folder = path.split("/", 1)[0]
         if "/" in path and folder in table:
             touched.add(folder)
+        images = IMAGES.match(path)
+        if path == RELEASE or images:
+            touched.add("installation")
+        if images and images.group(1) in table:
+            touched.add(images.group(1))
     takers = {name for name, entry in table.items() if touched & set(entry.get("takes", []))}
     return sorted(touched | takers)
 
