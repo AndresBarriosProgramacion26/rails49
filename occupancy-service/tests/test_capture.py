@@ -125,7 +125,8 @@ def test_a_slow_reader_gets_the_newest_frame_and_no_older_one_is_queued(tmp_path
     jpegs = [noise_jpeg() for _ in range(50)]
     fake = install(tmp_path, [send(*jpegs), HANG])
     with capturing(fake) as capture:
-        time.sleep(1)  # The reader is away while all of them arrive.
+        # The reader is away until the last of them has arrived. It watches arrivals, not frames.
+        wait_for(lambda: capture.arrival_after(49))
         frame = capture.latest()
         again = capture.latest()
     assert frame is not None
