@@ -1,3 +1,4 @@
+import fcntl
 import hashlib
 from pathlib import Path
 
@@ -12,14 +13,17 @@ pytest_plugins = ["rails49_testing.broker"]
 @pytest.fixture(scope="session")
 def pinned_models(request: pytest.FixtureRequest) -> Path:
     """The folder that holds each file the service's Dockerfile pins, fetched and checked as the
-    image's build does, once per set of pins into pytest's cache."""
+    image's build does, once per set of pins into pytest's cache. A lock file beside the folder
+    lets one worker of ``pytest -n`` fetch while the others wait."""
     pins = model_pins()
     key = hashlib.sha256(" ".join(pin.text for pin in pins).encode()).hexdigest()[:16]
     folder = request.config.cache.mkdir(f"models-{key}")
-    for pin in pins:
-        if not (folder / pin.file).exists():
-            done = fetch(pin.text, folder)
-            assert done.returncode == 0, done.stderr
+    with open(folder.with_name(f"{folder.name}.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for pin in pins:
+            if not (folder / pin.file).exists():
+                done = fetch(pin.text, folder)
+                assert done.returncode == 0, done.stderr
     return folder
 
 

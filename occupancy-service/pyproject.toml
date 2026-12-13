@@ -27,6 +27,7 @@ dev = [
     "black>=25.1",
     "pyright>=1.1.400",
     "pytest>=8.3",
+    "pytest-xdist>=3.9",
     "rails49-classifier[openvino]",
     "rails49-testing",
     "ruff>=0.11",

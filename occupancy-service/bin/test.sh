@@ -11,6 +11,6 @@ uv run black --check .
 uv run pyright
 
 echo "🧪 Running Python tests..."
-uv run pytest -q
+uv run pytest -q -n auto
 
 echo "🎉 All checks passed."
