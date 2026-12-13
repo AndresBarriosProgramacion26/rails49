@@ -488,6 +488,46 @@ def test_on_pressing_draining_with_nothing_moving() -> None:
     press(bus, POWER_WANTED, {"power": "draining"})
 
 
+def far_report_before_the_request(bus: InProcessBus) -> None:
+    """`single` in up_w and `freight_1` in dn_e, up_e.B reports `occupied`,
+    and `single` is sent to up_e over the straight way, which 12 reports
+    `closed` for: the move runs with its far sensor's report not stood."""
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
+    press(
+        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "dn_e"}
+    )
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    press(bus, SENSOR, {"addr": "up_e.B", "occupancy": "occupied"})
+    press(
+        bus,
+        "tc49/schedule/request_wanted",
+        {"train": "single", "dest": ["dn_e.A", "up_e.A"]},
+    )
+
+
+def test_on_a_wrong_point_report_while_a_far_report_has_not_stood() -> None:
+    """12 then reports `thrown`, and `layout` stops `single` for it (ADR-0097,
+    decision 7). The invariants read that 0 as a stop on a far report that
+    has not stood (#1730). Found by the state machine below.
+    """
+    bus, _app, _clock = assembled()
+    far_report_before_the_request(bus)
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "thrown"})
+
+
+def test_on_pressing_off_while_a_far_report_has_not_stood() -> None:
+    """The same run with `off` pressed: `layout` writes 0 on every car while
+    `state/power` still reads `on` (ADR-0078), and the invariants read it as
+    a stop on a far report that has not stood (#1730).
+    """
+    bus, _app, _clock = assembled()
+    far_report_before_the_request(bus)
+    press(bus, POWER_WANTED, {"power": "off"})
+
+
 @settings(deadline=None, stateful_step_count=40, max_examples=1500)
 class LayoutUnderTheAssembly(RuleBasedStateMachine):
     """One run of the bench railroad, driven one publish at a time."""

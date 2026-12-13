@@ -1516,6 +1516,67 @@ def test_a_never_held_train_stopped_on_a_far_report_that_has_not_stood_is_report
     assert held == []
 
 
+REPORTED_INSIDE: Messages = [
+    TO_DN,
+    REPORTED,
+    moved(),
+    lies("12", "thrown"),
+    wrote("3", 0.3),
+    sensor("dn_e.A"),
+]
+"""From `STANDING`: `layout` has driven `single` into dn_e over a transit
+whose point 12 is reported, its head past the entry sensor and short of the
+far one, dn_e.B."""
+
+
+def test_a_train_stopped_for_a_wrong_report_or_power_off_on_a_far_report_is_not_reported() -> (
+    None
+):
+    """A reported point of the transit saying another position than its
+    `align` asked stops the train (ADR-0097, decision 7), and so does
+    `power_wanted: off` before `state/power` answers (ADR-0078). Neither
+    `0.0` is a stop on a far report that has not stood (#1730)."""
+    for stop in (lies("12", "closed"), (POWER_WANTED, {"power": "off"})):
+        assert (
+            breaches_over(
+                adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+                BENCH,
+                STANDING,
+                [*REPORTED_INSIDE, reported("dn_e.B"), stop, wrote("3", 0.0)],
+            )
+            == []
+        )
+
+
+def test_a_halted_train_driven_again_on_a_new_move_is_held_to_the_far_report_rule() -> (
+    None
+):
+    """A train a wrong report stopped is exempt until a new `move` for it is
+    heard. Begun again, a `0.0` on its far report that has not stood is a
+    stop mid-move (#1730)."""
+    again: Messages = [
+        TO_DN,
+        REPORTED,
+        moved(),
+        lies("12", "thrown"),
+        wrote("3", 0.3),
+        lies("12", "closed"),
+        wrote("3", 0.0),
+        moved(),
+        lies("12", "thrown"),
+        wrote("3", 0.3),
+        sensor("dn_e.A"),
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+    ]
+    assert breaches_over(
+        adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+        BENCH,
+        STANDING,
+        again,
+    ) == ["single stopped on a far report that has not stood"]
+
+
 @pytest.mark.parametrize("released", [False, True])
 def test_a_train_stopped_as_its_far_level_stands_after_an_entry_report_is_not_reported(
     released: bool,

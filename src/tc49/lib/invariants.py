@@ -3271,7 +3271,12 @@ def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
     far sensor's first `occupied` report: a `0.0` written to it while its
     move is begun, the train running and that report not yet stood, is a
     stop mid-move (#1687). Bar a train at its far sensor (`Record.at_far`),
-    a train `state/overdue` lists, and the supply not `on`."""
+    a train `state/overdue` lists, and the supply not `on`. Bar too a train
+    a reported point of its transit stopped by saying another position than
+    its `align` asked (`Record.halted`, ADR-0097 decision 7), until a new
+    `move` for it is heard, and every train once `power_wanted: off` is
+    pressed and `state/power` has not answered (`Record.cut_wanted`,
+    ADR-0078) (#1730)."""
     written = _written(topic, payload)
     if written is None or written[1] != 0.0:
         return []
@@ -3279,6 +3284,7 @@ def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
     if (
         driving(view.rows.get(DRIVING)) != AUTOMATIC
         or power(view.rows.get(POWER)) != ON
+        or record.cut_wanted
     ):
         return []
     held = taken(view.rows.get(TAKEN))
@@ -3289,6 +3295,7 @@ def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
         for train, started in sorted(record.started.items())
         if train not in held
         and train not in listed
+        and train not in record.halted
         and started.going.far in record.counting
         and not record.at_far(train)
         and speeds.get(addr, 0.0) != 0.0
@@ -3739,9 +3746,13 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0098",
         "A train `layout` drives, no throttle holding it, is not written 0"
         " while its far sensor's first `occupied` report has not stood, bar"
-        " a train the overdue row lists and the supply not on.",
+        " a train the overdue row lists, the supply not on, a train a"
+        " reported point stopped by saying another position than its align"
+        " asked, until its next move, and any train once power off is pressed"
+        " and the supply has not answered.",
         (MOVE, EVERY_TRACTION, TAKEN, DRIVING, POWER, OVERDUE, SENSOR)
-        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED),
+        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
+        + (POWER_WANTED, ALIGN, EVERY_REPORT),
         adr_0098_a_far_report_that_has_not_stood_stops_nothing,
     ),
 )
