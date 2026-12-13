@@ -51,6 +51,12 @@ slows to creep speed by the creep point and is written `0.0` at its arrival
 at the sensor.
 _Avoid_: signal stop
 
+**Centered stop**:
+A stop with the middle of the train at the middle of the block. Its target is
+where the train's front stands then: the train brakes for the target and is
+written `0.0` there.
+_Avoid_: middle stop
+
 **Final braking rate**:
 The highest rate at which a train `layout` drives slows short of its far
 sensor, to creep speed or to the target of a centered stop, the same at every
@@ -155,6 +161,12 @@ The time after one point command before the next point command goes ahead,
 and before a transit it moved a point of is **set**: one per railroad, kept
 with it and set from the Settings dialog ([SYSTEM.md](docs/SYSTEM.md)).
 _Avoid_: point delay, throw interval
+
+**Reported point**:
+A point whose position the hardware reports. The drawing lists the reported
+addresses
+([ADR-0097](docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
+_Avoid_: feedback point, sensed point
 
 **Arrival allowance**:
 How long `layout` lets a move it drives run without arriving before it stops
