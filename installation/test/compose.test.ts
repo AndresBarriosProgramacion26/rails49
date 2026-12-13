@@ -454,7 +454,11 @@ describe("the box", () => {
     expect(dockerfile).toMatch(/^COPY box\/ \/box\/$/m);
     expect(dockerfile).toMatch(/^FROM node:22-slim@sha256:[0-9a-f]{64} AS status-page$/m);
     expect(dockerfile).toMatch(/^ARG INSTALLATION_COMMIT=\nRUN pnpm run build$/m);
-    expect(dockerfile).toMatch(/^COPY --from=status-page \/status-page\/dist\/ \/status-page\/dist\/$/m);
+    expect(dockerfile).toMatch(
+      /^COPY --from=status-page \/src\/installation\/status-page\/dist\/ \/status-page\/dist\/$/m,
+    );
+    // look from the look folder, laid out as in the checkout for `file:../../look`.
+    expect(dockerfile).toMatch(/^COPY --from=look dist \/src\/look\/dist$/m);
     expect(dockerfile).not.toMatch(/^COPY look\//m);
     expect(box.command).toEqual(["node", "/box/server.mjs"]);
   });
@@ -562,17 +566,14 @@ describe("the images this repository builds", () => {
   });
 
   it("are built here from a Dockerfile of each one's own", () => {
-    expect(installation.services.page.build).toEqual({
-      context: ".",
-      dockerfile: "page/Dockerfile",
-      additional_contexts: { look: "../look" },
-      args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
-    });
-    expect(installation.services.box.build).toEqual({
-      context: ".",
-      dockerfile: "box/Dockerfile",
-      args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
-    });
+    for (const name of ["page", "box"]) {
+      expect(installation.services[name].build, name).toEqual({
+        context: ".",
+        dockerfile: `${name}/Dockerfile`,
+        additional_contexts: { look: "../look" },
+        args: { INSTALLATION_COMMIT: "${INSTALLATION_COMMIT:-}" },
+      });
+    }
   });
 
   it("carry the commit they were built from as their revision", () => {

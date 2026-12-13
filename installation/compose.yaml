@@ -197,6 +197,10 @@ services:
     build:
       context: .
       dockerfile: box/Dockerfile
+      # look, the folder beside this one, which the status page takes as a
+      # `file:` dependency.
+      additional_contexts:
+        look: ../look
       args:
         INSTALLATION_COMMIT: ${INSTALLATION_COMMIT:-}
     restart: unless-stopped

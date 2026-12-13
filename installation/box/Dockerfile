@@ -10,12 +10,19 @@
 # newer one is a change to both FROM lines.
 
 # The status page (`status-page/`), built with the commit baked in. Only
-# `dist/` leaves this stage.
+# `dist/` leaves this stage. look is a second build context named `look`: the
+# `look` folder beside this one (`additional_contexts` in `compose.yaml`). The
+# page takes it as `file:../../look`, so the stage lays the two out as they
+# are in the checkout, `status-page/` at `/src/installation/status-page` and
+# look at `/src/look`. Only look's `package.json` and its committed `dist` are
+# copied, which is what pnpm installs of it.
 FROM node:22-slim@sha256:18052396bf1d0c6e0a8c58181b5c1457da19409efbd5032a3f4d86974e74d13c AS status-page
-WORKDIR /status-page
+WORKDIR /src/installation/status-page
 # pnpm at the version `package.json` names.
 RUN corepack enable
 # The dependencies in a layer of their own, ahead of the sources.
+COPY --from=look package.json /src/look/
+COPY --from=look dist /src/look/dist
 COPY status-page/package.json status-page/pnpm-lock.yaml status-page/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY status-page/ ./
@@ -37,7 +44,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY box/ /box/
-COPY --from=status-page /status-page/dist/ /status-page/dist/
+COPY --from=status-page /src/installation/status-page/dist/ /status-page/dist/
 COPY scripts/probe.sh /scripts/probe.sh
 
 # The commit this was built from, which compose also names the image by.
