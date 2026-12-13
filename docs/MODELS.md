@@ -109,7 +109,7 @@ https://github.com/rails49/rails49/releases/download/<model tag>/<file>#sha256=<
 
 | Consumer | Where | Pins |
 | --- | --- | --- |
-| occupancy-service | `deploy/service.Dockerfile` | `detector.onnx`, `detector.json`, `classifier.onnx`, `classifier.json` |
+| occupancy | `deploy/service.Dockerfile` | `detector.onnx`, `detector.json`, `classifier.onnx`, `classifier.json` |
 
 In a Dockerfile a pin is an `ARG`:
 
@@ -139,8 +139,8 @@ the model tag URL. The model tag URL is the pin with
 `/releases/tag/<model tag>`.
 
 A consumer may leave its detector pins empty. What it builds then is in its
-own doc: occupancy-service's
-[README § Models](../occupancy-service/README.md#models).
+own doc: the occupancy service's
+[README § Models](../occupancy/service/README.md#models).
 The publishing command moves only a pin that is set; a person sets the first one.
 
 ## Try an unpublished model on a box
@@ -149,12 +149,12 @@ Build the occupancy service image with the file and deploy it:
 
 1. Serve the folder that holds the exported files on the local network, for
    example `python3 -m http.server 8000`.
-2. On a branch of occupancy-service, point the pins at those files, for
-   example
+2. On a branch, point the pins in occupancy's `deploy/service.Dockerfile` at
+   those files, for example
    `ARG DETECTOR_ONNX=http://192.0.2.10:8000/detector.onnx#sha256=<sha256>`,
    and push it.
-3. Deploy the branch: `scripts/deploy.sh <branch>`. The box builds the
-   image and starts it.
+3. Deploy the branch: occupancy's `service/scripts/deploy.sh <branch>`. The
+   box builds the image and starts it.
 
 Delete the branch when done. A model that is good enough is published as a
 model tag.

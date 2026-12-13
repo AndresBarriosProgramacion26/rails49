@@ -457,7 +457,7 @@ It needs:
 - a train with one locomotive that has an address, standing in one of two
   blocks a transit joins, and no throttle holding it,
 - occupancy-service answering `POST <base>/row`
-  ([LIVE.md](../../occupancy-service/LIVE.md)),
+  ([LIVE.md](../../occupancy/service/LIVE.md)),
 - a person watching the layout.
 
 ```

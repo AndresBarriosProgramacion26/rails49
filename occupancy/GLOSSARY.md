@@ -235,10 +235,62 @@ An L1 state: the system could not look, because no model is loaded, the camera g
 A place where a model's output and the labels disagree. The detector's are a miss, a phantom or a pose-off; a duplicate is not one. The classifier's are a false clear or a false occupied at consecutive positions of one track, shown as one stretch of track. The editor lists them from a run's predictions file and scored-positions file and steps through them. See [docs/UI.md § The editor steps through a findings file](docs/UI.md#the-editor-steps-through-a-findings-file-439).
 
 **Occupancy service**:
-`occupancy-service`'s word, owned by its [GLOSSARY.md](../occupancy-service/GLOSSARY.md).
+A process that takes one archive and one camera, runs the models where the frames are, and publishes L1, and L0 when the detector is installed.
 
 **Live contract**:
-`occupancy-service`'s word, owned by its [GLOSSARY.md](../occupancy-service/GLOSSARY.md).
+The rules in [service/LIVE.md](service/LIVE.md).
 
 **Service page**:
 The UI as an occupancy service serves it, on the service's own origin. It is the only page there is: where no service answers, the UI says so and offers nothing else. Its camera is the service's. It holds the archive of the railroad the service has loaded, and opens the archives of the box's copy of the corpus. See [SPEC § Features](SPEC.md#features).
+
+### Service
+
+**Profile**:
+A TOML file that says how L1 goes out over MQTT, and L0 where it has an L0 topic: its topic, its payloads and how often it repeats.
+
+**Active profile**:
+A profile the service publishes on, with what it has sent.
+
+**L1 change**:
+A sensor's new state or new reason, or the first state of a sensor a reload brought. A new confidence alone is not one.
+
+**Service delay**:
+The time from the arrival of the first frame after the previous scored frame to the L1 of the next scored frame being ready. Report delay is camera delay plus service delay. Defined in [service/LIVE.md](service/LIVE.md#timings).
+_Avoid_: service time, latency
+
+**Spec sheet**:
+A Markdown page in `docs/hardware/` for one setup: camera, camera mode, processor and inference engine. The service writes it from what the hardware reports, calibration runs, the bench and a window of the running service. It gives the setup's report delay and spread, and how the report delay grows with the number of sensors.
+_Avoid_: datasheet, benchmark
+
+**Report delay**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Spread**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Label file**:
+`r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+
+**Installation release**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Model tag**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Railroad**:
+`control`'s word, owned by its [GLOSSARY.md](../control/GLOSSARY.md).
+
+**Box**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Door**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
+**Box name**:
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).
+
+**Box with no certificate**:
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).
+
+**UI port**:
+`installation`'s word, owned by its [GLOSSARY.md](../installation/GLOSSARY.md).

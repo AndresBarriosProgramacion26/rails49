@@ -1,8 +1,8 @@
 # rails49
 
 One repository, one top-level folder for each program or site: `control`,
-`dccex`, `installation`, `look`, `testing`, `occupancy`, `occupancy-service`,
-`detector`, `classifier`, `rails49.org`, `jmri`. [README.md](README.md) says
+`dccex`, `installation`, `look`, `testing`, `occupancy`, `detector`,
+`classifier`, `rails49.org`, `jmri`. [README.md](README.md) says
 what each is. A folder's own `AGENTS.md` holds its rules; this file holds the
 rules every folder shares. Read the folder's before working in it.
 

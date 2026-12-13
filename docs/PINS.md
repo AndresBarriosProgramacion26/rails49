@@ -8,7 +8,7 @@ reaches its dependents in the same pull request, and the gate of each runs
 | Pin | Where | Source |
 | --- | --- | --- |
 | r49 | `r49.toml`, and each file that names `@rails49/r49` or `rails49-r49` | npm and PyPI, published by `rails49/r49` |
-| detector model | the pins in `occupancy-service/deploy/service.Dockerfile` ([`MODELS.md`](MODELS.md#a-consumers-pin)) | a `detector-model-YYYY-MM-DD` release of this repository |
+| detector model | the pins in `occupancy/deploy/service.Dockerfile` ([`MODELS.md`](MODELS.md#a-consumers-pin)) | a `detector-model-YYYY-MM-DD` release of this repository |
 | classifier model | the same file | a `classifier-model-YYYY-MM-DD` release of this repository |
 
 ## A sibling folder

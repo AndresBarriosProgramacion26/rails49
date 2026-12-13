@@ -2,7 +2,7 @@
 
 How a program reads live data from an occupancy service, over HTTP. Anyone can implement it. [`live-check`](#conformance) tests an implementation against it.
 
-[L0](../detector/GLOSSARY.md) means what `detector`'s GLOSSARY says, and [L1](../occupancy/GLOSSARY.md) what `occupancy`'s GLOSSARY says. Sensor, archive and `camera.resolution` are [r49's](https://github.com/rails49/r49/blob/main/FORMAT.md). A frame is one picture from the live camera.
+[L0](../../detector/GLOSSARY.md) means what `detector`'s GLOSSARY says, and [L1](../../GLOSSARY.md) what `occupancy`'s GLOSSARY says. Sensor, archive and `camera.resolution` are [r49's](https://github.com/rails49/r49/blob/main/FORMAT.md). A frame is one picture from the live camera.
 
 Nothing here is a safety interlock.
 
@@ -17,7 +17,7 @@ Nothing here is a safety interlock.
 | URL | Required | Holds |
 | :--- | :--- | :--- |
 | `GET <base>/latest` | yes | The latest frame and its L1 |
-| `GET <base>/events` | yes | Every [L1 change](GLOSSARY.md#l1-change) |
+| `GET <base>/events` | yes | Every [L1 change](../GLOSSARY.md#l1-change) |
 | `<base>/archive/` | yes | The archive |
 | `PUT` and `DELETE` under `<base>/archive/` | no | [Saving](#saving) back to the archive, and [creating one](#creating-an-archive) where there is none |
 | `POST <base>/reference` | no | [A new reference image](#a-new-reference-image) in place of the old one |
@@ -86,7 +86,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | `scores` | object | Sensor id to P(occupied), from 0 to 1. |
 | `threshold` | number from 0 to 1 | The number a score is compared with. |
 | `patches` | object | Sensor id to the name of a part in this answer, such as `patch-0`, a different part for each sensor. A sensor with no patch has no entry. Sent only in answer to `?patches=1`. |
-| `changes` | object | Sensor id to the count of [L1 changes](GLOSSARY.md#l1-change), an integer from 0. |
+| `changes` | object | Sensor id to the count of [L1 changes](../GLOSSARY.md#l1-change), an integer from 0. |
 | `timings` | object | How fast the service works. See [Timings](#timings). |
 | `times` | object | Frame id to that frame's service delay in ms, a number from 0: one entry for each frame scored in the [window](#timings), whether or not a frame is served. A key has the form of `frame_id`. `service_delay_ms` is the mean of these delays. A reader that pools several answers counts each frame id once. Sent only in answer to `?times=1`. |
 | `delays` | object | The service delays of every frame scored in the period. See [Delays](#delays). |
@@ -287,7 +287,7 @@ The JSON part with no frame in about 1 s:
 
 ### Drift
 
-`drift` says how the camera has moved since the archive's reference image, the image its manifest names in `reference`, as an [alignment](../occupancy/GLOSSARY.md): the homography that takes a point of the reference image to the same point of the layout in a frame. Every pixel value is in pixels of the reference image. `drift` has one of three forms.
+`drift` says how the camera has moved since the archive's reference image, the image its manifest names in `reference`, as an [alignment](../../GLOSSARY.md): the homography that takes a point of the reference image to the same point of the layout in a frame. Every pixel value is in pixels of the reference image. `drift` has one of three forms.
 
 An alignment:
 
@@ -565,7 +565,7 @@ Under `<base>/archive/<path>`, checked in this order:
 
 | Status | When |
 | :--- | :--- |
-| 403 | The `Origin` is foreign, by the rule in [control's ADR-0057](../control/docs/adr/0057-one-origin-rule-and-both-faces-read-it.md). No `Origin` passes. |
+| 403 | The `Origin` is foreign, by the rule in [control's ADR-0057](../../control/docs/adr/0057-one-origin-rule-and-both-faces-read-it.md). No `Origin` passes. |
 | 428 | There is no `If-Match`. |
 | 412 | `If-Match` is anything but the current manifest's `ETag`. |
 | 404 | `manifest/filename` refuses the name, or a segment starts with a dot. Names are percent-decoded as on `GET`. |
@@ -649,7 +649,7 @@ The image is kept in a folder beside the archive's path, and the manifest's save
 One command checks a running implementation against this document:
 
 ```sh
-uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy-service live-check <base>
+uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy/service live-check <base>
 ```
 
 It exits non-zero and names each broken rule. It accepts an implementation that omits every optional field, and checks an optional field's shape when present. If it cannot read the manifest or the sensors file it stops there, because the other rules need it. With [no archive](#no-archive) it checks the rest with no sensors, and `--save` checks only the create.

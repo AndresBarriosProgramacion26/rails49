@@ -36,7 +36,7 @@ The [rails49 repository](https://github.com/rails49/rails49) holds one folder fo
 | [dccex](../dccex/) | The dcc-ex UI for the command station, and the two processes that talk to it. |
 | [jmri](../jmri/) | The translator between `control`'s bus and any command station JMRI drives. |
 | [occupancy](../occupancy/) | The browser UI for camera-based track occupancy: labeling, viewing and diagnosis. |
-| [occupancy-service](../occupancy-service/) | The process that runs occupancy models on a server's camera and publishes the results, and the live contract. |
+| [occupancy/service](../occupancy/service/) | The process that runs occupancy models on a server's camera and publishes the results, and the live contract. |
 | [detector](../detector/) | The detector: training-data export, training, the model, and its browser and Python runtimes. |
 | [classifier](../classifier/) | The per-sensor occupancy classifier: patch export, training, and its Python and browser packages. |
 | [r49](https://github.com/rails49/r49) | The `.r49` layout archive format: spec, TypeScript and Python readers, validator and community corpus. |
@@ -485,7 +485,7 @@ Other hardware may work and has not been tried.
 
 The camera is a USB UVC camera, or a camera served as an MJPEG stream, such as
 the Raspberry Pi camera module through mediamtx
-([The Raspberry Pi camera with mediamtx](../occupancy-service/README.md#the-raspberry-pi-camera-with-mediamtx)).
+([The Raspberry Pi camera with mediamtx](../occupancy/service/README.md#the-raspberry-pi-camera-with-mediamtx)).
 
 RAM and disk used with every stack the computer can run running and the
 occupancy service scoring:

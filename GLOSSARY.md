@@ -197,12 +197,12 @@ r49's word, owned by its
 [`GLOSSARY.md`](classifier/GLOSSARY.md).
 
 **Occupancy service**:
-`occupancy-service`'s word, owned by its
-[`GLOSSARY.md`](occupancy-service/GLOSSARY.md).
+`occupancy`'s word, owned by its
+[`GLOSSARY.md`](occupancy/GLOSSARY.md).
 
 **Live contract**:
-`occupancy-service`'s word, owned by its
-[`GLOSSARY.md`](occupancy-service/GLOSSARY.md).
+`occupancy`'s word, owned by its
+[`GLOSSARY.md`](occupancy/GLOSSARY.md).
 
 **Chrome**:
 The band across the top and the rail down the left of a UI's page, drawn by
@@ -280,4 +280,3 @@ none. `r49` is a repository of its own; its glossary is
 | `installation` | [installation/GLOSSARY.md](installation/GLOSSARY.md) |
 | `look` | [look/GLOSSARY.md](look/GLOSSARY.md) |
 | `occupancy` | [occupancy/GLOSSARY.md](occupancy/GLOSSARY.md) |
-| `occupancy-service` | [occupancy-service/GLOSSARY.md](occupancy-service/GLOSSARY.md) |

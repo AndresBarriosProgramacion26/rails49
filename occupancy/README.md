@@ -12,14 +12,16 @@ This project detects track occupancy from an overhead camera. An oriented-box ob
 
 The application is a webapp that an [occupancy service](GLOSSARY.md#occupancy) serves on a box with the camera. It edits the service's archive and shows the service's frames and sensor states in the browser. A page where no service answers says so and offers nothing else.
 
+The occupancy service is in [`service/`](service/), and the images and compose files that run it and the page on a box are in `deploy/`.
+
 ## 🛠 Development
 
-Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](https://docs.astral.sh/uv/) for the checks on the Python scripts in `bin/`. Run from the repository root unless noted.
+Requires [pnpm](https://pnpm.io/) and Node at the version in `.nvmrc`, and [uv](https://docs.astral.sh/uv/) for the service and the checks on the Python scripts in `bin/`. Run from the repository root unless noted.
 
 | Task | Command |
 | :--- | :--- |
 | Install dependencies | `pnpm install` |
-| Full check (typecheck, UI lint, TS tests, look-check, Python checks, UI build) | `bin/test.sh` |
+| Full check (typecheck, UI lint, TS tests, look-check, Python checks, UI build, then the service's Ruff, Black, Pyright and pytest) | `bin/test.sh` |
 | Install the hooks: pre-commit refuses commits on `main`, pre-push runs the root gate | `../scripts/install-hooks.sh` |
 | Typecheck all packages | `pnpm typecheck` |
 | Lint `ui/src` (`eslint.config.mjs`) | `pnpm lint` |
@@ -44,7 +46,7 @@ detection that runs the railroad happens in the service. Where it finds none, th
 found no occupancy service and offers nothing else.
 
 `bin/live-stub.mjs` is a stand-in for checking that by hand. It is **not** the service — that is
-[occupancy-service](../occupancy-service/), whose `LIVE.md` is the
+[the occupancy service](service/), whose `LIVE.md` is the
 contract — but it answers `latest`, `events` and the archive with a real JPEG and a car moving along
 a length of track, which is enough to see frames, states and boxes on a device. It also sends
 every optional field of `LIVE.md`, with a PNG patch per sensor but one, for the Details panel
@@ -92,10 +94,10 @@ frame on screen is added to that archive: the picture keeps running, the editor 
 and the next save writes it into the folder. With `--no-frames` the button is disabled, because the picture
 still on screen is out of date.
 
-`occupancy-service`'s conformance check passes against the stand-in, with frames on and off:
+The occupancy service's conformance check passes against the stand-in, with frames on and off:
 
 ```sh
-uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy-service live-check http://localhost:8080/live
+uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy/service live-check http://localhost:8080/live
 ```
 
 ## 📷 Capture

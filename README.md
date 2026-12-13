@@ -18,8 +18,7 @@ AGPL-3.0-only.
 | [`installation`](installation) | What a box installs before any railroad: the door, the page listing what the box serves, the install instructions. | MIT |
 | [`look`](look) | The band, rail, dialogs and widget styling shared by the UIs. | MIT |
 | [`testing`](testing) | Test helpers shared by the folders that run a real `mosquitto`. | MIT |
-| [`occupancy`](occupancy) | The track occupancy UI. | MIT |
-| [`occupancy-service`](occupancy-service) | Runs the models on a camera's frames and publishes each sensor's occupancy. | MIT |
+| [`occupancy`](occupancy) | The occupancy service, which runs the models on a camera's frames and publishes each sensor's occupancy, and its UI. | MIT |
 | [`detector`](detector) | Trains and runs the object detector that finds cars in a frame. | AGPL-3.0-only |
 | [`classifier`](classifier) | Trains and runs the per-sensor occupied or clear classifier. | MIT |
 | [`rails49.org`](rails49.org) | The landing page at `rails49.org`. | MIT |

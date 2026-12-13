@@ -1,4 +1,4 @@
-# occupancy-service
+# The occupancy service
 
 A process that takes one archive and one camera, runs the models where the frames are, and publishes each sensor's occupancy. It reports what the models see, which is sometimes wrong. It is not a safety interlock.
 
@@ -8,10 +8,10 @@ A process that takes one archive and one camera, runs the models where the frame
 
 ```sh
 uv sync
-../scripts/install-hooks.sh    # refuse commits on main, and run the root gate before each push
+../../scripts/install-hooks.sh # refuse commits on main, and run the root gate before each push
 ```
 
-`rails49-classifier` and `rails49-testing` are path sources on the folders beside this one. The two pins are the r49 version in `pyproject.toml`, set from the root's `r49.toml`, and the model files in `deploy/service.Dockerfile`. The rules: the root's [`docs/PINS.md`](../docs/PINS.md).
+`rails49-classifier` and `rails49-testing` are path sources on the folders beside occupancy. The two pins are the r49 version in `pyproject.toml`, set from the root's `r49.toml`, and the model files in occupancy's `deploy/service.Dockerfile`. The rules: the root's [`docs/PINS.md`](../../docs/PINS.md).
 
 ## Run
 
@@ -313,7 +313,7 @@ The loop's scorer is not run from two threads at once: a lock of its own is held
 
 `occupancy_service.publisher` publishes L1 as its active profiles say, over `paho-mqtt`, on one connection that every profile shares. `PublisherSettings` holds the broker's host and port, with no authentication, and the active profiles, which default to the own-vocabulary profile only. It also holds how often to retry a lost broker (1 s), the MQTT keepalive (5 s), and the timeout of connecting (2 s). The connection has no last will: [When the service dies or hangs](#when-the-service-dies-or-hangs) says what each controller sees. The [command](#run) passes `publisher.last_messages` to `LiveServer`, so `latest` reports them. What each active profile sends and last sent is an `ActiveProfile`, in `occupancy_service.active_profile`; `Publisher` keeps the thread and the connection, and hands each pass to a `Sender`, which sends L0 and runs each `ActiveProfile`.
 
-Every sensor goes out on each connect and on each repeat, and each [L1 change](GLOSSARY.md#l1-change) goes out at once. What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message goes out unretained at QoS 0, so the new connection sends only what is current.
+Every sensor goes out on each connect and on each repeat, and each [L1 change](../GLOSSARY.md#l1-change) goes out at once. What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message goes out unretained at QoS 0, so the new connection sends only what is current.
 
 An error in the publisher's own loop, such as a connection that cannot be made, is logged once. Then the connection disconnects cleanly, and nothing more is published. The process goes on, with `latest` and `events`, and a restart publishes again.
 
@@ -389,7 +389,7 @@ occupancy = "unknown"
 reason = "{reason}"
 ```
 
-`addr` is the sensor's id in the archive, so for `control` each id is `<block>.<end>`, the block end the sensor watches. A block end has one publisher ([control's BUS.md](../control/docs/BUS.md#event-inventory)). A railroad may also have detectors of its own, such as current detection, reported by a script of the layout owner's on block ends the archive places no sensor at. How that script publishes is [control's SENSORS.md](../control/docs/SENSORS.md).
+`addr` is the sensor's id in the archive, so for `control` each id is `<block>.<end>`, the block end the sensor watches. A block end has one publisher ([control's BUS.md](../../control/docs/BUS.md#event-inventory)). A railroad may also have detectors of its own, such as current detection, reported by a script of the layout owner's on block ends the archive places no sensor at. How that script publishes is [control's SENSORS.md](../../control/docs/SENSORS.md).
 
 ### Other programs
 
@@ -403,9 +403,9 @@ The service ships nothing for JMRI, Rocrail or any other program. A program with
 
 ## Box
 
-`compose.yaml` runs the service and the [occupancy page](../occupancy/) behind the box's door. Both containers join the installation's `rails49` network and publish no ports. On a box with a box name, `compose.https.yaml` is loaded beside it: `occupancy.$BOX_DOMAIN` goes to the page over HTTPS, and `/live` on that host goes to the service, with the prefix kept. The page talks to the service on its own origin.
+occupancy's `deploy/compose.yaml` runs the service and the [occupancy page](../) behind the box's door. Both containers join the installation's `rails49` network and publish no ports. On a box with a box name, `compose.https.yaml` is loaded beside it: `occupancy.$BOX_DOMAIN` goes to the page over HTTPS, and `/live` on that host goes to the service, with the prefix kept. The page talks to the service on its own origin.
 
-The door serves both on `occupancy`'s [UI port](../installation/README.md#two-kinds-of-box), 8084, over plain HTTP, at any host. On a box with no certificate (`BOX_DOMAIN=`) that is the only way in: `http://<hostname>.local:8084` or `http://<address>:8084`. A box with a box name serves the page on 8084 too.
+The door serves both on `occupancy`'s [UI port](../../installation/README.md#two-kinds-of-box), 8084, over plain HTTP, at any host. On a box with no certificate (`BOX_DOMAIN=`) that is the only way in: `http://<hostname>.local:8084` or `http://<address>:8084`. A box with a box name serves the page on 8084 too.
 
 The box's settings for this stack are in `/etc/rails49/occupancy.env`, beside `box.env`. It holds no secret, and is written by hand:
 
@@ -419,7 +419,7 @@ OCCUPANCY_CAMERA=/dev/v4l/by-id/usb-<camera>-video-index0
 OCCUPANCY_CORPUS=/var/lib/rails49/corpus
 ```
 
-The stack is started with both files:
+The stack is started with both files, from `deploy/`:
 
 ```sh
 docker compose --env-file /etc/rails49/box.env --env-file /etc/rails49/occupancy.env \
@@ -436,7 +436,7 @@ scripts/deploy.sh <branch>
 OCCUPANCY_SERVICE_BOX=<user>@<host> scripts/deploy.sh
 ```
 
-The box is the ssh alias `rails49`, which each developer maps to their own box in `~/.ssh/config`, and `OCCUPANCY_SERVICE_BOX` names another. `scripts/deploy.sh` goes over ssh to the box's one checkout of the one repository at `~/rails49`, which every stack's deploy shares, cloned once by hand from `https://github.com/rails49/rails49`. It stops on a box with no `occupancy.env`. It brings the checkout to the head of `main` (or of the branch given as its argument), and refuses a checkout that is not clean. It builds both images from the `occupancy-service` folder, so `../classifier`, `../detector`, `../look` and `../occupancy` come from the same commit. It starts them with both settings files and `compose.https.yaml`.
+The box is the ssh alias `rails49`, which each developer maps to their own box in `~/.ssh/config`, and `OCCUPANCY_SERVICE_BOX` names another. `scripts/deploy.sh` goes over ssh to the box's one checkout of the one repository at `~/rails49`, which every stack's deploy shares, cloned once by hand from `https://github.com/rails49/rails49`. It stops on a box with no `occupancy.env`. It brings the checkout to the head of `main` (or of the branch given as its argument), and refuses a checkout that is not clean. It builds both images from the `occupancy/deploy` folder, so the occupancy, classifier, detector and look folders come from the same commit. It starts them with both settings files and `compose.https.yaml`.
 
 | Setting | Holds | Set in | Default |
 | :--- | :--- | :--- | :--- |
@@ -452,7 +452,7 @@ The box is the ssh alias `rails49`, which each developer maps to their own box i
 
 Compose names a missing setting and the file it belongs in, and starts nothing.
 
-The images are `ghcr.io/rails49/occupancy-service:<commit>` and `ghcr.io/rails49/occupancy-page:<commit>`, for amd64 and arm64. The `images` workflow builds and publishes them when an [installation release](../GLOSSARY.md) is made, and a box runs them from one. `scripts/deploy.sh` builds them on the box under the same names.
+The images are `ghcr.io/rails49/occupancy-service:<commit>` and `ghcr.io/rails49/occupancy-page:<commit>`, for amd64 and arm64. The `images` workflow builds and publishes them when an [installation release](../../GLOSSARY.md) is made, and a box runs them from one. `scripts/deploy.sh` builds them on the box under the same names.
 
 The service is passed `--archive=/archives/{railroad}.r49`, so it opens the archive of the railroad `control` has loaded, and runs with none for a railroad that has none yet. A page creates that railroad's archive in the folder by saving its reference image and then its manifest with `If-None-Match: *`. On a box with `control` the folder is `<store>/occupancy`, inside `control`'s store, so the store's backup carries the archives. The folder must exist: compose does not create it.
 
@@ -460,13 +460,13 @@ The service runs the `occupancy` and `control` profiles, pauses while control's 
 
 An archive is a folder named `*.r49`, of r49's format version 5.
 
-Each image is built from one checkout. The page is built from the occupancy folder beside this one, which `compose.yaml` gives the page's build as the build context `occupancy`, with the look folder as `look`. The service's build gets the classifier and detector folders as the build contexts `classifier` and `detector`.
+Each image is built from one checkout, with the occupancy folder as its build context. The page's build gets the look folder as the build context `look`. The service's build gets the classifier and detector folders as the build contexts `classifier` and `detector`.
 
 The service image holds `rails49-detector` (AGPL) from the detector folder at the same commit. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and in `SOURCE` beside it the URL of the detector folder in rails49/rails49 at the commit in `OCCUPANCY_SERVICE_COMMIT`, or at `main` for a build that names none. The detector runs when the image holds a [detector model](#models). To change its interval or thread count, edit `occupancy.env` and run `docker compose ... up -d` again.
 
-The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
+The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in occupancy's `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 
-With no camera at `OCCUPANCY_CAMERA`, the service keeps running: `latest` has `camera` `lost`, and every sensor reads `no frames`. `deploy/check.r49` is a small archive, with two sensors and a plain grey reference image, that the installation release's check starts the service with, with no camera.
+With no camera at `OCCUPANCY_CAMERA`, the service keeps running: `latest` has `camera` `lost`, and every sensor reads `no frames`. Occupancy's `deploy/check.r49` is a small archive, with two sensors and a plain grey reference image, that the installation release's check starts the service with, with no camera.
 
 Two steps belong to the box and are not code here:
 
@@ -475,13 +475,13 @@ Two steps belong to the box and are not code here:
 
 ### Models
 
-The service image holds the models: the classifier's, and the detector's when its pins are set. `deploy/service.Dockerfile` pins each file: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. What a pin holds and how a model tag is published: the root's [`docs/MODELS.md`](../docs/MODELS.md). `uv run scripts/model.py publish` at the root publishes a model and opens the pull request that moves that model's pins (detector [README § Models](../detector/README.md#models), classifier [`docs/models.md`](../classifier/docs/models.md)). For each set pin the build runs `deploy/fetch-model.sh`, which puts the file in `/opt/models` under its own name, or fails the build when the file does not match the pin's sha256.
+The service image holds the models: the classifier's, and the detector's when its pins are set. Occupancy's `deploy/service.Dockerfile` pins each file: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. What a pin holds and how a model tag is published: the root's [`docs/MODELS.md`](../../docs/MODELS.md). `uv run scripts/model.py publish` at the root publishes a model and opens the pull request that moves that model's pins (detector [README § Models](../../detector/README.md#models), classifier [`docs/models.md`](../../classifier/docs/models.md)). For each set pin the build runs `deploy/fetch-model.sh`, which puts the file in `/opt/models` under its own name, or fails the build when the file does not match the pin's sha256.
 
 The service loads the classifier from `/opt/models/classifier.onnx` and the detector from `/opt/models/detector.onnx`, each with its JSON file beside it (`occupancy_service.models`). No flag or setting names another model. With the detector pins empty, the image holds no detector model and the detector is off. With them set, the detector model's license, the AGPL, is the one `rails49-detector` carries. The build copies it to `/usr/share/doc/rails49-detector-model/LICENSE`, and writes the URL of the model's tag to `SOURCE` beside it.
 
-To try a model that has no model tag, see MODELS.md's [Try an unpublished model on a box](../docs/MODELS.md#try-an-unpublished-model-on-a-box).
+To try a model that has no model tag, see MODELS.md's [Try an unpublished model on a box](../../docs/MODELS.md#try-an-unpublished-model-on-a-box).
 
-Outside the image, `sh deploy/fetch-model.sh <pin> /opt/models` puts a pinned file where the service looks for it.
+Outside the image, `sh ../deploy/fetch-model.sh <pin> /opt/models` puts a pinned file where the service looks for it.
 
 ## A camera that is not a USB webcam
 
@@ -539,16 +539,16 @@ With its default settings, mediamtx serves the stream to anyone on the LAN. Its 
 ## Test
 
 ```sh
-bin/test.sh             # Ruff, Black, Pyright and pytest
+../bin/test.sh          # occupancy's gate: the UI's checks, then Ruff, Black, Pyright and pytest
 ```
 
 `tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds. Its check that a model pin with the wrong sha256 fails the build builds the image's `models` stage.
 
-The `images` workflow (`.github/workflows/images-occupancy-service.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads `compose.yaml`, `compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
+The `images` workflow (`.github/workflows/images-occupancy-service.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads occupancy's `deploy/compose.yaml`, `deploy/compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`, each at its root. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
 
-On a pull request that changes `deploy/`, `src/`, `pyproject.toml`, `uv.lock`, `.python-version`, `README.md`, `.dockerignore`, `compose.yaml`, the root `.github/workflows/ci.yml`, `tests/test_images.py` or a test module it uses, or a file in the classifier, detector, look or occupancy folder, the root `ci` workflow's `occupancy-service-images` job builds both images on amd64, as the `images` workflow does, and runs `tests/test_images.py` against them. It runs beside the `occupancy-service` job, whether or not that job runs. It fails if a test is skipped. It reads the build cache on GHCR and writes nothing there. On any other pull request it is skipped.
+On a pull request that changes a file an image is built from (occupancy's Dockerfiles, nginx config, `fetch-model.sh`, `check.r49`, `compose.yaml`, `.dockerignore`, the UI and its package files, and here `src/`, `pyproject.toml`, `uv.lock`, `.python-version` and `README.md`), the root `.github/workflows/ci.yml`, `tests/test_images.py` or a test module it uses, or a file in the classifier, detector or look folder, the root `ci` workflow's `occupancy-service-images` job builds both images on amd64, as the `images` workflow does, and runs `tests/test_images.py` against them. It runs beside the `occupancy` job, whether or not that job runs. It fails if a test is skipped. It reads the build cache on GHCR and writes nothing there. On any other pull request it is skipped.
 
-The L1 tests use a fake capture source and the classifier model that `deploy/service.Dockerfile` pins, on the CPU. The tests fetch every file the Dockerfile pins with `deploy/fetch-model.sh`, once per set of pins, into pytest's cache, `.pytest_cache`, which needs the network on the first run. So a pin whose file does not match its sha256 fails the gate. Each test sets the paths of `occupancy_service.models` to the pinned classifier and to a detector path that holds no model (`tests/conftest.py`). The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The row's tests show it a frame with a white band where a train stands, scored by a fake scorer that reads the frame. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`, and with the test's paths of `occupancy_service.models`.
+The L1 tests use a fake capture source and the classifier model that `deploy/service.Dockerfile` pins, on the CPU. The tests fetch every file the Dockerfile pins with occupancy's `deploy/fetch-model.sh`, once per set of pins, into pytest's cache, `.pytest_cache`, which needs the network on the first run. So a pin whose file does not match its sha256 fails the gate. Each test sets the paths of `occupancy_service.models` to the pinned classifier and to a detector path that holds no model (`tests/conftest.py`). The detector's tests use a fake detector, and the tests of the command a fake `detector` module on the child's path, so no AGPL package is installed. The drift check's tests build synthetic layouts and move them by known homographies. The drift tests over the loop use a fake check, and the real one on small noise pictures. The server tests run real HTTP and `live-check` against the real loop, on the same fake source. The tests of `flip` show that source black and white frames. The row's tests show it a frame with a white band where a train stands, scored by a fake scorer that reads the frame. The capture tests use a fake `ffmpeg`, so they need no camera. The tests of the real `ffmpeg` run its command line on a file, and on MJPEG and PNG streams from a local HTTP server, and are skipped when `ffmpeg` is not on the `PATH`. The MQTT tests of what goes out on the wire run a real `mosquitto`, which they start themselves on a free port with `rails49-testing`'s `Broker`. They are skipped when it is not installed, except under `CI`, where they fail. The tests of what the publisher decides run on a test connection, with no broker. CI installs both. The tests of the command run it as a real child process, with the fake `ffmpeg` on the `PATH`, and with the test's paths of `occupancy_service.models`.
 
 ### The alignment bench
 
@@ -576,7 +576,7 @@ scp -r frames <user>@<box>:<OCCUPANCY_ARCHIVES>/bench-frames
 On the box, from the clone, with the same settings files as `up`:
 
 ```sh
-compose="docker compose --env-file /etc/rails49/box.env --env-file /etc/rails49/occupancy.env -f compose.yaml"
+compose="docker compose --env-file /etc/rails49/box.env --env-file /etc/rails49/occupancy.env -f occupancy/deploy/compose.yaml"
 $compose stop service
 $compose run --rm --no-deps --entrypoint sensor-bench service /archives/bench-frames
 $compose start service
@@ -588,7 +588,7 @@ It prints, per count, the sensors scored and the processing time per frame: mean
 
 ### The spec sheet
 
-`spec-sheet` writes the [spec sheet](GLOSSARY.md) of the running setup. It runs on a computer whose screen faces the camera, as a client of the running service, from a clone of this repository:
+`spec-sheet` writes the [spec sheet](../GLOSSARY.md) of the running setup. It runs on a computer whose screen faces the camera, as a client of the running service, from a clone of this repository:
 
 ```sh
 uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version>
@@ -601,12 +601,12 @@ Give the base URL an address that answers at once, an IP address such as `192.0.
 - Esc, closing the window, or Ctrl-C ends the flipping early. The window closes as soon as the flipping ends, and the person can put the screen down. The run then goes on with the delays measured so far.
 - It sends the delays with `PUT <base>/camera-delay`, under the name `--screen` gives. With no delay, it says so and stores none. A service whose camera is a stream answers 409 and stores none, and the sheet is written all the same.
 - It times 10 `GET <base>/setup` requests for a request's round trip, reads `latest?times=1` once a second for 60 s, or as many seconds as `--window` gives, then `GET <base>/setup` for the bench result.
-- It writes the sheet to `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
+- It writes the sheet to occupancy's `docs/hardware/`, or to `--out`, named from the camera's model, the mode asked and the CPU, as `hd-pro-webcam-c920-1920x1080-30fps-intel-r-core-tm-i7-8700b-cpu-3-20ghz.md`.
 
 `--samples <file>` finishes a run from a samples file, with no window and no flipping. It stores the file's delays and writes the sheet as above:
 
 ```sh
-uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version> --samples docs/hardware/flips-20261202-101530.txt
+uv run spec-sheet http://<box>:8084/live --screen "<screen model>" --firmware <version> --samples ../docs/hardware/flips-20261202-101530.txt
 ```
 
 `--no-flips` opens no window and flips nothing, so it stores no delay and needs no `--screen`. It reads the running service and writes the sheet as above. This run reads it for 15 minutes:

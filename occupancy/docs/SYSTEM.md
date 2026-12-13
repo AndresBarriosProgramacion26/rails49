@@ -9,7 +9,7 @@ What the repository does now, across its stages. Each package's `README.md` or
 The detector and the classifier are trained in
 [detector](../../detector/) and
 [classifier](../../classifier/), and run in an
-occupancy service ([occupancy-service](../../occupancy-service/)).
+occupancy service ([service/](../service/)).
 The page runs no model and measures no drift: it edits archives and shows what
 the service gives.
 
@@ -18,7 +18,7 @@ the service gives.
         │
         └── ui/rr-editor-view            edit, label, review findings files
 
-an occupancy service on this origin (occupancy-service)
+an occupancy service on this origin (service/)
         │
         ├─▶ ui/rr-live-view              /live: its frames, its L1, its L0, its drift   #331
         └─▶ ui/rr-app                    /live/archive: the archive the editor opens    #333
