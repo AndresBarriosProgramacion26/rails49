@@ -1529,23 +1529,27 @@ whose point 12 is reported, its head past the entry sensor and short of the
 far one, dn_e.B."""
 
 
-def test_a_train_stopped_for_a_wrong_report_or_power_off_on_a_far_report_is_not_reported() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "stop",
+    [lies("12", "closed"), (POWER_WANTED, {"power": "off"})],
+    ids=["wrong report", "off pressed"],
+)
+def test_a_train_stopped_for_a_wrong_report_or_power_off_on_a_far_report_is_not_reported(
+    stop: tuple[str, Payload],
+) -> None:
     """A reported point of the transit saying another position than its
     `align` asked stops the train (ADR-0097, decision 7), and so does
     `power_wanted: off` before `state/power` answers (ADR-0078). Neither
     `0.0` is a stop on a far report that has not stood (#1730)."""
-    for stop in (lies("12", "closed"), (POWER_WANTED, {"power": "off"})):
-        assert (
-            breaches_over(
-                adr_0098_a_far_report_that_has_not_stood_stops_nothing,
-                BENCH,
-                STANDING,
-                [*REPORTED_INSIDE, reported("dn_e.B"), stop, wrote("3", 0.0)],
-            )
-            == []
+    assert (
+        breaches_over(
+            adr_0098_a_far_report_that_has_not_stood_stops_nothing,
+            BENCH,
+            STANDING,
+            [*REPORTED_INSIDE, reported("dn_e.B"), stop, wrote("3", 0.0)],
         )
+        == []
+    )
 
 
 def test_a_halted_train_driven_again_on_a_new_move_is_held_to_the_far_report_rule() -> (
