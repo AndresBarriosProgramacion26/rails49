@@ -3,12 +3,27 @@
 One repository, one top-level folder for each program or site: `control`,
 `dccex`, `installation`, `look`, `testing`, `occupancy`, `occupancy-service`,
 `detector`, `classifier`, `rails49.org`, `jmri`. [README.md](README.md) says
-what each is. A folder's own `CLAUDE.md` holds its rules; this file holds the
+what each is. A folder's own `AGENTS.md` holds its rules; this file holds the
 rules every folder shares. Read the folder's before working in it.
+
+## Sibling repositories
+
+Three rails49 repositories stay separate, each cloned beside this one:
+
+- `r49`: the r49 format and its packages. `r49.toml` pins the version this
+  repository takes. At `../r49`; clone `https://github.com/rails49/r49` if
+  missing.
+- `CommandStation-EX`: the rails49 fork of the DCC-EX command station
+  firmware. At `../CommandStation-EX`; clone
+  `https://github.com/rails49/CommandStation-EX` if missing.
+- `.github`: the organisation profile, nothing else. At `../.github`.
+
+Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
+`AGENTS.md` before working in it.
 
 ## The gate
 
-- Each folder's gate is the `gate:` line of its `CLAUDE.md`, or
+- Each folder's gate is the `gate:` line of its `AGENTS.md`, or
   `scripts/check.sh` where there is none.
 - The root gate is `uv run scripts/gate.py`. It runs the root tests, then the
   gate of each folder the branch changed and of each folder that takes it
@@ -28,7 +43,27 @@ rules every folder shares. Read the folder's before working in it.
 - Commit in reviewable steps that name the issue. A mechanical move is a
   commit of its own.
 - Merge with `gh pr merge --auto --rebase`, or with the script the folder's
-  `CLAUDE.md` names.
+  `AGENTS.md` names.
+
+## Workflow
+
+Work goes `/grill-with-docs` → `/to-spec` → `/to-tickets` →
+`/implement-spec`. Only the user starts these skills, so each step ends by
+naming the next one in a single line:
+
+- after a grilling session's decisions are written down, `/to-spec`; if the
+  change fits one issue, write that issue and name `/implement #<n>` instead;
+- after `/to-spec` publishes the spec, `/to-tickets #<spec>`;
+- after `/to-tickets` publishes the tickets, `/implement-spec #<spec>`.
+
+Under `/implement-spec`, an implementer gets the gate green before it reports
+done. The merger runs the gate again on the integration branch after each
+merge, and a red gate goes back to an implementer.
+
+The skills come from the plugin that `.claude/settings.json` enables. Claude
+Code does not download it; run
+`claude plugin install mattpocock-skills@mattpocock --scope project` once per
+clone.
 
 ## Issues and docs
 
