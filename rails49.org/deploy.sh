@@ -2,9 +2,8 @@
 #
 # Publish site/ to Cloudflare Pages by direct upload, with no git connection.
 #
-# There is no build step and nothing generated: what is in git is what reaches
-# the web, so nothing runs before the upload and there is no guard in front of
-# it. `site/` is the whole of what ships (README.md).
+# What is uploaded is site/ with look's stylesheet and bundle added at /look/,
+# copied from look's committed build (`scripts/assemble.sh`). Nothing is built.
 #
 set -euo pipefail
 
@@ -26,4 +25,8 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
 fi
 
-npx wrangler@3 pages deploy site --project-name="$PROJECT_NAME" --branch=main
+upload=$(mktemp -d)
+trap 'rm -rf "$upload"' EXIT
+scripts/assemble.sh "$upload/site"
+
+npx wrangler@3 pages deploy "$upload/site" --project-name="$PROJECT_NAME" --branch=main

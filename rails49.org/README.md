@@ -29,22 +29,22 @@ See [rails49/control#47](https://github.com/rails49/control/issues/47).
 ## The look
 
 The band across the top is not this site's to draw. Both pages load
-[look](https://github.com/rails49/look)'s single-file build from jsDelivr at a
-tag, with `look.css` linked ahead of it at the same tag so the first paint is
-already styled, and put `look-band` in a `look-shell`, so a person clicking from
-here to `occupancy` sees the same band. There is no rail: the site offers nothing to
-press. The rest of each page is the site's own.
+[look](https://github.com/rails49/look)'s single-file build from
+`/look/look.bundle.js`, with `/look/look.css` linked ahead of it so the first
+paint is already styled, and put `look-band` in a `look-shell`, so a person
+clicking from here to `occupancy` sees the same band. There is no rail: the
+site offers nothing to press. The rest of each page is the site's own.
 
-CI runs `look-check` on `site/`. It fails on a selector naming a `look-`
-element, on setting one of look's tokens or a `--sl-*` property, and on
+CI runs `look-check`, from the look folder beside this one, on `site/`. It
+fails on a selector naming a `look-` element, on setting one of look's tokens or a `--sl-*` property, and on
 `sl-*::part()`. To run it locally:
 
 ```
 ./scripts/check.sh
 ```
 
-A look release opens a pull request here that moves the tag in the pages and
-`scripts/check.sh`.
+The gate also checks that no page names look by a CDN URL or a tag, and that
+the folder the deploy uploads holds look's files at the paths the pages name.
 
 ## Deploying
 
@@ -54,17 +54,23 @@ Direct upload to Cloudflare Pages, with no git connection:
 ./deploy.sh
 ```
 
-Which is that one line of `wrangler`, plus the part that is easy to forget:
+Which is a `wrangler` upload, plus the part that is easy to forget:
 the Cloudflare credential is an API token in 1Password, read at the point of
 use. Wrangler's own `login` is not involved, so a stale OAuth token in
 `~/Library/Preferences/.wrangler` says nothing about whether a deploy will
 work.
 
-`site/` is the whole of what ships, and it is the reason the deploy is one line
-with no guard in front of it: there is no build step and nothing generated, so
-what is in git is what reaches the web. That only holds while the publishable
-content and the repo's own files stay separated — `README.md` at the root is
-not served, and anything added beside it is not served either. Put a file in
+What ships is `site/` with look's `look.css` and `look.bundle.js` added at
+`/look/`, copied from look's committed build in `look/dist/`
+(`scripts/assemble.sh`). Nothing is built. To look at the pages styled before
+a deploy, assemble the folder and serve it:
+
+```
+scripts/assemble.sh /tmp/rails49-org && python3 -m http.server -d /tmp/rails49-org
+```
+
+Nothing outside `site/` is served besides those two files: `README.md` at the
+root is not served, and anything added beside it is not served either. Put a file in
 `site/` and it is public. The exception is `site/_redirects`, which Cloudflare
 reads as configuration and does not serve: it sends `/install` to the
 [installation](https://github.com/rails49/installation)'s install script.
