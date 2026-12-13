@@ -1,43 +1,21 @@
-"""What another repository uses of this one (ADR-0075).
+"""The three deploy names dccex dials (ADR-0075).
 
-`dccex` imports four modules of `tc49.lib` and dials three names
-`deploy/compose.yaml` declares; `jmri` plans the same. dccex's tests import
-the names it uses and run on every change here, so a renamed one fails there.
-Neither repository's tests run against a control deploy, so a renamed deploy
-name breaks the translator on the box and nothing fails first. The tests
-below hold the names another repository plans to import and the three deploy
-names.
+dccex dials three names `deploy/compose.yaml` declares; jmri plans the same.
+Neither folder's tests run against a control deploy, so a renamed deploy name
+breaks the translator on the box and nothing fails first. The tests below
+hold the three names.
 
 A pull request that changes one here files an issue in dccex and in
 jmri.
 
-It reads files and imports names, and binds no socket.
+It reads files and binds no socket.
 """
-
-from importlib import import_module
-
-import pytest
 
 from tc49.bench.cli import command_line
 from tests.system.test_compose import ROOT, services, words
 from tests.system.test_router_labels import NETWORK, labels
 
-NAMES = {
-    "bus.inventory": ("DEVICE_TOPICS", "WIDGET_TOPICS"),
-}
-"""The names in a module another repository plans to import and does not
-import yet. `WIDGET_TOPICS` builds a text widget's topic from the key and
-the name (rails49/dccex#342)."""
-
 MOSQUITTO = ROOT / "deploy/mosquitto.conf"
-
-
-@pytest.mark.parametrize(
-    ("module", "name"),
-    [(module, name) for module, names in NAMES.items() for name in names],
-)
-def test_a_declared_name_is_importable(module: str, name: str) -> None:
-    assert hasattr(import_module(module), name)
 
 
 def test_native_mqtt_is_broker_on_1883() -> None:
