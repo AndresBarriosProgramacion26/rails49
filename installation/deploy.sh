@@ -6,6 +6,10 @@
 #
 # On the box it pulls, refuses a clone that is not clean, and builds the page
 # and the box there under the commit it pulled. Nothing is pulled from GHCR.
+# The box holds one checkout of the one repository at ~/rails49, which every
+# stack's deploy shares, and the installation is built from its `installation`
+# folder, so `../look` comes from the same commit. The checkout is a person's
+# one-time step: `git clone https://github.com/rails49/rails49 ~/rails49`.
 #
 #     ./deploy.sh
 #     ./deploy.sh user@host
@@ -33,21 +37,21 @@ set -euo pipefail
 # The heredoc is this shell's stdin, so a prompt for a git credential would
 # read the rest of the script as the answer. Fail instead.
 export GIT_TERMINAL_PROMPT=0
-cd ~/installation
+cd ~/rails49/installation
 # The page and the box are named by the commit they are built from. A clone
 # with changes in it is refused before the pull and left as it was.
 dirty=$(git status --porcelain)
 if [ -n "$dirty" ]; then
-  echo "~/installation is not clean, and its images would be named after a" >&2
+  echo "~/rails49 is not clean, and the installation's images would be named after a" >&2
   echo "commit that is not what was built:" >&2
   echo "$dirty" >&2
   exit 1
 fi
 git pull
 commit=$(git rev-parse HEAD)
-# The box's own declaration, at the path every stack reads. Not a copy in this
-# clone: a value that lives in one clone makes that clone a prerequisite of
-# every other stack.
+# The box's own declaration, at the path every stack reads. Not a copy in the
+# checkout: a value that lives in a checkout makes that checkout a
+# prerequisite of every stack.
 #
 # The routers that need a box name only on a box with one: a box with no
 # certificate has no 443 and no resolver, and its door would log an error for

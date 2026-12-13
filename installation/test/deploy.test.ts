@@ -2,13 +2,24 @@
  * What `./deploy.sh` does on the box.
  *
  * The part that runs there is the heredoc it feeds to `bash -s`. It is run
- * here the same way, in a clone that pulls from a scratch upstream, with
- * `docker` on PATH replaced by a script that writes down what it was asked
- * and the commit it was handed.
+ * here the same way, in a clone at `~/rails49` that pulls from a scratch
+ * upstream, with `docker` on PATH replaced by a script that writes down where
+ * it ran, what it was asked and the commit it was handed. The box holds one
+ * checkout of the one repository, and the installation is built from its
+ * `installation` folder, so `../look` comes from the same commit.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,26 +53,27 @@ const DECLARATION = "/etc/rails49/box.env";
 /** Runs the deploy in a scratch home whose clone's upstream has gained a
  *  commit, after `before` has done what it likes to the clone, against a
  *  declaration holding `declaration`. Returns the
- *  upstream's head, what docker was asked (one call per line, each prefixed
- *  with the `INSTALLATION_COMMIT` it saw), the exit status and stderr. */
+ *  upstream's head, the clone, what docker was asked (one call per line, each
+ *  prefixed with the folder it ran in and the `INSTALLATION_COMMIT` it saw),
+ *  the exit status and stderr. */
 function deployed(before: (clone: string) => void = () => {}, declaration = "BOX_DOMAIN=example.org\nBOX_UIS=\n") {
   const scratch = mkdtempSync(join(tmpdir(), "deploy-"));
   const upstream = join(scratch, "upstream");
-  const clone = join(scratch, "home", "installation");
+  const clone = join(scratch, "home", "rails49");
   const bin = join(scratch, "bin");
   const log = join(scratch, "docker.log");
   const env = join(scratch, "box.env");
   writeFileSync(env, declaration);
 
-  mkdirSync(join(upstream, "page"), { recursive: true });
-  writeFileSync(join(upstream, "page", "render.sh"), "before\n");
+  mkdirSync(join(upstream, "installation", "page"), { recursive: true });
+  writeFileSync(join(upstream, "installation", "page", "render.sh"), "before\n");
   git(upstream, "init", "-q", "-b", "main");
   git(upstream, "add", ".");
   git(upstream, "commit", "-q", "-m", "before");
   mkdirSync(join(scratch, "home"));
-  git(join(scratch, "home"), "clone", "-q", upstream, "installation");
+  git(join(scratch, "home"), "clone", "-q", upstream, "rails49");
 
-  writeFileSync(join(upstream, "page", "render.sh"), "after\n");
+  writeFileSync(join(upstream, "installation", "page", "render.sh"), "after\n");
   git(upstream, "commit", "-q", "-am", "after");
   const head = git(upstream, "rev-parse", "HEAD").trim();
 
@@ -70,7 +82,7 @@ function deployed(before: (clone: string) => void = () => {}, declaration = "BOX
   mkdirSync(bin);
   writeFileSync(
     join(bin, "docker"),
-    `#!/bin/sh\necho "INSTALLATION_COMMIT=$INSTALLATION_COMMIT $*" >> '${log}'\n`,
+    `#!/bin/sh\necho "$(pwd -P) INSTALLATION_COMMIT=$INSTALLATION_COMMIT $*" >> '${log}'\n`,
   );
   chmodSync(join(bin, "docker"), 0o755);
 
@@ -81,7 +93,11 @@ function deployed(before: (clone: string) => void = () => {}, declaration = "BOX
       env: { ...process.env, HOME: join(scratch, "home"), PATH: `${bin}:${process.env.PATH}` },
     });
     const calls = existsSync(log)
-      ? readFileSync(log, "utf8").trimEnd().replaceAll(env, DECLARATION).split("\n")
+      ? readFileSync(log, "utf8")
+          .trimEnd()
+          .replaceAll(env, DECLARATION)
+          .replaceAll(realpathSync(clone), "~/rails49")
+          .split("\n")
       : [];
     return { head, calls, status: run.status, stderr: run.stderr };
   } finally {
@@ -90,11 +106,11 @@ function deployed(before: (clone: string) => void = () => {}, declaration = "BOX
 }
 
 describe("a deploy", () => {
-  it("builds the page and the box under the commit it pulled, and brings them up", () => {
+  it("builds the page and the box from the one checkout under the commit it pulled, and brings them up", () => {
     const { head, calls, status } = deployed();
     expect(status).toBe(0);
     expect(calls).toEqual([
-      `INSTALLATION_COMMIT=${head} compose --env-file /etc/rails49/box.env ` +
+      `~/rails49/installation INSTALLATION_COMMIT=${head} compose --env-file /etc/rails49/box.env ` +
         "-f compose.yaml -f compose.https.yaml up -d --build --remove-orphans",
     ]);
   });
@@ -104,7 +120,7 @@ describe("a deploy", () => {
     const { head, calls, status } = deployed(undefined, "BOX_DOMAIN=\nBOX_UIS=\"control jmri\"\n");
     expect(status).toBe(0);
     expect(calls).toEqual([
-      `INSTALLATION_COMMIT=${head} compose --env-file /etc/rails49/box.env -f compose.yaml up -d --build --remove-orphans`,
+      `~/rails49/installation INSTALLATION_COMMIT=${head} compose --env-file /etc/rails49/box.env -f compose.yaml up -d --build --remove-orphans`,
     ]);
   });
 
@@ -116,7 +132,7 @@ describe("a deploy", () => {
   it("refuses a clone with a changed file, and builds nothing", () => {
     // The image would be named after a commit that is not what was built.
     const { calls, status, stderr } = deployed((clone) =>
-      writeFileSync(join(clone, "page", "render.sh"), "changed on the box\n"),
+      writeFileSync(join(clone, "installation", "page", "render.sh"), "changed on the box\n"),
     );
     expect(status).not.toBe(0);
     expect(stderr).toContain("not clean");
@@ -127,7 +143,7 @@ describe("a deploy", () => {
   it("refuses a clone with a file git does not know, and builds nothing", () => {
     // `page/` is copied into the image whole.
     const { calls, status } = deployed((clone) =>
-      writeFileSync(join(clone, "page", "stray.html"), "\n"),
+      writeFileSync(join(clone, "installation", "page", "stray.html"), "\n"),
     );
     expect(status).not.toBe(0);
     expect(calls).toEqual([]);
