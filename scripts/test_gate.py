@@ -66,27 +66,27 @@ def write(path: Path, text: str) -> None:
     path.write_text(text)
 
 
-def test_a_folder_gate_is_its_claude_md_gate_line(tmp_path: Path) -> None:
-    write(tmp_path / "CLAUDE.md", "# x\n\nThe gate:\n\ngate: pnpm install && bin/test.sh\n")
+def test_a_folder_gate_is_its_agents_md_gate_line(tmp_path: Path) -> None:
+    write(tmp_path / "AGENTS.md", "# x\n\nThe gate:\n\ngate: pnpm install && bin/test.sh\n")
     assert gate_command(tmp_path) == "pnpm install && bin/test.sh"
 
 
 def test_a_folder_with_no_gate_line_runs_its_check_script(tmp_path: Path) -> None:
-    write(tmp_path / "CLAUDE.md", "# x\n")
+    write(tmp_path / "AGENTS.md", "# x\n")
     write(tmp_path / "scripts" / "check.sh", "#!/bin/sh\n")
     (tmp_path / "scripts" / "check.sh").chmod(0o755)
     assert gate_command(tmp_path) == "./scripts/check.sh"
 
 
 def test_a_folder_with_neither_has_no_gate(tmp_path: Path) -> None:
-    write(tmp_path / "CLAUDE.md", "# x\n")
+    write(tmp_path / "AGENTS.md", "# x\n")
     assert gate_command(tmp_path) is None
 
 
 def test_the_gates_run_from_their_folders_and_a_failure_is_reported(tmp_path: Path) -> None:
-    write(tmp_path / "good" / "CLAUDE.md", "gate: pwd > ran\n")
-    write(tmp_path / "bad" / "CLAUDE.md", "gate: pwd > ran && exit 3\n")
-    write(tmp_path / "none" / "CLAUDE.md", "# no gate\n")
+    write(tmp_path / "good" / "AGENTS.md", "gate: pwd > ran\n")
+    write(tmp_path / "bad" / "AGENTS.md", "gate: pwd > ran && exit 3\n")
+    write(tmp_path / "none" / "AGENTS.md", "# no gate\n")
 
     failed = run_gates(["bad", "good", "none"], tmp_path)
 

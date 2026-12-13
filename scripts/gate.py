@@ -16,7 +16,7 @@ Usage, from anywhere in the checkout:
     uv run scripts/gate.py --folder F     run folder F's gate
 
 Which folder takes which is read from allowed-imports.toml. A folder's gate
-is the `gate:` line of its CLAUDE.md, else its `scripts/check.sh`; a folder
+is the `gate:` line of its AGENTS.md, else its `scripts/check.sh`; a folder
 with neither has no gate. A gate runs with bash from its folder.
 """
 
@@ -77,9 +77,9 @@ def select(paths: Iterable[str], root: Path) -> list[str]:
 
 
 def gate_command(folder: Path) -> str | None:
-    claude = folder / "CLAUDE.md"
-    if claude.exists():
-        found = GATE_LINE.search(claude.read_text())
+    agents = folder / "AGENTS.md"
+    if agents.exists():
+        found = GATE_LINE.search(agents.read_text())
         if found:
             return found.group(1).strip()
     if os.access(folder / "scripts" / "check.sh", os.X_OK):
