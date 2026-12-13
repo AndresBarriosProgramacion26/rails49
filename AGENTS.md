@@ -29,7 +29,15 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   gate of each folder the branch changed and of each folder that takes it
   ([`allowed-imports.toml`](allowed-imports.toml) lists who takes whom).
   `uv run scripts/gate.py --folder <folder>` runs one folder's.
-- CI runs the same command. Its one required check is `gate`.
+- A folder gate that passed is not run again on the same files: the root gate
+  and `--folder` print "passed before, not run". The record of passes is in
+  the git common directory and every worktree shares it. Its hash covers the
+  files of the folder and of the folders it takes, tracked or untracked and
+  not ignored, and the root files that select the folder. It does not cover
+  installed packages: after changing those, run with `--rerun`. The root tests
+  run every time.
+- CI runs the same command and keeps no record. Its one required check is
+  `gate`.
 - `scripts/install-hooks.sh` installs the hooks: no commit on `main`, the root
   gate before a push.
 - A change passes its gate and a code review before its pull request.
