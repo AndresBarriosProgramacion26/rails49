@@ -9,3 +9,4 @@ Each folder below holds the history of a former repository, imported by
 | installation | rails49/installation | 1a9f6d4077b30d6b4b0460a59cb1a4ad19058948 |
 | look | rails49/look | 5b373b3d2e01ed4d46e0c92e02c4ba48777d8140 |
 | testing | rails49/testing | 094bb173642094934eb83589f908a8b0ac2d5049 |
+| occupancy | rails49/occupancy | 4c53f0784f2268ef9864ce3fd2b5f73f4b05c90e |
