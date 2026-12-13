@@ -25,11 +25,6 @@ FAST=0
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
-# pnpm keeps a copy of the lockfile it installed in node_modules/.pnpm, so a
-# bumped dependency shows as a difference rather than as tsc errors against
-# the old build.
-cmp -s ui/pnpm-lock.yaml ui/node_modules/.pnpm/lock.yaml || (cd ui && pnpm install --frozen-lockfile)
-
 # The link check reads other rails49 repositories through GitHub's REST API,
 # which answers 60 requests an hour without a token. CI sets one; here it is
 # gh's, read now and never written down.
@@ -48,6 +43,12 @@ run() {
   "$@" || failed="$failed $what"
 }
 
+# look is the `look` folder beside this one, a pnpm `file:` dependency, and
+# pnpm copies it into ui/node_modules only when it installs. So every run
+# installs from the lockfile, and tsc and look-check below see look as it is
+# now. A lockfile that records other dependencies of look than look declares
+# fails here.
+run "ui install" pnpm --dir ui install --frozen-lockfile
 run ruff uv run ruff check .
 run black uv run black --check .
 run pyright uv run pyright
