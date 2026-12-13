@@ -17,7 +17,6 @@ import pytest
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
-from tc49.lib import startup
 from tc49.lib.bus import Payload
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
@@ -573,7 +572,7 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
 
 
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, store: Store, app: App, alive_beat: None
 ) -> None:
     """What a page names the scheduler on when it goes quiet (#1113): said
     over and over while it is built, at the beat of the monotonic clock rather
@@ -581,7 +580,6 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
     and a second deployed; `Alive` is held to the second on a clock the test
     turns (`tests/lib/test_startup.py`). Not retained, so a late subscriber is
     not told it is up after it has died."""
-    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
@@ -595,11 +593,10 @@ def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
 
 
 def test_standing_with_no_railroad_it_says_nothing(
-    broker: Broker, store: Store, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, store: Store, alive_beat: None
 ) -> None:
     """An app built on nothing is not judged, and says nothing: the band
     already says no railroad is loaded (#1113)."""
-    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
     store.start()
     standing = App(broker, store, railroad=NO_RAILROAD)
     witness, heard = watching(broker)

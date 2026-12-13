@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 import pytest
 from rails49_testing.broker import Broker, until
 
+from tc49.lib import startup
 from tc49.lib.bus import Payload
 from tc49.lib.mqtt import MqttBus
 
@@ -42,6 +43,12 @@ BEAT_S = 0.1
 """The beat a test gives an app in place of the deployed second: `ALIVE_S`
 in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in
 `simulator/sim.py`."""
+
+
+@pytest.fixture
+def alive_beat(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`ALIVE_S` of `lib/startup.py` at `BEAT_S` for the test."""
+    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
 
 
 def beats(port: int, topic: str, count: int = 5) -> list[tuple[float, Payload]]:

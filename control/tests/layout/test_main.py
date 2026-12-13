@@ -188,6 +188,12 @@ def app(broker: Broker, store: Store) -> Iterator[App]:
         running.stop()
 
 
+@pytest.fixture
+def layout_beat(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This app's `ALIVE_S` at `BEAT_S` for the test."""
+    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
+
+
 def quiet(line: str) -> None:
     """The app's log and the store client's, dropped: what they say is for a
     person watching a container, and the suite asserts on the bus."""
@@ -549,14 +555,13 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
 
 
 def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, store: Store, app: App, layout_beat: None
 ) -> None:
     """What something off the box watches to cut track power when the box goes
     silent (#716): said over and over while it is built, at the beat of the
     monotonic clock rather than once a turn — the loop here turns every
     10 ms, and a frame a turn would be the period leaking onto the wire. The
     beat is `BEAT_S` here and a second deployed."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
@@ -570,13 +575,12 @@ def test_a_layout_built_on_a_railroad_says_once_a_second_that_it_is_up(
 
 
 def test_a_layout_built_on_a_railroad_says_the_fast_clock_once_a_second(
-    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, store: Store, app: App, layout_beat: None
 ) -> None:
     """Every page draws the time it is sent and reads no wall clock of its own
     (ADR-0090): a time of day in whole seconds, and the speed-up, which is 1
     on a railroad with no start time of its own. At the beat of the monotonic
     clock, as `alive_confirmed` is, and not once a turn."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
@@ -615,7 +619,7 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     store: Store,
     app: App,
     root: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    layout_beat: None,
 ) -> None:
     """The rule both bindings keep (`lib/clock_row.py`, #1350), by the power
     this app states: it comes up `off`, so the clock repeats its start time;
@@ -623,7 +627,6 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     the time it stood at. At a speed-up of 60 a clock that ran would move a
     minute between two rows a second apart, and six seconds between two at
     `BEAT_S`."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     start = 3 * 3600 + 15 * 60
     (root / "layouts" / f"{NAME}.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 60\n"
@@ -666,10 +669,9 @@ def test_a_railroad_that_keeps_no_clock_has_none_written(
     store: Store,
     app: App,
     root: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    layout_beat: None,
 ) -> None:
     """Started at the box's time, which is not kept until somebody sets it."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
@@ -735,12 +737,11 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     store: Store,
     app: App,
     root: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    layout_beat: None,
 ) -> None:
     """A rebuild under the same name starts the clock where the last build's
     stood, day included, at its speed-up (#1372). A build of another railroad
     starts on day 0 at the start that railroad keeps (ADR-0090, decision 4)."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     drawn(root, "facing-pair")
     (root / "layouts" / "facing-pair.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 4\n"
@@ -1368,11 +1369,10 @@ def test_a_report_naming_a_wildcard_does_not_take_the_app_down(
 
 
 def test_a_layout_standing_with_no_railroad_says_nothing(
-    broker: Broker, store: Store, monkeypatch: pytest.MonkeyPatch
+    broker: Broker, store: Store, layout_beat: None
 ) -> None:
     """Standing is up with nothing built, and nothing a cut of track power
     would interrupt: loading a railroad needs the power off anyway."""
-    monkeypatch.setattr(layout_main, "ALIVE_S", BEAT_S)
     store.start()
     said: list[str] = []
     app = App(broker, store, railroad="nowhere", log=said.append)
