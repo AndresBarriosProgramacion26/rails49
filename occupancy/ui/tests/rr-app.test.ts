@@ -1774,15 +1774,15 @@ describe('rr-app', () => {
         );
 
       const adding = (el: RRApp) =>
-        el as unknown as { _freezing: boolean; _frozenId: string | null };
+        el as unknown as { _addingFrame: boolean; _frozenId: string | null };
 
       /**
        * Resolves once no add is running. A press the guard lets through sets
-       * `_freezing` before `rr-frame-add` returns, and the add clears it when it
+       * `_addingFrame` before `rr-frame-add` returns, and the add clears it when it
        * has finished, history entry included, or been refused (#373).
        */
       const idle = (el: RRApp) =>
-        vi.waitFor(() => expect(adding(el)._freezing).toBe(false), {
+        vi.waitFor(() => expect(adding(el)._addingFrame).toBe(false), {
           timeout: 2000,
           interval: 5,
         });

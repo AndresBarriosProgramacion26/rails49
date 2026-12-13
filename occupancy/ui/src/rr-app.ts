@@ -212,13 +212,14 @@ export class RRApp extends LitElement {
   private _frozenId: string | null = null;
 
   /**
-   * Whether a Freeze is being added (#334).
+   * Whether a frame from the service is being added: by Freeze (#334), the
+   * editor's camera button (#381) or a new reference image (#461).
    *
-   * A press while one is running does nothing, for the reason a second Save
+   * A press while one is running does nothing, for the reason a second save
    * does nothing: the add reads the archive and writes it, and two at once
    * would interleave over one history entry.
    */
-  private _freezing = false;
+  private _addingFrame = false;
 
   /**
    * The occupancy service this origin serves, or `null` before the check at
@@ -813,13 +814,13 @@ export class RRApp extends LitElement {
    */
   private async _onFrameCapture() {
     const camera = this._camera;
-    if (!camera || this._freezing) return;
-    this._freezing = true;
+    if (!camera || this._addingFrame) return;
+    this._addingFrame = true;
     let frame;
     try {
       frame = await camera.next();
     } finally {
-      this._freezing = false;
+      this._addingFrame = false;
     }
     this._cameraReady = camera.ready;
     if (frame === null) {
@@ -836,7 +837,7 @@ export class RRApp extends LitElement {
 
   /** One frame from the service into the archive. See {@link _onFrameAdd}. */
   private async _addFrame(bytes: Blob, frameId: string) {
-    if (this._freezing || frameId === this._frozenId) return;
+    if (this._addingFrame || frameId === this._frozenId) return;
     const session = this._session;
     if (!session) {
       // A service whose manifest would not load leaves the live view watching
@@ -850,7 +851,7 @@ export class RRApp extends LitElement {
       return;
     }
     if (this._refuseReadOnly()) return;
-    this._freezing = true;
+    this._addingFrame = true;
     this._frozenId = frameId;
     try {
       const aligned = await alignFrame(bytes);
@@ -869,7 +870,7 @@ export class RRApp extends LitElement {
       console.error('Failed to add the frame on screen', err);
       this._notify(`Add failed: ${String(err)}`, 'danger', 'exclamation-octagon');
     } finally {
-      this._freezing = false;
+      this._addingFrame = false;
     }
   }
 
@@ -901,7 +902,7 @@ export class RRApp extends LitElement {
    */
   private async _askReference() {
     const session = this._session;
-    if (!session || this._freezing) return;
+    if (!session || this._addingFrame) return;
     await this._saveNow();
     if (session.history.isDirty || this._reloading) return;
     const count = session.archive.getImages().filter(image => image.filename.startsWith('images/')).length;
@@ -919,8 +920,8 @@ export class RRApp extends LitElement {
     const session = this._session;
     const files = this._files;
     const camera = this._camera;
-    if (!session || !files || !camera || this._freezing) return;
-    this._freezing = true;
+    if (!session || !files || !camera || this._addingFrame) return;
+    this._addingFrame = true;
     try {
       const frame = await camera.next();
       this._cameraReady = camera.ready;
@@ -958,7 +959,7 @@ export class RRApp extends LitElement {
       console.error('Failed to take a new reference image', err);
       this._notify(`New reference image failed: ${String(err)}`, 'danger', 'exclamation-diamond');
     } finally {
-      this._freezing = false;
+      this._addingFrame = false;
     }
   }
 
