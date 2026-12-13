@@ -227,18 +227,15 @@ class Talking:
         self._fd = fd
         self.said = bytearray()
 
-    async def run(self) -> None:
-        while True:
+    async def run(self, until: Callable[[], bool]) -> None:
+        """Talk until `until()` is true, or `WEDGED_BYTES` have been said.
+
+        The bound is in bytes, as `wedge`'s is.
+        """
+        while len(self.said) < WEDGED_BYTES and not until():
             chunk = f"<p{len(self.said)}>".encode().ljust(64, b".")
-            rest = memoryview(chunk)
-            while rest:
-                try:
-                    written = os.write(self._fd, rest)
-                except BlockingIOError:
-                    await asyncio.sleep(0.001)
-                    continue
-                self.said += rest[:written]
-                rest = rest[written:]
+            await say(self._fd, chunk)
+            self.said += chunk
             await asyncio.sleep(0)
 
 
@@ -284,27 +281,34 @@ async def wedge(
 
     It stops early once `until()` is true, so a test that waits for what the
     traffic causes says only as much as that takes. The bound is in bytes,
-    not seconds, so a loaded machine is slower and not red. A device nobody
-    reads for `TIMEOUT_S` is red.
+    not seconds, so a loaded machine is slower and not red.
     """
     bulk = b"." * READ_SIZE
     said = 0
     while said < count and not until():
-        rest = memoryview(bulk)
+        await say(pty.master, bulk)
+        said += len(bulk)
+
+
+async def say(fd: int, chunk: bytes) -> None:
+    """Write all of `chunk` at the device's end, waiting while the pty is full.
+
+    A device nobody reads for `TIMEOUT_S` is red.
+    """
+    rest = memoryview(chunk)
+    moved = time.monotonic()
+    while rest:
+        try:
+            written = os.write(fd, rest)
+        except BlockingIOError:
+            if time.monotonic() - moved > TIMEOUT_S:
+                raise AssertionError(
+                    f"nothing read off the device for {TIMEOUT_S} s"
+                ) from None
+            await asyncio.sleep(0)
+            continue
         moved = time.monotonic()
-        while rest:
-            try:
-                written = os.write(pty.master, rest)
-            except BlockingIOError:
-                if time.monotonic() - moved > TIMEOUT_S:
-                    raise AssertionError(
-                        f"nothing read off the device for {TIMEOUT_S} s"
-                    ) from None
-                await asyncio.sleep(0)
-                continue
-            moved = time.monotonic()
-            said += written
-            rest = rest[written:]
+        rest = rest[written:]
 
 
 async def shut_down(app: Station) -> None:
@@ -332,13 +336,9 @@ def test_a_client_that_stops_reading_is_cut_off_and_its_bytes_released(
             await log.wait_for("serial open")
             await asyncio.sleep(SETTLE_S)
             held = open_fds()
-            device = asyncio.create_task(Talking(pty.master).run())
-            try:
-                line = await log.wait_for("client disconnected")
-            finally:
-                device.cancel()
+            await Talking(pty.master).run(lambda: bool(log.said("client disconnected")))
 
-            assert "too far behind" in line
+            assert "too far behind" in await log.wait_for("client disconnected")
             # The client's own socket is still open and still unread, so what
             # came back is the station's side of it.
             assert await released(held - 1) == held - 1
@@ -365,11 +365,8 @@ def test_a_client_that_reads_hears_the_whole_stream_across_a_deaf_one(
             listening = Listening(reader)
             heard = asyncio.create_task(listening.run())
             talking = Talking(pty.master)
-            device = asyncio.create_task(talking.run())
-            try:
-                assert "too far behind" in await log.wait_for("client disconnected")
-            finally:
-                device.cancel()
+            await talking.run(lambda: bool(log.said("client disconnected")))
+            assert "too far behind" in await log.wait_for("client disconnected")
             await listening.hears(len(talking.said))
 
             assert bytes(listening.heard) == bytes(talking.said)
