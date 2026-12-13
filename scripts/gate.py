@@ -10,6 +10,7 @@ Usage, from anywhere in the checkout:
     python3 scripts/gate.py [--base REF]   the root gate, for the difference
                                            against the merge base of REF
                                            (default main) and the work tree
+    python3 scripts/gate.py --root         run the root checks only
     python3 scripts/gate.py --select       read changed paths on stdin, print
                                            the folders to gate as JSON
     python3 scripts/gate.py --folder F     run folder F's gate
@@ -38,8 +39,8 @@ EVERY = {ALLOWED, "scripts/gate.py", ".github/workflows/ci.yml"}
 RELEASE = ".github/workflows/release.yml"
 IMAGES = re.compile(r"^\.github/workflows/images-(.+)\.yml$")
 GATE_LINE = re.compile(r"^gate:\s*(.+)$", re.M)
-# The tests of the root scripts and the import check. The root gate runs them
-# first; CI runs them in its `select` job.
+# The root checks: the tests of the root scripts and the import check. The
+# root gate runs them first; CI runs them with --root in its `select` job.
 ROOT_TESTS = (
     "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
     " && python3 scripts/imports.py"
@@ -108,6 +109,7 @@ def changed(base: str, root: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="main")
+    parser.add_argument("--root", action="store_true")
     parser.add_argument("--select", action="store_true")
     parser.add_argument("--folder")
     args = parser.parse_args()
@@ -120,9 +122,10 @@ def main() -> int:
     else:
         print(f"== root: {ROOT_TESTS}", flush=True)
         failed = [] if subprocess.run(["bash", "-c", ROOT_TESTS], cwd=ROOT).returncode == 0 else ["root"]
-        names = select(changed(args.base, ROOT), ROOT)
-        print(f"Folders to gate: {' '.join(names) or 'none'}", flush=True)
-        failed += run_gates(names, ROOT)
+        if not args.root:
+            names = select(changed(args.base, ROOT), ROOT)
+            print(f"Folders to gate: {' '.join(names) or 'none'}", flush=True)
+            failed += run_gates(names, ROOT)
     if failed:
         print(f"Gates failed: {' '.join(failed)}", file=sys.stderr)
         return 1

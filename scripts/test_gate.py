@@ -101,3 +101,9 @@ def test_every_folder_with_a_gate_has_a_ci_job_that_runs_it() -> None:
             continue
         assert f"contains(fromJSON(needs.select.outputs.folders), '{folder}')" in workflow
         assert f"python3 scripts/gate.py --folder {folder}" in workflow
+
+
+def test_ci_runs_the_root_checks_through_the_gate() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "python3 scripts/gate.py --root" in workflow
+    assert "pytest" not in workflow.split("\n  classifier:")[0]

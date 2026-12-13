@@ -1,8 +1,8 @@
-# The gate on every pull request. `select` runs the root scripts' tests and
-# the import check, and picks the folders to gate with `scripts/gate.py`, as
-# the root gate does. One job per folder with a gate runs that folder's gate
-# after the setup its CI had before the move. The last job, `gate`, always
-# runs, fails if any job before it failed, and is the one required check.
+# The gate on every pull request. `select` runs the root checks and picks the
+# folders to gate with `scripts/gate.py`, as the root gate does. One job per
+# folder with a gate runs that folder's gate after the setup its CI had before
+# the move. The last job, `gate`, always runs, fails if any job before it
+# failed, and is the one required check.
 name: ci
 
 on:
@@ -25,10 +25,8 @@ jobs:
         with:
           fetch-depth: 2
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: the root scripts' tests
-        run: uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts
-      - name: the import check
-        run: python3 scripts/imports.py
+      - name: the root checks
+        run: python3 scripts/gate.py --root
       # The checkout is the pull request merged into its base, the first parent.
       - id: select
         run: |
