@@ -33,10 +33,13 @@
 # **One check does need a node: `look-check`** (ADR-0023). The chrome is
 # `@rails49/look`'s, and its gate fails on app code that styles it: a selector
 # naming a `look-` element, a look token or `--sl-*` property set, or
-# `sl-*::part()`. It is look's own bin, run from `ui/node_modules`. A tree
-# without them, such as a fresh worktree, gets them from the lock file first,
-# the way `uv run` builds the `.venv`. A tree where that install fails is red
-# on this check rather than skipping it.
+# `sl-*::part()`. It is look's own bin, run from `ui/node_modules`. look is
+# the `look` folder beside this one, a pnpm `file:` dependency, and pnpm
+# copies it into `ui/node_modules` only when it installs. So every run
+# installs from the lock file first, the way `uv run` builds the `.venv`, and
+# then type-checks the page against look as it is now. A tree where that
+# install fails is red on this check rather than skipping it, and so is a
+# lock file that records other dependencies of look than look declares.
 #
 # A `broker` marker is the same again, for the translator's suites that run
 # against a real `mosquitto` (#180), and this script does not collect it
@@ -130,10 +133,9 @@ source_recorded() {
 }
 
 look() {
-  if [ ! -x ui/node_modules/.bin/look-check ]; then
-    (cd ui && pnpm install --frozen-lockfile --store-dir ../.pnpm-store) || return 1
-  fi
-  ui/node_modules/.bin/look-check ui/src ui/index.html
+  (cd ui && pnpm install --frozen-lockfile --store-dir ../.pnpm-store) || return 1
+  ui/node_modules/.bin/look-check ui/src ui/index.html || return 1
+  (cd ui && pnpm check)
 }
 
 # ruff, black and pyright are `control`'s, over the same `src` and `tests`
