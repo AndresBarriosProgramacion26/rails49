@@ -57,6 +57,8 @@ from tests.ui.test_page_serves import (
 pytestmark = pytest.mark.docker
 
 DOCKERFILE = "deploy/Dockerfile"
+#: The control folder beside this one, as the `control` build context.
+CONTROL = ("--build-context", "control=../control")
 
 #: The device inside the container, which is the image's own default argument
 #: and what the stack maps the box's `by-id` path to.
@@ -256,6 +258,7 @@ def mirroring() -> Iterator[Mirroring]:
         "build",
         "-f",
         DOCKERFILE,
+        *CONTROL,
         "--build-arg",
         f"DCCEX_COMMIT={commit}",
         "-t",
@@ -310,7 +313,7 @@ def unnamed() -> Iterator[str]:
     needs_a_daemon()
 
     tag = f"dccex:check-{uuid.uuid4().hex[:8]}"
-    docker("build", "-f", DOCKERFILE, "-t", tag, ".", seconds=BUILD_SECONDS)
+    docker("build", "-f", DOCKERFILE, *CONTROL, "-t", tag, ".", seconds=BUILD_SECONDS)
     try:
         yield tag
     finally:
