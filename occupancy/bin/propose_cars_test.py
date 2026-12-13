@@ -1,11 +1,17 @@
-"""The pure parts of `bin/propose-cars.py` (#419): windows, merging windows,
-dropping off-centre and matching proposals, and the merge after a 412. The
-model and the service are not called."""
+"""`bin/propose-cars.py` (#419): windows, merging windows, dropping off-centre
+and matching proposals, and reading and saving through a stand-in of the
+service's version 5 archive routes. The model is not called."""
 
+import hashlib
 import importlib.util
+import json
+import threading
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from r49 import Track, TrackNode
@@ -38,14 +44,6 @@ def label(p0: tuple[float, float], p1: tuple[float, float], **over: Any) -> dict
         "p1": {"x": p1[0], "y": p1[1]},
         **over,
     }
-
-
-def manifest(*images: dict) -> dict:
-    return {"version": 4, "id": "a", "images": list(images)}
-
-
-def image(filename: str, labels: list[dict], complete: bool = False) -> dict:
-    return {"filename": filename, "labeled_complete": complete, "labels": labels}
 
 
 class TestWindows:
@@ -91,14 +89,14 @@ class TestMatches:
 class TestMergeProposals:
     def test_adds_proposals_and_keeps_labels_as_they_are(self):
         human = label((100, 100), (300, 100))
-        before = manifest(image("a.jpg", [human]))
+        before = {"labels": [human]}
 
         merged, added = pc.merge_proposals(
-            before, {"a.jpg": [((110, 100), (290, 100)), ((310, 100), (500, 100))]}, BY
+            before, [((110, 100), (290, 100)), ((310, 100), (500, 100))], BY
         )
 
         assert added == 1
-        labels = merged["images"][0]["labels"]
+        labels = merged["labels"]
         assert labels[0] == human
         assert labels[1] == {
             "id": labels[1]["id"],
@@ -109,57 +107,210 @@ class TestMergeProposals:
             "p1": {"x": 500, "y": 100},
         }
         assert labels[1]["id"]
-        assert before["images"][0]["labels"] == [human]
+        assert before == {"labels": [human]}
 
-    def test_an_image_labeled_complete_or_gone_gets_none(self):
-        before = manifest(image("a.jpg", [], complete=True))
-
-        merged, added = pc.merge_proposals(
-            before,
-            {"a.jpg": [((0, 0), (100, 0))], "gone.jpg": [((0, 0), (100, 0))]},
-            BY,
-        )
-
+    def test_a_label_file_labeled_complete_gets_none(self):
+        before = {"labeled_complete": True}
+        merged, added = pc.merge_proposals(before, [((0, 0), (100, 0))], BY)
         assert added == 0
         assert merged == before
 
-    def test_an_image_with_no_labels_key_gets_them(self):
-        merged, added = pc.merge_proposals(
-            manifest({"filename": "a.jpg"}), {"a.jpg": [((0, 0), (100, 0))]}, BY
-        )
+    def test_an_image_with_no_label_file_gets_one(self):
+        merged, added = pc.merge_proposals({}, [((0, 0), (100, 0))], BY)
         assert added == 1
-        assert merged["images"][0]["labels"][0]["provenance"] == "proposed"
+        assert merged["labels"][0]["provenance"] == "proposed"
+
+
+MANIFEST = {
+    "version": 5,
+    "id": "yard",
+    "layout": {
+        "scale": "N",
+        "tracks": [
+            {
+                "nodes": [
+                    {"x": 0, "y": 10, "heading": 0},
+                    {"x": 100, "y": 10, "heading": 0},
+                ]
+            }
+        ],
+    },
+    "camera": {"resolution": {"width": 120, "height": 20}},
+    "reference": "reference.jpg",
+}
+
+
+def as_json(value: Any) -> bytes:
+    return json.dumps(value).encode()
+
+
+def etag_of(files: dict[str, bytes]) -> str:
+    return f'"{hashlib.sha256(files["manifest.json"]).hexdigest()}"'
+
+
+class Service:
+    """A stand-in for the archive routes of occupancy-service `LIVE.md`, version
+    5: the list `GET <base>/archive/`, each file, and `PUT` with `If-Match`.
+
+    `files` is the archive, by path. Each `PUT` is recorded in `puts` as
+    `(path, If-Match)`. With `stale`, the first `PUT` finds the manifest changed,
+    as by somebody else's save, and answers 412."""
+
+    def __init__(self, files: dict[str, bytes], stale: bool = False) -> None:
+        self.files = files
+        self.stale = stale
+        self.puts: list[tuple[str, str | None]] = []
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+            def name(self) -> str:
+                prefix = "/live/archive/"
+                assert self.path.startswith(prefix)
+                return unquote(self.path[len(prefix) :])
+
+            def answer(self, status: int, body: bytes = b"", etag: str = "") -> None:
+                self.send_response(status)
+                if etag:
+                    self.send_header("ETag", etag)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self) -> None:
+                name, files = self.name(), service.files
+                if name == "":
+                    listed = [
+                        {
+                            "path": p,
+                            "size": len(b),
+                            "sha256": hashlib.sha256(b).hexdigest(),
+                        }
+                        for p, b in sorted(files.items())
+                    ]
+                    self.answer(200, as_json({"files": listed}))
+                elif name in files:
+                    etag = etag_of(files) if name == "manifest.json" else ""
+                    self.answer(200, files[name], etag)
+                else:
+                    self.answer(404)
+
+            def do_PUT(self) -> None:
+                name, match = self.name(), self.headers.get("If-Match")
+                service.puts.append((name, match))
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if service.stale:
+                    service.stale = False
+                    renamed = {
+                        **MANIFEST,
+                        "layout": {**MANIFEST["layout"], "name": "x"},
+                    }
+                    service.files["manifest.json"] = as_json(renamed)
+                if match != etag_of(service.files):
+                    self.answer(412)
+                    return
+                service.files[name] = body
+                self.answer(204)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}/live"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def label_file(self, image: str) -> dict:
+        return json.loads(self.files[f"{image}.json"])
+
+
+@pytest.fixture
+def serve() -> Iterator[Callable[..., Service]]:
+    services: list[Service] = []
+
+    def start(files: dict[str, bytes], stale: bool = False) -> Service:
+        services.append(Service(files, stale))
+        return services[-1]
+
+    yield start
+    for service in services:
+        service.server.shutdown()
+
+
+def archive(**files: bytes) -> dict[str, bytes]:
+    """An archive of MANIFEST with its reference image, and `files` by path
+    with `__` for `/` and `_` for `.`."""
+    named = {k.replace("__", "/").replace("_", "."): v for k, v in files.items()}
+    return {"manifest.json": as_json(MANIFEST), "reference.jpg": b"ref", **named}
+
+
+class TestReadArchive:
+    def test_lists_every_image_not_labeled_complete_from_its_label_file(self, serve):
+        service = serve(
+            archive(
+                images__a_jpg=b"a",
+                images__b_jpg=b"b",
+                images__b_jpg_json=as_json({"labeled_complete": True}),
+                images__c_jpg=b"c",
+                images__c_jpg_json=as_json({"labels": [label((0, 0), (9, 0))]}),
+                sensors_json=as_json({"sensors": []}),
+            )
+        )
+
+        manifest, etag, todo = pc.read_archive(service.base)
+
+        assert manifest.layout.tracks[0].nodes[1].x == 100
+        assert etag == etag_of(service.files)
+        assert todo == ["images/a.jpg", "images/c.jpg", "reference.jpg"]
+
+    def test_reads_an_image_by_its_path(self, serve):
+        service = serve({**archive(), "images/a b.jpg": b"jpeg"})
+        assert pc.read_image(service.base, "images/a b.jpg") == b"jpeg"
+        assert pc.read_image(service.base, "images/gone.jpg") is None
 
 
 class TestSave:
-    def test_on_a_412_merges_into_the_new_copy_and_saves_with_its_etag(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
-        first = manifest(image("a.jpg", []))
-        # Meanwhile the person labeled the first car and added a second image.
+    def test_saves_each_label_file_with_if_match_and_keeps_its_labels(self, serve):
+        # The person labeled a car after the run read the archive.
         person = label((100, 100), (300, 100))
-        second = manifest(image("a.jpg", [person]), image("b.jpg", []))
-        puts: list[tuple[dict, str]] = []
+        service = serve(
+            archive(
+                images__a_jpg=b"a",
+                images__a_jpg_json=as_json({"labels": [person]}),
+                images__b_jpg=b"b",
+            )
+        )
+        etag = etag_of(service.files)
+        found = {
+            "images/a.jpg": [((105, 100), (295, 100)), ((310, 100), (500, 100))],
+            "images/b.jpg": [((0, 0), (100, 0))],
+            "images/gone.jpg": [((0, 0), (100, 0))],
+        }
 
-        def put(base: str, body: dict, etag: str) -> bool:
-            puts.append((body, etag))
-            return etag == '"new"'
+        added = pc.save(service.base, etag, found)
 
-        monkeypatch.setattr(pc, "put_manifest", put)
-        monkeypatch.setattr(pc, "fetch_manifest", lambda base: (second, '"new"'))
-
-        found = {"a.jpg": [((105, 100), (295, 100)), ((310, 100), (500, 100))]}
-        added = pc.save("http://box", first, '"old"', found)
-
-        assert [etag for _, etag in puts] == ['"old"', '"new"']
-        assert added == 1
-        saved = puts[1][0]
-        labels = saved["images"][0]["labels"]
+        assert added == 2
+        assert service.puts == [
+            ("images/a.jpg.json", etag),
+            ("images/b.jpg.json", etag),
+        ]
+        labels = service.label_file("images/a.jpg")["labels"]
         assert labels[0] == person
         assert [(lb["provenance"], lb["p0"]) for lb in labels[1:]] == [
             ("proposed", {"x": 310, "y": 100})
         ]
-        assert saved["images"][1] == image("b.jpg", [])
+        assert service.label_file("images/b.jpg")["labels"][0]["proposed_by"] == BY
+        assert "images/gone.jpg.json" not in service.files
+
+    def test_on_a_412_reads_the_archive_again_and_saves_with_its_etag(self, serve):
+        service = serve(archive(images__a_jpg=b"a"), stale=True)
+        old = etag_of(service.files)
+
+        added = pc.save(service.base, old, {"images/a.jpg": [((0, 0), (100, 0))]})
+
+        new = etag_of(service.files)
+        assert new != old
+        assert service.puts == [("images/a.jpg.json", old), ("images/a.jpg.json", new)]
+        assert added == 1
+        assert len(service.label_file("images/a.jpg")["labels"]) == 1
 
 
 class TestTrackPath:

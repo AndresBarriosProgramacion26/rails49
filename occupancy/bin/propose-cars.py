@@ -5,16 +5,17 @@
 #   "anthropic==2.18.0",
 #   "numpy==2.5.5",
 #   "pillow==13.0.0",
-#   "rails49-r49==0.5.0",
+#   "rails49-r49==0.6.0",
 # ]
 # ///
 """Proposes car labels with Claude for the images of an archive (#419).
 
 `bin/propose-cars.py [<base>]` reads the archive of the occupancy service at
-`<base>` (`<base>/archive/manifest.json` and its images), asks Claude for the
-cars on each image that is not labeled complete, and saves them into the
-manifest as `proposed` labels. A person then checks them in the editor, fixes
-them, and sets labeled complete.
+`<base>` (occupancy-service LIVE.md § `<base>/archive/`: the manifest, the list
+of files, each image and its label file), asks Claude for the cars on each
+image that is not labeled complete, and saves them into the image's label file
+as `proposed` labels. A person then checks them in the editor, fixes them, and
+sets labeled complete.
 
 Each track is straightened into a strip and cut into overlapping windows. Each
 window is zoomed with its contrast stretched, under a ruler in track px, and the
@@ -22,9 +23,11 @@ model lists the cars in it. Windows are merged per track. A car the model flags
 as off the middle of the strip stands on a neighbouring track and is dropped.
 
 Labels already in an image are never changed, and a proposal that matches one
-is dropped. The manifest is saved once, at the end, with the `ETag` read in
-`If-Match` (occupancy-service LIVE.md § Saving). On a 412 the manifest is read
-again and the proposals merged into that copy by the same rules.
+is dropped. The label files are saved at the end, each read again just before
+and written with the manifest's `ETag` in `If-Match` (LIVE.md § Saving). An
+image gone by then gets none. On a 412 the `ETag` is read again and the save
+starts over by the same rules, so a label file already saved gets nothing
+twice.
 
 With no `<base>`, it is `$OCCUPANCY_SERVICE`.
 
@@ -41,6 +44,7 @@ import math
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Mapping
@@ -52,7 +56,7 @@ import anthropic
 import numpy as np
 import r49
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from r49 import Track, point_at, segment
+from r49 import Manifest, Track, point_at, segment
 
 #: Raised whenever the prompt or the method changes; it is in `proposed_by`.
 VERSION = 1
@@ -202,35 +206,34 @@ def matches(label: Json, ends: Ends) -> bool:
 
 
 def merge_proposals(
-    manifest: Json, found: dict[str, list[Ends]], proposed_by: str
+    label_file: Json, found: list[Ends], proposed_by: str
 ) -> tuple[Json, int]:
-    """`manifest` with the cars in `found`, by image filename, added as
-    proposals, and how many were added.
+    """`label_file`, an image's, with the cars in `found` added as proposals,
+    and how many were added.
 
-    An image that is gone or labeled complete gets none. Labels already there
-    are kept as they are, and a proposal that matches one is dropped.
+    A label file labeled complete gets none. Labels already there are kept as
+    they are, and a proposal that matches one is dropped.
     """
-    merged = copy.deepcopy(manifest)
+    merged = copy.deepcopy(label_file)
+    if merged.get("labeled_complete", False):
+        return merged, 0
+    labels = merged.setdefault("labels", [])
     added = 0
-    for image in merged["images"]:
-        if image.get("labeled_complete", False):
+    for ends in found:
+        if any(matches(label, ends) for label in labels):
             continue
-        labels = image.setdefault("labels", [])
-        for ends in found.get(image["filename"], []):
-            if any(matches(label, ends) for label in labels):
-                continue
-            (x0, y0), (x1, y1) = ends
-            labels.append(
-                {
-                    "id": uuid.uuid4().hex,
-                    "class": "stock",
-                    "provenance": "proposed",
-                    "proposed_by": proposed_by,
-                    "p0": {"x": x0, "y": y0},
-                    "p1": {"x": x1, "y": y1},
-                }
-            )
-            added += 1
+        (x0, y0), (x1, y1) = ends
+        labels.append(
+            {
+                "id": uuid.uuid4().hex,
+                "class": "stock",
+                "provenance": "proposed",
+                "proposed_by": proposed_by,
+                "p0": {"x": x0, "y": y0},
+                "p1": {"x": x1, "y": y1},
+            }
+        )
+        added += 1
     return merged, added
 
 
@@ -393,21 +396,80 @@ async def propose_image(
 # ---- the service ------------------------------------------------------------
 
 
-def fetch_manifest(base: str) -> tuple[Json, str]:
-    """The archive's manifest, as JSON, and its `ETag`."""
-    with urllib.request.urlopen(f"{base}/archive/manifest.json") as r:
-        body, etag = r.read(), r.headers.get("ETag")
+def url(base: str, path: str) -> str:
+    """Where the file at `path` of the archive is, each segment percent-encoded."""
+    return f"{base}/archive/{urllib.parse.quote(path)}"
+
+
+def get(base: str, path: str) -> tuple[bytes, str | None] | None:
+    """The bytes of the file at `path` of the archive, `''` for the list of
+    files, and its `ETag`; None where there is no such file."""
+    try:
+        with urllib.request.urlopen(url(base, path)) as r:
+            return r.read(), r.headers.get("ETag")
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return None
+        raise
+
+
+def fetch_etag(base: str) -> tuple[bytes, str]:
+    """The archive's manifest, as bytes, and its `ETag`."""
+    got = get(base, "manifest.json")
+    if got is None:
+        sys.exit("The service has no archive.")
+    body, etag = got
     if etag is None:
         sys.exit("The service does not offer saving: its manifest has no ETag.")
-    return json.loads(body), etag
+    return body, etag
 
 
-def put_manifest(base: str, manifest: Json, etag: str) -> bool:
-    """Saves `manifest`; False when the service answers 412, the archive having
-    changed since `etag` was read."""
-    body = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
+def list_files(base: str) -> list[str]:
+    """The path of every file of the archive, from `GET <base>/archive/`."""
+    got = get(base, "")
+    assert got is not None
+    return [file["path"] for file in json.loads(got[0])["files"]]
+
+
+def is_image(path: str, manifest: Manifest) -> bool:
+    """Whether `path` is an image: the reference image, or a file under
+    `images/` whose name does not end in `.json` (r49's FORMAT.md)."""
+    return path == manifest.reference or (
+        path.startswith("images/") and not path.endswith(".json")
+    )
+
+
+def read_archive(base: str) -> tuple[Manifest, str, list[str]]:
+    """The archive's manifest, its `ETag`, and the path of every image that is
+    not labeled complete, in order of path."""
+    body, etag = fetch_etag(base)
+    manifest = r49.parse_manifest(body)
+    files = list_files(base)
+    todo: list[str] = []
+    for path in files:
+        if not is_image(path, manifest):
+            continue
+        label = get(base, f"{path}.json") if f"{path}.json" in files else None
+        if (
+            label is None
+            or not r49.parse_label_file(label[0], f"{path}.json").labeled_complete
+        ):
+            todo.append(path)
+    return manifest, etag, todo
+
+
+def read_image(base: str, path: str) -> bytes | None:
+    """The bytes of the image at `path`, or None where it is gone."""
+    got = get(base, path)
+    return None if got is None else got[0]
+
+
+def put_file(base: str, path: str, value: Json, etag: str) -> bool:
+    """Saves `value` as the JSON file at `path`; False when the service answers
+    412, the archive having changed since `etag` was read."""
+    body = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
     request = urllib.request.Request(
-        f"{base}/archive/manifest.json",
+        url(base, path),
         data=body,
         method="PUT",
         headers={"Content-Type": "application/json", "If-Match": etag},
@@ -418,18 +480,38 @@ def put_manifest(base: str, manifest: Json, etag: str) -> bool:
     except urllib.error.HTTPError as err:
         if err.code == 412:
             return False
-        sys.exit(f"Saving the manifest failed: {err.code} {err.read().decode()}")
+        sys.exit(f"Saving {path} failed: {err.code} {err.read().decode()}")
 
 
-def save(base: str, manifest: Json, etag: str, found: dict[str, list[Ends]]) -> int:
-    """Merges `found` into the manifest and saves it, reading it again on each
+def save_once(base: str, etag: str, found: dict[str, list[Ends]]) -> int | None:
+    """Merges `found` into each image's label file as it is now and saves it.
+    Returns how many proposals were added, or None on a 412."""
+    files = set(list_files(base))
+    added = 0
+    for path, ends in found.items():
+        if path not in files:
+            continue
+        got = get(base, f"{path}.json")
+        merged, n = merge_proposals(
+            {} if got is None else json.loads(got[0]), ends, PROPOSED_BY
+        )
+        if n == 0:
+            continue
+        if not put_file(base, f"{path}.json", merged, etag):
+            return None
+        added += n
+    return added
+
+
+def save(base: str, etag: str, found: dict[str, list[Ends]]) -> int:
+    """Saves `found` into the label files, reading the `ETag` again on each
     412. Returns how many proposals were added."""
     while True:
-        merged, added = merge_proposals(manifest, found, PROPOSED_BY)
-        if put_manifest(base, merged, etag):
+        added = save_once(base, etag, found)
+        if added is not None:
             return added
-        print("The archive changed during the run: merging into the new copy.")
-        manifest, etag = fetch_manifest(base)
+        print("The archive changed during the run: saving into the new copy.")
+        _, etag = fetch_etag(base)
 
 
 def base_url(arg: str | None, environ: Mapping[str, str]) -> str | None:
@@ -440,14 +522,11 @@ def base_url(arg: str | None, environ: Mapping[str, str]) -> str | None:
 
 
 async def run(base: str) -> None:
-    manifest, etag = fetch_manifest(base)
-    archive = r49.load(f"{base}/archive")
-    parsed = archive.manifest
-    todo = [image.filename for image in parsed.images if not image.labeled_complete]
+    manifest, etag, todo = read_archive(base)
     if not todo:
         print("Every image is labeled complete: nothing to propose.")
         return
-    if not parsed.layout.tracks:
+    if not manifest.layout.tracks:
         sys.exit("The archive has no tracks: cars are proposed along tracks.")
     estimate = len(todo) * COST_PER_IMAGE_USD
     answer = input(
@@ -457,13 +536,13 @@ async def run(base: str) -> None:
     if answer.strip().lower() not in ("y", "yes"):
         return
 
-    paths = [track_path(track) for track in parsed.layout.tracks]
+    paths = [track_path(track) for track in manifest.layout.tracks]
     sem = asyncio.Semaphore(CONCURRENT)
     found: dict[str, list[Ends]] = {}
     async with anthropic.AsyncAnthropic() as client:
         for filename in todo:
             usage = [0, 0]
-            jpeg = archive.image(filename)
+            jpeg = read_image(base, filename)
             if jpeg is None:
                 print(f"{filename}: not in the archive, skipped")
                 continue
@@ -471,7 +550,7 @@ async def run(base: str) -> None:
             cost = usage[0] * PRICE_IN + usage[1] * PRICE_OUT
             print(f"{filename}: {len(found[filename])} cars, ${cost:.2f}")
 
-    added = save(base, manifest, etag, found)
+    added = save(base, etag, found)
     print(f"Saved {added} proposals. Reload the page to see them.")
 
 
