@@ -3,8 +3,7 @@
 # folder with a gate runs that folder's gate after the setup its CI had before
 # the move. `occupancy-service-images` builds occupancy-service's images beside
 # them. The last job, `gate`, always runs, fails if any job before it failed,
-# and is the one required check. Each job stops after 8 min, twice the
-# pull request's target of 4 min.
+# and is the one required check. Each job stops after 8 min.
 name: ci
 
 on:
