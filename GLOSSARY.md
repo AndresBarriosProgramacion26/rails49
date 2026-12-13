@@ -53,14 +53,14 @@ full outside `installation`; in `dccex` a release is a firmware's
 _Avoid_: version, tag, deployment, release (outside `installation`)
 
 **Pin**:
-The exact version or commit of another rails49 repository that a repository
-names, once, to build or run with. How each pin moves is
-[docs/PINS.md](docs/PINS.md).
+The one version a folder takes of something outside the repository: the r49
+packages, or a model's files. How each pin moves is
+[docs/PINS.md](docs/PINS.md). A sibling folder is taken by path and is no pin.
 _Avoid_: dependency version, lock
 
 **Bump PR**:
-A pull request that moves one pin to the newest version or commit of its
-source ([docs/PINS.md](docs/PINS.md)).
+The pull request that moves the r49 pin to a new r49 release
+([docs/PINS.md](docs/PINS.md#r49)).
 
 **Model**:
 A trained network: its files and the JSON file beside them, published under a
