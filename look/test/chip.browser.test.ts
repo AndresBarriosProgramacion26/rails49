@@ -1,4 +1,3 @@
-/// <reference types="@vitest/browser/providers/playwright" />
 import { afterEach, describe, expect, it } from 'vitest';
 import '../dist/look.css';
 import '../src/index.ts';

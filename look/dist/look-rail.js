@@ -6,9 +6,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { place } from "./place.js";
-import { STRIP_MEDIA } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { place } from './place.js';
+import { STRIP_MEDIA } from './tokens.js';
 /**
  * The rail: the views as its first group, then the command groups. On a short
  * or narrow window it lies down as a strip along the top of the work pane.

@@ -8,11 +8,11 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import { chromeTokens } from "./chrome.js";
-import { fire } from "./events.js";
-import { libraryOf } from "./icons.js";
-import { place } from "./place.js";
-import { STRIP_MEDIA } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { fire } from './events.js';
+import { libraryOf } from './icons.js';
+import { place } from './place.js';
+import { STRIP_MEDIA } from './tokens.js';
 /**
  * One view on the rail: its icon with its word under it. Choosing a view that
  * is not current fires `look-view`; the app shows it and moves `current`. A

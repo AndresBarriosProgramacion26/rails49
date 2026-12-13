@@ -17,4 +17,4 @@ export declare const svgUrl: (svg: string) => string;
  * The library an `icon` attribute draws from. A name in the rails49 set comes
  * from it; any other name is Bootstrap's.
  */
-export declare const libraryOf: (icon: string) => "rails49" | "default";
+export declare const libraryOf: (icon: string) => "default" | "rails49";

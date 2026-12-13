@@ -9,10 +9,10 @@ import { customElement, property } from 'lit/decorators.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import { chromeTokens } from "./chrome.js";
-import { MARK_SQUARE, MARK_WIDE } from "./icons.js";
-import { place } from "./place.js";
-import { BAND_HEIGHT_PX, NARROW_WIDTH_PX } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { MARK_SQUARE, MARK_WIDE } from './icons.js';
+import { place } from './place.js';
+import { BAND_HEIGHT_PX, NARROW_WIDTH_PX } from './tokens.js';
 /** Where the mark links, and the host it names, for UI name `ui` on `page`. */
 function markLink(ui, page) {
     if (!ui)

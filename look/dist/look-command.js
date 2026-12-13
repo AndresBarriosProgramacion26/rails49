@@ -6,10 +6,10 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { firePress } from "./events.js";
-import { press, pressStyles } from "./press.js";
-import { STRIP_MEDIA } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { firePress } from './events.js';
+import { press, pressStyles } from './press.js';
+import { STRIP_MEDIA } from './tokens.js';
 /**
  * A command on the rail: an icon with its label and key as the tooltip, or a
  * `word`. `pressed` marks the command that is in force, such as the editor's

@@ -1,5 +1,4 @@
-/// <reference types="@vitest/browser/providers/playwright" />
-import { cdp } from '@vitest/browser/context';
+import { cdp } from 'vitest/browser';
 import { LitElement, html } from 'lit';
 import { afterEach, describe, expect, it } from 'vitest';
 import '@shoelace-style/shoelace/dist/components/input/input.js';

@@ -2,7 +2,7 @@
 // Fails when app code styles the chrome. Usage: look-check <path>...
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { check } from "./check.js";
+import { check } from './check.js';
 const EXTENSIONS = new Set(['.css', '.ts', '.js', '.html']);
 const SKIP = new Set(['node_modules', 'dist']);
 function* files(path) {

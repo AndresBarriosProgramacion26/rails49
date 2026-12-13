@@ -6,8 +6,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { fire } from "./events.js";
-import { GAP_PX } from "./tokens.js";
+import { fire } from './events.js';
+import { GAP_PX } from './tokens.js';
 /**
  * A gap a person drags between two parts of a work pane (#62). `axis` is the
  * way it is dragged: `x` for a gap between a left and a right part, `GAP_PX`

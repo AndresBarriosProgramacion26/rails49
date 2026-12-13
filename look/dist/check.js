@@ -1,4 +1,4 @@
-import { TOKENS } from "./tokens.js";
+import { TOKENS } from './tokens.js';
 const TOKEN_NAMES = Object.keys(TOKENS).map((t) => t.slice(2));
 const SET_PROPERTY = `--(?:${TOKEN_NAMES.join('|')}|sl-[\\w-]+)(?![\\w-])`;
 /** A declaration that sets a package token or a Shoelace property. */

@@ -6,7 +6,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { css, html } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { StatusText } from "./status-text.js";
+import { StatusText } from './status-text.js';
 /**
  * A fault on the band, in red: "station not reachable". A long one, or one
  * on a narrow band, is cut short with "…". A tap, a hover or keyboard focus

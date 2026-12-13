@@ -6,10 +6,10 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { firePress } from "./events.js";
-import { place } from "./place.js";
-import { press, pressStyles } from "./press.js";
+import { chromeTokens } from './chrome.js';
+import { firePress } from './events.js';
+import { place } from './place.js';
+import { press, pressStyles } from './press.js';
 /**
  * Settings, on the band. The app opens its own settings dialog.
  *

@@ -6,12 +6,12 @@ import { LitElement } from 'lit';
  */
 export declare class LookGear extends LitElement {
     static shadowRootOptions: {
-        delegatesFocus: boolean;
         clonable?: boolean;
-        customElementRegistry?: CustomElementRegistry;
+        customElementRegistry?: CustomElementRegistry | null;
         mode: ShadowRootMode;
         serializable?: boolean;
         slotAssignment?: SlotAssignmentMode;
+        delegatesFocus: boolean;
     };
     /** Presses the button, as a person would. */
     click(): void;

@@ -7,7 +7,7 @@ import { StatusText } from './status-text.ts';
  * @slot - The reading.
  */
 export declare class LookReading extends StatusText {
-    static styles: (import("lit").CSSResult | import("lit").CSSResult[])[];
+    static styles: (import("lit").CSSResult[] | import("lit").CSSResult)[];
     render(): import("lit").TemplateResult<1>;
 }
 declare global {

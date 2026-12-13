@@ -6,7 +6,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { css, html } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { StatusText } from "./status-text.js";
+import { StatusText } from './status-text.js';
 /**
  * A status reading on the band, as text: "42 km/h", "3 trains". Where the
  * band is narrow it is cut short with "…". A tap, a hover or keyboard focus

@@ -7,8 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 import { LitElement, css, html } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import { chromeTokens } from "./chrome.js";
-import { pressStyles } from "./press.js";
+import { chromeTokens } from './chrome.js';
+import { pressStyles } from './press.js';
 /**
  * Status text on the band: a button inside a tooltip. A tap, a hover or
  * keyboard focus shows the whole text, which the band may have cut short.

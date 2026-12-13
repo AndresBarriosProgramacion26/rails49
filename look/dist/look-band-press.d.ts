@@ -11,12 +11,12 @@ export declare class LookBandPress extends LitElement {
     label: string;
     disabled: boolean;
     static shadowRootOptions: {
-        delegatesFocus: boolean;
         clonable?: boolean;
-        customElementRegistry?: CustomElementRegistry;
+        customElementRegistry?: CustomElementRegistry | null;
         mode: ShadowRootMode;
         serializable?: boolean;
         slotAssignment?: SlotAssignmentMode;
+        delegatesFocus: boolean;
     };
     /** Presses the button, as a person would. */
     click(): void;

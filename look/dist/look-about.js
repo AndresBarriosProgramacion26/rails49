@@ -7,9 +7,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
-import { chromeTokens } from "./chrome.js";
-import { firePress } from "./events.js";
-import { place } from "./place.js";
+import { chromeTokens } from './chrome.js';
+import { firePress } from './events.js';
+import { place } from './place.js';
 /**
  * What the UI is about, on the band's left: a name and a quieter detail.
  * When `pressable`, it is a button and fires `look-press`; the app opens its

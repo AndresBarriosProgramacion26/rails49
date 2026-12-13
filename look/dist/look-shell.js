@@ -6,8 +6,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { STRIP_MEDIA } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { STRIP_MEDIA } from './tokens.js';
 /**
  * The page: the band on top, the rail on the left, the work pane beside it.
  * With no rail, the work pane takes the width. On a short or narrow window the

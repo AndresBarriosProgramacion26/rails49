@@ -6,7 +6,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { StatusText } from "./status-text.js";
+import { StatusText } from './status-text.js';
 /**
  * A connection on the band: a dot, green when up and red when down, then its
  * name. Where the band is narrow the name is cut short with "…" and the dot

@@ -6,10 +6,10 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { fire } from "./events.js";
-import { place } from "./place.js";
-import { press, pressStyles } from "./press.js";
+import { chromeTokens } from './chrome.js';
+import { fire } from './events.js';
+import { place } from './place.js';
+import { press, pressStyles } from './press.js';
 const POWER_TIP = {
     on: 'Track power is on; turn it off',
     off: 'Track power is off; turn it on',

@@ -7,8 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
-import "./look-dialog.js";
-import { lookTheme } from "./theme.js";
+import './look-dialog.js';
+import { lookTheme } from './theme.js';
 /**
  * A `look-dialog` of `size="large"` that shows a long text (#60): a stored
  * file, a log. `text` is shown as is in a monospace block that keeps line

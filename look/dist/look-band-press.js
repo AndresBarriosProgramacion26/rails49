@@ -6,9 +6,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { firePress } from "./events.js";
-import { press, pressStyles } from "./press.js";
+import { chromeTokens } from './chrome.js';
+import { firePress } from './events.js';
+import { press, pressStyles } from './press.js';
 /**
  * A press on the band: an icon with `label` as its tooltip, or a `word`.
  * A disabled press fires nothing.

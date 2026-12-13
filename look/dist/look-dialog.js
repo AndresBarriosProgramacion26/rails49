@@ -7,8 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/dialog/dialog.js';
-import { chromeTokens } from "./chrome.js";
-import { lookTheme } from "./theme.js";
+import { chromeTokens } from './chrome.js';
+import { lookTheme } from './theme.js';
 /**
  * The dialog shell: a header on the band's blue with a white close, the body,
  * and a grey footer with its buttons on the right. `open` shows it, set by the

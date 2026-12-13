@@ -1,5 +1,4 @@
-/// <reference types="@vitest/browser/providers/playwright" />
-import { userEvent } from '@vitest/browser/context';
+import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../dist/look.css';
 import '../src/index.ts';

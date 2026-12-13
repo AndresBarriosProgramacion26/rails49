@@ -16,12 +16,12 @@ export declare class LookCommand extends LitElement {
     disabled: boolean;
     reason: string;
     static shadowRootOptions: {
-        delegatesFocus: boolean;
         clonable?: boolean;
-        customElementRegistry?: CustomElementRegistry;
+        customElementRegistry?: CustomElementRegistry | null;
         mode: ShadowRootMode;
         serializable?: boolean;
         slotAssignment?: SlotAssignmentMode;
+        delegatesFocus: boolean;
     };
     /** Presses the button, as a person would. */
     click(): void;

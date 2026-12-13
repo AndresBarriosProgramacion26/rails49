@@ -8,7 +8,7 @@ import { StatusText } from './status-text.ts';
  * @slot - The fault.
  */
 export declare class LookChip extends StatusText {
-    static styles: (import("lit").CSSResult | import("lit").CSSResult[])[];
+    static styles: (import("lit").CSSResult[] | import("lit").CSSResult)[];
     render(): import("lit").TemplateResult<1>;
 }
 declare global {

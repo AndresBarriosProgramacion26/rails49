@@ -6,8 +6,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { chromeTokens } from "./chrome.js";
-import { STRIP_MEDIA } from "./tokens.js";
+import { chromeTokens } from './chrome.js';
+import { STRIP_MEDIA } from './tokens.js';
 /**
  * A group of commands on the rail. `label` names it to a screen reader; `end`
  * pins it to the rail's far end.

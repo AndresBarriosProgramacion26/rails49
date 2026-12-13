@@ -1,8 +1,8 @@
 import { css, html, nothing } from 'lit';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
-import { libraryOf } from "./icons.js";
-import { tip } from "./keys.js";
+import { libraryOf } from './icons.js';
+import { tip } from './keys.js';
 /** A press in the chrome: a button inside its tooltip. */
 export function press(p) {
     const why = p.disabled ? p.reason : '';

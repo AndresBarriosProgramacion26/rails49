@@ -9,7 +9,7 @@ import { StatusText } from './status-text.ts';
  */
 export declare class LookDot extends StatusText {
     state: 'up' | 'down';
-    static styles: (import("lit").CSSResult | import("lit").CSSResult[])[];
+    static styles: (import("lit").CSSResult[] | import("lit").CSSResult)[];
     render(): import("lit").TemplateResult<1>;
 }
 declare global {
