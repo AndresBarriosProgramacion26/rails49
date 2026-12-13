@@ -39,6 +39,7 @@ from fake_l1 import (
 )
 from PIL import Image
 
+from occupancy_service import l1 as l1_module
 from occupancy_service.active_profile import LastMessage
 from occupancy_service.capture import Frame, Mode
 from occupancy_service.l1 import L1Loop, L1Settings
@@ -134,9 +135,10 @@ def live(
     **settings: Any,
 ) -> Iterator[Live]:
     """With ``pinned_model`` the classifier loads the pinned model on onnxruntime, and the fake
-    scorer is not used."""
+    scorer is not used. ``latest?after`` waits 0.1 s unless ``after_wait`` says otherwise."""
     source = FakeSource()
     scorer = FakeScorer(scores if scores is not None else {"s1": 0.9})
+    settings.setdefault("after_wait", 0.1)
     server_settings = ServerSettings(address="127.0.0.1", port=0, **settings)
     engine: dict[str, Any] = {"engine": "onnxruntime"} if pinned_model else {}
     l1 = L1Settings(archive, **(l1_settings or {}), **engine)
@@ -491,10 +493,14 @@ def test_times_holds_the_service_time_of_each_frame_scored_in_the_window(tmp_pat
     assert asked["times"][f"{run}-{fast.id}"] < 100
 
 
-def test_a_frame_scored_over_2_s_ago_no_longer_counts(tmp_path: Path) -> None:
+def test_a_frame_scored_longer_ago_than_the_window_no_longer_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert l1_module._RATE_WINDOW == 2.0  # LIVE.md's window.
+    monkeypatch.setattr(l1_module, "_RATE_WINDOW", 0.3)
     with live(folder_archive(tmp_path)) as service:
         wait_until_served(service, service.source.show(age_ms=1000))
-        time.sleep(2.1)
+        time.sleep(0.4)
         aged_out = read_latest(service).fields["timings"]
         service.scorer.cut_ms = 3.0
         wait_until_served(service, service.source.show())
@@ -1056,8 +1062,8 @@ def test_latest_says_which_slow_results_a_detector_run_overlapped(tmp_path: Path
     release = threading.Event()
     detector = FakeDetector(gate=release)
     settings = {"detect_every": 60}
-    try:
-        with live(folder_archive(tmp_path), None, None, settings, detector) as service:
+    with live(folder_archive(tmp_path), None, None, settings, detector) as service:
+        try:
             first = service.source.show()
             assert detector.started.acquire(timeout=5)
             wait_until_served(service, first)
@@ -1065,8 +1071,8 @@ def test_latest_says_which_slow_results_a_detector_run_overlapped(tmp_path: Path
             wait_until_served(service, service.source.show(age_ms=300))
             delays = read_latest(service).fields["delays"]
             assert check(service.base) == []
-    finally:
-        release.set()
+        finally:
+            release.set()  # Before the loop stops, which waits for the detector.
 
     (slow,) = delays["slowest"]
     assert (slow["detector"], slow["drift"]) == (True, False)
@@ -1456,7 +1462,7 @@ def test_a_bench_file_that_cannot_be_read_is_not_used_and_is_left(
 def test_a_frame_with_every_sensor_unknown_keeps_its_frame_when_scoring_stalls(
     tmp_path: Path,
 ) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), l1_settings={"stalled_after": 0.2}) as service:
         frame = service.source.show()
         wait_until_served(service, frame)
         wait_for(lambda: service.loop.latest().l1["s1"].reason == "scoring stalled")
@@ -1548,7 +1554,7 @@ def test_without_the_option_no_patch_is_encoded(
 
 
 def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), after_wait=1) as service:
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         newer: list[Frame] = []
@@ -1564,8 +1570,8 @@ def test_after_returns_as_soon_as_a_newer_frame_exists(tmp_path: Path) -> None:
     assert 0.15 <= took < 0.8
 
 
-def test_after_answers_with_what_it_has_after_about_a_second(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path)) as service:
+def test_after_answers_with_what_it_has_after_the_wait(tmp_path: Path) -> None:
+    with live(folder_archive(tmp_path), after_wait=0.2) as service:
         frame = service.source.show()
         wait_until_served(service, frame)
         seen = read_latest(service).fields["frame_id"]
@@ -1573,14 +1579,15 @@ def test_after_answers_with_what_it_has_after_about_a_second(tmp_path: Path) -> 
         answer = read_latest(service, f"?after={seen}&patches=1")
         took = time.monotonic() - start
 
-    assert 0.9 <= took < 1.5
+    assert ServerSettings().after_wait == 1
+    assert 0.2 <= took < 1
     assert answer.fields["frame_id"] == seen
     assert answer.parts["frame"].body == frame.jpeg
     assert answer.fields["patches"].keys() == {"s1"}
 
 
 def test_after_an_older_frame_answers_at_once(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), after_wait=1) as service:
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         newest = service.source.show()
@@ -1595,7 +1602,7 @@ def test_after_an_older_frame_answers_at_once(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("seen", ["from-another-run-1", "garbage", "1" * 5000])
 def test_after_an_id_this_run_did_not_give_answers_at_once(tmp_path: Path, seen: str) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), after_wait=1) as service:
         frame = service.source.show()
         wait_until_served(service, frame)
         start = time.monotonic()
@@ -1606,10 +1613,10 @@ def test_after_an_id_this_run_did_not_give_answers_at_once(tmp_path: Path, seen:
     assert took < 0.5
 
 
-def test_after_with_the_camera_lost_is_only_the_json_part_after_about_a_second(
+def test_after_with_the_camera_lost_is_only_the_json_part_after_the_wait(
     tmp_path: Path,
 ) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), after_wait=0.2) as service:
         wait_until_served(service, service.source.show())
         seen = read_latest(service).fields["frame_id"]
         service.source.state = "lost"
@@ -1617,13 +1624,13 @@ def test_after_with_the_camera_lost_is_only_the_json_part_after_about_a_second(
         answer = read_latest(service, f"?after={seen}")
         took = time.monotonic() - start
 
-    assert 0.9 <= took < 1.5
+    assert 0.2 <= took < 1
     assert answer.parts.keys() == {"json"}
     assert answer.fields["frame_id"] is None
 
 
 def test_after_a_number_too_long_to_read_answers_at_once(tmp_path: Path) -> None:
-    with live(folder_archive(tmp_path)) as service:
+    with live(folder_archive(tmp_path), after_wait=1) as service:
         wait_until_served(service, service.source.show())
         run = read_latest(service).fields["frame_id"].rpartition("-")[0]
         start = time.monotonic()
@@ -1692,7 +1699,7 @@ def test_comments_come_every_15_seconds_by_default() -> None:
 
 def test_a_stalled_client_is_dropped_without_holding_up_others_or_the_loop(tmp_path: Path) -> None:
     # Long ids make each event big, so a client that does not read soon fills its socket.
-    ids = [f"{n}-{'x' * 4000}" for n in range(20)]
+    ids = [f"{n}-{'x' * 16000}" for n in range(20)]
     sensors = {id: (160.0, 120.0) for id in ids}
     occupied = dict.fromkeys(ids, 0.9)
     clear = dict.fromkeys(ids, 0.1)
@@ -1706,8 +1713,8 @@ def test_a_stalled_client_is_dropped_without_holding_up_others_or_the_loop(tmp_p
         with event_stream(service) as reader:
             for _ in ids:
                 reader.next_event()
-            # Each flip is 20 events of 4 kB, so 200 flips are far more than any socket holds.
-            for flip in range(200):
+            # Each flip is 20 events of 16 kB, so 50 flips are far more than any socket holds.
+            for flip in range(50):
                 service.scorer.scores = clear if flip % 2 == 0 else occupied
                 start = time.monotonic()
                 wait_until_served(service, service.source.show())
@@ -1723,7 +1730,7 @@ def test_a_stalled_client_is_dropped_without_holding_up_others_or_the_loop(tmp_p
             received += len(chunk)
         stalled.close()
 
-    assert received < 200 * 20 * 4000
+    assert received < 50 * 20 * 16000
 
 
 def read_or_reset(connection: socket.socket) -> bytes:
@@ -1770,7 +1777,7 @@ def test_the_checker_passes_with_the_pinned_model(tmp_path: Path) -> None:
     archive = folder_archive(tmp_path)
     source = FakeSource()
     with running(L1Loop(L1Settings(archive), source)) as loop:
-        server = LiveServer(ServerSettings(port=0), loop)
+        server = LiveServer(ServerSettings(port=0, after_wait=0.1), loop)
         server.start()
         try:
             frame = source.show()
