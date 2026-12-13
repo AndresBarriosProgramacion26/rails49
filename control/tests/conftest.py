@@ -7,6 +7,7 @@ one, and `tests/startup.py`, the retained window they come up through —
 imported like any other module, except a fixture, which pytest resolves by
 name and no test imports. Registering the four as plugins is what puts their
 fixtures in every suite's reach without a second declaration of one.
+`tests/part.py`, a plugin too, runs one part of the suite under `PYTEST_PART`.
 
 The two stateful tests take their example count from the Hypothesis profile:
 `gate` unless pytest is given `--hypothesis-profile`, and `daily-layout` and
@@ -26,4 +27,5 @@ pytest_plugins = [
     "tests.harness",
     "tests.brokers",
     "tests.startup",
+    "tests.part",
 ]

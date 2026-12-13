@@ -17,14 +17,22 @@
 # and asked to fix what they broke.
 #
 #   scripts/check.sh --fast    every check but pytest: seconds, not minutes
+#   scripts/check.sh --pytest  pytest alone
+#
+# With PYTEST_PART=k/n set, pytest runs part k of n of the suite
+# (tests/part.py). CI runs the gate with part 1/2 and `--pytest` with 2/2.
 
 set -uo pipefail
 
 FAST=0
 [ "${1:-}" = --fast ] && FAST=1
 
+PYTEST=(uv run pytest -q -n auto -m "not github")
+
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
+
+[ "${1:-}" = --pytest ] && exec "${PYTEST[@]}"
 
 # Accumulated as a string rather than an array: macOS ships bash 3.2, where an
 # empty array under `set -u` is itself an error.
@@ -43,7 +51,7 @@ run "ui install" pnpm --dir ui install --frozen-lockfile
 run ruff uv run ruff check .
 run black uv run black --check .
 run pyright uv run pyright
-[ "$FAST" = 1 ] || run pytest uv run pytest -q -n auto -m "not github"
+[ "$FAST" = 1 ] || run pytest "${PYTEST[@]}"
 # pnpm verifies node_modules against the lockfile before running a script and,
 # without a TTY, aborts rather than replace it. That happens whenever this tree
 # is mounted into a container while node_modules holds the host's binaries.
