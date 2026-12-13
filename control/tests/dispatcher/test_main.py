@@ -20,13 +20,14 @@ from rails49_testing.ports import free_port
 
 from tc49.dispatcher.__main__ import ALIVE_CONFIRMED, serve
 from tc49.dispatcher.dispatch import ALLOCATION, ASPECTS
+from tc49.lib import startup
 from tc49.lib.bus import Payload
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD
 from tc49.lib.mqtt import MqttBus
 from tc49.store.server import make_server
 from tests import apps
-from tests.brokers import at_least_once_in_any_two_seconds, beats, drained, settle
+from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
 from tests.harness import ASSETS, catalogued
 from tests.startup import WINDOW_S, a_stop_in_the_window_is_acted_on_there
 
@@ -302,7 +303,7 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
     broker: Broker, store: Store
 ) -> None:
     store.start()
-    slow = App(broker, store, period_s=1.0)
+    slow = App(broker, store, period_s=0.5)
     witness, heard = watching(broker)
     slow.start()
     assert drained(witness, lambda: rows(heard, DISPUTED) != []), "no start"
@@ -311,7 +312,7 @@ def test_a_stop_set_mid_period_ends_the_app_within_one_period(
     took = time.monotonic() - began
     witness.close()
     assert not slow.running
-    assert took < 1.5, f"stopped after {took:.2f} s"
+    assert took < 1.0, f"stopped after {took:.2f} s"
 
 
 def test_a_train_made_after_it_came_up_is_placed(
@@ -360,38 +361,43 @@ def test_a_stop_inside_the_retained_window_is_acted_on_there(
 
 
 def test_built_on_a_railroad_it_says_once_a_second_that_it_is_up(
-    broker: Broker, store: Store, app: App
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """What a page names the dispatcher on when it goes quiet (#1113): at least
-    once in any two seconds, so the page's 3 s has a margin, and once a second
-    on the monotonic clock rather than once a turn of a loop turning every
-    10 ms. Not retained, so a late subscriber is not told it is up after it
-    has died."""
+    """What a page names the dispatcher on when it goes quiet (#1113): said
+    over and over while it is built, at the beat of the monotonic clock rather
+    than once a turn of a loop turning every 10 ms. The beat is `BEAT_S` here
+    and a second deployed; `Alive` is held to the second on a clock the test
+    turns (`tests/lib/test_startup.py`). Not retained, so a late subscriber is
+    not told it is up after it has died."""
+    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, DISPUTED) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE_CONFIRMED, 4.5)
+    said = beats(broker.port, ALIVE_CONFIRMED)
 
-    assert at_least_once_in_any_two_seconds(said, 4.5), f"heard at {said}"
-    assert len(said) <= 6, f"{len(said)} in 4.5 s, where once a second is 4 or 5"
-    assert all(payload == {} for payload in rows(heard, ALIVE_CONFIRMED))
+    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
+    assert all(payload == {} for _, payload in said)
     witness.close()
 
 
 def test_standing_with_no_railroad_it_says_nothing(
-    broker: Broker, store: Store
+    broker: Broker, store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An app built on nothing is not judged, and says nothing: the band
     already says no railroad is loaded (#1113)."""
+    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
     store.start()
     standing = App(broker, store, railroad=NO_RAILROAD)
+    witness, heard = watching(broker)
     try:
         standing.start()
         assert until(lambda: standing.bus.wait_connected(0.1)), "it never connected"
-        said = beats(broker.port, ALIVE_CONFIRMED, 2.5)
-        assert said == [], f"a dispatcher with no railroad said it was up at {said}"
+        settle(witness)
+        said = rows(heard, ALIVE_CONFIRMED)
+        assert said == [], f"a dispatcher with no railroad said it was up: {said}"
         assert standing.running, "the app stopped on its own"
     finally:
         standing.stop()
+        witness.close()

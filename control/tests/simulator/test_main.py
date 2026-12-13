@@ -19,7 +19,6 @@ are shortened to milliseconds and a transit is watched rather than stepped.
 
 import shutil
 import threading
-import time
 from collections.abc import Callable, Iterator
 from http.server import HTTPServer
 from pathlib import Path
@@ -28,6 +27,7 @@ import pytest
 from rails49_testing.broker import Broker, until
 from rails49_testing.ports import free_port
 
+from tc49.lib import startup
 from tc49.lib.bus import Payload
 from tc49.lib.clock_row import CLOCK, CLOCK_WANTED
 from tc49.lib.documents import Documents
@@ -41,11 +41,12 @@ from tc49.lib.settings import (
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
 )
+from tc49.simulator import sim
 from tc49.simulator.__main__ import OWNED, serve
 from tc49.store import AssetStore
 from tc49.store.server import make_server
 from tests.apps import WINDOW_S
-from tests.brokers import at_least_once_in_any_two_seconds, beats, drained, settle
+from tests.brokers import BEAT_S, a_beat_apart, beats, drained, settle
 from tests.harness import ASSETS
 
 RAILROAD_NAME = "crossover-yard"
@@ -223,24 +224,23 @@ def test_a_cold_start_publishes_the_apps_own_rows(
 
 
 def test_built_it_says_once_a_second_that_the_layout_is_up(
-    broker: Broker, store: Store, app: App
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`alive_confirmed` in `layout`'s place: a page names the layout
     interface when it goes quiet, on a simulated railroad as on steel
-    (#1113). At least once in any two seconds, so the page's 3 s has a
-    margin, and once a second rather than once a turn. What cuts track power
-    on it is on steel boxes only, so here it cuts nothing (#716)."""
+    (#1113). Said over and over while it is built, at the beat and not once a
+    turn; the beat is `BEAT_S` here and a second deployed. What cuts track
+    power on it is on steel boxes only, so here it cuts nothing (#716)."""
+    monkeypatch.setattr(startup, "ALIVE_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, POWER) != []), "it never came up"
 
-    said = beats(broker.port, ALIVE, 4.5)
+    said = beats(broker.port, ALIVE)
 
-    assert at_least_once_in_any_two_seconds(said, 4.5), f"heard at {said}"
-    assert len(said) <= 6, f"{len(said)} in 4.5 s, where once a second is 4 or 5"
-    settle(witness)
-    assert all(payload == {} for payload in rows(heard, ALIVE))
+    assert a_beat_apart(said, BEAT_S), f"heard at {[at for at, _ in said]}"
+    assert all(payload == {} for _, payload in said)
     assert app.running, "the app stopped on its own"
     witness.close()
 
@@ -319,24 +319,21 @@ def test_it_carries_a_train_across_a_transit_it_finds_on_the_broker(
 
 
 def test_it_says_the_fast_clock_once_a_second(
-    broker: Broker, store: Store, app: App
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """As `layout` says it (ADR-0090, decision 1), timed off the run clock,
-    which live is a real second: a railroad that keeps no start time of its
-    own runs at a speed-up of 1."""
+    which live is a real second, `BEAT_S` here: a railroad that keeps no
+    start time of its own runs at a speed-up of 1."""
+    monkeypatch.setattr(sim, "CLOCK_S", BEAT_S)
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
 
-    began = len(rows(heard, CLOCK))
-    deadline = time.monotonic() + 3.5
-    while time.monotonic() < deadline:
-        witness.drain()
-        time.sleep(0.01)
-    said = rows(heard, CLOCK)[began:]
+    heard_at = beats(broker.port, CLOCK)
+    said = [payload for _, payload in heard_at]
 
-    assert 3 <= len(said) <= 5, f"{len(said)} in 3.5 s, where once a second is 3 or 4"
+    assert a_beat_apart(heard_at, BEAT_S), f"heard at {[at for at, _ in heard_at]}"
     assert all(set(payload) == {"at", "time", "speed_up"} for payload in said)
     assert all(payload["speed_up"] == 1 for payload in said)
     assert all(0 <= payload["time"] < 24 * 60 * 60 for payload in said)
@@ -379,12 +376,17 @@ def built_clock(heard: list[tuple[str, Payload]], build: int) -> list[Payload]:
 
 
 def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
-    broker: Broker, store: Store, app: App, root: Path
+    broker: Broker,
+    store: Store,
+    app: App,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """As `layout` does: a rebuild under the same name starts the clock where
     the last build's stood, day included, at its speed-up (#1372), and a
     build of another railroad starts on day 0 at the start that railroad
     keeps (ADR-0090, decision 4)."""
+    monkeypatch.setattr(sim, "CLOCK_S", BEAT_S)
     drawn(root, "facing-pair")
     (root / "layouts" / "facing-pair.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 4\n"
@@ -416,12 +418,17 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
 
 
 def test_a_power_row_a_dead_process_left_does_not_run_the_clock(
-    broker: Broker, store: Store, app: App, root: Path
+    broker: Broker,
+    store: Store,
+    app: App,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The broker still holds `state/power: on` from a process that died.
     The clock stands at its start while this process states `off`, as
     `layout`'s does (#1350). At this speed-up one turn of the loop is 36
     seconds of fast clock."""
+    monkeypatch.setattr(sim, "CLOCK_S", BEAT_S)
     (root / "layouts" / f"{RAILROAD_NAME}.clock.yaml").write_text(
         "start: '03:15'\nspeed_up: 3600\n"
     )

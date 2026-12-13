@@ -8,13 +8,13 @@ nothing else: the apps that come up alone against a broker (ADR-0059,
 decision 5) each want the same helpers.
 """
 
-import itertools
 import time
 from collections.abc import Callable, Iterator
 
 import pytest
 from rails49_testing.broker import Broker, until
 
+from tc49.lib.bus import Payload
 from tc49.lib.mqtt import MqttBus
 
 
@@ -38,29 +38,38 @@ def settle(bus: MqttBus, seconds: float = 0.5) -> None:
         time.sleep(0.01)
 
 
-def beats(port: int, topic: str, seconds: float = 4.5) -> list[float]:
-    """When `topic` arrived over a stretch of wall time, by the monotonic
-    clock, heard by a client of its own and counted from when it subscribed:
-    what an app saying it is up is held to is a rate, so the seconds have to
-    pass rather than a condition come true (#1113)."""
+BEAT_S = 0.1
+"""The beat a test gives an app in place of the deployed second: `ALIVE_S`
+in `lib/startup.py` and `layout/__main__.py`, `CLOCK_S` in
+`simulator/sim.py`. The loops under test turn every 10 ms, so a beat of
+0.1 s is still ten turns, and a beat said once a turn is told apart from it
+(#1791)."""
+
+
+def beats(port: int, topic: str, count: int = 5) -> list[tuple[float, Payload]]:
+    """The first `count` frames on `topic`, and when each arrived by the
+    monotonic clock, heard by a client of its own: an app that says it is up,
+    or what its fast clock reads, goes on saying it (#1113). The first may be
+    a retained row, arriving as the client subscribes."""
     witness = MqttBus(port=port)
     assert witness.wait_connected(), "the witness never reached the broker"
-    began = time.monotonic()
-    heard: list[float] = []
-    witness.subscribe(topic, lambda _topic, _payload: heard.append(time.monotonic()))
-    deadline = began + seconds
-    while time.monotonic() < deadline:
-        witness.drain()
-        time.sleep(0.01)
+    heard: list[tuple[float, Payload]] = []
+    witness.subscribe(
+        topic, lambda _topic, payload: heard.append((time.monotonic(), payload))
+    )
+    assert drained(
+        witness, lambda: len(heard) >= count
+    ), f"{len(heard)} of {count} on {topic}"
     witness.close()
-    return [at - began for at in heard]
+    return heard[:count]
 
 
-def at_least_once_in_any_two_seconds(heard: list[float], seconds: float) -> bool:
-    """Whether arrivals at `heard`, seconds into a stretch of `seconds`, leave
-    no gap of two seconds: from the start, between two, or before the end."""
-    edges = [0.0, *heard, seconds]
-    return all(later - earlier < 2.0 for earlier, later in itertools.pairwise(edges))
+def a_beat_apart(heard: list[tuple[float, Payload]], beat_s: float) -> bool:
+    """Whether frames at `heard` came at the beat and not once a turn: the
+    first to the last at least half the beats between them. Half, because a
+    frame delivered late brings the next one closer, and a retained first
+    frame arrives at once."""
+    return heard[-1][0] - heard[0][0] >= (len(heard) - 1) * beat_s / 2
 
 
 @pytest.fixture
