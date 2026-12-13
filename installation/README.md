@@ -32,15 +32,16 @@ The [rails49 repository](https://github.com/rails49/rails49) holds one folder fo
 | Folder or repository | What it holds |
 | --- | --- |
 | [installation](./) | This folder: the base a box installs before any railroad. |
-| [control](../control/) | Scheduling, dispatching and driving trains, with the bus and the store. |
+| [control](../control/) | Scheduling, dispatching and driving trains, with the store. |
+| [bus](../bus/) | The bus modules and the bus contract: the `Bus` interface and its bindings, the topic inventory and the run clock. |
 | [dccex](../dccex/) | The dcc-ex UI for the command station, and the two processes that talk to it. |
-| [jmri](../jmri/) | The translator between `control`'s bus and any command station JMRI drives. |
-| [occupancy](../occupancy/) | The browser UI for camera-based track occupancy: labeling, viewing and diagnosis. |
-| [occupancy/service](../occupancy/service/) | The process that runs occupancy models on a server's camera and publishes the results, and the live contract. |
+| [jmri](../jmri/) | The translator between the bus and any command station JMRI drives. |
+| [occupancy](../occupancy/) | The occupancy service, which runs the models on a camera's frames and publishes each sensor's occupancy, and its UI. |
 | [detector](../detector/) | The detector: training-data export, training, the model, and its browser and Python runtimes. |
 | [classifier](../classifier/) | The per-sensor occupancy classifier: patch export, training, and its Python and browser packages. |
 | [r49](https://github.com/rails49/r49) | The `.r49` layout archive format: spec, TypeScript and Python readers, validator and community corpus. |
 | [look](../look/) | Shared chrome for the UIs: band, rail, dialogs and widget styling. |
+| [testing](../testing/) | Test helpers shared by the folders that run a real `mosquitto`. |
 | [CommandStation-EX](https://github.com/rails49/CommandStation-EX) | Our fork of the DCC-EX firmware for the EX-CSB1 command station. |
 | [rails49.org](../rails49.org/) | The landing page and documentation served at rails49.org. |
 | [the root](../) | The shared glossary, decisions and docs that span folders. |
