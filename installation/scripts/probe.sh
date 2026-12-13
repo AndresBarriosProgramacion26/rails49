@@ -69,11 +69,13 @@ status() {
 # `check <want> <url> <origin> [<subprotocol>]`: one request, in the
 # background, with `-` for no `Origin`. With a fourth argument, empty or not,
 # it is a websocket handshake. Each writes its line to a file of its own, so
-# the lines print in the order asked.
+# the lines print in the order asked. A request to the `.local` name asks for
+# IPv4 only: the box publishes no AAAA record, and macOS waits 5 s for one.
 checks=0
 check() {
   local want=$1 url=$2 origin=$3 args=(--url "$2")
   checks=$((checks + 1))
+  case $url in "http://$host.local"[:/]*) args+=(-4) ;; esac
   [ "$origin" = - ] || args+=(-H "Origin: $origin")
   if [ $# -ge 4 ]; then
     args+=(--http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket"
