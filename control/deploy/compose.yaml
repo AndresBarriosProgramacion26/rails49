@@ -72,6 +72,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/web.Dockerfile
+      # look, the folder beside this one, which the UI takes as a `file:`
+      # dependency (`deploy/web.Dockerfile`).
+      additional_contexts:
+        look: ../../look
       args:
         CONTROL_COMMIT: "${CONTROL_COMMIT:-}"
     image: ghcr.io/rails49/control-web:${CONTROL_COMMIT:-dev}

@@ -100,6 +100,7 @@ jobs:
     env:
       COMMIT: ${{ needs.commit.outputs.commit }}
     steps:
+      # The one repository: the UI takes look from the folder beside control.
       - uses: actions/checkout@v7
         with:
           repository: rails49/control
@@ -113,8 +114,9 @@ jobs:
       - name: build
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
+          context: control
+          file: control/${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
+          build-contexts: look=look
           build-args: CONTROL_COMMIT=${{ needs.commit.outputs.commit }}
           load: true
           tags: ci/${{ matrix.image }}
@@ -133,8 +135,9 @@ jobs:
         id: push
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
+          context: control
+          file: control/${{ matrix.image == 'control' && 'deploy/app.Dockerfile' || 'deploy/web.Dockerfile' }}
+          build-contexts: look=look
           build-args: CONTROL_COMMIT=${{ needs.commit.outputs.commit }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
       - env:
