@@ -199,6 +199,6 @@ def test_the_pages_carry_links_at_all() -> None:
 
 
 def test_an_anchor_is_derived_the_way_a_heading_renders() -> None:
-    bus = (ROOT / "docs" / "BUS.md").read_text()
+    bus = (ROOT.parent / "bus" / "docs" / "BUS.md").read_text()
     assert {"the-bus", "event-inventory", "time", "device-vocabulary"} <= anchors(bus)
     assert "layout" in anchors(bus), "a `code` heading keeps its word"
