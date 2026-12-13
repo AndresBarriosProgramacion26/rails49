@@ -34,6 +34,24 @@ Before reading a sibling, run `git -C ../<repo> pull -q`. Read its
   gate before a push.
 - A change passes its gate and a code review before its pull request.
 
+Targets, on a development machine with 12 cores and 64 GB of memory and on a
+CI runner with 4 cores:
+
+- One folder's own gate: 90 s or less.
+- The root gate before a push, for the widest change: 3 min or less.
+- A pull request, from push to `gate` green: 4 min or less.
+
+Rules:
+
+- Nothing fails because a gate was slow. Each CI job has a timeout of about
+  twice its target, and the root gate prints the seconds each folder took.
+- No gate reads GitHub or any other network service.
+- A test sets the period, timeout or grace it waits on to 0.5 s or less.
+- No test asserts how much happened in a stretch of real time.
+- Every folder's gate fails on a stale lock file.
+- Run one gate at a time on one machine. Implementers under `/implement-spec`,
+  each in its own worktree, are the exception.
+
 ## Landing work
 
 - `main` moves only by pull request with `gate` green, and history is linear.
@@ -57,8 +75,10 @@ naming the next one in a single line:
 - after `/to-tickets` publishes the tickets, `/implement-spec #<spec>`.
 
 Under `/implement-spec`, an implementer gets the gate green before it reports
-done. The merger runs the gate again on the integration branch after each
-merge, and a red gate goes back to an implementer.
+done. The merger runs the gate on the integration branch after a merge that
+had conflicts and once after the last merge. On red it runs the gate on the
+earlier merges to find the one that broke it, and that ticket goes back to an
+implementer.
 
 The skills come from the plugin that `.claude/settings.json` enables. Claude
 Code does not download it; run
