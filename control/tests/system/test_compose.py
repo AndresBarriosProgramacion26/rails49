@@ -14,9 +14,9 @@ service per app, no app run twice, nothing ordered, the two bindings of the
 layout interface sharing no profile, and the deploy asking only for profiles
 the file declares.
 
-Three more hold the images: every built service is named by the commit, every
-build is told the commit, and nothing is mounted from the clone but
-configuration (#1216).
+Four more hold the images: every built service is named by the commit, every
+build is told the commit and given the folder beside this one its image takes,
+and nothing is mounted from the clone but configuration (#1216).
 
 One more holds the saved copy of the placements: the dispatcher, the
 scheduler and the layout interface mount the `saved` volume and pass its path
@@ -266,6 +266,24 @@ def test_every_build_is_told_the_commit() -> None:
         assert (
             "org.opencontainers.image.source=https://github.com/rails49/rails49" in text
         ), dockerfile
+
+
+CONTEXTS = {
+    "deploy/app.Dockerfile": {"bus": "../../bus"},
+    "deploy/web.Dockerfile": {"look": "../../look"},
+}
+"""The folder beside this one each image takes: bus, a path source of the app,
+and look, a `file:` dependency of the UI. The images workflow passes the
+same."""
+
+
+def test_every_build_has_the_folder_its_image_takes() -> None:
+    for name, service in services().items():
+        if "build" in service:
+            build = service["build"]
+            assert (
+                build.get("additional_contexts") == CONTEXTS[build["dockerfile"]]
+            ), name
 
 
 def test_no_service_mounts_code_from_the_clone() -> None:
