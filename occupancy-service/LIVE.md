@@ -106,7 +106,7 @@ A frame's wait starts when the first frame after the one the classifier scored b
 | `capture_ms` | The mean time from the start of a frame's wait to the classifier taking it. |
 | `decode_ms`, `cut_ms`, `classify_ms` | The mean time to decode a frame, to cut its patches and to classify them. `cut_ms` and `classify_ms` count only frames that were classified. |
 | `sensors` | An integer: the sensors scored on the newest frame scored in the window. A sensor outside the frame is not scored. |
-| `service_delay_ms` | The mean service delay, from the start of a frame's wait to its L1 being ready to send, over every frame scored in the window. The stage times of a frame add up to its service delay. |
+| `service_delay_ms` | The mean service delay, from the start of a frame's wait to its L1 being ready to send, over every frame scored in the window. The four stage times of a frame add up to its service delay less the time from the end of classify until its L1 is ready to send. |
 | `service_spread_ms` | The 95th percentile of those times less their 5th, 0 for one frame. |
 | `report_delay_ms` | The mean of the camera's measured delay plus `service_delay_ms`. |
 | `spread_ms` | Each of those times is added to each sample of the camera's measured delay. This is the 95th percentile of the sums less their 5th. |

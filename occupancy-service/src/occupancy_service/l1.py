@@ -176,8 +176,9 @@ class L1Stats:
     after start, after a pause, after the camera comes back or after ``reset_delays`` waits from
     its own frame.
     ``capture_ms`` runs from the start of the wait to the loop taking the frame, and the service
-    delay from there to its L1 being ready to send, so the stage times add up to the service
-    delay. ``service_ms`` holds one per scored result, oldest first, and ``service_frames`` the
+    delay from there to its L1 being ready to send, so the four stage times add up to the
+    service delay less the time from the end of classify until the L1 is ready to send.
+    ``service_ms`` holds one per scored result, oldest first, and ``service_frames`` the
     ``Frame.id`` of each. A result is scored when the scorer ran on its frame. A stage time is
     None with no result in the window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when
     no result in it was scored. A sensor outside the frame is not scored. ``l0`` holds the
