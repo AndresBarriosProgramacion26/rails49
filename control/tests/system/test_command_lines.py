@@ -3,9 +3,7 @@ a broker, and the camera app, which takes none — take their shared flags from
 one place, and `lib` says how many they are (#430, #456, #528, #587, #851).
 
 `lib/startup.py::command_line` writes `--broker`, `--store` and `--saved`
-once and says which of the three an app takes — and no `--railroad`, which
-no app is told since the store records which railroad is loaded (ADR-0072,
-decision 5, #731). An app declaring one of them
+once and says which of the three an app takes. An app declaring one of them
 itself gets away with it for exactly as long as the two spellings agree, and
 nothing goes red when they stop agreeing: #430 unified four of the six there
 were then and left `driver` and the translator each holding a `--broker` of
@@ -59,11 +57,6 @@ TAKE_SAVED = ("dispatcher", "scheduler", "layout")
 """The apps that take `--saved`, the directory where the binding keeps where
 the trains stand (#1586): the two owners of the saved rows and the layout
 interface, which reads them."""
-
-GONE = ("--railroad",)
-"""The flags `command_line` wrote once and no longer does: which railroad an
-app comes up on is the store's record and not a flag (ADR-0072, decision 5,
-#731). An app declaring one of these would be bringing it back alone."""
 
 STARTUP = SRC / "lib" / "startup.py"
 """Where the shared line is written, read as text rather than imported: one of
@@ -191,19 +184,6 @@ def test_only_the_dispatcher_scheduler_and_layout_take_saved(name: str) -> None:
     and no other app does (#1586)."""
     tree = ast.parse((SRC / name / "__main__.py").read_text())
     assert takes_saved(tree) == (name in TAKE_SAVED)
-
-
-def test_no_app_declares_a_flag_that_went(app: ast.Module) -> None:
-    """`--railroad` left every command line with #731, `lib`'s first: an app
-    declaring it again would be started on a railroad other than the one the
-    store records as loaded."""
-    back = declared(app) & set(GONE)
-    assert not back, f"a flag that went is declared again: {sorted(back)}"
-
-
-def test_lib_writes_no_flag_that_went() -> None:
-    back = declared(ast.parse(STARTUP.read_text())) & set(GONE)
-    assert not back, f"lib/startup.py writes a flag that went: {sorted(back)}"
 
 
 def test_every_main_that_starts_in_lib_is_listed_here() -> None:

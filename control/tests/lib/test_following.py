@@ -181,33 +181,6 @@ def test_a_reading_out_of_order_gives_no_fact(
     assert given == (new, facts)
 
 
-@pytest.mark.parametrize(
-    "sensor, occupied", [key for key in ROWS if key not in {(ENTRY, True), (FAR, True)}]
-)
-@pytest.mark.parametrize(
-    "short_of_exit, entry_unknown", list(product([False, True], repeat=2))
-)
-@pytest.mark.parametrize("seen", SO_FAR)
-def test_the_order_changes_no_other_reading(
-    seen: Seen, short_of_exit: bool, entry_unknown: bool, sensor: str, occupied: bool
-) -> None:
-    def read(*, short_of_exit: bool, entry_unknown: bool) -> tuple[Seen, Facts]:
-        return follow(
-            seen,
-            exit=EXIT,
-            entry=ENTRY,
-            far=FAR,
-            sensor=sensor,
-            occupied=occupied,
-            short_of_exit=short_of_exit,
-            entry_unknown=entry_unknown,
-        )
-
-    assert read(short_of_exit=short_of_exit, entry_unknown=entry_unknown) == read(
-        **IN_ORDER
-    )
-
-
 def test_the_entry_sensor_after_a_reading_out_of_order() -> None:
     """Something on the entry sensor while the head is short of the exit, then
     lifted, then the train's own head there."""

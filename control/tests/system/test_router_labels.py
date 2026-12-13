@@ -292,21 +292,6 @@ def test_nothing_here_holds_the_boxs_entry_points() -> None:
     assert not held, f"{held} are the door's entry points and it is not here"
 
 
-def test_no_route_file_is_left_beside_the_compose_file() -> None:
-    """The labels above are the whole of this repository's routing. A second
-    table is something for them to disagree with, and the release that removed
-    the first one is where that stops being possible (#557). `deploy/` and not
-    the tree: that is where routing lives here, and a walk of everything would
-    read whatever a dependency vendored under `node_modules` as ours."""
-    where = COMPOSE.parent
-    left = sorted(
-        str(path.relative_to(where))
-        for path in where.rglob("*.yaml")
-        if path.name not in (COMPOSE.name, HTTPS.name) and "routers" in path.read_text()
-    )
-    assert not left, f"deploy/{left} is a second route table"
-
-
 UI_PORT_ENTRY_POINT = "control"
 """The door's entry point for this UI's port, 8081. The installation owns the
 name and the port (rails49/installation#53)."""

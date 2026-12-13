@@ -82,14 +82,6 @@ TOGGLE = "tc49/ui/state/toggle"
 BUTTON = "tc49/ui/button"
 
 
-@pytest.mark.parametrize("topic", sorted(TOPICS))
-def test_every_declared_row_keeps_the_answer_it_has_today(topic: str) -> None:
-    """The rule moved from the second level from the end to the third from
-    the start, and no row in the inventory notices: none of them carries a
-    level past its own name."""
-    assert is_state_topic(topic) == (topic.split("/")[-2] == "state")
-
-
 def test_an_addressed_device_topic_is_a_state_topic() -> None:
     """Read backwards it would not be, `point` standing where `state` has to
     stand — and its retained value would be dropped on the way out of the

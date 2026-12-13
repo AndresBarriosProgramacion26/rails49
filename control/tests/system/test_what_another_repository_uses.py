@@ -1,10 +1,12 @@
 """What another repository uses of this one (ADR-0075).
 
 `dccex` imports four modules of `tc49.lib` and dials three names
-`deploy/compose.yaml` declares; `jmri` plans the same. Neither
-repository's tests run against a control deploy, so a rename here breaks the
-translator on the box and nothing fails first. The tests below hold the
-imported names and the three deploy names.
+`deploy/compose.yaml` declares; `jmri` plans the same. dccex's tests import
+the names it uses and run on every change here, so a renamed one fails there.
+Neither repository's tests run against a control deploy, so a renamed deploy
+name breaks the translator on the box and nothing fails first. The tests
+below hold the names another repository plans to import and the three deploy
+names.
 
 A pull request that changes one here files an issue in dccex and in
 jmri.
@@ -21,26 +23,11 @@ from tests.system.test_compose import ROOT, services, words
 from tests.system.test_router_labels import NETWORK, labels
 
 NAMES = {
-    "tc49.lib.bus": ("Bus", "Payload", "InProcessBus"),
-    "tc49.lib.mqtt": ("MqttBus", "address"),
-    "tc49.lib.clock": ("Clock",),
-    "tc49.lib.inventory": (
-        "ON",
-        "OFF",
-        "device_topic",
-        "split_device",
-        "TOPICS",
-        "DEVICE_TOPICS",
-        "WIDGET_TOPICS",
-        "MAIN",
-        "PROGRAMMING",
-    ),
+    "tc49.lib.inventory": ("DEVICE_TOPICS", "WIDGET_TOPICS"),
 }
-"""The four modules another repository may import, and the names in them it
-imports today. `WIDGET_TOPICS` is the one it imports next, building a text
-widget's topic from the key and the name (rails49/dccex#342). A translator
-that serves CV requests imports the two words of `track`, `MAIN` and
-`PROGRAMMING` (rails49/dccex#431, rails49/jmri#25)."""
+"""The names in the four modules another repository plans to import and does
+not import yet. `WIDGET_TOPICS` builds a text widget's topic from the key and
+the name (rails49/dccex#342)."""
 
 MOSQUITTO = ROOT / "deploy/mosquitto.conf"
 
