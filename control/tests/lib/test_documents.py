@@ -34,6 +34,8 @@ from tc49.store.server import make_server
 from tests.harness import ASSETS, catalogued
 
 RAILROAD = "crossover-yard"
+# How often a served store checks for shutdown: a teardown waits up to this.
+POLL_S = 0.01
 
 
 @pytest.fixture
@@ -54,7 +56,9 @@ def root(tmp_path: Path) -> Path:
 def url(root: Path) -> Iterator[str]:
     """That store, served, for as long as the test wants it."""
     server = make_server(root, port=0)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": POLL_S}, daemon=True
+    )
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"
@@ -235,7 +239,9 @@ def test_it_returns_once_the_store_comes_up_after_it_was_asked(root: Path) -> No
     assert said, "the client did not wait for a store that was not there"
 
     server = make_server(root, port=port)
-    serving = threading.Thread(target=server.serve_forever, daemon=True)
+    serving = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": POLL_S}, daemon=True
+    )
     serving.start()
     try:
         asking.join(timeout=10)
@@ -589,7 +595,9 @@ def test_a_timetable_is_deleted_once_the_store_comes_up(root: Path) -> None:
     assert said, "the client did not wait for a store that was not there"
 
     server = make_server(root, port=port)
-    serving = threading.Thread(target=server.serve_forever, daemon=True)
+    serving = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": POLL_S}, daemon=True
+    )
     serving.start()
     try:
         asking.join(timeout=10)
