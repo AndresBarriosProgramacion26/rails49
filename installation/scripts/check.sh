@@ -47,9 +47,13 @@ if [ -n "$shell_files" ]; then
 fi
 
 # The workflows, with the shellcheck actionlint's image carries over each
-# `run:`.
-if [ -n "$(git ls-files '.github/workflows/*.yml')" ]; then
-  run actionlint docker run --rm -v "$ROOT:/repo:ro" -w /repo rhysd/actionlint:1.7.12
+# `run:`. The files and the config are named, since the folder is not the root
+# of a git repository, where actionlint would look for them.
+workflow_files=$(git ls-files '.github/workflows/*.yml')
+if [ -n "$workflow_files" ]; then
+  # shellcheck disable=SC2086  # the list is one path per line, no spaces
+  run actionlint docker run --rm -v "$ROOT:/repo:ro" -w /repo rhysd/actionlint:1.7.12 \
+    -config-file .github/actionlint.yaml $workflow_files
 fi
 
 # Each compose file three ways. Against the example declaration, which is what
