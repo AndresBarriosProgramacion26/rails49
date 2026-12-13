@@ -132,7 +132,7 @@ A track holds its positions in columns. Entry `i` of each list is position
 | `along_g` | array of integer | Where each position lies: `k` is `k` gauges along the track's centerline from its first node. Ascending. |
 | `x`, `y` | array of number | The position's point, in whole pixels. |
 | `occupied` | array of 0 or 1 | The label the run derived from the image's car labels: 1 occupied, 0 clear. |
-| `score` | array of number | The classifier's score that the position is occupied, in 0 to 1, to 4 decimals. |
+| `score` | array of number | The classifier's score that the position is occupied, in 0 to 1, to 4 decimals. A score that 4 decimals would put on the other side of `threshold` has as many more as keep it on its side. |
 | `end_g` | array of number or `null` | The distance along the track from the position to the nearest end of a car on that track, in gauges, to 1 decimal. Never negative: `occupied` says whether the position is under the car. `null` where the track holds no car in the image. |
 | `car_class` | array of string or `null` | The class of that car, as its label gives it. `null` where `end_g` is. |
 
