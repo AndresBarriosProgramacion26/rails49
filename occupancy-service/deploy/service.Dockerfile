@@ -15,8 +15,8 @@
 ARG DETECTOR_VERSION=0.0.5
 ARG CLASSIFIER_ONNX=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.onnx#sha256=793ba63b47a5a3f557179bf5fa5b76898672aab4fcc78bdde65ae28410818e5b
 ARG CLASSIFIER_JSON=https://github.com/rails49/classifier/releases/download/model-2026-12-13/classifier.json#sha256=30655c3e1fa53c1e09471975dfa4e269b61b3361a33b630ccc756b2732cf2cbe
-ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-10b/detector.onnx#sha256=c26f900f8331eb83f0d4df8c0a63fbe6c295b43beaec2bcad83105ca8a45343f
-ARG DETECTOR_JSON=https://github.com/rails49/detector/releases/download/model-2026-12-10b/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32
+ARG DETECTOR_ONNX=https://github.com/rails49/detector/releases/download/model-2026-12-13/detector.onnx#sha256=9e13794cb2438bbe5c39240761759a6fdcdb55e71f2599cc9c0c508c452107fa
+ARG DETECTOR_JSON=https://github.com/rails49/detector/releases/download/model-2026-12-13/detector.json#sha256=899d7d152843ab6777d241c5ee3d9de883862826b1fcaa3aca2f3b55baef7a32
 
 FROM ghcr.io/astral-sh/uv:0.12.6 AS uv
 
