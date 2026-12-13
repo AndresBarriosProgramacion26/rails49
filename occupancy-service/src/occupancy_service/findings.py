@@ -4,6 +4,7 @@ LIVE.md owns what their routes answer."""
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -16,10 +17,11 @@ API = "https://api.github.com"
 CHECK_EVERY = 600.0  # Seconds between two asks of GitHub for the same file.
 _TIMEOUT_S = 10.0
 
-# Each findings file, by the repository whose model tags publish it.
+REPOSITORY = "rails49/rails49"
+# Each findings file, by the model tags of the repository that publish it.
 FILES = {
-    "scored-positions.json": "rails49/classifier",
-    "predictions.json": "rails49/detector",
+    "scored-positions.json": re.compile(r"classifier-model-\d{4}-\d{2}-\d{2}[b-z]?"),
+    "predictions.json": re.compile(r"detector-model-\d{4}-\d{2}-\d{2}[b-z]?"),
 }
 
 
@@ -52,15 +54,17 @@ class Findings:
                 return None
 
     def _fetch(self, name: str) -> None:
-        """Keep the file of the newest model tag whose release holds ``name``, or keep none when
-        no release holds it. On a failure, what is kept stays."""
-        url = f"{self.api}/repos/{FILES[name]}/releases?per_page=100"
+        """Keep the file of the newest model tag of ``FILES[name]`` whose release holds ``name``,
+        or keep none when no such release holds it. On a failure, what is kept stays."""
+        url = f"{self.api}/repos/{REPOSITORY}/releases?per_page=100"
         try:
             releases = json.loads(_get(url, {"Accept": "application/vnd.github+json"}))
             holding = [
                 (release["published_at"], release["tag_name"], asset["browser_download_url"])
                 for release in releases
-                if not release["draft"] and release["published_at"]
+                if not release["draft"]
+                and release["published_at"]
+                and FILES[name].fullmatch(release["tag_name"])
                 for asset in release["assets"]
                 if asset["name"] == name
             ]

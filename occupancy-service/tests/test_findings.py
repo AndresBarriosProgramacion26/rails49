@@ -13,12 +13,16 @@ from test_saving import Service
 
 from occupancy_service.corpus import Corpus
 
-CLASSIFIER = "rails49/classifier"
-DETECTOR = "rails49/detector"
+REPO = "rails49/rails49"
+# Each findings file, by the model whose model tags publish it.
 ROUTES = {
-    "scored-positions.json": (CLASSIFIER, "/live/corpus/scored-positions.json"),
-    "predictions.json": (DETECTOR, "/live/corpus/predictions.json"),
+    "scored-positions.json": ("classifier", "/live/corpus/scored-positions.json"),
+    "predictions.json": ("detector", "/live/corpus/predictions.json"),
 }
+
+
+def tag(model: str, day: str) -> str:
+    return f"{model}-model-2026-12-{day}"
 
 
 class Clock:
@@ -75,12 +79,12 @@ NONE = (404, b'{"error": "findings/none"}')
 def test_the_route_serves_the_newest_release_file_and_names_its_tag(
     service: Service, github: FakeGitHub, file: str
 ) -> None:
-    repo, route = ROUTES[file]
+    model, route = ROUTES[file]
     # Published in the other order than created, so the newest is by publish time.
-    github.publish(repo, "model-new", "2026-12-11T10:00:00Z", {file: b"new findings"})
-    github.publish(repo, "model-old", "2026-12-10T10:00:00Z", {file: b"old findings"})
+    github.publish(REPO, tag(model, "11"), "2026-12-11T10:00:00Z", {file: b"new findings"})
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"old findings"})
     status, headers, body = service.send("GET", route)
-    assert (status, body, headers["Model-Tag"]) == (200, b"new findings", "model-new")
+    assert (status, body, headers["Model-Tag"]) == (200, b"new findings", tag(model, "11"))
     assert headers["Cache-Control"] == "no-store"
 
 
@@ -88,19 +92,33 @@ def test_the_route_serves_the_newest_release_file_and_names_its_tag(
 def test_a_release_with_no_such_file_is_passed_over(
     service: Service, github: FakeGitHub, file: str
 ) -> None:
-    repo, route = ROUTES[file]
-    github.publish(repo, "model-with", "2026-12-10T10:00:00Z", {file: b"findings"})
-    github.publish(repo, "model-without", "2026-12-11T10:00:00Z", {"model.onnx": b"model"})
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
+    github.publish(REPO, tag(model, "11"), "2026-12-11T10:00:00Z", {"model.onnx": b"model"})
     status, headers, body = service.send("GET", route)
-    assert (status, body, headers["Model-Tag"]) == (200, b"findings", "model-with")
+    assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
+
+
+@pytest.mark.parametrize("file", ROUTES)
+def test_a_release_of_the_other_model_or_an_installation_release_is_passed_over(
+    service: Service, github: FakeGitHub, file: str
+) -> None:
+    model, route = ROUTES[file]
+    other = "detector" if model == "classifier" else "classifier"
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
+    github.publish(REPO, tag(other, "11"), "2026-12-11T10:00:00Z", {file: b"other model"})
+    github.publish(REPO, "2026.12.1", "2026-12-12T10:00:00Z", {file: b"installation"})
+    github.publish(REPO, "model-2026-12-13", "2026-12-13T10:00:00Z", {file: b"former"})
+    status, headers, body = service.send("GET", route)
+    assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
 
 
 @pytest.mark.parametrize("file", ROUTES)
 def test_with_no_such_release_the_route_answers_there_is_none(
     service: Service, github: FakeGitHub, file: str
 ) -> None:
-    repo, route = ROUTES[file]
-    github.publish(repo, "model-without", "2026-12-11T10:00:00Z", {"model.onnx": b"model"})
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "11"), "2026-12-11T10:00:00Z", {"model.onnx": b"model"})
     assert none_answer(service, route) == NONE
 
 
@@ -108,13 +126,13 @@ def test_with_no_such_release_the_route_answers_there_is_none(
 def test_with_github_unreachable_the_kept_file_is_served(
     service: Service, github: FakeGitHub, clock: Clock, file: str
 ) -> None:
-    repo, route = ROUTES[file]
-    github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: b"findings"})
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
     assert service.send("GET", route)[0] == 200
     github.stop()
     clock.now += 601
     status, headers, body = service.send("GET", route)
-    assert (status, body, headers["Model-Tag"]) == (200, b"findings", "model-1")
+    assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
 
 
 def test_with_nothing_kept_and_github_unreachable_the_routes_answer_there_is_none(
@@ -128,8 +146,8 @@ def test_with_nothing_kept_and_github_unreachable_the_routes_answer_there_is_non
 def test_the_kept_files_are_served_after_a_restart_with_github_unreachable(
     box: Path, copy: Corpus, github: FakeGitHub, clock: Clock
 ) -> None:
-    for file, (repo, _) in ROUTES.items():
-        github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: file.encode()})
+    for file, (model, _) in ROUTES.items():
+        github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: file.encode()})
     with serving(box, copy) as service:
         for _, route in ROUTES.values():
             assert service.send("GET", route)[0] == 200
@@ -138,16 +156,16 @@ def test_the_kept_files_are_served_after_a_restart_with_github_unreachable(
     again.start()
     wait_for(again.ready, 30)
     with serving(box, again) as service:
-        for file, (_, route) in ROUTES.items():
+        for file, (model, route) in ROUTES.items():
             status, headers, body = service.send("GET", route)
-            assert (status, body, headers["Model-Tag"]) == (200, file.encode(), "model-1")
+            assert (status, body, headers["Model-Tag"]) == (200, file.encode(), tag(model, "10"))
 
 
 def test_with_no_copy_both_routes_answer_there_is_none_and_ask_github_nothing(
     box: Path, github: FakeGitHub
 ) -> None:
-    for file, (repo, _) in ROUTES.items():
-        github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: b"findings"})
+    for file, (model, _) in ROUTES.items():
+        github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
     with serving(box, None) as service:
         for _, route in ROUTES.values():
             assert none_answer(service, route) == NONE
@@ -157,8 +175,8 @@ def test_with_no_copy_both_routes_answer_there_is_none_and_ask_github_nothing(
 def test_with_a_copy_still_cloning_both_routes_answer_there_is_none_and_ask_github_nothing(
     box: Path, github: FakeGitHub, tmp_path: Path
 ) -> None:
-    for file, (repo, _) in ROUTES.items():
-        github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: b"findings"})
+    for file, (model, _) in ROUTES.items():
+        github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
     not_started = Corpus(tmp_path / "corpus", str(tmp_path / "none.git"), api=github.url)
     with serving(box, not_started) as service:
         for _, route in ROUTES.values():
@@ -170,25 +188,25 @@ def test_with_a_copy_still_cloning_both_routes_answer_there_is_none_and_ask_gith
 def test_github_is_asked_at_most_once_in_ten_minutes_and_then_a_newer_tag_is_served(
     service: Service, github: FakeGitHub, clock: Clock, file: str
 ) -> None:
-    repo, route = ROUTES[file]
-    github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: b"first"})
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"first"})
     assert service.send("GET", route)[2] == b"first"
     asked = len(github.requests)
-    github.publish(repo, "model-2", "2026-12-11T10:00:00Z", {file: b"second"})
+    github.publish(REPO, tag(model, "11"), "2026-12-11T10:00:00Z", {file: b"second"})
     clock.now += 599
     status, headers, body = service.send("GET", route)
-    assert (status, body, headers["Model-Tag"]) == (200, b"first", "model-1")
+    assert (status, body, headers["Model-Tag"]) == (200, b"first", tag(model, "10"))
     assert len(github.requests) == asked
     clock.now += 2
     status, headers, body = service.send("GET", route)
-    assert (status, body, headers["Model-Tag"]) == (200, b"second", "model-2")
+    assert (status, body, headers["Model-Tag"]) == (200, b"second", tag(model, "11"))
 
 
 def test_the_kept_files_are_outside_the_clone_and_leave_it_unchanged(
     service: Service, github: FakeGitHub, copy: Corpus
 ) -> None:
-    for file, (repo, route) in ROUTES.items():
-        github.publish(repo, "model-1", "2026-12-10T10:00:00Z", {file: b"findings"})
+    for file, (model, route) in ROUTES.items():
+        github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
         assert service.send("GET", route)[0] == 200
     assert git("status", "--porcelain", "--ignored", cwd=copy.folder) == ""
     kept = copy.folder.parent / "corpus-findings"

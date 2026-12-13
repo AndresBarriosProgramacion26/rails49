@@ -412,10 +412,10 @@ On a corpus archive a manifest that keeps the `id` and changes the calibration, 
 
 A service with a copy serves the findings file of the newest model tag of each trainer, for review:
 
-- `GET <base>/corpus/scored-positions.json` serves `scored-positions.json` from the release of the newest model tag of [rails49/classifier](https://github.com/rails49/classifier) whose release holds that file.
-- `GET <base>/corpus/predictions.json` serves `predictions.json` from the release of the newest model tag of [rails49/detector](https://github.com/rails49/detector) whose release holds that file.
+- `GET <base>/corpus/scored-positions.json` serves `scored-positions.json` from the release of the newest `classifier-model-…` tag of [rails49/rails49](https://github.com/rails49/rails49) whose release holds that file.
+- `GET <base>/corpus/predictions.json` serves `predictions.json` from the release of the newest `detector-model-…` tag of [rails49/rails49](https://github.com/rails49/rails49) whose release holds that file.
 
-Newest is by the release's publish time. A model tag whose release has no such file is passed over. Each answers 200, `no-store`, with the bytes of the release's file as `application/json`, and the header `Model-Tag` names the model tag. This contract does not define the files' content.
+Newest is by the release's publish time. A model tag whose release has no such file is passed over, and so is every other release of the repository. Each answers 200, `no-store`, with the bytes of the release's file as `application/json`, and the header `Model-Tag` names the model tag. This contract does not define the files' content.
 
 The service keeps the files it fetched, outside the clone, so they are never among the copy's changes. When a page asks for a file, the service first asks GitHub for a newer model tag, at most once in ten minutes for each file. When GitHub cannot be reached, it serves the file it kept.
 
