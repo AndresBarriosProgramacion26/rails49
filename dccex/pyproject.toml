@@ -8,12 +8,12 @@ dependencies = [
   "tc49",
 ]
 
-# `control`'s bus library (ADR-0014 d.2). `uv.lock` holds the commit; the pin
-# moves with `uv lock --upgrade-package tc49` (d.3).
+# `control`'s bus library (ADR-0014 d.2), from the `control` folder beside this
+# one. Editable, so the gate runs against control's code as it is.
 [tool.uv.sources]
-tc49 = { git = "https://github.com/rails49/control", branch = "main" }
+tc49 = { path = "../control", editable = true }
 # The broker and port helpers the tests share with the other repositories.
-rails49-testing = { git = "https://github.com/rails49/testing", branch = "main" }
+rails49-testing = { path = "../testing", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff", "black", "pyright", "rails49-testing"]

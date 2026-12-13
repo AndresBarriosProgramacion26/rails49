@@ -58,4 +58,4 @@ venv = ".venv"
 
 [tool.uv.sources]
 rails49-classifier = { path = "../classifier", editable = true }
-rails49-testing = { git = "https://github.com/rails49/testing", branch = "main" }
+rails49-testing = { path = "../testing", editable = true }

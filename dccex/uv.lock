@@ -281,7 +281,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "esptool", specifier = ">=5.4" },
-    { name = "tc49", git = "https://github.com/rails49/control?branch=main" },
+    { name = "tc49", editable = "../control" },
 ]
 
 [package.metadata.requires-dev]
@@ -289,7 +289,7 @@ dev = [
     { name = "black" },
     { name = "pyright" },
     { name = "pytest", specifier = ">=8" },
-    { name = "rails49-testing", git = "https://github.com/rails49/testing?branch=main" },
+    { name = "rails49-testing", editable = "../testing" },
     { name = "ruff" },
 ]
 
@@ -570,10 +570,23 @@ wheels = [
 [[package]]
 name = "rails49-testing"
 version = "0.1.0"
-source = { git = "https://github.com/rails49/testing?branch=main#1f5d065b3ad0258a99f20cad5c3b20f8dbba496e" }
+source = { editable = "../testing" }
 dependencies = [
     { name = "paho-mqtt" },
     { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "paho-mqtt", specifier = ">=2.1" },
+    { name = "pytest", specifier = ">=8.3" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black", specifier = ">=25.1" },
+    { name = "pyright", specifier = ">=1.1.400" },
+    { name = "ruff", specifier = ">=0.11" },
 ]
 
 [[package]]
@@ -649,12 +662,32 @@ wheels = [
 [[package]]
 name = "tc49"
 version = "0.1.0"
-source = { git = "https://github.com/rails49/control?branch=main#cd1e94983f852e52b1f2ed4dd8de4aad96340bd8" }
+source = { editable = "../control" }
 dependencies = [
     { name = "paho-mqtt" },
     { name = "pyyaml" },
     { name = "ruamel-yaml" },
     { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "paho-mqtt", specifier = ">=2.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "ruamel-yaml", specifier = ">=0.18" },
+    { name = "websockets", specifier = ">=17.0.1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black" },
+    { name = "hypothesis", specifier = ">=6.165.8" },
+    { name = "pyright" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "rails49-testing", editable = "../testing" },
+    { name = "ruff" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20260724" },
 ]
 
 [[package]]

@@ -47,4 +47,4 @@ include = ["src", "tests"]
 typeCheckingMode = "strict"
 
 [tool.uv.sources]
-rails49-testing = { git = "https://github.com/rails49/testing", branch = "main" }
+rails49-testing = { path = "../testing", editable = true }
