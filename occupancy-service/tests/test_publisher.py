@@ -570,7 +570,8 @@ def test_the_paho_connection_is_fresh_once_and_ends_with_a_disconnect(fresh_brok
         clean.disconnect()
         clean.join()
         assert clean.has_ended() and not clean.publish("said/clean", b"again")
-    assert disconnected_clients(fresh_broker) == ["occupancy-service-clean"]
+    # The broker logs the disconnect once it has read the packet.
+    assert wait_for(lambda: disconnected_clients(fresh_broker)) == ["occupancy-service-clean"]
 
 
 def test_a_paho_connection_that_never_connected_ends_after_disconnect(
