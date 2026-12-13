@@ -3,7 +3,8 @@
  *
  * It runs as root in the stock Debian image `box` is built on, with `docker`,
  * `curl`, `ip`, `apt-get` and `systemctl` replaced by scripts that write
- * down what they were asked. `curl` answers from a release made here, and
+ * down what they were asked. `curl` answers from a release list and a
+ * release made here, and
  * `docker run` writes the progress file `rails49-update` would. What the
  * script left under `/etc` and `/var/lib/rails49` is read back with each
  * path's owner and mode.
@@ -36,7 +37,7 @@ while [ $# -gt 1 ]; do
   esac
 done
 case $1 in
-  */releases/latest) [ -z "$write" ] || printf 'https://github.com/rails49/installation/releases/tag/2026.11.3' ;;
+  */releases\?per_page=100) cat /tmp/fixtures/releases.json ;;
   */releases/download/2026.11.3/*|*/releases/download/2026.11.4/*) cp "/tmp/fixtures/\${1##*/}" "$out" ;;
   */gpg) echo key > "$out" ;;
   *) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
@@ -76,6 +77,35 @@ use-ipv6=yes
 
 const PASSED = { step: "Done.", passed: true, failure: null };
 
+/** A release as GitHub's API lists it, with the fields around the three
+ *  that matter, and a body holding quotes and commas. */
+const listed = (tag_name: string, prerelease: boolean, draft = false) => ({
+  url: "https://api.github.com/repos/rails49/rails49/releases/1",
+  author: { login: "someone", type: "Bot", site_admin: false },
+  node_id: "RE_x",
+  tag_name,
+  target_commitish: "main",
+  name: tag_name,
+  draft,
+  immutable: false,
+  prerelease,
+  created_at: "2026-11-12T10:00:00Z",
+  assets: [{ name: "manifest.json", label: "", uploader: { login: "someone" }, state: "uploaded" }],
+  body: `- control abc, "prerelease": false, "tag_name": "2099.1.1"`,
+});
+
+/** The one repository's releases: model releases newer than the installation
+ *  releases, a newer pre-release, and an older month that sorts after as text. */
+const RELEASES = [
+  listed("classifier-model-2026-11-20", false),
+  listed("2026.11.4", true),
+  listed("2099.1.1", false, true),
+  listed("detector-model-2026-11-12a", false),
+  listed("2026.11.3", false),
+  listed("2026.11.2", false),
+  listed("2026.9.7", false),
+];
+
 type Options = {
   args?: string[];
   /** Shell run as root before the script, to shape the box. */
@@ -86,6 +116,8 @@ type Options = {
   /** The box's `/sys/fs/cgroup/cgroup.controllers`. */
   controllers?: string;
   update?: { step: string; passed: boolean; failure: string | null };
+  /** What GitHub lists as the one repository's releases. */
+  releases?: object[];
 };
 
 /** Runs `install.sh` on a fresh box shaped by `before`. Returns its exit
@@ -99,6 +131,7 @@ function installed({
   user,
   controllers = "cpuset cpu io memory pids\n",
   update = PASSED,
+  releases = RELEASES,
 }: Options = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "install-"));
   const stubs = join(scratch, "stubs");
@@ -114,6 +147,7 @@ function installed({
   writeFileSync(join(stubs, "avahi-daemon.conf"), AVAHI);
   writeFileSync(join(scratch, "controllers"), controllers);
 
+  writeFileSync(join(fixtures, "releases.json"), JSON.stringify(releases, null, 2));
   writeFileSync(join(fixtures, "manifest.json"), `${JSON.stringify({ release: "2026.11.3" }, null, 2)}\n`);
   writeFileSync(
     join(fixtures, "files", "installation", "compose.yaml"),
@@ -246,10 +280,12 @@ describe("installing a fresh box", () => {
     expect(run.calls).toContain("systemctl restart avahi-daemon");
   });
 
-  it("downloads the latest full release and unpacks its box files", () => {
-    expect(run.calls).toContain(
-      "curl -fsSLI -o /dev/null -w %{url_effective} https://github.com/rails49/installation/releases/latest",
-    );
+  it("downloads the newest full release by number, not a model release, and unpacks its box files", () => {
+    expect(run.calls.filter((call) => call.startsWith("curl "))).toEqual([
+      "curl -fsSL https://api.github.com/repos/rails49/rails49/releases?per_page=100",
+      "curl -fsSL -o /var/lib/rails49/releases/2026.11.3.part/manifest.json https://github.com/rails49/rails49/releases/download/2026.11.3/manifest.json",
+      "curl -fsSL -o /var/lib/rails49/releases/2026.11.3.part/box-files.tar.gz https://github.com/rails49/rails49/releases/download/2026.11.3/box-files.tar.gz",
+    ]);
     expect(Object.keys(run.files).filter((path) => path.startsWith("/var/lib/rails49/releases/"))).toEqual([
       "/var/lib/rails49/releases/2026.11.3",
       "/var/lib/rails49/releases/2026.11.3/installation",
@@ -275,10 +311,24 @@ describe("installing", () => {
   it("installs the release --release names", () => {
     const run = installed({ args: ["--release", "2026.11.4"] });
     expect(run.status).toBe(0);
-    expect(run.calls.filter((call) => call.includes("releases/latest"))).toEqual([]);
+    expect(run.calls.filter((call) => call.includes("per_page"))).toEqual([]);
     expect(run.files["/var/lib/rails49/releases/2026.11.4/manifest.json"]).toBeDefined();
     expect(run.calls).toContain("docker wait rails49-update");
     expect(run.calls.find((call) => call.startsWith("docker run"))).toMatch(/ update - 2026\.11\.4$/);
+  });
+
+  it("compares releases by number, so 2026.11.10 is newer than 2026.11.9", () => {
+    // GitHub has no files for either here: the download names the one picked.
+    const run = installed({ releases: [listed("2026.11.9", false), listed("2026.11.10", false)] });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("Could not download release 2026.11.10 from GitHub.");
+  });
+
+  it("refuses where the one repository has no full release, and starts nothing", () => {
+    const run = installed({ releases: [listed("2026.11.4", true), listed("detector-model-2026-11-12", false)] });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("GitHub has no full release yet. Name one with --release <number>.");
+    expect(run.calls.filter((call) => call.startsWith("docker "))).toEqual([]);
   });
 
   it("refuses a release GitHub does not have, and starts nothing", () => {

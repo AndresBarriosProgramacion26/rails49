@@ -5,14 +5,15 @@
 # running (#69 decisions 4 to 8 and 11). Setup is on the status page.
 #
 #     curl -fsSL https://rails49.org/install | sudo sh
-#     curl -fsSL https://github.com/rails49/installation/releases/download/2026.11.5/install.sh | sudo sh -s -- --release 2026.11.5
+#     curl -fsSL https://github.com/rails49/rails49/releases/download/2026.11.5/install.sh | sudo sh -s -- --release 2026.11.5
 #
-# The latest full release, or the one `--release` names, a pre-release
-# included. It refuses on a box that has `/etc/rails49/box.env`, and leaves
+# The newest full `YYYY.M.N` release by number, never a model release, or
+# the one `--release` names, a pre-release included. It refuses on a box that has `/etc/rails49/box.env`, and leaves
 # the hostname alone. README's "Install" says what it does, step by step.
 set -eu
 
-REPO=https://github.com/rails49/installation
+REPO=https://github.com/rails49/rails49
+API=https://api.github.com/repos/rails49/rails49
 STORE=/var/lib/rails49/tc49
 
 usage() {
@@ -113,10 +114,17 @@ fi
 getent passwd rails49 >/dev/null || useradd --system --user-group --shell /usr/sbin/nologin rails49
 
 # 6. The release, unless its files are here already.
+# GitHub's list, one `"key": value` per line once split at commas; a quote
+# inside a string value is escaped, so only the release's own keys match.
 if [ -z "$release" ]; then
-  latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest") ||
+  releases=$(curl -fsSL "$API/releases?per_page=100") ||
     fail "Could not ask GitHub for the latest release."
-  release=${latest##*/}
+  release=$(printf '%s\n' "$releases" | tr ',' '\n' | awk -F'"' '
+    $2 == "tag_name" { tag = $4 }
+    $2 == "draft" { draft = $3 ~ /true/ }
+    $2 == "prerelease" && $3 !~ /true/ && !draft && tag ~ /^[0-9]+[.][0-9]+[.][0-9]+$/ { print tag }
+  ' | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+  [ -n "$release" ] || fail "GitHub has no full release yet. Name one with --release <number>."
 fi
 case $release in
   [0-9][0-9][0-9][0-9].*) ;;
