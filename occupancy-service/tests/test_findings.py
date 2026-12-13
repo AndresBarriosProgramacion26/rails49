@@ -113,6 +113,51 @@ def test_a_release_of_the_other_model_or_an_installation_release_is_passed_over(
     assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
 
 
+def releases_asked(github: FakeGitHub) -> list[str]:
+    return [path for path in github.requests if "/releases?" in path]
+
+
+def publish_others(github: FakeGitHub, file: str, count: int) -> None:
+    """``count`` installation releases, published after the model releases, that hold ``file``."""
+    for n in range(count):
+        github.publish(REPO, f"2026.12.{n}", "2026-12-12T10:00:00Z", {file: b"installation"})
+
+
+@pytest.mark.parametrize("file", ROUTES)
+def test_the_newest_model_tag_on_the_second_page_of_the_list_is_found(
+    service: Service, github: FakeGitHub, file: str
+) -> None:
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
+    publish_others(github, file, 100)
+    status, headers, body = service.send("GET", route)
+    assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
+    assert len(releases_asked(github)) == 2
+
+
+@pytest.mark.parametrize("file", ROUTES)
+def test_no_second_page_is_asked_for_when_the_first_holds_a_model_tag(
+    service: Service, github: FakeGitHub, file: str
+) -> None:
+    model, route = ROUTES[file]
+    github.publish(REPO, tag(model, "09"), "2026-12-09T10:00:00Z", {file: b"old findings"})
+    publish_others(github, file, 100)
+    github.publish(REPO, tag(model, "10"), "2026-12-10T10:00:00Z", {file: b"findings"})
+    status, headers, body = service.send("GET", route)
+    assert (status, body, headers["Model-Tag"]) == (200, b"findings", tag(model, "10"))
+    assert len(releases_asked(github)) == 1
+
+
+@pytest.mark.parametrize("file", ROUTES)
+def test_a_list_of_two_pages_with_no_such_release_answers_there_is_none(
+    service: Service, github: FakeGitHub, file: str
+) -> None:
+    _, route = ROUTES[file]
+    publish_others(github, file, 101)
+    assert none_answer(service, route) == NONE
+    assert len(releases_asked(github)) == 2
+
+
 @pytest.mark.parametrize("file", ROUTES)
 def test_with_no_such_release_the_route_answers_there_is_none(
     service: Service, github: FakeGitHub, file: str

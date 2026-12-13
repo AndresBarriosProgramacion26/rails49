@@ -55,19 +55,24 @@ class Findings:
 
     def _fetch(self, name: str) -> None:
         """Keep the file of the newest model tag of ``FILES[name]`` whose release holds ``name``,
-        or keep none when no such release holds it. On a failure, what is kept stays."""
-        url = f"{self.api}/repos/{REPOSITORY}/releases?per_page=100"
+        or keep none when no such release holds it. The list of releases is read page by page
+        until a page holds such a release. On a failure, what is kept stays."""
+        url: str | None = f"{self.api}/repos/{REPOSITORY}/releases?per_page=100"
+        holding: list[tuple[str, str, str]] = []
         try:
-            releases = json.loads(_get(url, {"Accept": "application/vnd.github+json"}))
-            holding = [
-                (release["published_at"], release["tag_name"], asset["browser_download_url"])
-                for release in releases
-                if not release["draft"]
-                and release["published_at"]
-                and FILES[name].fullmatch(release["tag_name"])
-                for asset in release["assets"]
-                if asset["name"] == name
-            ]
+            while url and not holding:
+                with _open(url, {"Accept": "application/vnd.github+json"}) as response:
+                    releases = json.loads(response.read())
+                    url = _next_page(response.headers.get("Link"))
+                holding = [
+                    (release["published_at"], release["tag_name"], asset["browser_download_url"])
+                    for release in releases
+                    if not release["draft"]
+                    and release["published_at"]
+                    and FILES[name].fullmatch(release["tag_name"])
+                    for asset in release["assets"]
+                    if asset["name"] == name
+                ]
             if not holding:
                 (self.folder / name).unlink(missing_ok=True)
                 (self.folder / f"{name}.tag").unlink(missing_ok=True)
@@ -84,10 +89,20 @@ class Findings:
             _log.warning("fetching %s from %s failed: %s", name, self.api, error)
 
 
-def _get(url: str, headers: dict[str, str] | None = None) -> bytes:
+def _open(url: str, headers: dict[str, str] | None = None):
     request = urllib.request.Request(url, headers=headers or {})
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:
+    return urllib.request.urlopen(request, timeout=_TIMEOUT_S)
+
+
+def _get(url: str) -> bytes:
+    with _open(url) as response:
         return response.read()
+
+
+def _next_page(link: str | None) -> str | None:
+    """The next page a ``Link`` header names, or None on the last page."""
+    found = re.search(r'<([^>]+)>;\s*rel="next"', link or "")
+    return found[1] if found else None
 
 
 def _replace(path: Path, body: bytes) -> None:
