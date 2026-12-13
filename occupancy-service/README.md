@@ -11,7 +11,7 @@ uv sync
 bin/install-hooks.sh    # refuse commits on main, and run the gate before each push
 ```
 
-A bump PR moves each rails49 pin here: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`, `DETECTOR_VERSION` in `deploy/service.Dockerfile`, and `OCCUPANCY_COMMIT` in `compose.yaml`. The rules: rails49/.github's [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md).
+`rails49-classifier` is a path source on the classifier folder beside this one. A bump PR moves each other rails49 pin here: the `rails49-*` PyPI pins in `pyproject.toml` and `uv.lock`. The rules: rails49/.github's [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md).
 
 ## Run
 
@@ -111,7 +111,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 
 ## L0
 
-The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. The command line sets it when the image holds a [detector model](#models). With none, the default, the service runs as it would without the detector. The [image](#box) installs it at a pinned version.
+The detector is `rails49-detector`, which is AGPL and installed separately: no dependency of this package names it, and the gate installs it nowhere. `occupancy_service.detector_model` is the one module that imports it, and only when `L1Settings.detector_model` is set. The command line sets it when the image holds a [detector model](#models). With none, the default, the service runs as it would without the detector. The [image](#box) installs it from the detector folder.
 
 The model loads once, at start, as the classifier's does, and a restart tries again. `latest` reports the load in `detector`: `ok`, with what it runs on and its model's file name, or `failed` with the reason. A detector that raises or hangs after a good load stays `ok`: its L0 goes stale, `l0_age_ms` grows, and the log says why. With `combine_l0`, L1 stops counting that L0 at `l0_limit`.
 
@@ -446,9 +446,9 @@ The service runs the `occupancy` and `control` profiles, pauses while control's 
 
 An archive is a folder named `*.r49`, of r49's format version 5.
 
-The page is built from the `rails49/occupancy` commit in `OCCUPANCY_COMMIT` in `compose.yaml`. After each merge to `rails49/occupancy`'s `main`, a bump PR moves that line to the new commit.
+Each image is built from one checkout. The page is built from the occupancy folder beside this one, which `compose.yaml` gives the page's build as the build context `occupancy`. The service's build gets the classifier and detector folders as the build contexts `classifier` and `detector`.
 
-The service image holds `rails49-detector` (AGPL) at the version `DETECTOR_VERSION` pins in `deploy/service.Dockerfile`, so a commit fixes it. A bump PR moves it when `rails49-detector` publishes a version. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and the URL of that version's source in `SOURCE` beside it. The detector runs when the image holds a [detector model](#models). To change its interval or thread count, edit `occupancy.env` and run `docker compose ... up -d` again.
+The service image holds `rails49-detector` (AGPL) from the detector folder at the same commit. The license text is at `/usr/share/doc/rails49-detector/LICENSE` in the image, and in `SOURCE` beside it the URL of the detector folder in rails49/rails49 at the commit in `OCCUPANCY_SERVICE_COMMIT`, or at `main` for a build that names none. The detector runs when the image holds a [detector model](#models). To change its interval or thread count, edit `occupancy.env` and run `docker compose ... up -d` again.
 
 The service image builds `ffmpeg` (LGPL) from source, at the version `FFMPEG_VERSION` pins in `deploy/service.Dockerfile`, with only what [capture](#a-camera-that-is-not-a-usb-webcam) runs: MJPEG from a V4L2 device, or over HTTP or RTSP, copied to MJPEG with `mjpeg2jpeg`. It has no other codec and no HTTPS. The license text is at `/usr/share/doc/ffmpeg/COPYING.LGPLv2.1`, and the URL of that version's source in `SOURCE` beside it.
 
@@ -463,7 +463,7 @@ Two steps belong to the box and are not code here:
 
 The service image holds the models: the classifier's, and the detector's when its pins are set. `deploy/service.Dockerfile` pins each file: `CLASSIFIER_ONNX`, `CLASSIFIER_JSON`, `DETECTOR_ONNX` and `DETECTOR_JSON`. What a pin holds and how a model tag is published: rails49/.github [`docs/MODELS.md`](https://github.com/rails49/.github/blob/main/docs/MODELS.md). What moves the pins: [`docs/PINS.md`](https://github.com/rails49/.github/blob/main/docs/PINS.md). For each set pin the build runs `deploy/fetch-model.sh`, which puts the file in `/opt/models` under its own name, or fails the build when the file does not match the pin's sha256.
 
-The service loads the classifier from `/opt/models/classifier.onnx` and the detector from `/opt/models/detector.onnx`, each with its JSON file beside it (`occupancy_service.models`). No flag or setting names another model. With the detector pins empty, the image holds no detector model and the detector is off. With them set, `DETECTOR_VERSION` must be set too, or the build fails: the detector model's license, the AGPL, is the one `rails49-detector` carries. The build copies it to `/usr/share/doc/rails49-detector-model/LICENSE`, and writes the URL of the model's tag to `SOURCE` beside it.
+The service loads the classifier from `/opt/models/classifier.onnx` and the detector from `/opt/models/detector.onnx`, each with its JSON file beside it (`occupancy_service.models`). No flag or setting names another model. With the detector pins empty, the image holds no detector model and the detector is off. With them set, the detector model's license, the AGPL, is the one `rails49-detector` carries. The build copies it to `/usr/share/doc/rails49-detector-model/LICENSE`, and writes the URL of the model's tag to `SOURCE` beside it.
 
 To try a model that has no model tag, see MODELS.md's [Try an unpublished model on a box](https://github.com/rails49/.github/blob/main/docs/MODELS.md#try-an-unpublished-model-on-a-box).
 
@@ -528,7 +528,7 @@ With its default settings, mediamtx serves the stream to anyone on the LAN. Its 
 bin/test.sh             # Ruff, Black, Pyright and pytest
 ```
 
-`tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds. Its check that a model pin with the wrong sha256 fails the build builds the image's `models` stage. Its check that a set `DETECTOR_ONNX` with an empty `DETECTOR_VERSION` fails the build runs wherever a docker daemon answers, the gate included.
+`tests/test_compose.py` runs `docker compose config` and reads the project it resolves, which needs the docker CLI and no daemon. `tests/test_deploy.py` runs `scripts/deploy.sh` with a fake `ssh` that runs the box's half on this machine, and is skipped where `/etc/rails49/occupancy.env` exists. `tests/test_images.py` runs against built images, and only when `OCCUPANCY_SERVICE_IMAGE` and `OCCUPANCY_PAGE_IMAGE` name them, with `OCCUPANCY_SERVICE_COMMIT` for the revision. Its check with no camera waits 60 seconds. Its check that a model pin with the wrong sha256 fails the build builds the image's `models` stage.
 
 The `images` workflow (`.github/workflows/images.yml`) takes a commit. The installation's release workflow calls it, and it can be run by hand. For each image not yet on GHCR at that commit, it builds the image on an amd64 and an arm64 runner, runs `tests/test_images.py` against it, pushes it by digest, and joins the two under `:<commit>`. An image already there is not built again. It outputs the full commit as `commit` and both digests, as `occupancy-service` and `occupancy-page`. The caller grants `packages: write`. It uploads `compose.yaml`, `compose.https.yaml` and `deploy/check.r49` as the artifact `occupancy-service-box-files`. The service image installs the Intel compute runtime only on amd64, and holds neither uv nor its cache.
 
