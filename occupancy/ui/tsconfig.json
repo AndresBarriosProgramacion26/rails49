@@ -1,7 +1,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "ignoreDeprecations": "6.0",
     "target": "es2023",
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
