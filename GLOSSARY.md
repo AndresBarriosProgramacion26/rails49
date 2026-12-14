@@ -74,6 +74,12 @@ consumer pins a model by its model tag
 ([docs/MODELS.md](docs/MODELS.md)).
 _Avoid_: model release, model version
 
+**Target DPT**:
+The DPT a model is trained at. Every image is resampled to it before the model
+sees it, in training and at run time. Each model has its own, stated as `dpt` in
+the JSON file beside it ([docs/MODELS.md](docs/MODELS.md)).
+_Avoid_: minimum DPT, training DPT
+
 **Label file**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 

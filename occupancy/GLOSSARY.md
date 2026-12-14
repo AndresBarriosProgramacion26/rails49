@@ -51,6 +51,9 @@ One of the six archives kept to exercise the code. See [docs/SYSTEM.md](docs/SYS
 **Recommended DPT**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
+**Target DPT**:
+The organisation's word, owned by its [GLOSSARY.md](../GLOSSARY.md).
+
 **Calibration**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
