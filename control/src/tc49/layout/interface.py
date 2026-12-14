@@ -185,8 +185,8 @@ roster names the train, shorter than the block, the move is over when the
 entry sensor has read `occupied` and then `clear`, each having stood
 (`Facts.whole_in`, `_arrived_centered`). No stop is written then, whoever
 drives the train: one this app drives runs on to its target, worked out
-from the length measured at that `clear` (*A centered stop*, below). The arrival allowance no longer times
-the move, the train leaves `state/overdue`, and the moves held for the
+from the length measured at that `clear` (*A centered stop*, below). The
+arrival allowance no longer times the move, the train leaves `state/overdue`, and the moves held for the
 arrival are put back through the rules once its `0.0` is written. The far
 sensor still stops the train: where it reaches that sensor with no further
 move, one this app drives is written `0.0` once the sensor's `occupied` has

@@ -296,7 +296,8 @@ def kept_settings(doc: object) -> KeptSettings:
     short = short_blocks(fields.get("short_blocks", False))
     if short is None:
         raise TypeError(
-            f"settings 'short_blocks' is {fields['short_blocks']!r}, not true or false"
+            f"settings 'short_blocks' is {fields['short_blocks']!r},"
+            " not true or false"
         )
     without = without_sensors(fields.get("without_sensors", False))
     if without is None:

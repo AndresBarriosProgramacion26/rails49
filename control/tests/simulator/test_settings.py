@@ -13,6 +13,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    REPORT_DELAY_S,
     SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
@@ -83,7 +84,7 @@ class Built:
         confirm_time_s: float = CONFIRM_TIME_S,
         clear_hold_s: float = CLEAR_HOLD_S,
         scale: str = SCALE,
-        report_delay_s: float = 0.0,
+        report_delay_s: float = REPORT_DELAY_S,
     ) -> None:
         layout, _roster, _scenario = load("crossover-yard/meet")
         clock = Clock()

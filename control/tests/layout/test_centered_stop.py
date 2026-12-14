@@ -546,12 +546,12 @@ def test_a_target_the_braking_cannot_reach_is_passed_at_the_final_braking_rate()
     assert rig.speed == 0.0
     assert after[:-1] == pytest.approx([4.5] * (len(after) - 1))
     assert 0.0 < after[-1] <= 4.5
-    assert rig.stopped_at() > 200.0
+    assert 200.0 < rig.stopped_at() < 300.0
 
 
 def test_a_train_whose_entry_sensor_never_clears_creeps_to_the_far_sensor() -> None:
-    """The roster says 200 mm and the train is longer than the block: `b.A`
-    never reads `clear`, so the train runs as in a far stop, at creep speed
+    """The roster says 200 mm, and `b.A` never reads `clear`, as for a train
+    longer than the block: the train runs as in a far stop, at creep speed
     to `b.B`, whose `occupied`, once it has stood, writes `0.0`."""
     rig = stopping()
     assert rig.kmh()[-1] == 10.0
