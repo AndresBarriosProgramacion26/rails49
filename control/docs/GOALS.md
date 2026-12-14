@@ -355,9 +355,10 @@ way out at the far signal.
 The dispatcher says with each move whether the request ends in the block it
 enters.
 Where a train is inside a block is counted from the speeds written since the
-entry sensor's report. In a `centered` block the count is corrected where the
-entry sensor's `clear` says the tail has passed it. No sensor is added, and the
-far sensor stops the train in every case.
+entry sensor's report. In a `centered` block the count where the entry
+sensor's `clear` says the tail has passed it is the train's length, and the
+train stops by the count from there. No sensor is added, and the far sensor
+stops the train in every case.
 
 A train a throttle holds is shown its speed limit and is not held to it. With no
 further move, the far sensor stops it at once.

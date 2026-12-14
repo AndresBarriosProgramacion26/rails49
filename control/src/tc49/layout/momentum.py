@@ -61,21 +61,17 @@ def meeting(speed: float, to: float, distance: float) -> float:
     return (speed * speed - to * to) / (2.0 * distance)
 
 
-def target(block: float, train: float) -> float:
-    """How far past the entry sensor the front of a train `train` long
-    stands in a centered stop in a block `block` long: (`block` + `train`)
-    ÷ 2, which puts the train's middle at the block's (GLOSSARY.md, **Stop
-    position**)."""
-    return (block + train) / 2.0
-
-
-def from_clear(train: float, ran: float, cleared: float) -> float:
-    """How far past the entry sensor the front of a train `train` long is
-    at the entry sensor's `clear` that stands in a centered stop (#1688),
-    the count saying `ran` now and `cleared` at the first report of that
-    `clear`: `train` + `ran` − `cleared`. The sensor is taken as a point, so
-    the tail was at it at that report, and the front `train` past it."""
-    return train + ran - cleared
+def target(block: float, measured: float, speed: float, delay: float) -> float:
+    """How far past the entry sensor the front of a train stands in a
+    centered stop in a block `block` long, by the count (#1847): (`block` +
+    `measured`) ÷ 2 − `speed` × `delay`. `measured` is the count at the
+    first report of the entry sensor's `clear` that stands, the train's
+    measured length; `speed` is the speed held at that report, in mm/s on
+    the track, and `delay` the installation's report delay, in seconds. The
+    middle of a train `measured` long stands at the block's (GLOSSARY.md,
+    **Stop position**), the report having come `delay` after the tail
+    passed the sensor."""
+    return (block + measured) / 2.0 - speed * delay
 
 
 _NO_CARS = Train(colour=Colour.ORANGE)
@@ -130,14 +126,17 @@ class Ahead:
     is the far sensor, `length` the block's length in mm, `head_first`
     which way the move runs the train, and `entry` the train's total run
     (`Momentum.ran`) at its entry sensor, as the crossing keeps it, None
-    until that sensor's first `occupied` report in order. A stop is given
-    only with an `entry`."""
+    until that sensor's first `occupied` report in order. `target` is how
+    far past the entry sensor the front stops in a centered stop, in mm by
+    the count (`target`, #1847), and None for any other. A stop is given
+    only with an `entry`, and a centered stop only with a `target`."""
 
     stop: Literal["far", "centered"] | None
     far: str
     length: float
     head_first: bool
     entry: float | None
+    target: float | None = None
 
     def runs_its_way(self, asked: float) -> bool:
         """Whether `asked`, a signed speed, is other than 0 and the way the
@@ -332,25 +331,11 @@ class Momentum:
             return
         self.ask(train, limit if ahead.head_first else -limit, down=down)
 
-    def corrected(self, train: str, limit: float) -> None:
-        """A train in a centered stop asked again in the turn its count is
-        corrected (#1688). One not yet braking for its target is looked at as
-        at any step (`_step_to_target`). One braking for it ends that braking
-        and goes on from the speed it has: asked 0 where it has reached the
-        point where it stops for the corrected target, and `limit` short of
-        that point, to be asked 0 again where it reaches the point
-        (`_asked_for_target`). A train at rest is written nothing."""
-        if self.braking(train) is None:
-            self._step_to_target(train)
-            return
-        ahead = self._ahead(train)
-        if ahead is None or self._to_target(train) is None:
-            return
-        limit, down = self._asked_for_target(train, limit)
-        if limit == 0.0:
-            self._brake_for_target(train, down)
-            return
-        self.ask(train, limit if ahead.head_first else -limit)
+    def to_target(self, train: str) -> None:
+        """A train looked at for the target of its centered stop in the turn
+        that stop begins (#1847), as at any step (`_step_to_target`). A
+        train at rest is written nothing."""
+        self._step_to_target(train)
 
     def step(self) -> None:
         """The next step of every train whose speed is changing and whose
@@ -795,10 +780,9 @@ class Momentum:
     def _to_target(self, train: str) -> float | None:
         """How far the train's front has left to run to its target, in mm on
         the track, where it is in a centered stop, and None where it is not
-        (#1663). The target is `target`: the front (block length + train
-        length, the roster's) ÷ 2 past the entry sensor, by the count since
-        the entry sensor (`Ahead.entry`, `ran`), less than 0 where the front
-        is past it.
+        (#1663). The target is `Ahead.target`, by the count since the entry
+        sensor (`Ahead.entry`, `ran`), less than 0 where the front is past
+        it.
 
         A centered stop is a train `ahead` says is in one, whose momentum
         asks a speed other than 0 the way the move takes it or brakes for
@@ -810,6 +794,7 @@ class Momentum:
             or held is None
             or ahead.stop != "centered"
             or ahead.entry is None
+            or ahead.target is None
         ):
             return None
         if held.braking is None:
@@ -817,8 +802,7 @@ class Momentum:
                 return None
         elif held.braking != ahead.far:
             return None
-        length = self._roster().trains[train].length
-        return target(ahead.length, length) - (self.ran(train) - ahead.entry)
+        return ahead.target - (self.ran(train) - ahead.entry)
 
     def _asked_for_target(self, train: str, speed: float) -> tuple[float, float | None]:
         """What the train is asked in place of `speed`, a magnitude, and the

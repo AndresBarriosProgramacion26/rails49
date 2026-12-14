@@ -453,7 +453,7 @@ def braking(deceleration: float = 15) -> Rig:
     rig = Rig(centered_roster(200, deceleration))
     rig.momentum.ask(TRAIN, 30.0)
     rig.runs(4.0)
-    rig.ahead = Ahead("centered", "b.B", 1000.0, True, rig.momentum.ran(TRAIN))
+    rig.ahead = Ahead("centered", "b.B", 1000.0, True, rig.momentum.ran(TRAIN), 600.0)
     while rig.momentum.braking(TRAIN) is None or rig.momentum.speed(TRAIN) >= 29.0:
         rig.runs(STEP_S)
     rig.written.clear()

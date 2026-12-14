@@ -33,6 +33,8 @@ Where a train whose request ends in a block comes to rest, given per block:
 `far`, at the far sensor, or `centered`, with the middle of the train at the
 middle of the block. A train whose route goes on stops at the far sensor,
 whatever the block gives, and so does a train as long as the block or longer.
+A `centered` stop takes the train's length as measured at the entry sensor's
+`clear`, not the roster's.
 _Avoid_: stop mode, stopping point
 
 **Creep speed**:

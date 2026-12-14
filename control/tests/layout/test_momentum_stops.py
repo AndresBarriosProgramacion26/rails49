@@ -45,14 +45,19 @@ class Stopping(Rig):
     there, and `run` is how far the front had run past the entry sensor at
     each write."""
 
-    def __init__(self, stop: Literal["far", "centered"], train: Roster | None = None):
+    def __init__(
+        self,
+        stop: Literal["far", "centered"],
+        train: Roster | None = None,
+        target: float | None = None,
+    ):
         super().__init__(train)
         self.run: list[float] = []
         self.momentum.ask(TRAIN, 30.0)
         self.runs(4.0)
         assert self.kmh()[-1] == 30.0
         entry = self.momentum.ran(TRAIN)
-        self.ahead = Ahead(stop, "b.B", 1000.0, True, entry)
+        self.ahead = Ahead(stop, "b.B", 1000.0, True, entry, target)
         self.written.clear()
         self.after_write = self._note_run
 
@@ -92,7 +97,7 @@ def test_a_centered_stop_brakes_to_the_target_and_says_so_at_its_0() -> None:
     """A 200 mm train in a 1000 mm block
     stops with its front 600 mm past the entry sensor. From 30 km/h it needs
     52.1 mm at 15 km/h per second, so it is asked 0 at about 548 mm."""
-    rig = Stopping("centered", centered_roster(200))
+    rig = Stopping("centered", centered_roster(200), target=600.0)
 
     rig.runs(30.0)
 
@@ -101,6 +106,27 @@ def test_a_centered_stop_brakes_to_the_target_and_says_so_at_its_0() -> None:
     assert rig.run[-1] == pytest.approx(600.0, abs=one_step(30.0))
     assert rig.braked == [TRAIN]
     assert not rig.momentum.under_way(TRAIN)
+
+
+def test_a_centered_stop_reads_no_train_length_off_the_roster() -> None:
+    """The roster says 800 mm and the target says 600 mm: the train stops
+    at the target (#1847)."""
+    rig = Stopping("centered", centered_roster(800), target=600.0)
+
+    rig.runs(30.0)
+
+    assert rig.run[-1] == pytest.approx(600.0, abs=one_step(30.0))
+
+
+def test_a_centered_stop_with_no_target_has_none() -> None:
+    """Nothing brakes a train `ahead` says is in a centered stop but gives
+    no target: it runs on at its speed (#1847)."""
+    rig = Stopping("centered", centered_roster(200))
+
+    rig.runs(30.0)
+
+    assert rig.kmh() == []
+    assert rig.momentum.speed(TRAIN) == 30.0
 
 
 # -- entering a block at 80 km/h -----------------------------------------------
@@ -126,14 +152,19 @@ class Entering(Rig):
         self.entered = (0.0, 80.0)
 
     def enters(
-        self, stop: Literal["far", "centered"], length: float, limit: float
+        self,
+        stop: Literal["far", "centered"],
+        length: float,
+        limit: float,
+        target: float | None = None,
     ) -> None:
         """The entry sensor's first `occupied` report of a block `length` mm
-        long, in the stop `stop`, and the train asked `limit`, the block's
-        speed limit: `written` starts here."""
+        long, in the stop `stop` with this `target`, and the train asked
+        `limit`, the block's speed limit: `written` starts here."""
         self.written.clear()
         self.entered = (self.clock.now, self.kmh_now())
-        self.ahead = Ahead(stop, "b.B", length, True, self.momentum.ran(TRAIN))
+        entry = self.momentum.ran(TRAIN)
+        self.ahead = Ahead(stop, "b.B", length, True, entry, target)
         self.momentum.to_limit(TRAIN, limit)
 
     def kmh_now(self) -> float:
@@ -278,7 +309,7 @@ def stopping() -> Entering:
     """`express`, 200 mm, in a 1000 mm block whose stopping speed is 30, run
     until it stands."""
     rig = Entering(centered_roster(200))
-    rig.enters("centered", 1000.0, 30.0)
+    rig.enters("centered", 1000.0, 30.0, target=600.0)
     rig.runs(30.0)
     return rig
 
@@ -309,7 +340,7 @@ def short() -> Entering:
     """`express`, 100 mm, into a 300 mm block at 80 km/h, run until it
     stands."""
     rig = Entering(centered_roster(100))
-    rig.enters("centered", 300.0, 80.0)
+    rig.enters("centered", 300.0, 80.0, target=200.0)
     rig.runs(10.0)
     return rig
 
