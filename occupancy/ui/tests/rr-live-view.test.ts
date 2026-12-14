@@ -567,8 +567,8 @@ describe('rr-live-view', () => {
         el.shadowRoot!.querySelector<HTMLInputElement>('.details-bar input');
       const notices = (el: RRLiveView) =>
         [...el.shadowRoot!.querySelectorAll('.notice')].map(n => n.textContent!.replace(/\s+/g, ' ').trim());
-      const detector = (every_s?: number): ServiceDetails => ({
-        detector: every_s === undefined ? { state: 'ok' } : { state: 'ok', every_s },
+      const detector = (every_s?: number, paused = false): ServiceDetails => ({
+        detector: every_s === undefined ? { state: 'ok' } : { state: 'ok', every_s, paused },
       });
 
       let written: { url: string; init: RequestInit }[];
@@ -688,6 +688,7 @@ describe('rr-live-view', () => {
           await waitFor(el, () => source.asked > 1);
 
           expect(interval(el), JSON.stringify(details)).to.be.null;
+          expect(button(el, 'Detector'), JSON.stringify(details)).to.be.undefined;
           // Reset stands whatever the detector is.
           expect(button(el, 'Reset')).to.not.be.undefined;
         }
@@ -707,6 +708,58 @@ describe('rr-live-view', () => {
         expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
         // The field goes back to the interval in use.
         expect(interval(el)!.value).toBe('10');
+      });
+
+      it('shows the Detector button just before the interval, pressed while the detector runs', async () => {
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => button(el, 'Detector') !== undefined);
+
+        const toggle = button(el, 'Detector')!;
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        expect(toggle.nextElementSibling).toBe(interval(el)!.closest('label'));
+
+        source.say({ src: 'blob:two', details: detector(10, true) });
+        await waitFor(el, () => button(el, 'Detector')!.getAttribute('aria-pressed') === 'false');
+        expect(button(el, 'Detector')!.getAttribute('aria-pressed')).toBe('false');
+        // The interval stays editable while paused.
+        expect(interval(el)!.disabled).toBe(false);
+      });
+
+      it('sends a pause for a running detector, and a resume for a paused one', async () => {
+        for (const [paused, sent] of [
+          [false, true],
+          [true, false],
+        ]) {
+          written = [];
+          const source = fakeService([{ src: 'blob:one', details: detector(10, paused) }]);
+          const el = await mount(source);
+          await waitFor(el, () => button(el, 'Detector') !== undefined);
+
+          button(el, 'Detector')!.click();
+          await waitFor(el, () => written.length > 0);
+
+          expect(written).toHaveLength(1);
+          expect(written[0].url).toBe('/live/detect-paused');
+          expect(written[0].init.method).toBe('PUT');
+          expect(JSON.parse(written[0].init.body as string)).toEqual({ paused: sent });
+        }
+      });
+
+      it("shows the service's reason for a refused pause, and the state in use", async () => {
+        answer = () => jsonAnswer({ error: 'detector/none' }, 409);
+        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
+        const el = await mount(source);
+        await waitFor(el, () => button(el, 'Detector') !== undefined);
+
+        button(el, 'Detector')!.click();
+        await waitFor(el, () => notices(el).some(n => n.includes('detector/none')));
+        const turns = source.asked;
+        await waitFor(el, () => source.asked > turns + 2);
+
+        expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
+        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('pause the detector');
+        expect(button(el, 'Detector')!.getAttribute('aria-pressed')).toBe('true');
       });
 
       it('shows a write the network failed as a refusal', async () => {

@@ -346,7 +346,7 @@ describe('the optional fields (#332)', () => {
         drift: { count: 95, max_ms: 96, median_ms: 52 },
       },
     },
-    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', every_s: 10 },
+    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', every_s: 10, paused: true },
   };
 
   const PATCHES = [
@@ -364,7 +364,7 @@ describe('the optional fields (#332)', () => {
     expect(details.camera).toEqual(DETAILED.camera);
     expect(details.drift).toEqual(DETAILED.drift);
     expect(details.delays).toEqual(DETAILED.delays);
-    expect(details.detector).toEqual({ state: 'ok', every_s: 10 });
+    expect(details.detector).toEqual({ state: 'ok', every_s: 10, paused: true });
     expect(details.last_messages!.get('Soccupied01')).toEqual(
       new Map([
         ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
@@ -460,6 +460,8 @@ describe('the optional fields (#332)', () => {
       ['delays', { ...DETAILED.delays, by_load: { drift: { count: -1, max_ms: 5, median_ms: 5 } } }],
       ['detector', { ...DETAILED.detector, every_s: 0 }],
       ['detector', { ...DETAILED.detector, every_s: '10' }],
+      ['detector', { ...DETAILED.detector, paused: undefined }],
+      ['detector', { ...DETAILED.detector, paused: 'yes' }],
       ['detector', { state: 'loading' }],
     ];
     for (const [field, value] of wrong) {

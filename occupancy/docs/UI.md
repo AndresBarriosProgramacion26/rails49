@@ -713,8 +713,11 @@ or model and DPT notices: the service publishes states this page cannot withhold
 state arrives with each answer. The stats bar shows only the service delay from the service's
 `delays`: the max, the median / mean, and Since, the local time of `since`
 (rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The service bar
-holds Details, Freeze and Reset, and a detector interval field in seconds shown only while the
-service's `detector` is `ok` with `every_s`, which it shows. Reset sends `POST /live/delays/reset`.
+holds Details, Freeze and Reset, and a Detector button and a detector interval field in seconds
+shown only while the service's `detector` is `ok` with `every_s`, which the field shows. Detector is
+pressed while `detector.paused` is false, and a click sends `PUT /live/detect-paused` with the other
+state; the button shows the state the service last sent, so a refused click changes nothing on it.
+Reset sends `POST /live/delays/reset`.
 The field sends `PUT /live/detect-every` on Enter or when it loses focus, unless it holds the
 interval in use; an empty or non-numeric entry sends nothing and the field shows the interval in use
 again. A refused or failed write shows a refusal notice, in the danger colours, with the service's

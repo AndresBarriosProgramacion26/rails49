@@ -1574,14 +1574,17 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
   request. The last picture is still up in all three and it is out of date, so adding it would
   record a moment the service has just said it cannot see. Nothing here judges or records the add.
   The editor's camera button adds the service's next frame ([#381]).
-* **Reset and the detector interval** (rails49/occupancy-service#188). **Reset**
+* **Reset, Detector and the detector interval** (rails49/occupancy-service#188, #1855). **Reset**
   follows Freeze and sends `POST /live/delays/reset`, which starts a new period of service delays.
-  Beside it a **Detector every … s** field shows `detector.every_s` from the last answer, and is
-  absent unless `detector` is `ok` with `every_s`. Enter, or leaving the field, sends
+  Beside it a **Detector** button and an **every … s** field are absent unless `detector` is `ok`
+  with `every_s`. Detector has `aria-pressed` true while the last answer's `detector.paused` is
+  false, and a click sends `PUT /live/detect-paused` with the other state; a refused click leaves
+  the button showing the state in use. The field shows `detector.every_s` from the last answer. Enter, or leaving the field, sends
   `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
   and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
   refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
-  status, until the next write, and a refused interval puts the one in use back in the field.
+  status, until the next write, and a refused interval puts the one in use back in the field. The
+  field stays editable while the detector is paused.
 * **Details** ([#332]): the first button of the service bar. It is closed each time the view opens.
   While it is open, `rr-service-details` sits below the viewer with the last answer's
   `FrameResult.details`, the viewer draws the layout's tracks as centerlines and its calibration
@@ -1765,14 +1768,14 @@ a field, a method or a header of it.
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
 | `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
-| `resetDelays(base?)`, `putDetectEvery(seconds, base?)` | `POST <base>/delays/reset` and `PUT <base>/detect-every` with `{"seconds": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
+| `resetDelays(base?)`, `putDetectEvery(seconds, base?)`, `putDetectPaused(paused, base?)` | `POST <base>/delays/reset`, `PUT <base>/detect-every` with `{"seconds": …}` and `PUT <base>/detect-paused` with `{"paused": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
 | `findService(base?)` | The service check: the manifest `Response` where this origin serves a service, else `null` |
 | `readLatest(response)` | One answer: `{ payload, frame, details }`, with `frame` `null` for an answer with only the `json` part. Throws `LiveError` |
 | `parsePayload(data)` | The JSON part validated field by field |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
-| `LiveDetector` | `detector`: `ok`, with `every_s` where the service sent it, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0 drops `detector` (rails49/occupancy-service#188) |
+| `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0, or one without a boolean `paused`, drops `detector` (rails49/occupancy-service#188) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a

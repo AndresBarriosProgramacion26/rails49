@@ -146,9 +146,12 @@ export interface LiveDelays {
 
 /**
  * `detector`: whether the detector loaded, and while it did, `every_s`, the
- * seconds it waits after each run, where the service sends it.
+ * seconds it waits after each run, and `paused`, whether it is paused, where
+ * the service sends them.
  */
-export type LiveDetector = { readonly state: 'ok'; readonly every_s?: number } | { readonly state: 'failed' };
+export type LiveDetector =
+  | { readonly state: 'ok'; readonly every_s?: number; readonly paused?: boolean }
+  | { readonly state: 'failed' };
 
 /** One message a profile last published for a sensor. `time` is the service's clock. */
 export interface LiveMessage {
@@ -516,6 +519,19 @@ export function putDetectEvery(seconds: number, base: string = LIVE_BASE): Promi
   });
 }
 
+/**
+ * `PUT <base>/detect-paused`: the detector is paused, or runs again, until the
+ * service restarts. A 204 is success. The body is a string, so the request
+ * carries a `Content-Length`.
+ */
+export function putDetectPaused(paused: boolean, base: string = LIVE_BASE): Promise<Response> {
+  return fetch(`${base}/detect-paused`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paused }),
+  });
+}
+
 /** The `error` an align refuses with when the fit failed or is past the drift tolerance. */
 export const ALIGN_DRIFT = 'drift';
 
@@ -755,14 +771,19 @@ function parseDelays(value: unknown): LiveDelays | undefined {
   return { since, ...all, mean_ms: mean, slowest, by_load: byLoad };
 }
 
-/** Only `state` and `every_s` are read. `every_s` is a number above 0. */
+/**
+ * Only `state`, `every_s` and `paused` are read. `every_s` is a number above 0,
+ * and comes with `paused`, a boolean.
+ */
 function parseDetector(value: unknown): LiveDetector | undefined {
   if (!isRecord(value)) return undefined;
   if (value.state === 'failed') return { state: 'failed' };
   if (value.state !== 'ok') return undefined;
-  const { every_s: every } = value;
+  const { every_s: every, paused } = value;
   if (every === undefined) return { state: 'ok' };
-  return finite(every) && every > 0 ? { state: 'ok', every_s: every } : undefined;
+  return finite(every) && every > 0 && typeof paused === 'boolean'
+    ? { state: 'ok', every_s: every, paused }
+    : undefined;
 }
 
 const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;

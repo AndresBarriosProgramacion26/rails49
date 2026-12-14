@@ -7,7 +7,7 @@ import type { FrameSource, LiveSources, ResultSource, ServiceDetails, ShownFrame
 import type { SensorState } from './occupancy.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
-import { errorText, putDetectEvery, resetDelays, saveRefusalRule } from './liveContract.js';
+import { errorText, putDetectEvery, putDetectPaused, resetDelays, saveRefusalRule } from './liveContract.js';
 import './rr-viewer.js';
 import './rr-stats-bar.js';
 import './rr-service-details.js';
@@ -43,7 +43,8 @@ export interface FrameAddDetail {
  * open the viewer draws the layout's tracks and calibration points (#409) and
  * the service is asked for patches (#332). **Freeze** stands beside it: one
  * press sends the frame on screen up as `rr-frame-add` for `rr-app` to add to
- * the archive (#334), and the feed goes on running. **Reset** and the detector
+ * the archive (#334), and the feed goes on running. **Reset**, **Detector**,
+ * which pauses the detector or sets it running (#1855), and the detector
  * interval field write to the service, and a refused or failed write is shown
  * as a refusal (rails49/occupancy-service#188).
  *
@@ -265,6 +266,21 @@ export class RRLiveView extends LitElement {
     return detector?.state === 'ok' ? detector.every_s ?? null : null;
   }
 
+  /** Whether the service last said its detector is paused. */
+  private get _paused(): boolean {
+    const detector = this._details?.detector;
+    return detector?.state === 'ok' && detector.paused === true;
+  }
+
+  /** Detector: pause the detector while it runs, or set it running again. */
+  private _toggleDetector() {
+    const paused = !this._paused;
+    void this._write(
+      () => putDetectPaused(paused),
+      paused ? 'pause the detector' : 'set the detector running'
+    );
+  }
+
   /**
    * Send one write to the service, and say whether it took. A refusal, or a
    * request that failed, goes in `_writeFailure`, in the service's words where
@@ -313,8 +329,9 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * The service bar: Details, Freeze, Reset, and the detector's interval where
-   * the service runs a detector and sends `every_s`.
+   * The service bar: Details, Freeze, Reset, and the Detector button and the
+   * detector's interval where the service runs a detector and sends `every_s`.
+   * Detector is pressed while the detector runs.
    *
    * Freeze is disabled while the current answer has no frame — before the
    * first one, on an answer with only the `json` part, and on a request that
@@ -332,8 +349,11 @@ export class RRLiveView extends LitElement {
       <button @click=${this._resetDelays}>Reset</button>
       ${everyS === null
         ? ''
-        : html`<label
-            >Detector every
+        : html`<button aria-pressed=${this._paused ? 'false' : 'true'} @click=${this._toggleDetector}>
+              Detector
+            </button>
+            <label
+              >every
             <input
               type="number"
               min="0"
