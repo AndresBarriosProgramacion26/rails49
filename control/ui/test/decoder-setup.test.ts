@@ -6,6 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  adjustTarget,
+  band,
   listed,
   listedMakes,
   neverRefusal,
@@ -14,6 +16,28 @@ import {
   setupCleared,
   setupRow,
 } from "../src/model/decoder-setup.js";
+
+/** 120% of the maximum speed rounded up to a multiple of 5 km/h, as
+ *  `tc49.lib.top_speed.throttle_maximum` gives it (#1852). */
+describe("adjustTarget", () => {
+  it.each([
+    [100, 120],
+    [80, 100],
+    [90, 110],
+    [160, 195],
+    [75, 90],
+    [82.5, 100],
+  ])("brings %s km/h to %s km/h", (maxSpeed, target) => {
+    expect(adjustTarget(maxSpeed)).toBe(target);
+  });
+});
+
+describe("band", () => {
+  it("runs from the maximum speed to 10% above the target, to 0.1 km/h", () => {
+    expect(band(75)).toEqual([75, 99]);
+    expect(band(160)).toEqual([160, 214.5]);
+  });
+});
 
 describe("setupRow", () => {
   const setup = (fields: Record<string, unknown>) => ({ event: "setup", at: 31, ...fields });

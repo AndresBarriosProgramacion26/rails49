@@ -9,9 +9,10 @@ control changes a train's speed gradually itself, and turns a speed in km/h
 into a fraction through the locomotive's speed curve (GLOSSARY.md,
 **Momentum**, **Speed curve**). A decoder with momentum, a curve or a switched
 mode of its own works against both. Decoder setup writes the CVs that switch
-those off, and brings the decoder's top speed to about 110% of the
-locomotive's maximum speed, so the decoder's whole range is used below it
-(GLOSSARY.md, **Decoder setup**).
+those off, and brings the decoder's top speed to 120% of the locomotive's
+maximum speed, rounded up to a multiple of 5 km/h, so the decoder's whole
+range is used below it and a throttle can run the locomotive that fast
+(GLOSSARY.md, **Decoder setup**, **Maximum speed**).
 
 Setup is a choice. A locomotive whose decoder was never set up runs as it did.
 
@@ -68,8 +69,9 @@ press that failed. The numbers say how many passes there are since then, and
 "Adjust top speed" is disabled, "Run the locomotive first.", until there is
 one. A
 first estimate from slow passes is rough. Press again after more passes. The
-line under the numbers reads "Within 100% to 120% of the maximum speed." once
-the estimated top speed is in that band. A locomotive whose motor cannot
+line under the numbers reads "Within 75 to 99 km/h." for a locomotive with a
+maximum speed of 75 km/h once the estimated top speed is in that band: from
+the maximum speed to 10% above the speed the press aims for. A locomotive whose motor cannot
 reach its maximum speed stays at the decoder's highest setting, and the line
 says nothing was changed.
 

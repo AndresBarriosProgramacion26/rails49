@@ -438,14 +438,15 @@ describe("Top speed", () => {
 });
 
 describe("the verdict", () => {
-  const WITHIN = "Within 100% to 120% of the maximum speed.";
-  const OUTSIDE = "Outside 100% to 120% of the maximum speed. Press Adjust top speed.";
+  // `adjust` brings a 75 km/h car to 90 km/h; the band runs 10% above it.
+  const WITHIN = "Within 75 to 99 km/h.";
+  const OUTSIDE = "Outside 75 to 99 km/h. Press Adjust top speed.";
   const NO_PASS = "No pass since the top speed was last written. Run the locomotive.";
 
   // In N, 1 mm/s is 0.576 km/h: 130.20833333333334 mm/s is 75 km/h, and
-  // 156.25 mm/s is 90 km/h.
-  it.each([130.20833333333334, 142, 156.25])(
-    "is within from 100%% to 120%% of the maximum speed, edges included: %s mm/s",
+  // 171.875 mm/s is 99 km/h.
+  it.each([130.20833333333334, 156.25, 171.875])(
+    "is within from the maximum speed to 10%% above the target, edges included: %s mm/s",
     async (estimated) => {
       store.decoders = { "460": SET };
       const shell = await opened();
@@ -455,7 +456,7 @@ describe("the verdict", () => {
     },
   );
 
-  it.each([130.2, 156.26, 250])("is outside that band: %s mm/s", async (estimated) => {
+  it.each([130.2, 171.88, 250])("is outside that band: %s mm/s", async (estimated) => {
     store.decoders = { "460": SET };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
@@ -478,16 +479,17 @@ describe("the verdict", () => {
     expect(text(shell, ".verdict")).toBe(NO_PASS);
   });
 
+  /** 160 km/h: the band runs to 10% above 195 km/h, 214.5 km/h. */
   it("is judged by the car's own maximum speed", async () => {
     store.decoders = { "461": { ...SET, addr: "461" } };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("461"), { ...CURVE(250), addr: "461" });
     await chosen(shell, "Re 460 003");
-    expect(text(shell, ".verdict")).toBe(OUTSIDE);
+    expect(text(shell, ".verdict")).toBe("Outside 160 to 214.5 km/h. Press Adjust top speed.");
 
     await said(shell, curve("461"), { ...CURVE(300), addr: "461" });
-    expect(text(shell, ".verdict")).toBe(WITHIN);
+    expect(text(shell, ".verdict")).toBe("Within 160 to 214.5 km/h.");
   });
 });
 

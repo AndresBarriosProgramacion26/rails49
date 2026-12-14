@@ -32,7 +32,7 @@ import {
   SETUP_WHERE,
   setupLine,
   verdict,
-  VERDICT_WORDS,
+  verdictWords,
   type ListedMake,
   type SetupRow,
 } from "../model/decoder-setup.js";
@@ -139,7 +139,7 @@ export class TcDecoderSetup extends LitElement {
         </p>
         ${set
           ? html`<p class="verdict">
-                ${VERDICT_WORDS[verdict(this.estimated, this.maxSpeed, this.scale)]}
+                ${verdictWords(verdict(this.estimated, this.maxSpeed, this.scale), this.maxSpeed)}
               </p>
               ${this.button(
                 "adjust",

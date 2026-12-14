@@ -196,25 +196,49 @@ export type Verdict = "no-estimate" | "within" | "outside";
 const ALLOWANCE_KMH = 1e-6;
 
 /**
+ * The speed `adjust` brings a decoder's top speed to, in scale km/h, for a
+ * car whose maximum speed is `maxSpeed`: 120% of it rounded up to a
+ * multiple of 5 km/h, as `throttle_maximum` in `tc49.lib.top_speed` gives
+ * it (#1852). The share is rounded to 9 places first, so that 1.2 times 75
+ * is 90.
+ */
+export function adjustTarget(maxSpeed: number): number {
+  return 5 * Math.ceil(Number(((1.2 * maxSpeed) / 5).toFixed(9)));
+}
+
+/** The band a set-up decoder's top speed is judged by, in scale km/h: from
+ *  the car's maximum speed `maxSpeed` to 10% above `adjustTarget`, both
+ *  edges included, the upper one to 0.1 km/h. */
+export function band(maxSpeed: number): [number, number] {
+  return [maxSpeed, Math.round(adjustTarget(maxSpeed) * 11) / 10];
+}
+
+/**
  * The verdict on a set-up decoder's top speed. `estimated` is the curve
  * row's, in mm/s; `maxSpeed` the car's maximum speed in scale km/h. No
  * estimate where there is none or no scale to put it in km/h. Within where
- * the estimate is from 100% to 120% of `maxSpeed`, both edges included;
- * outside otherwise.
+ * the estimate is in `band(maxSpeed)`; outside otherwise.
  */
 export function verdict(estimated: number | null, maxSpeed: number, scale: Scale | null): Verdict {
   if (estimated === null || scale === null) return "no-estimate";
   const kmh = kmhOf(estimated, scale);
-  const within = kmh >= maxSpeed - ALLOWANCE_KMH && kmh <= maxSpeed * 1.2 + ALLOWANCE_KMH;
+  const [low, high] = band(maxSpeed);
+  const within = kmh >= low - ALLOWANCE_KMH && kmh <= high + ALLOWANCE_KMH;
   return within ? "within" : "outside";
 }
 
-/** The words for each verdict. */
-export const VERDICT_WORDS: Record<Verdict, string> = {
-  "no-estimate": "No pass since the top speed was last written. Run the locomotive.",
-  within: "Within 100% to 120% of the maximum speed.",
-  outside: "Outside 100% to 120% of the maximum speed. Press Adjust top speed.",
-};
+/** The words for a verdict on a car whose maximum speed is `maxSpeed`. */
+export function verdictWords(one: Verdict, maxSpeed: number): string {
+  const [low, high] = band(maxSpeed);
+  switch (one) {
+    case "no-estimate":
+      return "No pass since the top speed was last written. Run the locomotive.";
+    case "within":
+      return `Within ${low} to ${high} km/h.`;
+    case "outside":
+      return `Outside ${low} to ${high} km/h. Press Adjust top speed.`;
+  }
+}
 
 /** Where the locomotive stands for a setup. */
 export const SETUP_WHERE = "The locomotive stands on the programming track, and nothing else does.";

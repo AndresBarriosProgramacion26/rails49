@@ -478,8 +478,8 @@ stands:
 
 | Line | When |
 |---|---|
-| *Within 100% to 120% of the maximum speed.* | the estimated top speed is from 100% to 120% of the car's maximum speed, both included |
-| *Outside 100% to 120% of the maximum speed. Press Adjust top speed.* | the estimated top speed is outside that |
+| *Within 75 to 99 km/h.* | the estimated top speed is from the car's maximum speed to 10% above the speed `adjust` brings it to, both included, here for a maximum speed of 75 km/h (#1852) |
+| *Outside 75 to 99 km/h. Press Adjust top speed.* | the estimated top speed is outside that |
 | *No pass since the top speed was last written. Run the locomotive.* | no pass has been timed since the top speed was last written, or the settings row has not said the scale |
 
 **Adjust top speed** asks for an adjustment of the top speed, with the hint
@@ -493,7 +493,7 @@ What `curves` last said of an action on this decoder, from
 `tc49/curves/state/setup/<addr>`, stands under the button of that action:
 *Setup on the programming track: running* under Setup, *Adjustment on the
 main: done* under Top speed. The row's detail is under it, such as *CV 5 from
-255 to 84*, or the step a failed action ended at and why. A failed action
+255 to 96*, or the step a failed action ended at and why. A failed action
 leaves the record as it was. Nothing stands there for a decoder with no
 action since `curves` last built the railroad.
 
