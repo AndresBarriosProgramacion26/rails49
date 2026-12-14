@@ -31,10 +31,10 @@ then refused rather than rotated, recording nothing and naming the file in a toa
 stored array is not the size `camera.resolution` declares is refused the same way, naming both
 sizes, once anything in the archive is positioned in those pixels; while nothing is, the image sets
 the resolution instead. The invariant is that the editor labels the array a downstream reader gets,
-so every add — a capture or a frozen frame through `addPrepared`, a pick through `addPickedFiles` —
+so every add — a frame from the service through `addPrepared`, a pick through `addPickedFiles` —
 goes through `prepareImage` first, and the size `camera.resolution` takes is measured on the
-prepared bytes. All three live in `imageAdd.ts` and not in this element: Live's Freeze (#334) adds
-through the same steps, and a second copy of them would be a second set of refusals to keep in
+prepared bytes. All three live in `imageAdd.ts` and not in this element: `rr-app`'s camera button
+adds through the same steps, and a second copy of them would be a second set of refusals to keep in
 step. The size rule is the session's — `requiredImageSize` answers it, and `addRefusal` words it,
 because the message names the file the user picked. `../SPEC.md` § Images states all three rules, why rotating
 in the browser was rejected, and why an image of another size is not something the screen can show.
@@ -713,7 +713,7 @@ or model and DPT notices: the service publishes states this page cannot withhold
 state arrives with each answer. The stats bar shows only the service delay from the service's
 `delays`: the max, the median / mean, and Since, the local time of `since`
 (rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The service bar
-holds Details, Freeze and Reset, and a Detector button and a detector interval field in seconds
+holds Details and Reset, and a Detector button and a detector interval field in seconds
 shown only while the service's `detector` is `ok` with `every_s`, which the field shows. Detector is
 pressed while `detector.paused` is false, and a click sends `PUT /live/detect-paused` with the other
 state; the button shows the state the service last sent, so a refused click changes nothing on it.
@@ -734,7 +734,7 @@ hands the same object in twice; a frame may carry data only its own source reads
 
 `tests/rr-live-view.test.ts` drives the view with stand-ins: a frame source and a result source
 apart, and one object shaped like a service — the picture through `src`, the layout re-read every
-frame, a turn with no new frame, Freeze, Reset and the interval, Details and its divider — and the
+frame, a turn with no new frame, Reset and the interval, Details and its divider — and the
 real `occupancyService` over a stubbed `fetch` for Details and the alignment.
 
 ## An occupancy service is found at `/live` and read in one place (#331, #333)
@@ -849,15 +849,6 @@ says. A 412 on the create says another page created it first and reloads; a 422 
 no download and no device camera, so nothing leaves the service. Add Images from Files
 adds to the service's archive.
 
-**Freeze adds the frame on screen to the archive** (#334). The source holds each frame's bytes
-beside the object URL the picture is shown through (`FrameSource.shownFrame`, with the answer's
-`frame_id`), and replaces both at the moment the next frame takes the screen — so a press while a
-newer answer is still decoding adds the picture the person is looking at, and a press needs no
-second read of a frame the page already has. `rr-live-view` renders Freeze beside Details, reads
-**the frame it last rendered** rather than whatever the source holds now, and sends it up as
-`rr-frame-add`; it owns no session, so it neither judges nor records the add. `rr-app` does both,
-through `imageAdd.ts` under a `capture_<id>.jpg` name, which is Capture from Camera's path exactly.
-
 **A frame from the service is stored in the reference image's pose** (#410). Before the add,
 `rr-app` sends the frame through `serviceAlign.ts` to the service's `POST /live/align`, and stores
 the JPEG it answers, so a picture from a camera that has moved lines up with the sensors and tracks
@@ -867,17 +858,15 @@ against its own copy of the archive, so a frame added before the first save is a
 what the service holds. A refusal adds nothing and is a warning toast naming
 the service's reason. The align makes no history entry, so one press is still one.
 
-Three things follow from that split, and all three are deliberate. The button is **disabled while
-the current answer carried no frame** — before the first, on a `json`-only answer, on a failed
-request — because the last picture stays on screen in all three and is out of date. The add is
-**one history entry**, which autosave writes, and the toast names the file. And **what the live view
-draws does not change** until that save: it draws the service's manifest. A second press on one
-frame id adds nothing, and neither does a press while an add is running; `rr-app` holds both,
-because it is what knows an add is in flight. A read-only service adds nothing and says why.
+The add goes through `imageAdd.ts` under a `capture_<id>.jpg` name. It is **one history entry**,
+which autosave writes, and the toast names the file. **What the live view draws does not change**
+until that save: it draws the service's manifest. A press while an add is running adds nothing;
+`rr-app` holds that guard, because it is what knows an add is in flight. A read-only service adds
+nothing and says why.
 
 **The editor's camera button adds the service's next frame** (#381). On a service page
 `rr-editor-view` sends `rr-frame-capture` for it instead of opening the device camera, and
-`rr-app` takes the frame from `serviceCamera.ts` and adds it the way it adds a Freeze, align included.
+`rr-app` takes the frame from `serviceCamera.ts` and adds it as above, align included.
 `serviceCamera.next()` asks `latest` with `after` set to the last `frame_id` it saw, and asks again
 on an answer repeating that id, so the frame is newer than any the page has seen. Its `watch` asks
 every `WATCH_INTERVAL_MS` whether the answer carries a frame, which is what disables the button; it

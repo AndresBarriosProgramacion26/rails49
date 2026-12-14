@@ -6,11 +6,11 @@ import { addPrepared, captureFilename, portraitRefusal, sizeRefusal } from '../s
 import { jpeg, jpegWithOrientation } from './jpegFixture.js';
 import { readExifOrientation } from '../src/exifOrientation.js';
 
-// The three steps of an image add, driven the way Live's Freeze drives them
-// (#334): no element, a real `EditSession`, and the frame's bytes handed
+// The three steps of an image add, driven the way `rr-app`'s camera button
+// drives them (#381): no element, a real `EditSession`, and the frame's bytes handed
 // straight in. The editor's two ways in are exercised through the element in
 // `rr-editor-view.test.ts`; what this file pins is the seam both share, which
-// is the one the live view now also depends on.
+// is the one `rr-app` also depends on.
 //
 // `imageSize` is mocked because jsdom has no `createImageBitmap`: the size is
 // what both refusal rules are judged on, so a test that could not state it
@@ -61,8 +61,8 @@ function session(positioned = true): EditSession {
 
 const images = (s: EditSession) => s.archive.getImages();
 
-/** One add, as `rr-app` makes it for a frozen frame, and the path it is stored under. */
-const freeze = (s: EditSession, bytes: Uint8Array) => {
+/** One add, as `rr-app` makes it for a frame from the service, and the path it is stored under. */
+const capture = (s: EditSession, bytes: Uint8Array) => {
   const filename = captureFilename();
   const stored = `images/${filename}`;
   return addPrepared(s, filename, filename, bytes).then(refusal => ({ filename, stored, refusal }));
@@ -78,7 +78,7 @@ describe('adding one prepared image (#334)', () => {
     const s = session();
     const frame = jpeg();
 
-    const { filename, stored, refusal } = await freeze(s, frame);
+    const { filename, stored, refusal } = await capture(s, frame);
 
     expect(refusal).to.be.null;
     expect(filename).to.match(/^capture_[^.]+\.jpg$/);
@@ -91,7 +91,7 @@ describe('adding one prepared image (#334)', () => {
   it('sets the orientation tag to 1 in what it stores', async () => {
     const s = session();
 
-    const { stored } = await freeze(s, jpegWithOrientation(6));
+    const { stored } = await capture(s, jpegWithOrientation(6));
 
     const bytes = (await s.archive.getImage(stored))!;
     expect(readExifOrientation(bytes)).toBe(1);
@@ -102,7 +102,7 @@ describe('adding one prepared image (#334)', () => {
   it('is one history entry, which undo takes back, and leaves the archive dirty', async () => {
     const s = session();
 
-    const { stored } = await freeze(s, jpeg());
+    const { stored } = await capture(s, jpeg());
 
     expect(s.history.isDirty).toBe(true);
     expect(s.history.undoLabel).toBe('add image');
@@ -120,7 +120,7 @@ describe('adding one prepared image (#334)', () => {
     const s = session();
     await s.archive.addImage('images/img_1.jpg', jpeg());
 
-    const { stored } = await freeze(s, jpeg());
+    const { stored } = await capture(s, jpeg());
 
     // The person goes to the editor and the frame they just added is what is
     // on screen there.
@@ -131,7 +131,7 @@ describe('adding one prepared image (#334)', () => {
     const s = session(false);
     imageSize.mockResolvedValue({ width: 1920, height: 1080 });
 
-    const { refusal } = await freeze(s, jpeg());
+    const { refusal } = await capture(s, jpeg());
 
     expect(refusal).to.be.null;
     expect(s.archive.getManifest().camera.resolution).toEqual({ width: 1920, height: 1080 });
@@ -142,7 +142,7 @@ describe('adding one prepared image (#334)', () => {
     const portrait = { width: 480, height: 640 };
     imageSize.mockResolvedValue(portrait);
 
-    const { filename, refusal } = await freeze(s, jpeg());
+    const { filename, refusal } = await capture(s, jpeg());
 
     expect(refusal).toBe(portraitRefusal(filename, portrait));
     expect(images(s)).toEqual([]);
@@ -155,7 +155,7 @@ describe('adding one prepared image (#334)', () => {
     const other = { width: 1920, height: 1080 };
     imageSize.mockResolvedValue(other);
 
-    const { filename, refusal } = await freeze(s, jpeg());
+    const { filename, refusal } = await capture(s, jpeg());
 
     expect(refusal).toBe(sizeRefusal(filename, other, DECLARED));
     expect(images(s)).toEqual([]);
@@ -168,8 +168,8 @@ describe('adding one prepared image (#334)', () => {
     // carries a fresh id rather than the service's frame id.
     const s = session();
 
-    const first = await freeze(s, jpeg());
-    const second = await freeze(s, jpeg());
+    const first = await capture(s, jpeg());
+    const second = await capture(s, jpeg());
 
     expect(second.filename).to.not.equal(first.filename);
     expect(images(s)).toHaveLength(2);

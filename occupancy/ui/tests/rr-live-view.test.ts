@@ -3,7 +3,6 @@ import { fixture, html } from '@open-wc/testing';
 import type { Detection } from '../src/detection.js';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
-import type { FrameAddDetail } from '../src/rr-live-view.js';
 import type { FrameSource, ResultSource, ServiceDetails, SourceFrame } from '../src/liveSources.js';
 import type { SensorState } from '../src/occupancy.js';
 import { occupancyService } from '../src/occupancyService.js';
@@ -188,8 +187,6 @@ describe('rr-live-view', () => {
       notice?: string;
       states?: ReadonlyMap<string, SensorState>;
       details?: ServiceDetails;
-      /** The frame this answer carried, which Freeze offers (#334). */
-      frame?: { id: string; bytes: Blob };
       /** Make `resultFor` reject for this answer, which the contract forbids. */
       fail?: boolean;
     }
@@ -231,10 +228,6 @@ describe('rr-live-view', () => {
          */
         say(answer: Answer) {
           answers.push(answer);
-        },
-        // The frame the current answer carried, as the service holds it (#334).
-        get shownFrame() {
-          return answers[Math.max(turn, 0)]?.frame ?? null;
         },
         close() {},
         async next(): Promise<SourceFrame | null> {
@@ -449,115 +442,13 @@ describe('rr-live-view', () => {
       });
     });
 
-    describe('Freeze (#334)', () => {
-      const button = (el: RRLiveView, label: string) =>
-        [...el.shadowRoot!.querySelectorAll('button')].find(b => b.textContent!.trim() === label);
-      const freeze = (el: RRLiveView) => button(el, 'Freeze');
+    it('offers no Freeze: the editor\'s camera button adds a frame (#1861)', async () => {
+      const source = fakeService([{ src: 'blob:one' }]);
+      const el = await mount(source);
+      await waitFor(el, () => source.asked > 1);
 
-      /** Every `rr-frame-add` the view sent, in order. */
-      function adds(el: RRLiveView) {
-        const seen: FrameAddDetail[] = [];
-        el.addEventListener('rr-frame-add', e => seen.push((e as CustomEvent<FrameAddDetail>).detail));
-        return seen;
-      }
-
-      const frame = (id: string, text: string) => ({ id, bytes: new Blob([text]) });
-
-      it('stands beside Details and sends the frame on screen, with the feed running', async () => {
-        const onScreen = frame('f-1', 'first frame');
-        const source = fakeService([{ src: 'blob:one', frame: onScreen }]);
-
-        const el = await mount(source);
-        const sent = adds(el);
-        await waitFor(el, () => freeze(el)?.disabled === false);
-
-        // Details first, as #332 put it there; Freeze is the second button of
-        // the same bar.
-        const bar = [...el.shadowRoot!.querySelectorAll('.details-bar button')];
-        expect(bar.map(b => b.textContent!.trim())).toEqual(['Details', 'Freeze', 'Reset']);
-
-        const turns = source.asked;
-        freeze(el)!.click();
-        await el.updateComplete;
-
-        expect(sent).toHaveLength(1);
-        // The bytes as the source holds them, and the id of the answer they
-        // came in — the view reads neither.
-        expect(sent[0].bytes).toBe(onScreen.bytes);
-        expect(sent[0].frameId).toBe('f-1');
-
-        // The picture does not stop: the loop goes on asking and the viewer
-        // goes on being handed frames.
-        await waitFor(el, () => source.asked > turns + 1);
-        expect(source.asked).toBeGreaterThan(turns + 1);
-        expect(el.shadowRoot!.querySelector('rr-viewer')!.src).toBe('blob:one');
-      });
-
-      it('is disabled before the first frame, on an answer with none, and enabled by the next', async () => {
-        const source = fakeService([{ src: 'blob:one', frame: frame('f-1', 'first') }]);
-
-        const el = await mount(source);
-        // The first answer is a macrotask away, so this is the state before
-        // any frame has arrived.
-        expect(freeze(el)!.disabled).toBe(true);
-
-        await waitFor(el, () => freeze(el)!.disabled === false);
-        expect(freeze(el)!.disabled).toBe(false);
-
-        // An answer with only the `json` part: the picture stays on screen and
-        // it is out of date, so there is nothing to add.
-        source.say({ fresh: false, notice: 'No picture from the camera' });
-        await waitFor(el, () => freeze(el)!.disabled);
-        expect(freeze(el)!.disabled).toBe(true);
-        expect(el.shadowRoot!.querySelector('rr-viewer')!.src).toBe('blob:one');
-
-        // A failed request is the same answer from the view's side.
-        source.say({ fresh: false, notice: 'Cannot reach the occupancy service' });
-        await waitFor(el, () => source.asked > 2);
-        expect(freeze(el)!.disabled).toBe(true);
-
-        source.say({ src: 'blob:two', frame: frame('f-2', 'second') });
-        await waitFor(el, () => freeze(el)!.disabled === false);
-        expect(freeze(el)!.disabled).toBe(false);
-      });
-
-      it('offers the picture on screen even while the answers are being skipped', async () => {
-        // `resultFor` is contracted never to reject and the loop skips a frame
-        // that does: the frame on offer therefore goes with the **picture**,
-        // not with the answers, or Freeze could add a frame nobody is looking
-        // at.
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const second = frame('f-2', 'second frame');
-        const source = fakeService([{ src: 'blob:one', frame: frame('f-1', 'first frame') }]);
-
-        const el = await mount(source);
-        const sent = adds(el);
-        await waitFor(el, () => freeze(el)?.disabled === false);
-
-        source.say({ src: 'blob:two', frame: second, fail: true });
-        const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
-        await waitFor(el, () => viewer.src === 'blob:two');
-
-        freeze(el)!.click();
-        await el.updateComplete;
-
-        expect(sent).toHaveLength(1);
-        expect(sent[0].frameId).toBe('f-2');
-        expect(sent[0].bytes).toBe(second.bytes);
-      });
-
-      it('sends nothing while there is no frame to send', async () => {
-        const source = fakeService([{ fresh: false, notice: 'No picture from the camera' }]);
-
-        const el = await mount(source);
-        const sent = adds(el);
-        await waitFor(el, () => source.asked > 1);
-
-        freeze(el)!.click();
-        await el.updateComplete;
-
-        expect(sent).toEqual([]);
-      });
+      const labels = [...el.shadowRoot!.querySelectorAll('.details-bar > *')].map(c => c.textContent!.trim());
+      expect(labels).not.toContain('Freeze');
     });
 
     describe('Reset and the detector interval (rails49/occupancy-service#188)', () => {

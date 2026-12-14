@@ -48,7 +48,6 @@ import './rr-statistics-table.js';
 import type { StatisticsPickDetail } from './rr-statistics-table.js';
 import type { CountRow, StatisticsTable } from './statisticsTable.js';
 import './rr-live-view.js';
-import type { FrameAddDetail } from './rr-live-view.js';
 import './rr-settings-dialog.js';
 import type { RRSettingsDialog } from './rr-settings-dialog.js';
 import './rr-reference-dialog.js';
@@ -207,20 +206,8 @@ export class RRApp extends LitElement {
   private _saving = false;
 
   /**
-   * The frame id of the last Freeze this acted on, or `null` before the first
-   * (#334).
-   *
-   * A second press on one frame adds nothing: the picture has not changed, so
-   * the second add would be a duplicate photograph of the same moment under a
-   * second generated name. Recorded whatever the add then did — a frame this
-   * page refused is refused again for the same reason, and saying so twice
-   * would be the same toast twice.
-   */
-  private _frozenId: string | null = null;
-
-  /**
-   * Whether a frame from the service is being added: by Freeze (#334), the
-   * editor's camera button (#381) or a new reference image (#461).
+   * Whether a frame from the service is being added: by the editor's camera
+   * button (#381) or a new reference image (#461).
    *
    * A press while one is running does nothing, for the reason a second save
    * does nothing: the add reads the archive and writes it, and two at once
@@ -800,30 +787,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Freeze: the frame the live view had on screen, added to the archive (#334).
-   *
-   * The frame goes through the service's align first, so the stored picture is
-   * in the reference image's pose, and an align the service refuses adds
-   * nothing and says why (#410, `serviceAlign.ts`).
-   *
-   * It takes the editor's path exactly — `imageAdd.ts`'s `addPrepared`, so the
-   * orientation tag, the two refusals and the single history entry are the
-   * ones a picked file gets — and it is **one history entry**, which autosave
-   * writes (#381). What the live view draws does not change until that save,
-   * because it draws the service's own manifest (#331).
-   *
-   * The toast names the file, because a frame added with no visible result is
-   * indistinguishable from a button that did nothing. A refusal is the warning
-   * toast the editor's refusals get, in the same words. A read-only service
-   * adds nothing, and says so.
-   */
-  private _onFrameAdd(e: CustomEvent<FrameAddDetail>) {
-    return this._addFrame(e.detail.bytes, e.detail.frameId);
-  }
-
-  /**
    * The editor's camera button on a service page (#381): the service's next
-   * frame, added the way Freeze adds the frame on screen.
+   * frame, added to the archive by {@link _addFrame}.
    */
   private async _onFrameCapture() {
     const camera = this._camera;
@@ -845,16 +810,32 @@ export class RRApp extends LitElement {
       );
       return;
     }
-    await this._addFrame(frame.bytes, frame.id);
+    await this._addFrame(frame.bytes);
   }
 
-  /** One frame from the service into the archive. See {@link _onFrameAdd}. */
-  private async _addFrame(bytes: Blob, frameId: string) {
-    if (this._addingFrame || frameId === this._frozenId) return;
+  /**
+   * One frame from the service into the archive.
+   *
+   * The frame goes through the service's align first, so the stored picture is
+   * in the reference image's pose, and an align the service refuses adds
+   * nothing and says why (#410, `serviceAlign.ts`).
+   *
+   * It takes the editor's path exactly — `imageAdd.ts`'s `addPrepared`, so the
+   * orientation tag, the two refusals and the single history entry are the
+   * ones a picked file gets — and it is **one history entry**, which autosave
+   * writes (#381). What the live view draws does not change until that save,
+   * because it draws the service's own manifest (#331).
+   *
+   * The toast names the file, because a frame added with no visible result is
+   * indistinguishable from a button that did nothing. A refusal is the warning
+   * toast the editor's refusals get, in the same words. A read-only service
+   * adds nothing, and says so.
+   */
+  private async _addFrame(bytes: Blob) {
+    if (this._addingFrame) return;
     const session = this._session;
     if (!session) {
-      // A service whose manifest would not load leaves the live view watching
-      // it with nothing open to add to. Silence would read as a dead button.
+      // Nothing open to add to. Silence would read as a dead button.
       this._notify(
         'No layout is open, so the frame was not added.',
         'warning',
@@ -865,7 +846,6 @@ export class RRApp extends LitElement {
     }
     if (this._refuseReadOnly()) return;
     this._addingFrame = true;
-    this._frozenId = frameId;
     try {
       const aligned = await alignFrame(bytes);
       if (aligned.kind === 'refused') {
@@ -880,7 +860,7 @@ export class RRApp extends LitElement {
       }
       this._notify(`Added ${filename}`, 'success', 'file-earmark-plus');
     } catch (err) {
-      console.error('Failed to add the frame on screen', err);
+      console.error('Failed to add the frame', err);
       this._notify(`Add failed: ${String(err)}`, 'danger', 'exclamation-octagon');
     } finally {
       this._addingFrame = false;
@@ -1262,10 +1242,7 @@ export class RRApp extends LitElement {
                 ${review ? this._renderCorpus() : nothing}`
             // The live view is torn down when it leaves, which closes its
             // connection to the service.
-            : html`<rr-live-view
-                .sources=${this._service}
-                @rr-frame-add=${this._onFrameAdd}
-              ></rr-live-view>`}
+            : html`<rr-live-view .sources=${this._service}></rr-live-view>`}
         </main>
       </look-shell>
 

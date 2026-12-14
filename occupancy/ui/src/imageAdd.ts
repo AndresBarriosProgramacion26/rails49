@@ -2,14 +2,12 @@
  * How an image gets into an archive: prepared, judged, then recorded
  * (`SPEC.md` § Images).
  *
- * It was private to `rr-editor-view` while the editor was the only way in.
- * Live's Freeze adds the frame on screen through the same three steps (#334),
- * and a second copy of them would be a second set of refusals to keep in step
- * with this one — so the rules live here and the two views call them.
+ * The file picker in `rr-editor-view` and the camera button in `rr-app` (#381)
+ * both add through these three steps, so the rules live here once.
  *
  * Nothing here owns a place to put a refusal: each function **returns** the
  * notice, and the component that was pressed toasts it (`rr-editor-view` as
- * `rr-notify`, `rr-app` directly for Freeze).
+ * `rr-notify`, `rr-app` directly for the camera button).
  */
 
 import { make_id } from '@rails49/r49';
@@ -24,10 +22,9 @@ const CAPTURE_NODE_ID = 3;
 /**
  * The name a frame is stored under: `capture_<id>.jpg`.
  *
- * Generated rather than taken from what the frame arrived as, for Capture from
- * Camera because there is nothing to take, and for Freeze because the `frame`
- * part's filename is the service's own counter and not a name in this archive
- * (#334).
+ * Generated rather than taken from what the frame arrived as, because the
+ * `frame` part's filename is the service's own counter and not a name in this
+ * archive.
  */
 export function captureFilename(): string {
   return `capture_${make_id(CAPTURE_NODE_ID)}.jpg`;
@@ -56,7 +53,7 @@ export function sizeRefusal(name: string, size: Size, required: Size): string {
 }
 
 /**
- * The bytes a picked, captured or frozen image is stored as, and the size the
+ * The bytes a picked or captured image is stored as, and the size the
  * two refusal rules are applied to (`SPEC.md` § Images).
  *
  * The orientation tag goes to 1 first, so the bytes the archive holds are the
@@ -96,10 +93,10 @@ function addRefusal(name: string, size: Size | undefined, required: Size | null)
 }
 
 /**
- * Adds one captured or frozen image, or returns the notice that refuses it.
+ * Adds one captured image, or returns the notice that refuses it.
  *
  * The picker's path is {@link addPickedFiles}; every path prepares and judges
- * the same way, so a capture, a frozen frame and a pick of one file are
+ * the same way, so a capture and a pick of one file are
  * refused in the same words.
  */
 export async function addPrepared(

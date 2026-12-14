@@ -273,7 +273,7 @@ this origin serves ([#333], [#381]). Where it serves none, `_noService` is set a
 the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
-`rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-add`, `rr-frame-capture`,
+`rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-capture`,
 `rr-reference-confirm`, `rr-corpus-open`, `rr-statistics-pick`, `rr-findings-clear`.
 
 In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
@@ -287,7 +287,7 @@ save to the service by themselves: 10 s after
 the last one, at once on a view switch, on a hidden tab and when the settings dialog closes,
 quietly unless a save fails. A 412 says
 the archive was changed on another page and reloads, with no leave prompt. A service with no `ETag`
-is read-only: no History, no Tools, no settings edits, no Freeze, and `rr-editor-view` gets
+is read-only: no History, no Tools, no settings edits, no frame adds, and `rr-editor-view` gets
 `readOnly`. `docs/UI.md` § The service page saves by itself.
 
 **A service with no archive** ([#382]) gets a fresh archive named for the loaded railroad, at the
@@ -326,13 +326,12 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   running runs once more when it ends. A save says nothing unless it fails ([#381]).
 * The band names "occupancy service" in a `look-reading` where the archive took an `ETag`. A
   read-only service names nothing and stays quiet.
-* **Freeze adds the frame the live view had on screen** ([#334]). `rr-frame-add` goes through
-  `imageAdd.ts`'s `addPrepared` under a `captureFilename()` name, which is Capture from Camera's
-  path exactly: the same orientation step, the same two refusals in the same words, one history
-  entry, and the new image selected. It is **one entry**, which autosave writes ([#381]), and the
-  toast names the file. A refusal is the warning toast the editor's refusals get. **A second press on one frame id
-  adds nothing**, and so does a press while an add is running: the first would store the same
-  picture twice under a second name, and two adds at once would interleave over one history entry.
+* **The camera button adds the service's next frame** ([#381]). `rr-frame-capture` goes through
+  `imageAdd.ts`'s `addPrepared` under a `captureFilename()` name: the file picker's orientation
+  step, the same two refusals in the same words, one history entry, and the new image selected. It
+  is **one entry**, which autosave writes, and the toast names the file. A refusal is the warning
+  toast the editor's refusals get. A press while an add is running adds nothing: two adds at once
+  would interleave over one history entry.
   A press with no session — a service whose manifest would not load — says so rather than nothing,
   and so does a press on a read-only service. `rr-frame-capture` from the editor's camera button
   takes the same path with the service's next frame ([#381]).
@@ -1163,7 +1162,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * Makes a blob URL for each image when it first appears in the image list and revokes it when the
   image goes. A new session revokes them all.
 * **An added image is prepared before it is stored** ([#255], `exifOrientation.ts`), the same way
-  for the file picker and for Capture from Camera and Live's Freeze in `rr-app` ([#334]), which is why
+  for the file picker and for the camera button in `rr-app` ([#381]), which is why
   the three steps live in `imageAdd.ts` rather than here. A JPEG's EXIF orientation tag is set to 1 in the
   bytes the archive holds — that value alone, with no re-encode — so the browser and the detector's
   readers see one array; `imageSize` then measures those bytes, which is where `camera.resolution`
@@ -1540,10 +1539,6 @@ The occupancy service's frames under the two layers of its answers ([#331]).
 |---|---|
 | `sources` | `LiveSources \| null` |
 
-**Emits:** `rr-frame-add` (`FrameAddDetail`: `{ bytes, frameId }`) when **Freeze** is pressed
-([#334]). `rr-app` owns the session and the toasts, so it is what adds the frame; this view holds no
-session and says nothing about the outcome.
-
 The occupancy service is handed in as **both** sources at once, by `rr-app` ([#331]) — see
 `occupancyService.ts`. With no `sources` the view runs nothing and shows no service bar.
 
@@ -1568,19 +1563,8 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 * **It shows the service's judgement.** No drift banner, recorder, alignment readout, model or DPT
   notices: the service's drift state arrives with each answer and its alignment places the overlay
   ([#409]). A service's `open()` failure is shown, in its own words.
-* **Freeze adds the frame on screen to the archive** ([#334]), beside Details.
-  A press reads `FrameSource.shownFrame` as of **the turn that last put a picture up**, not whatever
-  the source holds now — between the source taking a newer frame and this view drawing it the source
-  is ahead of the screen, and the read sits beside `_src` rather than beside the answers so a frame
-  whose answer the loop skipped cannot leave an older frame on offer — and sends it up as
-  `rr-frame-add`. The picture does not stop and
-  the loop is untouched: freezing a frame is taking a copy of it. The button is **disabled while the
-  current answer carried no frame**: before the first one, on a `json`-only answer, and on a failed
-  request. The last picture is still up in all three and it is out of date, so adding it would
-  record a moment the service has just said it cannot see. Nothing here judges or records the add.
-  The editor's camera button adds the service's next frame ([#381]).
 * **Reset, Detector and the detector interval** (rails49/occupancy-service#188, #1855). **Reset**
-  follows Freeze and sends `POST /live/delays/reset`, which starts a new period of service delays.
+  follows Details and sends `POST /live/delays/reset`, which starts a new period of service delays.
   Beside it a **Detector** button and an **every … s** field are absent unless `detector` is `ok`
   with `every_s`. Detector has `aria-pressed` true while the last answer's `detector.paused` is
   false, and a click sends `PUT /live/detect-paused` with the other state; a refused click leaves
@@ -1832,15 +1816,6 @@ recovers on its next answer. An answer repeating the id is not a frame and it as
 resolves only once the frame has **decoded**, so asks cannot outrun a slow device, and each object
 URL is released when the next frame replaces it on screen and on leaving.
 
-**`shownFrame` is the frame on screen, for Freeze** ([#334]): its `frame_id` and the part's bytes as
-a `Blob`, held beside the object URL and replaced at the moment that URL is, so what Freeze adds is
-the picture the person is looking at and never a newer answer still decoding. The bytes are held
-rather than read back out of the URL — a revoked URL reads nothing, and fetching it would be a
-second read of a frame this object already has. It is **`null`** where the current answer carried no
-frame: before the first one, on a `json`-only answer, on a failed request, and after `close()`. The
-picture stays on screen in those cases, which is why the frame on offer and the picture are not the
-same question.
-
 **The manifest is the service's.** Read from `<base>/archive/manifest.json` at `open()` and validated
 by `R49Archive.setManifest`, it is what `ResultSource.layout` reports and therefore what the view
 draws — so an unsaved edit in the editor cannot move it. One `<base>/events` connection is held and
@@ -1906,8 +1881,8 @@ The box's copy of the corpus, read through the service's `<base>/corpus/` routes
 
 ### `serviceAlign.ts`
 
-A frame from the occupancy service, in the reference image's pose, before Freeze or the camera
-button adds it ([#410]).
+A frame from the occupancy service, in the reference image's pose, before the camera button adds it
+([#410]).
 
 | Export | Description |
 |---|---|
@@ -1979,14 +1954,14 @@ The three steps every image add takes — prepare, judge, record — shared by t
 
 | Export | Description |
 |---|---|
-| `captureFilename()` | `capture_<id>.jpg`, the name a captured or frozen frame is stored under |
+| `captureFilename()` | `capture_<id>.jpg`, the name a frame from the service's camera is stored under |
 | `portraitRefusal(name, size)` | Why a portrait image was not added, naming the file and its shape |
 | `sizeRefusal(name, size, required)` | Why an image of another size was not added, naming both sizes |
 | `addPrepared(session, filename, name, picked)` | One image: prepare, judge, `session.addImage` — the notice, or null |
 | `addPickedFiles(session, files)` | A whole pick as one history entry, in filename order — one notice, or null |
 
-It was private to `rr-editor-view` while the editor was the only way in. Capture from Camera, the
-file picker and Live's **Freeze** ([#334]) now all come through here, so there is one set of
+It was private to `rr-editor-view` while the editor was the only way in. The file picker and the
+camera button in `rr-app` ([#381]) both come through here, so there is one set of
 refusals to keep in step rather than two. `prepareImage` and `addRefusal` stay internal: a caller
 that judged without recording, or recorded without preparing, is the bug this module exists to
 prevent. Nothing here owns a toast — each function **returns** the notice and the component that was

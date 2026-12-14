@@ -1,6 +1,6 @@
 /**
  * A frame from the occupancy service, put into the reference image's pose by
- * the service's `POST <base>/align` before Freeze or the camera button adds it
+ * the service's `POST <base>/align` before the camera button adds it
  * (#410). With nothing to measure against, as in an archive with no reference
  * image, the service answers the frame unchanged. Paths and fields are
  * `liveContract.ts`'s.

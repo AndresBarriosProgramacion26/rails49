@@ -89,10 +89,10 @@ The page opens that archive at load. Add an image, label it, wait for the save (
 Cmd/Ctrl+S), reload: the image and the label are there, and the folder holds the image under
 `images/` with its label file beside it. Delete it, save, and both files are gone.
 
-Press Live and then **Freeze** ([#334](https://github.com/rails49/occupancy/issues/334)) and the
-frame on screen is added to that archive: the picture keeps running, the editor shows the new image,
-and the next save writes it into the folder. With `--no-frames` the button is disabled, because the picture
-still on screen is out of date.
+Press the editor's camera button ([#381](https://github.com/rails49/occupancy/issues/381)) and the
+stand-in's next frame is added to that archive: the editor shows the new image, and the next save
+writes it into the folder. With `--no-frames` the button is disabled, because the stand-in sends no
+frame.
 
 The occupancy service's conformance check passes against the stand-in, with frames on and off:
 

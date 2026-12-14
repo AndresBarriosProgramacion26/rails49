@@ -3,7 +3,7 @@ import { lookTheme } from '@rails49/look';
 import type { LookGapMoveDetail } from '@rails49/look';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Detection, Frame } from './detection.js';
-import type { FrameSource, LiveSources, ResultSource, ServiceDetails, ShownFrame, SourceLayout } from './liveSources.js';
+import type { FrameSource, LiveSources, ResultSource, ServiceDetails, SourceLayout } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
@@ -16,21 +16,6 @@ import './rr-service-details.js';
 const DEFAULT_RESOLUTION: Frame = { width: 1920, height: 1080 };
 
 /**
- * A frame the person asked to be put into the archive — Freeze (#334).
- *
- * The view owns no session and no toast, so this is everything the add needs:
- * the bytes to store, and the id of the answer they came in so `rr-app` can
- * tell a second press on one frame from a press on the next. Neither is read
- * here.
- */
-export interface FrameAddDetail {
-  /** The frame on screen, exactly as the service sent it. */
-  readonly bytes: Blob;
-  /** The source's id for the answer it came in; a token, only ever compared. */
-  readonly frameId: string;
-}
-
-/**
  * The live view: the occupancy service's frames, its answers, and the two
  * layers of those answers drawn over the frame.
  *
@@ -41,9 +26,7 @@ export interface FrameAddDetail {
  *
  * A Details button opens `rr-service-details` below the viewer, and while it is
  * open the viewer draws the layout's tracks and calibration points (#409) and
- * the service is asked for patches (#332). **Freeze** stands beside it: one
- * press sends the frame on screen up as `rr-frame-add` for `rr-app` to add to
- * the archive (#334), and the feed goes on running. **Reset**, **Detector**,
+ * the service is asked for patches (#332). **Reset**, **Detector**,
  * which pauses the detector or sets it running (#1855), and the detector
  * interval field write to the service, and a refused or failed write is shown
  * as a refusal (rails49/occupancy-service#188).
@@ -51,7 +34,7 @@ export interface FrameAddDetail {
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
  *
- * **Properties:** `sources`. **Emits:** `rr-frame-add` ({@link FrameAddDetail}).
+ * **Properties:** `sources`.
  */
 @customElement('rr-live-view')
 export class RRLiveView extends LitElement {
@@ -91,16 +74,6 @@ export class RRLiveView extends LitElement {
   @state() private _detailsOpen = false;
   /** The height the divider was dragged to, or `null` until it is dragged (#398). */
   @state() private _detailsHeight: number | null = kept();
-  /**
-   * The frame on screen, or `null` where the current answer carried none
-   * (#334) — which is what disables Freeze.
-   *
-   * The source's, read once per turn beside the answers rather than at the
-   * press: between the source taking a newer frame and this view rendering it
-   * there is a window where the source is ahead of the screen, and Freeze adds
-   * what the person is looking at.
-   */
-  @state() private _shownFrame: ShownFrame | null = null;
   /** What the service sent beyond L0 and L1 with the last answer, or `null` (#332). */
   @state() private _details: ServiceDetails | null = null;
   /**
@@ -190,13 +163,6 @@ export class RRLiveView extends LitElement {
       border-radius: 4px;
       cursor: pointer;
     }
-
-    /* Freeze with no frame to add: it stays in place and says it cannot be
-       pressed, rather than coming and going with the service's answers. */
-    .details-bar button[disabled] {
-      opacity: 0.5;
-      cursor: default;
-    }
   `,
   ];
 
@@ -235,26 +201,6 @@ export class RRLiveView extends LitElement {
   private _onDividerMove(e: CustomEvent<LookGapMoveDetail>) {
     this._detailsHeight = heightAt(this.getBoundingClientRect(), e.detail);
     keep(this._detailsHeight);
-  }
-
-  /**
-   * Send the frame on screen up to be added to the archive (#334).
-   *
-   * The picture does not stop and the loop is not touched: freezing a frame is
-   * taking a copy of it, not pausing the feed. What becomes of the copy is
-   * `rr-app`'s — this view owns no session, so it cannot judge the add, record
-   * it, or say what happened to it.
-   */
-  private _freeze() {
-    const frame = this._shownFrame;
-    if (frame === null) return;
-    this.dispatchEvent(
-      new CustomEvent<FrameAddDetail>('rr-frame-add', {
-        detail: { bytes: frame.bytes, frameId: frame.id },
-        bubbles: true,
-        composed: true,
-      })
-    );
   }
 
   /**
@@ -329,15 +275,9 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * The service bar: Details, Freeze, Reset, and the Detector button and the
+   * The service bar: Details, Reset, and the Detector button and the
    * detector's interval where the service runs a detector and sends `every_s`.
    * Detector is pressed while the detector runs.
-   *
-   * Freeze is disabled while the current answer has no frame — before the
-   * first one, on an answer with only the `json` part, and on a request that
-   * failed. The last picture is still on screen in all three, and it is out of
-   * date; a button that added it anyway would write a photograph of a moment
-   * the service has just said it cannot see.
    */
   private _renderServiceBar() {
     const everyS = this._everyS;
@@ -345,7 +285,6 @@ export class RRLiveView extends LitElement {
       <button aria-pressed=${this._detailsOpen ? 'true' : 'false'} @click=${this._toggleDetails}>
         Details
       </button>
-      <button ?disabled=${this._shownFrame === null} @click=${this._freeze}>Freeze</button>
       <button @click=${this._resetDelays}>Reset</button>
       ${everyS === null
         ? ''
@@ -380,18 +319,10 @@ export class RRLiveView extends LitElement {
     while (session === this._session) {
       const frame = await frames.next();
       if (frame === null || session !== this._session) return;
-      if (frame.fresh !== false) {
-        if (frame.src !== undefined) this._src = frame.src;
-        // Beside the picture, not beside the answers: what Freeze offers is
-        // the frame on screen, and the answer below may be skipped (#334).
-        this._shownFrame = frames.shownFrame ?? null;
-      } else {
-        // This turn carried no frame, so there is nothing to add, though the
-        // last picture is still up. Its answers are still taken below: that is
-        // how every sensor reads `unknown` while the service is quiet, instead
-        // of the last answers staying on screen.
-        this._shownFrame = null;
-      }
+      // A turn with no frame keeps the last picture up. Its answers are still
+      // taken below: that is how every sensor reads `unknown` while the
+      // service is quiet, instead of the last answers staying on screen.
+      if (frame.fresh !== false && frame.src !== undefined) this._src = frame.src;
 
       let result;
       try {

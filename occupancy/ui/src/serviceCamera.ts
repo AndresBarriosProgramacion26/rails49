@@ -12,7 +12,6 @@
  * `liveContract.ts`'s.
  */
 
-import type { ShownFrame } from './liveSources.js';
 import { LATEST_TIMEOUT_MS, LIVE_BASE, errorText, latestUrl, readLatest } from './liveContract.js';
 import type { LiveAnswer } from './liveContract.js';
 
@@ -25,6 +24,14 @@ export const WATCH_INTERVAL_MS = 2000;
  */
 const NEXT_TRIES = 3;
 
+/** A frame from the service's camera, as the bytes it arrived in. */
+export interface CameraFrame {
+  /** The service's `frame_id` for the answer this frame came in; a token, never parsed. */
+  readonly id: string;
+  /** The frame's bytes, exactly as the service sent them. */
+  readonly bytes: Blob;
+}
+
 export interface ServiceCamera {
   /** Whether the service's last answer carried a frame. `false` before the first. */
   readonly ready: boolean;
@@ -33,7 +40,7 @@ export interface ServiceCamera {
   /** Stop watching. */
   stop(): void;
   /** The service's next frame, newer than the last this has seen, or `null` where it sent none. */
-  next(): Promise<ShownFrame | null>;
+  next(): Promise<CameraFrame | null>;
 }
 
 /**

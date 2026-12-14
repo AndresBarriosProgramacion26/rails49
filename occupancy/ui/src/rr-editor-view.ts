@@ -1237,7 +1237,7 @@ export class RREditorView extends LitElement {
    * Images are added, from the picker or from the service's camera. The
    * camera is `rr-app`'s to read (#381), so this asks it with
    * `rr-frame-capture`. Picked files are prepared and judged by `imageAdd.ts`,
-   * as Live's Freeze is (#334), and a refusal is toasted naming the files.
+   * as the camera button's frames are, and a refusal is toasted naming the files.
    *
    * The picker takes **several files in one pick** (#262) — the photographs of
    * one session are chosen once, not once per photograph — and the whole pick

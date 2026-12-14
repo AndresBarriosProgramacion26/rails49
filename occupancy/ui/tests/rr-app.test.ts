@@ -14,7 +14,6 @@ import type { NotifyDetail } from '../src/rr-editor-view.js';
 import { NEW_ARCHIVE_MESSAGE } from '../src/editSession.js';
 import type { EditHistory } from '../src/history.js';
 import type { ServiceFiles } from '../src/serviceArchive.js';
-import type { FrameAddDetail } from '../src/rr-live-view.js';
 import { FRAME_BYTES, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 import { jpeg } from './jpegFixture.js';
 import type { LookCommand, LookDialog, LookView } from '@rails49/look';
@@ -1699,10 +1698,9 @@ describe('rr-app', () => {
       });
     });
 
-    describe('Freeze adds the frame on screen (#334)', () => {
+    describe('a frame from the service is added (#381)', () => {
       // The multipart bodies are real bytes, so the frame travels the whole
-      // way: `readLatest`, the source, the live view's button, this component's
-      // add. `Response.formData()` here is Node's, which brand-checks the
+      // way: `readLatest`, the service's camera, this component's add. `Response.formData()` here is Node's, which brand-checks the
       // global `File` — see `liveFixture.ts`.
       const fileGlobals = useNodeFileGlobals();
       beforeEach(() => {
@@ -1751,38 +1749,11 @@ describe('rr-app', () => {
       /** The images added to the served archive, which holds only its reference image. */
       const images = (el: RRApp) => archiveOf(el).getImages().filter(image => image.filename !== 'ref.jpg');
 
-      /** The live view, mounted, with the frame it last rendered ready to add. */
-      async function live(el: RRApp) {
-        const view = (await liveSources(el))!;
-        for (let waited = 0; waited < 1000; waited += 10) {
-          await new Promise(resolve => setTimeout(resolve, 10));
-          await view.updateComplete;
-          if (freeze(view)?.disabled === false) break;
-        }
-        return view;
-      }
-
-      const freeze = (view: Element) =>
-        [...view.shadowRoot!.querySelectorAll('button')].find(
-          b => b.textContent!.trim() === 'Freeze'
-        );
-
-      /** A press the view would send, for the cases a real frame cannot stage. */
-      const press = (view: Element, frameId: string, bytes: Uint8Array) =>
-        view.dispatchEvent(
-          new CustomEvent<FrameAddDetail>('rr-frame-add', {
-            detail: { frameId, bytes: new Blob([bytes as BlobPart]) },
-            bubbles: true,
-            composed: true,
-          })
-        );
-
-      const adding = (el: RRApp) =>
-        el as unknown as { _addingFrame: boolean; _frozenId: string | null };
+      const adding = (el: RRApp) => el as unknown as { _addingFrame: boolean };
 
       /**
        * Resolves once no add is running. A press the guard lets through sets
-       * `_addingFrame` before `rr-frame-add` returns, and the add clears it when it
+       * `_addingFrame` before `rr-frame-capture` returns, and the add clears it when it
        * has finished, history entry included, or been refused (#373).
        */
       const idle = (el: RRApp) =>
@@ -1818,96 +1789,13 @@ describe('rr-app', () => {
         'The occupancy service could not line the frame up with the reference image ' +
         '(too few usable blocks), so it was not added.';
 
-      // The stand-in's align answers the frame unchanged (#410).
-      it('stores the frame the service sent, under images/ with a capture_ name, and says so', async () => {
-        serveFrames();
-        const { el, notify } = await mounted();
-        const view = await live(el);
-
-        freeze(view)!.click();
-        await idle(el);
-
-        expect(seen).toContain('POST /live/align');
-        expect(images(el)).toHaveLength(1);
-        const { filename } = images(el)[0];
-        expect(filename).to.match(/^images\/capture_[^.]+\.jpg$/);
-        // The `frame` part byte for byte: this JPEG carries no orientation tag,
-        // so preparing it changes nothing.
-        expect(await archiveOf(el).getImage(filename)).toEqual(FRAME_BYTES);
-        // One entry, and the archive is dirty until autosave writes it (#381).
-        expect(session(el)!.history.isDirty).toBe(true);
-        expect(notify).toHaveBeenCalledWith(`Added ${filename.slice('images/'.length)}`, 'success', 'file-earmark-plus');
-      });
-
-      it('stores the frame on screen as POST /live/align answers it, as one history entry', async () => {
-        serveFrames();
-        const sent = aligning();
-        const { el, notify } = await mounted();
-        const view = await live(el);
-        const before = session(el)!.history.size;
-
-        freeze(view)!.click();
-        await idle(el);
-
-        expect(sent).toHaveLength(1);
-        expect(new Uint8Array(await sent[0].arrayBuffer())).toEqual(FRAME_BYTES);
-        expect(images(el)).toHaveLength(1);
-        const { filename } = images(el)[0];
-        expect(await archiveOf(el).getImage(filename)).toEqual(ALIGNED_BYTES);
-        expect(session(el)!.history.size).toBe(before + 1);
-        expect(notify).toHaveBeenCalledWith(`Added ${filename.slice('images/'.length)}`, 'success', 'file-earmark-plus');
-      });
-
-      it('adds nothing when POST /live/align refuses the frame, and says why', async () => {
-        serveFrames();
-        refusing();
-        const { el, notify } = await mounted();
-        const view = await live(el);
-
-        freeze(view)!.click();
-        await idle(el);
-
-        expect(images(el)).toHaveLength(0);
-        expect(session(el)!.history.isDirty).toBe(false);
-        expect(notify).toHaveBeenCalledWith(ALIGN_REFUSAL, 'warning', 'exclamation-triangle', Infinity);
-      });
-
-      it('keeps the feed running, and the live view drawing the service', async () => {
-        serveFrames();
-        const { el } = await mounted();
-        const view = await live(el);
-        const sent = frames;
-
-        freeze(view)!.click();
-
-        // The picture does not stop: the loop asks again after the press.
-        await vi.waitFor(() => expect(frames).toBeGreaterThan(sent + 1), {
-          timeout: 2000,
-          interval: 5,
-        });
-        await idle(el);
-        // The held manifest is untouched until a save (#331): the image added
-        // is in this page's archive and not in what the view draws.
-        expect(view.sources).to.not.be.null;
-      });
-
-      it('adds nothing on a second press on the same frame', async () => {
-        writable();
-        const { el } = await mounted();
-        const view = (await liveSources(el))!;
-
-        press(view, 'f-1', FRAME_BYTES);
-        await idle(el);
-        press(view, 'f-1', FRAME_BYTES);
-        await idle(el);
-
-        expect(images(el)).toHaveLength(1);
-      });
+      const capture = (el: RRApp) =>
+        editor(el).dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
 
       it('adds nothing for a press while an add is running', async () => {
-        writable();
-        const { el } = await mounted();
-        const view = (await liveSources(el))!;
+        serveFrames();
+        const { el } = await mounted('label');
+        await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
         let release!: () => void;
         const held = new Promise<void>(resolve => (release = resolve));
         const stored = R49Archive.prototype.addImage;
@@ -1922,11 +1810,9 @@ describe('rr-app', () => {
             return await stored.call(this, name, bytes);
           });
 
-        press(view, 'f-1', FRAME_BYTES);
-        // A different frame: the second press is dropped because an add is
-        // running, not because it is the same picture.
-        press(view, 'f-2', FRAME_BYTES);
-        expect(adding(el)._frozenId).toBe('f-1');
+        capture(el);
+        await vi.waitFor(() => expect(gated).toHaveBeenCalled());
+        capture(el);
         release();
         await idle(el);
         gated.mockRestore();
@@ -1937,28 +1823,25 @@ describe('rr-app', () => {
       // Editing is off on a read-only service (#381).
       it('adds nothing on a read-only service, and says why', async () => {
         serveFrames({ readOnly: true });
-        const { el, notify } = await mounted();
+        const { el, notify } = await mounted('label');
         expect(files(el)!.etag).toBeNull();
-        const view = await live(el);
 
-        freeze(view)!.click();
-        await idle(el);
+        capture(el);
 
-        expect(images(el)).toHaveLength(0);
-        expect(notify).toHaveBeenCalledWith(
-          'This occupancy service does not accept changes.',
-          'warning',
-          'exclamation-triangle',
-          Infinity
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            'This occupancy service does not accept changes.',
+            'warning',
+            'exclamation-triangle',
+            Infinity
+          )
         );
+        expect(images(el)).toHaveLength(0);
       });
 
       // The editor's camera button on a service page (#381): the same add,
       // from the service's next frame.
       describe('the camera button', () => {
-        const capture = (el: RRApp) =>
-          editor(el).dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
-
         it('is watched in Label alone, the view with capture (#458)', async () => {
           serveFrames();
           const { el } = await mounted();
@@ -2046,34 +1929,6 @@ describe('rr-app', () => {
             Infinity
           );
         });
-      });
-
-      it('says so rather than nothing when a service left nothing open', async () => {
-        // The service was found and its manifest would not load, so the live
-        // view watches it with no session behind this component.
-        let first = true;
-        serve(() => {
-          if (first) {
-            first = false;
-            return jsonManifest('"v1"');
-          }
-          return new Response('{"version": 3}', {
-            headers: { 'content-type': 'application/json' },
-          });
-        });
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { el, notify } = await mounted();
-        expect(session(el)).to.be.null;
-        const view = (await liveSources(el))!;
-
-        press(view, 'f-1', FRAME_BYTES);
-
-        expect(notify).toHaveBeenCalledWith(
-          expect.stringContaining('No layout is open'),
-          'warning',
-          'exclamation-triangle',
-          Infinity
-        );
       });
     });
   });
