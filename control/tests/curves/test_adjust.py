@@ -1,8 +1,8 @@
 """The `curves` app's `adjust` on the in-process bus (#1622).
 
 A `WithDecoder` builds the app as `tests/curves/test_setup.py` does. The test
-roster's locomotive at "11" has the default maximum speed of 60 km/h, so at
-scale N the target is 114.583 mm/s.
+roster's locomotive at "11" has the default maximum speed of 60 km/h, so its
+throttle maximum is 75 km/h and at scale N the target is 130.208 mm/s.
 """
 
 from dataclasses import replace
@@ -57,7 +57,7 @@ A = passed(10, 0.2, 70.0)
 B = passed(40, 0.1, 34.0)
 C = passed(50, 0.5, 173.6)
 FIRST = lenz(255, 128, A, B, C)
-"""f is 0.330898, and 255 * f is 84.38."""
+"""f is 0.374348, and 255 * f is 95.46."""
 
 
 def test_downwards_the_mid_cv_is_written_first() -> None:
@@ -65,21 +65,21 @@ def test_downwards_the_mid_cv_is_written_first() -> None:
 
     setting.wants("adjust")
 
-    assert setting.asks() == [(6, 43), (5, 84)]
+    assert setting.asks() == [(6, 49), (5, 96)]
     assert setting.rows == [
         RUNNING,
-        SetupRow("11", ADJUST, DONE, "CV 5 from 255 to 84"),
+        SetupRow("11", ADJUST, DONE, "CV 5 from 255 to 96"),
     ]
     assert setting.store.put == [
         Decoder(
             "11",
-            (at(A, 0.607143), at(B, 0.303571)),
+            (at(A, 0.53125), at(B, 0.265625)),
             "lenz-silver-plus-mini",
-            {2: 1, 3: 0, 4: 0, 5: 84, 6: 43, 29: 10, 51: 0},
+            {2: 1, 3: 0, 4: 0, 5: 96, 6: 49, 29: 10, 51: 0},
             AT,
         )
     ]
-    assert (setting.decoder.cvs[5], setting.decoder.cvs[6]) == (84, 43)
+    assert (setting.decoder.cvs[5], setting.decoder.cvs[6]) == (96, 49)
 
 
 def test_each_request_is_a_write_on_the_main_at_the_cars_address() -> None:
@@ -98,7 +98,7 @@ def test_each_request_is_a_write_on_the_main_at_the_cars_address() -> None:
 
 
 def test_upwards_the_top_cv_is_written_first() -> None:
-    """The target is above the highest point: f is 0.9 * 114.583 / 72."""
+    """The target is above the highest point: f is 0.9 * 130.208 / 72."""
     one, two, three = (
         passed(10, 0.3, 30.0),
         passed(40, 0.5, 40.0),
@@ -108,24 +108,32 @@ def test_upwards_the_top_cv_is_written_first() -> None:
 
     setting.wants("adjust")
 
-    assert setting.asks() == [(5, 120), (6, 61)]
-    assert setting.rows[-1] == SetupRow("11", ADJUST, DONE, "CV 5 from 84 to 120")
+    assert setting.asks() == [(5, 137), (6, 69)]
+    assert setting.rows[-1] == SetupRow("11", ADJUST, DONE, "CV 5 from 84 to 137")
     [record] = setting.store.put
-    assert record.measurements == (at(one, 0.21), at(two, 0.35), at(three, 0.63))
+    assert record.measurements == (
+        at(one, 0.183942),
+        at(two, 0.306569),
+        at(three, 0.551825),
+    )
 
 
 def test_only_the_passes_since_the_decoder_was_set_count() -> None:
-    """From the two since, f is 0.498106; from all four the value would be
-    41."""
+    """From the two since, f is 0.566123; from all four the value would be
+    44."""
     one, two = passed(10, 0.5, 300.0), passed(20, 0.6, 360.0)
     three, four = passed(40, 0.25, 60.0), passed(50, 0.5, 115.0)
     setting = WithDecoder(LENZ, lenz(120, 61, one, two, three, four))
 
     setting.wants("adjust")
 
-    assert setting.asks() == [(6, 31), (5, 60)]
+    assert setting.asks() == [(6, 35), (5, 68)]
     [record] = setting.store.put
-    assert record.measurements == (at(one, 1.0), at(three, 0.5), at(four, 1.0))
+    assert record.measurements == (
+        at(one, 0.882353),
+        at(three, 0.441176),
+        at(four, 0.882353),
+    )
 
 
 def test_the_record_keeps_the_newest_5_in_a_bin() -> None:
@@ -136,8 +144,8 @@ def test_the_record_keeps_the_newest_5_in_a_bin() -> None:
 
     [record] = setting.store.put
     assert record.measurements == (
-        *(at(m, 0.607143) for m in many[2:]),
-        at(B, 0.303571),
+        *(at(m, 0.53125) for m in many[2:]),
+        at(B, 0.265625),
     )
 
 
@@ -187,22 +195,22 @@ def test_the_new_value_is_held_within_the_makes_range(
 
 
 def test_a_ratio_scale_downwards() -> None:
-    """f is 0.477431."""
+    """f is 0.542535."""
     one, two = passed(10, 0.2, 50.0), passed(40, 0.5, 120.0)
     setting = WithDecoder(DH, dh(127, one, two))
 
     setting.wants("adjust")
 
-    assert setting.asks() == [(5, 83)]
-    assert setting.rows[-1] == SetupRow("11", ADJUST, DONE, "CV 5 from 127 to 83")
+    assert setting.asks() == [(5, 91)]
+    assert setting.rows[-1] == SetupRow("11", ADJUST, DONE, "CV 5 from 127 to 91")
     [record] = setting.store.put
-    assert record.measurements == (at(one, 0.419906),)
+    assert record.measurements == (at(one, 0.366931), at(two, 0.917327))
 
 
 @pytest.mark.parametrize(
     ("held", "detail"),
     [
-        (lenz(84, 43, passed(40, 1.0, 114.6)), "CV 5 stays at 84"),
+        (lenz(84, 43, passed(40, 1.0, 130.2)), "CV 5 stays at 84"),
         (lenz(255, 128, passed(40, 0.5, 20.0)), "CV 5 stays at 255"),
     ],
     ids=["at the target", "already at full"],
@@ -248,13 +256,13 @@ def test_with_no_pass_since_or_no_setup_it_fails_and_asks_nothing(
 
 
 def test_the_target_is_at_the_installations_scale() -> None:
-    """At H0 the target is 210.728 mm/s."""
+    """At H0 the target is 239.464 mm/s."""
     setting = WithDecoder(LENZ, FIRST)
     setting.running.say(SETTINGS, {"scale": "H0"})
 
     setting.wants("adjust")
 
-    assert setting.asks() == [(6, 78), (5, 155)]
+    assert setting.asks() == [(6, 89), (5, 176)]
 
 
 def test_a_refused_first_write_fails_and_keeps_the_record() -> None:
@@ -267,7 +275,7 @@ def test_a_refused_first_write_fails_and_keeps_the_record() -> None:
         "11",
         ADJUST,
         FAILED,
-        "writing 43 to CV 6: track power must be on for a write on the main",
+        "writing 49 to CV 6: track power must be on for a write on the main",
     )
     assert len(setting.decoder.asked) == 1
     assert setting.store.put == []
@@ -285,9 +293,9 @@ def test_a_refused_second_write_leaves_the_first_in_the_decoder() -> None:
         "11",
         ADJUST,
         FAILED,
-        "writing 84 to CV 5: the locomotive must stand still for a write on the main",
+        "writing 96 to CV 5: the locomotive must stand still for a write on the main",
     )
-    assert (setting.decoder.cvs[6], setting.decoder.cvs[5]) == (43, 255)
+    assert (setting.decoder.cvs[6], setting.decoder.cvs[5]) == (49, 255)
     assert setting.store.put == []
     assert setting.store.held["11"] == FIRST
 
@@ -303,7 +311,7 @@ def test_no_answer_within_15_s_fails() -> None:
     running.bus.drain()
 
     assert setting.rows[-1] == SetupRow(
-        "11", ADJUST, FAILED, "writing 43 to CV 6: no answer within 15 s"
+        "11", ADJUST, FAILED, "writing 49 to CV 6: no answer within 15 s"
     )
     assert setting.store.put == []
 

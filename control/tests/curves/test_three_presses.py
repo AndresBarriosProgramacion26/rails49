@@ -1,5 +1,6 @@
-"""Three presses of `adjust` bring a simulated decoder's top speed within 100%
-to 120% of its car's maximum speed (#1618).
+"""Three presses of `adjust` bring a simulated decoder's top speed within the
+band decoder setup judges it by: from its car's maximum speed to 10% above
+the target (#1618, #1852).
 
 The decoder runs straight-through: with the top CV at `cv`, a fraction `x`
 gives `top_speed(cv) * x` mm/s. In four of the six the make file's scale is
@@ -62,9 +63,9 @@ def at(t: int) -> str:
     return f"2026-12-10T00:{t // 60:02d}:{t % 60:02d}Z"
 
 
-def run(decoder: str, speeds: str, seed: int) -> tuple[float, list[float]]:
-    """The car's maximum speed and the decoder's top speed after each of
-    three presses, in mm/s."""
+def run(decoder: str, speeds: str, seed: int) -> tuple[float, float, list[float]]:
+    """The car's maximum speed, the target and the decoder's top speed after
+    each of three presses, in mm/s."""
     make, top_speed, start = DECODERS[decoder]
     top = shipped()[make].top
     lowest, highest = RANGES[speeds]
@@ -102,7 +103,7 @@ def run(decoder: str, speeds: str, seed: int) -> tuple[float, list[float]]:
             cv = new
             set_at = at(t)
         after.append(top_speed(at_full, cv))
-    return maximum, after
+    return maximum, target(max_speed, "N"), after
 
 
 SCALE_RIGHT = ("linear", "ratio")
@@ -115,7 +116,7 @@ SCALE_RIGHT = ("linear", "ratio")
 def test_three_presses_bring_the_top_speed_within_the_band_and_one_does_where_the_scale_is_right(
     decoder: str, speeds: str, seed: int
 ) -> None:
-    maximum, after = run(decoder, speeds, seed)
-    assert maximum <= after[2] <= 1.2 * maximum
+    maximum, wanted, after = run(decoder, speeds, seed)
+    assert maximum <= after[2] <= 1.1 * wanted
     if decoder in SCALE_RIGHT:
-        assert maximum <= after[0] <= 1.2 * maximum
+        assert maximum <= after[0] <= 1.1 * wanted

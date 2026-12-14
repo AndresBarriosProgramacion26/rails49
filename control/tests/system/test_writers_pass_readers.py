@@ -573,11 +573,11 @@ def test_the_curves_run_writes_on_the_main_and_ends_its_adjust_done(
         for one in requests
         if one is not None and (one.track, one.addr) == ("main", "11")
     ]
-    assert on_main == [(6, 18), (5, 35)]
+    assert on_main == [(6, 21), (5, 40)]
     rows = [setup_row(p) for topic, p in seen if topic == "tc49/curves/state/setup/11"]
     assert [(row.action, row.state, row.detail) for row in rows if row][-2:] == [
         ("adjust", "running", None),
-        ("adjust", "done", "CV 5 from 255 to 35"),
+        ("adjust", "done", "CV 5 from 255 to 40"),
     ]
 
 

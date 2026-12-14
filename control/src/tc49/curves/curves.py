@@ -39,7 +39,8 @@ after it.
 
 `adjust` is a later press, on the main at the car's address. From the
 passes timed since the record's `set_at` it works out the top-speed CV that
-brings the car to 110% of its maximum speed at the scale held when it
+brings the car to its throttle maximum, 120% of its maximum speed rounded
+up to a multiple of 5 km/h (`tc49.lib.top_speed`), at the scale held when it
 starts, and writes it and the mid CV (`steps.py`). Where that is the value
 the record holds it writes nothing. Otherwise the record is written with the
 new CVs, the time and every measurement rescaled. It is the record held when

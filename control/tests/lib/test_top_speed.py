@@ -4,16 +4,34 @@
 import pytest
 
 from tc49.lib.makes import Top
-from tc49.lib.top_speed import fraction_reaching, new_top, ratio_applied, target
+from tc49.lib.top_speed import (
+    fraction_reaching,
+    new_top,
+    ratio_applied,
+    target,
+    throttle_maximum,
+)
 
 LINEAR = Top(5, 2, 255, None)
 RATIO = Top(5, 0, 127, 1.017)
 POINTS = ((0.25, 25.0), (0.5, 100.0))
 
 
-def test_the_target_is_110_percent_of_the_maximum_speed_on_the_track() -> None:
-    assert target(75, "N") == pytest.approx(143.229, abs=0.001)
-    assert target(75, "H0") == pytest.approx(263.410, abs=0.001)
+@pytest.mark.parametrize(
+    ("maximum", "expected"),
+    [(100, 120), (80, 100), (90, 110), (160, 195), (75, 90), (25, 30), (82.5, 100)],
+)
+def test_the_throttle_maximum_is_120_percent_rounded_up_to_5(
+    maximum: float, expected: int
+) -> None:
+    """A share that is already a multiple of 5 stays as it is (#1852)."""
+    assert throttle_maximum(maximum) == expected
+
+
+def test_the_target_is_the_throttle_maximum_on_the_track() -> None:
+    """75 km/h gives 90 km/h: 156.25 mm/s in N."""
+    assert target(75, "N") == pytest.approx(156.25)
+    assert target(75, "H0") == pytest.approx(287.356, abs=0.001)
 
 
 def test_a_speed_is_reached_on_the_line_between_two_points() -> None:
@@ -31,7 +49,7 @@ def test_above_the_highest_point_the_line_from_the_origin_runs_on() -> None:
 
 def test_one_point_reaches_the_target_on_its_line_from_the_origin() -> None:
     assert fraction_reaching(((0.3, 90.0),), target(75, "N")) == pytest.approx(
-        0.47743, abs=0.00001
+        0.52083, abs=0.00001
     )
 
 

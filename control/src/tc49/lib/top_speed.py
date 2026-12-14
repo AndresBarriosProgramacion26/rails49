@@ -1,7 +1,10 @@
 """The top-speed CV that brings a decoder to a target speed (#1618).
 
-`adjust` of the `curves` app brings a decoder's top speed to `target`, a
-share of its car's maximum speed. It finds `f`, the fraction at which the
+`throttle_maximum` is how fast a throttle may run a train: 120% of its
+maximum speed, rounded up to a multiple of 5 km/h (#1852).
+
+`adjust` of the `curves` app brings a decoder's top speed to `target`, the
+throttle maximum of its car's maximum speed. It finds `f`, the fraction at which the
 points fitted to the passes since the top CV was last written reach the
 target, with `fraction_reaching`; writes `new_top`, the value that
 multiplies the top speed by `f` on the make's scale; and rescales the
@@ -19,15 +22,23 @@ from tc49.lib.makes import Top
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, fraction_for
 
-TARGET_SHARE = 1.1
-"""The share of a car's maximum speed that a decoder's top speed is brought
-to."""
+THROTTLE_SHARE = 1.2
+"""The share of a train's maximum speed a throttle may run it at, before
+rounding up."""
+
+
+def throttle_maximum(maximum: float) -> int:
+    """How fast a throttle may run a train whose maximum speed is `maximum`
+    scale km/h: `THROTTLE_SHARE` of it rounded up to a multiple of 5 km/h.
+    The share is rounded to 9 places first, so that 1.2 times 75 is 90."""
+    return 5 * math.ceil(round(THROTTLE_SHARE * maximum / 5, 9))
 
 
 def target(max_speed: float, scale: str) -> float:
     """The target in mm/s on the track for a car whose maximum speed is
-    `max_speed` scale km/h, at the installation's `scale`."""
-    return TARGET_SHARE * mm_per_s(max_speed, scale)
+    `max_speed` scale km/h, at the installation's `scale`: its
+    `throttle_maximum`."""
+    return mm_per_s(throttle_maximum(max_speed), scale)
 
 
 def fraction_reaching(points: Points, speed: float) -> float:

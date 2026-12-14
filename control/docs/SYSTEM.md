@@ -1587,7 +1587,8 @@ after it, so a page that reads the record at `done` reads the new one.
 `adjust` is on the main, at the car's address. It fits the passes timed
 since the top-speed CV was last written, and fails where there is none or
 the decoder is not set up. From them it works out the value of the top-speed CV
-that brings full throttle to 110% of the car's maximum speed at the
+that brings full throttle to 120% of the car's maximum speed, rounded up to
+a multiple of 5 km/h (`throttle_maximum`, #1852), at the
 installation's scale, within the range the decoder's make gives. Where that
 is the value the record holds it writes nothing. Otherwise it writes the
 top-speed CV and the mid CV that follows it, the mid CV first when the top
