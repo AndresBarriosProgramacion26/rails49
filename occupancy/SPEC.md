@@ -25,7 +25,7 @@ The live path runs option 3 and option 2, the classifier from classifier ([ADR 0
 
 Change detection does not decide occupancy ([ADR 0016](docs/adr/0016-image-change-does-not-decide-occupancy.md)). The analysis, including the re-implementation of EX-SensorCAM's metric against `lighting.r49`, is in [`docs/research/image-change-detection.md`](docs/research/image-change-detection.md).
 
-It is cheap, needs no labels, and works below the minimum DPT. It is used for jobs where an error costs a warning rather than a collision; see [Secondary uses of change detection](#secondary-uses-of-change-detection).
+It is cheap, needs no labels, and works below the models' [target DPT](../GLOSSARY.md). It is used for jobs where an error costs a warning rather than a collision; see [Secondary uses of change detection](#secondary-uses-of-change-detection).
 
 ## Occupancy Output
 
@@ -388,7 +388,7 @@ Change detection is used where a wrong answer costs a warning or a wasted frame:
 
 1. Camera-drift detection, in the occupancy service; see [Image Alignment](#image-alignment). It uses block-wise phase correlation rather than frame differencing.
 2. Re-classification gating. Skip inference on frames where nothing changed. A false negative costs a stale frame, never a wrong occupancy report. Not scheduled; raise it as its own request. "Has the frame changed" and "has the camera moved" are different questions, so item 1 does not answer it.
-3. Change proposes, a model decides. Change detection nominates regions and the CNN or detector decides each one. That is option 2 or 3 with a cheap front end, so it still needs DPT above the detector's [minimum](../detector/SPEC.md#minimum-dpt). A possible future optimisation, not specified here.
+3. Change proposes, a model decides. Change detection nominates regions and the CNN or detector decides each one. That is option 2 or 3 with a cheap front end, so it still needs DPT at or above the [target DPT](../GLOSSARY.md) of the model that decides. A possible future optimisation, not specified here.
 
 > Licensing, should EX-SensorCAM code ever be reused: EX-SensorCAM is GPL-3.0, so a work combining it with code here would be GPL-3.0.
 

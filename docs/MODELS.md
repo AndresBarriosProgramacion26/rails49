@@ -32,7 +32,7 @@ newest model tag's copy of each, of its own model, for label review. Occupancy d
 in [`docs/SYSTEM.md` § Findings files](../occupancy/docs/SYSTEM.md#findings-files).
 
 The JSON file holds the values a runtime needs beside the model, and a
-`format` field. Each runtime defines the one `format` value it reads, and
+`format` field. Its `dpt` is the model's [target DPT](../GLOSSARY.md). Each runtime defines the one `format` value it reads, and
 refuses a JSON file that states another, or none, so the JSON file must state
 that value. Where each runtime gives it: for the detector runtime, detector's
 [`SPEC.md` § The JSON file beside a model](../detector/SPEC.md#the-json-file-beside-a-model);

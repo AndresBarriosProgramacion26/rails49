@@ -31,7 +31,7 @@ Checking the live view against a service).
 
 The archives live in [`rails49/r49`](https://github.com/rails49/r49), not here
 (#63). Its `fixtures/` tree holds six archives, 46 images with calibration and
-no labels, below the detector's [minimum DPT](../../detector/GLOSSARY.md). They exercise the code and are not training data.
+no labels, at DPT 18–19. They exercise the code and are not training data.
 
 ## Workspace packages
 
