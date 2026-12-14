@@ -33,9 +33,9 @@
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/switch/switch.js";
-import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 
 import { powered, type Timetable } from "../model/timetable.js";
 import {
@@ -88,11 +88,11 @@ export class TcTimetableControls extends LitElement {
       <sl-switch
         class="record"
         size="small"
-        .checked=${record}
+        .checked=${live(record)}
         ?disabled=${timetable === null}
-        @sl-change=${(event: Event) => {
-          (event.target as SlSwitch).checked = record;
+        @sl-change=${() => {
           this.wanted(timetableRecordWanted(!record));
+          this.requestUpdate();
         }}
       >
         Record
