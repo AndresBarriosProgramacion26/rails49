@@ -446,6 +446,13 @@ export const stockStyles = css`
 
   ${fields}
 
+  /* A field with nothing beside it is a grid item itself, and shrinks with
+     its column as a .field does. */
+  .grid > :is(sl-input, sl-select),
+  .motion .row > sl-input {
+    min-width: 0;
+  }
+
   sl-input.length,
   sl-input.addr,
   sl-input.number,

@@ -611,8 +611,8 @@ describe("the model editor", () => {
       engines();
       const shell = await opened();
       await chosen(shell, "Re 460");
-      expect(model(shell, "sl-input.full-power").closest("label")!.textContent).toMatch(
-        "Full power, % of maximum speed",
+      expect(labelled(part(shell, ".model-editor"), "Full power, % of maximum speed")).toBe(
+        model(shell, "sl-input.full-power"),
       );
     });
 

@@ -793,20 +793,18 @@ export class TcStock extends LitElement {
       <div class="body model-editor">
         ${this.photoFrame(key)}
         <div class="grid">
-          <label class="field wide">
-            <sl-input
-              class="name"
-              .value=${this.putting(`model:${key}:name`, row.name)}
-              placeholder="Ae 6/6"
-              @sl-change=${(event: Event) =>
-                this.did(
-                  stock.renameModel(key, value(event)),
-                  `model:${key}:name`,
-                )}
-            >
-              <span slot="label" class="label">Name</span>
-            </sl-input>
-          </label>
+          <sl-input
+            class="name wide"
+            .value=${this.putting(`model:${key}:name`, row.name)}
+            placeholder="Ae 6/6"
+            @sl-change=${(event: Event) =>
+              this.did(
+                stock.renameModel(key, value(event)),
+                `model:${key}:name`,
+              )}
+          >
+            <span slot="label" class="label">Name</span>
+          </sl-input>
           <div class="field wide">
             <sl-radio-group
               class="kind"
@@ -822,22 +820,20 @@ export class TcStock extends LitElement {
               )}
             </sl-radio-group>
           </div>
-          <label class="field">
-            <sl-select
-              class="scale"
-              hoist
-              placeholder="—"
-              .value=${model.scale ?? ""}
-              @sl-change=${(event: Event) =>
-                this.changed((one) => one.modelScale(key, value(event)))}
-            >
-              ${SCALES.map(
-                (scale) => html`<sl-option value=${scale}>${scale}</sl-option>`,
-              )}
-              <span slot="label" class="label">Scale</span>
-            </sl-select>
-          </label>
-          <label class="field">
+          <sl-select
+            class="scale"
+            hoist
+            placeholder="—"
+            .value=${model.scale ?? ""}
+            @sl-change=${(event: Event) =>
+              this.changed((one) => one.modelScale(key, value(event)))}
+          >
+            ${SCALES.map(
+              (scale) => html`<sl-option value=${scale}>${scale}</sl-option>`,
+            )}
+            <span slot="label" class="label">Scale</span>
+          </sl-select>
+          <div class="field">
             <sl-input
               class="length"
               inputmode="numeric"
@@ -856,7 +852,7 @@ export class TcStock extends LitElement {
                 ? html`<span class="hint">On every item of this product.</span>`
                 : why(row.held)
             }
-          </label>
+          </div>
           ${
             model.kind === "locomotive"
               ? this.motion(
@@ -870,21 +866,19 @@ export class TcStock extends LitElement {
               : nothing
           }
         </div>
-        <label class="field">
-          <sl-textarea
-            class="notes"
-            rows="4"
-            placeholder="Manufacturer, catalogue number, colour, when you bought it…"
-            .value=${this.putting(`model:${key}:notes`, model.notes ?? "")}
-            @sl-change=${(event: Event) =>
-              this.changed(
-                (one) => one.modelNotes(key, value(event)),
-                `model:${key}:notes`,
-              )}
-          >
-            <span slot="label" class="label">Notes</span>
-          </sl-textarea>
-        </label>
+        <sl-textarea
+          class="notes"
+          rows="4"
+          placeholder="Manufacturer, catalogue number, colour, when you bought it…"
+          .value=${this.putting(`model:${key}:notes`, model.notes ?? "")}
+          @sl-change=${(event: Event) =>
+            this.changed(
+              (one) => one.modelNotes(key, value(event)),
+              `model:${key}:notes`,
+            )}
+        >
+          <span slot="label" class="label">Notes</span>
+        </sl-textarea>
         ${this.decoder(key, row.decoder, row.held)} ${this.usedBy(key, row)}
       </div>
     `;
@@ -1306,22 +1300,20 @@ export class TcStock extends LitElement {
             <div class="row">
               ${row.map(
                 (field) => html`
-                  <label class="field">
-                    <sl-input
-                      class=${field.replace("_", "-")}
-                      inputmode="decimal"
-                      .value=${this.putting(
-                        `${owner}:${field}`,
-                        own[field] === null ? "" : String(own[field]),
-                      )}
-                      placeholder=${String(reads[field])}
-                      ?disabled=${held !== null}
-                      @sl-change=${(event: Event) =>
-                        this.did(edit(field, typedNumber(event)), `${owner}:${field}`)}
-                    >
-                      <span slot="label" class="label">${MOTION_NAMES[field]}, ${MOTION_UNITS[field]}</span>
-                    </sl-input>
-                  </label>
+                  <sl-input
+                    class=${field.replace("_", "-")}
+                    inputmode="decimal"
+                    .value=${this.putting(
+                      `${owner}:${field}`,
+                      own[field] === null ? "" : String(own[field]),
+                    )}
+                    placeholder=${String(reads[field])}
+                    ?disabled=${held !== null}
+                    @sl-change=${(event: Event) =>
+                      this.did(edit(field, typedNumber(event)), `${owner}:${field}`)}
+                  >
+                    <span slot="label" class="label">${MOTION_NAMES[field]}, ${MOTION_UNITS[field]}</span>
+                  </sl-input>
                 `,
               )}
               ${
@@ -1489,15 +1481,13 @@ export class TcStock extends LitElement {
           ${this.photo(car.kind === null ? null : car.model)}
         </div>
         <div class="grid">
-          <label class="field wide">
-            <sl-input
-              class="name"
-              .value=${this.putting(`car:${name}:name`, name)}
-              @sl-change=${(event: Event) => this.renamedCar(name, value(event))}
-            >
-              <span slot="label" class="label">Name</span>
-            </sl-input>
-          </label>
+          <sl-input
+            class="name wide"
+            .value=${this.putting(`car:${name}:name`, name)}
+            @sl-change=${(event: Event) => this.renamedCar(name, value(event))}
+          >
+            <span slot="label" class="label">Name</span>
+          </sl-input>
           <div class="field">
             <span class="label">Model</span>
             <sl-button
@@ -1508,7 +1498,7 @@ export class TcStock extends LitElement {
             </sl-button>
           </div>
           ${this.address(car)}
-          <label class="field wide">
+          <div class="field wide">
             <sl-input
               class="camera"
               .value=${this.putting(`car:${name}:camera`, car.camera ?? "")}
@@ -1525,7 +1515,7 @@ export class TcStock extends LitElement {
               Host name or IP address of the camera riding in this car. Empty if
               it carries none.
             </span>
-          </label>
+          </div>
         </div>
         ${
           car.kind === "locomotive" && car.addr !== null
@@ -1554,7 +1544,7 @@ export class TcStock extends LitElement {
               Leave a field empty and the car takes the model's.
             </p>
           </div>
-          <label class="field">
+          <div class="field">
             <sl-input
               class="length"
               inputmode="numeric"
@@ -1582,7 +1572,7 @@ export class TcStock extends LitElement {
                   </span>`
                 : why(car.held)
             }
-          </label>
+          </div>
           ${
             car.kind === "locomotive"
               ? this.motion(
@@ -1660,7 +1650,7 @@ export class TcStock extends LitElement {
       `;
     }
     return html`
-      <label class="field">
+      <div class="field">
         <sl-input
           class="addr"
           inputmode="numeric"
@@ -1686,7 +1676,7 @@ export class TcStock extends LitElement {
               </span>`
             : why(car.held)
         }
-      </label>
+      </div>
     `;
   }
 
@@ -1872,16 +1862,14 @@ export class TcStock extends LitElement {
           ${pictured ? this.photo(train.locomotive) : this.noPhoto()}
         </div>
         <div class="grid">
-          <label class="field">
-            <sl-input
-              class="name"
-              .value=${this.putting(`train:${name}:name`, name)}
-              @sl-change=${(event: Event) => this.renamed(name, value(event))}
-            >
-              <span slot="label" class="label">Name</span>
-            </sl-input>
-          </label>
-          <label class="field">
+          <sl-input
+            class="name"
+            .value=${this.putting(`train:${name}:name`, name)}
+            @sl-change=${(event: Event) => this.renamed(name, value(event))}
+          >
+            <span slot="label" class="label">Name</span>
+          </sl-input>
+          <div class="field">
             <sl-input
               class="priority"
               inputmode="numeric"
@@ -1901,7 +1889,7 @@ export class TcStock extends LitElement {
                 ? html`<span class="hint">1 is highest. Empty is lowest.</span>`
                 : why(train.held)
             }
-          </label>
+          </div>
           <div class="field">
             <sl-select
               class="colour"
