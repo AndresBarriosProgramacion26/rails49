@@ -209,8 +209,7 @@ describe('rr-editor-view', () => {
   });
 
   describe('DPT (#1857)', () => {
-    // DPT is a reading in rr-app's band. The editor shows no bar for it and
-    // no minimum: the classifier cuts its patches at DPT 16.
+    // DPT is a reading in rr-app's band.
     it('renders no DPT bar and no minimum warning at the classifier\'s DPT', async () => {
       // 2560 px over 1435 mm in N scale (gauge 1435/160 mm) => DPT 16.0.
       archive.getManifest().layout.calibration.points = [
@@ -669,7 +668,7 @@ describe('rr-editor-view', () => {
 
     it('resolves DPT as points are placed', async () => {
       const el = await mount('setup');
-      const dpt = () => getDPT(el.session!.archive.getManifest());
+      const dpt = () => el.shadowRoot!.querySelector('rr-viewer')!.dpt;
 
       await clickAt(el, { x: 0, y: 0 });
       await commit(el, { x: 0, y: 0, z: 0 });
@@ -707,7 +706,7 @@ describe('rr-editor-view', () => {
       it('takes DPT with it, before the pointer is released', async () => {
         seed({ x: 0, y: 0 }, { x: 100, y: 0 });
         const el = await mount('setup');
-        const dpt = () => getDPT(el.session!.archive.getManifest())!.toFixed(1);
+        const dpt = () => el.shadowRoot!.querySelector('rr-viewer')!.dpt!.toFixed(1);
         expect(dpt()).toBe('89.7');
 
         gesture(el, 'rr-pointer-down', { x: 100, y: 0 }, 1);
@@ -847,7 +846,7 @@ describe('rr-editor-view', () => {
 
         expect(points()).to.have.length(1);
         expect(menuOf(el).open).to.be.false;
-        expect(getDPT(el.session!.archive.getManifest())).toBeNull();
+        expect(el.shadowRoot!.querySelector('rr-viewer')!.dpt).toBeNull();
       });
 
       it('does not run the click path for the right button', async () => {

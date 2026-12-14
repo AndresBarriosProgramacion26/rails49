@@ -113,7 +113,6 @@ describe('the band', () => {
       expect(readings(await mount(null))).toEqual([]);
     });
 
-    // DPT 16 is the classifier's. No minimum is checked against it.
     it('shows the DPT of a calibrated archive, and no minimum', async () => {
       // 2560 px over 1435 mm in N scale (gauge 1435/160 mm) => DPT 16.0.
       calibrate([
