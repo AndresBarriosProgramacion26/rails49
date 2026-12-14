@@ -195,6 +195,10 @@ export type Verdict = "no-estimate" | "within" | "outside";
  *  75 km/h in N is 130.20833333333334 mm/s and reads as 75. */
 const ALLOWANCE_KMH = 1e-6;
 
+/** The share of a car's maximum speed `adjust` aims for before rounding up,
+ *  `THROTTLE_SHARE` in `tc49.lib.top_speed`. */
+const THROTTLE_SHARE = 1.2;
+
 /**
  * The speed `adjust` brings a decoder's top speed to, in scale km/h, for a
  * car whose maximum speed is `maxSpeed`: 120% of it rounded up to a
@@ -203,7 +207,7 @@ const ALLOWANCE_KMH = 1e-6;
  * is 90.
  */
 export function adjustTarget(maxSpeed: number): number {
-  return 5 * Math.ceil(Number(((1.2 * maxSpeed) / 5).toFixed(9)));
+  return 5 * Math.ceil(Number(((THROTTLE_SHARE * maxSpeed) / 5).toFixed(9)));
 }
 
 /** The band a set-up decoder's top speed is judged by, in scale km/h: from
@@ -227,10 +231,10 @@ export function verdict(estimated: number | null, maxSpeed: number, scale: Scale
   return within ? "within" : "outside";
 }
 
-/** The words for a verdict on a car whose maximum speed is `maxSpeed`. */
-export function verdictWords(one: Verdict, maxSpeed: number): string {
+/** The words for verdict `said` on a car whose maximum speed is `maxSpeed`. */
+export function verdictWords(said: Verdict, maxSpeed: number): string {
   const [low, high] = band(maxSpeed);
-  switch (one) {
+  switch (said) {
     case "no-estimate":
       return "No pass since the top speed was last written. Run the locomotive.";
     case "within":
