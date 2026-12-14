@@ -71,6 +71,7 @@
 
 import { EditorView } from "@codemirror/view";
 import { lookTheme } from "@rails49/look";
+import "@shoelace-style/shoelace/dist/components/button/button.js";
 import { LitElement, html, nothing, type TemplateResult } from "lit";
 
 import { type Logged } from "../log.js";
@@ -272,9 +273,9 @@ export class DccexScript extends LitElement {
     return html`
       <div class="unloaded">
         <p class="warns" role="alert">${GONE}</p>
-        <button class="discards" type="button" @click=${this.#discards}>
-          ${DISCARDS}
-        </button>
+        <sl-button class="discards" variant="danger" @click=${this.#discards}
+          >${DISCARDS}</sl-button
+        >
       </div>
     `;
   }
@@ -388,9 +389,9 @@ export class DccexScript extends LitElement {
     }
     return html`
       <div class="controls">
-        <button
+        <sl-button
           class="applies"
-          type="button"
+          variant="primary"
           ?disabled=${this.applying ||
           this.warning ||
           this.#gone() ||
@@ -398,9 +399,8 @@ export class DccexScript extends LitElement {
           @click=${() => {
             this.warning = true;
           }}
+          >${APPLIES}</sl-button
         >
-          ${APPLIES}
-        </button>
         ${unapplied(this.edited, this.opened.text)
           ? html`<span class="unapplied">${UNAPPLIED}</span>`
           : nothing}
@@ -409,19 +409,18 @@ export class DccexScript extends LitElement {
         ? html`
             <div class="warning">
               <p class="warns" role="alert">${STOPS}</p>
-              <button
+              <sl-button
                 class="confirms"
-                type="button"
+                variant="danger"
                 ?disabled=${this.applying}
                 @click=${() => {
                   void this.#applied();
                 }}
+                >${CONFIRMS}</sl-button
               >
-                ${CONFIRMS}
-              </button>
-              <button class="cancels" type="button" @click=${this.#cancels}>
-                ${CANCELS}
-              </button>
+              <sl-button class="cancels" @click=${this.#cancels}
+                >${CANCELS}</sl-button
+              >
             </div>
           `
         : nothing}

@@ -393,18 +393,14 @@ def test_the_rows_wrap_at_the_width_of_a_phone() -> None:
 def test_the_row_is_the_work_pane_s_and_not_the_chrome_s() -> None:
     """The chrome's four values say *this is the same project* across rails49's
     UIs and stay on the chrome; a pane follows the system's theme, which is
-    Shoelace's tokens (`look.css`).
-
-    The one look value it may ask for is `--rail-button`, and it is a size
-    rather than a colour: it is the rules' minimum for a thumb, and the control
-    that writes a release is pressed on a phone held at the layout, as the
-    command box's send is (`tests/ui/test_monitor.py`, #9).
+    Shoelace's tokens (`look.css`). Its presses are Shoelace buttons and ask
+    look for nothing.
     """
     styles = STYLES.read_text()
     assert not HEX.findall(styles), "the row writes a colour out"
     asked = set(re.findall(r"var\((--[a-z0-9-]+)\)", styles))
     borrowed = {token for token in asked if not token.startswith("--sl-")}
-    assert borrowed == {"--rail-button"}, f"the row takes the chrome's {borrowed}"
+    assert not borrowed, f"the row takes the chrome's {borrowed}"
 
 
 # -- what the browser asks ----------------------------------------------------

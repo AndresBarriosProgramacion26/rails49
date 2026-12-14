@@ -378,17 +378,14 @@ def test_a_failed_apply_is_marked_on_the_line_in_the_sheets_ink() -> None:
 def test_the_pane_is_the_work_panes_and_not_the_chromes() -> None:
     """The chrome's values say *this is the same project* across rails49's UIs
     and stay on the chrome; a pane follows the system's theme, which is
-    Shoelace's tokens (`look.css`).
-
-    The one look value it may ask for is `--rail-button`, and it is a size
-    rather than a colour: it is the rules' minimum for a thumb, and this view
-    is pressed on a phone held at the layout.
+    Shoelace's tokens (`look.css`). Its presses are Shoelace buttons and ask
+    look for nothing.
     """
     styles = STYLES.read_text()
     assert not HEX.findall(styles), "the pane writes a colour out"
     asked = set(re.findall(r"var\((--[a-z0-9-]+)\)", styles))
     borrowed = {token for token in asked if not token.startswith("--sl-")}
-    assert borrowed == {"--rail-button"}, f"the pane takes the chrome's {borrowed}"
+    assert not borrowed, f"the pane takes the chrome's {borrowed}"
 
 
 def test_the_script_is_a_view_the_rail_offers() -> None:

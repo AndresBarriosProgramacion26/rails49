@@ -34,9 +34,8 @@ import { ACROSS } from "./dccex-divider.styles.js";
  * `dccex-releases.styles.ts`). The look rules' `--stop` is the chrome's and
  * means a fault or a stop there.
  *
- * **The controls are sized for a thumb.** `--rail-button` is the look rules'
- * minimum for one and it is a size rather than a colour, so it is what a
- * control meant to be pressed on a phone held at the layout asks for.
+ * **The presses are Shoelace buttons**: Apply is `primary`, the yes to the
+ * warning and the discard are `danger`, and Cancel is the default.
  */
 export const scriptStyles = css`
   :host {
@@ -234,29 +233,6 @@ export const scriptStyles = css`
     gap: 0.5rem;
   }
 
-  button {
-    flex: none;
-    box-sizing: border-box;
-    min-height: var(--rail-button);
-    padding: 0 0.75rem;
-    border: none;
-    border-radius: var(--sl-border-radius-medium);
-    background: var(--sl-color-primary-600);
-    color: var(--sl-color-neutral-0);
-    font-family: var(--sl-font-sans);
-    font-size: var(--sl-font-size-small);
-    cursor: pointer;
-  }
-
-  /* One Apply at a time, and nothing to press while the warning it opened is
-     open: a control that looked pressable would be a second text stored for
-     one press. */
-  button[disabled] {
-    background: var(--sl-color-neutral-300);
-    color: var(--sl-color-neutral-600);
-    cursor: default;
-  }
-
   /* That the editor holds edits nothing else is holding a copy of. It is a
      state of the page and not a fault, so it is drawn as the warning ink rather
      than as a stop. */
@@ -275,19 +251,6 @@ export const scriptStyles = css`
     color: var(--sl-color-warning-700);
     font-family: var(--sl-font-sans);
     font-size: var(--sl-font-size-small);
-  }
-
-  /* The yes to the warning about stopping the railroad, drawn as the dangerous
-     press it is, and the yes that discards edits with it. */
-  .confirms,
-  .discards {
-    background: var(--sl-color-danger-600);
-  }
-
-  /* And the ordinary way out. */
-  .cancels {
-    background: var(--sl-color-neutral-100);
-    color: var(--sl-color-neutral-900);
   }
 
   /* What became of the last Apply: the face's sentence, or this page's where

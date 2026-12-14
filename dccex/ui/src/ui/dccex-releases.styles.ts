@@ -19,12 +19,6 @@ import { css } from "lit";
  * exists to answer, and a reader who does not see the colour is owed the answer
  * all the same — the same rule the monitor marks the page's own lines by.
  *
- * **The controls are sized for a thumb.** `--rail-button` is the look rules'
- * minimum for one and it is a size rather than a colour — the chrome's six
- * colours stay on the chrome — so it is the value a control meant to be
- * pressed on a phone held at the layout asks for, as the command box's send is
- * (`dccex-monitor.styles.ts`).
- *
  * **The bar is the work pane's too.** It is `accent-color` over Shoelace's
  * primary, which is what a native `progress` is coloured by, so the one bar on
  * this page follows the theme with everything else around it and the chrome's
@@ -171,29 +165,9 @@ export const releasesStyles = css`
 
   /* What writes a release onto the station: one control to a row, on the
      releases that carry a firmware with a digest to check the write against.
-     It keeps its size whatever the width, because it is what a thumb has to
-     hit. */
-  button {
+     */
+  .chooses {
     grid-column: 2;
-    box-sizing: border-box;
-    min-height: var(--rail-button);
-    padding: 0 0.75rem;
-    border: none;
-    border-radius: var(--sl-border-radius-medium);
-    background: var(--sl-color-primary-600);
-    color: var(--sl-color-neutral-0);
-    font-family: var(--sl-font-sans);
-    font-size: var(--sl-font-size-small);
-    cursor: pointer;
-  }
-
-  /* A release is chosen once at a time: while a sequence is running there is
-     nothing to press, and a control that looked pressable would be a second
-     station reset asked for, which the mirror refuses rather than queues. */
-  button[disabled] {
-    background: var(--sl-color-neutral-300);
-    color: var(--sl-color-neutral-600);
-    cursor: default;
   }
 
   /* What flashing does, in the sequence's words, in the theme's warning

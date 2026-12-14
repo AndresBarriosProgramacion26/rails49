@@ -206,15 +206,15 @@ export class DccexReleases extends LitElement {
                     : html`<p class="title">${release.title}</p>`}
                 </div>
                 ${release.flashable
-                  ? html`<button
+                  ? html`<sl-button
                       class="chooses"
+                      variant="primary"
                       ?disabled=${this.step !== null || this.flashing !== null}
                       @click=${() => {
                         this.#chosen(release.tag);
                       }}
-                    >
-                      ${CHOOSES}
-                    </button>`
+                      >${CHOOSES}</sl-button
+                    >`
                   : nothing}
               </li>
             `,
