@@ -1042,8 +1042,9 @@ export class RRApp extends LitElement {
    *
    * Below the target DPT of a model the service has loaded, the reading says
    * so and names each such model (#1858). It blocks nothing, and says nothing
-   * of how well detection works. The tooltip is then the whole sentence, with
-   * the fit residual after it where there is one.
+   * of how well detection works. It compares the DPT shown, to one decimal. A
+   * tap shows the whole sentence, with the fit residual after it where there
+   * is one.
    */
   private _renderDpt(manifest: ManifestData) {
     const { dpt, residual } = calibrationFit(manifest);
@@ -1055,17 +1056,17 @@ export class RRApp extends LitElement {
     }
     const shown = dpt.toFixed(1);
     const fit = residual === null ? null : `fit residual ${residual.toFixed(1)} px`;
-    const warning = this._belowTarget(Number(shown));
+    const warning = this._targetsAbove(Number(shown));
     if (warning === null) return html`<look-reading label=${fit ?? ''}>DPT ${shown}</look-reading>`;
     const text = `DPT ${shown}: below ${warning}. Editing is not blocked.`;
     return html`<look-reading label=${fit === null ? '' : `${text} The ${fit}.`}>${text}</look-reading>`;
   }
 
   /**
-   * Each model whose target DPT is above `dpt`, as words: "the DPT the
+   * Each model whose target DPT is above `dpt`, as a phrase: "the DPT the
    * classifier was trained at (16) and the detector's (16)". `null` with none.
    */
-  private _belowTarget(dpt: number): string | null {
+  private _targetsAbove(dpt: number): string | null {
     const above = (['classifier', 'detector'] as const).flatMap(model => {
       const target = this._targetDpts[model];
       return target !== undefined && dpt < target ? [{ model, target }] : [];

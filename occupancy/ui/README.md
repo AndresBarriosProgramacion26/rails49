@@ -357,8 +357,9 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
 * As each archive opens, `rr-app` reads `/live/latest` once (`readTargetDpts`) and keeps the
   [target DPT](../../GLOSSARY.md) of the detector and of the classifier ([#1858]). Where the DPT
   shown is below one, the reading says so and names each such model: "DPT 14.2: below the DPT
-  the classifier was trained at (16) and the detector's (16). Editing is not blocked." Its tooltip
-  is that sentence, with the fit residual after it where there is one. A model that is absent or
+  the classifier was trained at (16) and the detector's (16). Editing is not blocked." It compares
+  the DPT shown, to one decimal. A tap shows the whole sentence, with the fit residual after it
+  where there is one. A model that is absent or
   failed to load, or a read that failed, adds nothing. It blocks nothing, and says nothing about
   how well detection works.
 * Loading is a toast, not band text.
