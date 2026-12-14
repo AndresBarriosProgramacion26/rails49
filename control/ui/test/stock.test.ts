@@ -21,6 +21,7 @@ import "../src/ui/tc-app.js";
 import type { RosterDoc } from "../src/model/store.js";
 import { readRoster, readTrains, saveRoster } from "../src/model/store.js";
 import type { TcApp } from "../src/ui/tc-app.js";
+import type SlRange from "@shoelace-style/shoelace/dist/components/range/range.js";
 import { mounted, serving, settled, stocking, tabbed, type Answers } from "./support/shell.js";
 import { brokering, loads, stored, unbrokered } from "./support/session.js";
 
@@ -188,18 +189,21 @@ describe("the speed graph", () => {
 
   const SLIDERS = ["asked", "acceleration", "deceleration", "full-power"];
 
+  /** One slider of the dialog. */
+  function slider(shell: TcApp, field: string): SlRange {
+    return part(shell, `look-dialog.speed-graph sl-range.${field}`) as SlRange;
+  }
+
   /** The four sliders of the dialog, by their values. */
   function sliders(shell: TcApp): string[] {
-    return SLIDERS.map(
-      (field) => (part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement).value,
-    );
+    return SLIDERS.map((field) => String(slider(shell, field).value));
   }
 
   /** A slider moved to `value`. */
   async function slid(shell: TcApp, field: string, value: string): Promise<void> {
-    const slider = part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement;
-    slider.value = value;
-    slider.dispatchEvent(new Event("input"));
+    const moved = slider(shell, field);
+    moved.value = Number(value);
+    moved.dispatchEvent(new Event("sl-input"));
     await settled(shell);
   }
 
@@ -239,8 +243,7 @@ describe("the speed graph", () => {
     const shell = await opened();
     await chosen(shell, "cars", "Re 460 001");
     await pressed(shell, "sl-button.speed-graph");
-    const asked = part(shell, "look-dialog.speed-graph input.asked") as HTMLInputElement;
-    expect(asked.max).toBe("140");
+    expect(slider(shell, "asked").max).toBe(140);
     expect(part(shell, "look-dialog.speed-graph sl-input.max-speed")).toBeNull();
   });
 
@@ -248,9 +251,7 @@ describe("the speed graph", () => {
     const shell = await opened();
     await chosen(shell, "models", "Re 460");
     await pressed(shell, "sl-button.speed-graph");
-    const top = (field: string) =>
-      (part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement).max;
-    expect(SLIDERS.map(top)).toEqual(["140", "100", "100", "100"]);
+    expect(SLIDERS.map((field) => slider(shell, field).max)).toEqual([140, 100, 100, 100]);
   });
 
   it("shows a rate above 100 and keeps it on Apply unless its slider moves", async () => {
@@ -258,7 +259,7 @@ describe("the speed graph", () => {
     const shell = await opened();
     await chosen(shell, "models", "Re 460");
     await pressed(shell, "sl-button.speed-graph");
-    const amount = part(shell, "look-dialog.speed-graph input.acceleration")!.nextElementSibling!;
+    const amount = slider(shell, "acceleration").nextElementSibling!;
     expect(amount.textContent!.trim()).toBe("200");
     expect(sliders(shell)[1]).toBe("100");
     await pressed(shell, "look-dialog.speed-graph .apply");

@@ -48,6 +48,7 @@ import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
+import "@shoelace-style/shoelace/dist/components/range/range.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
 import "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import "@shoelace-style/shoelace/dist/components/tab/tab.js";
@@ -1376,8 +1377,7 @@ export class TcStock extends LitElement {
             (field) => html`
               <label class="slider">
                 <span class="label">${SLIDER_NAMES[field]}</span>
-                <input
-                  type="range"
+                <sl-range
                   class=${field.replace("_", "-")}
                   min="1"
                   max=${field === "asked"
@@ -1386,15 +1386,16 @@ export class TcStock extends LitElement {
                       ? MOTION_TOPS[field]
                       : RATE_SLIDER_TOP}
                   step="1"
-                  .value=${String(field === "asked" ? graphing.asked : graphing.values[field])}
-                  @input=${(event: Event) => {
+                  tooltip="none"
+                  .value=${field === "asked" ? graphing.asked : graphing.values[field]}
+                  @sl-input=${(event: Event) => {
                     const moved = Number(value(event));
                     this.graphing =
                       field === "asked"
                         ? { ...graphing, asked: moved }
                         : { ...graphing, values: { ...graphing.values, [field]: moved } };
                   }}
-                />
+                ></sl-range>
                 <span class="amount">
                   ${field === "asked" ? graphing.asked : graphing.values[field]}
                 </span>
