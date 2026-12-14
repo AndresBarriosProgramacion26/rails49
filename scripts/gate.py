@@ -2,9 +2,9 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""The root gate: run the tests of the root scripts and the import check,
-then the gate of each folder a change touches and of each folder that takes
-one of those.
+"""The root gate: run the tests of the root scripts, the import check and the
+control check, then the gate of each folder a change touches and of each
+folder that takes one of those.
 
 Usage, from anywhere in the checkout:
     uv run scripts/gate.py [--base REF]   the root gate, for the difference
@@ -61,8 +61,8 @@ R49_PIN = "r49.toml"
 # each folder.
 RECORD = "gate-passes.json"
 KEPT = 8
-# The root checks: the root scripts' tests, ruff, Black and Pyright, and the
-# import check. The root gate runs them first; CI runs them with --root in its
+# The root checks: the root scripts' tests, ruff, Black and Pyright, the
+# import check and the control check. The root gate runs them first; CI runs them with --root in its
 # `select` job.
 ROOT_TESTS = (
     "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
@@ -71,6 +71,7 @@ ROOT_TESTS = (
     " && uv run --no-project --with black black --check -q --line-length 100 scripts"
     " && uv run --no-project --with pytest --with pyright pyright scripts"
     " && uv run scripts/imports.py"
+    " && uv run scripts/controls.py"
 )
 
 
