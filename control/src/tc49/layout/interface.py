@@ -398,9 +398,9 @@ app in `automatic` for a train no throttle holds; and nobody for a train no
 throttle holds in `manual`, which stands at its signal. A lever's speed
 reaches the wheels under momentum, its `0` included, bar a frame with
 `at_once`, the throttle's stop button: its `0` is written at once as this
-app's own stops are, and another speed in one write (#1851). The far sensor's first
-`occupied` report writes a held train `0.0` at once; a train this app drives
-is written `0.0` at the arrival. A held train whose lever asked a speed at
+app's own stops are, and another speed in one write (#1851). The far
+sensor's first `occupied` report writes a held train `0.0` at once; a train
+this app drives is written `0.0` at the arrival. A held train whose lever asked a speed at
 that report stands until its throttle sends `0`: until then every nonzero
 frame from that throttle writes `0.0`. A train a throttle takes as it brakes
 for the target of a centered stop brakes on, and a nonzero frame from its
@@ -2471,7 +2471,7 @@ class LayoutInterface:
         rails49/.github#90): in steps from the speed the train has, the first
         written in this turn where no change was under way, and `0` like any
         other speed. A frame asking the speed the train already has writes
-        nothing, a `0` to a standing train included.
+        nothing, a `0` to a standing train included, bar one with `at_once`.
 
         **A frame with `at_once` is written without momentum** (#1851): the
         throttle's stop button. Its `0` is this app's own stop (`_stop`),

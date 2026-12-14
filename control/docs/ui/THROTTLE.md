@@ -314,8 +314,7 @@ slider stands, since the reverser moves only with the slider at 0
   because it is the control a person reaches for when something is wrong and
   sliding back through every speed between is not that. `layout` writes the
   train `0.0` at once, without momentum
-  ([#1851](https://github.com/rails49/rails49/issues/1851)). It is no
-  emergency stop: track power stays on.
+  ([#1851](https://github.com/rails49/rails49/issues/1851)).
 - **At 0**, ▶ with the reverser at Forward and ◀ at Reverse: a press flips the
   reverser (GLOSSARY.md, **Reverser**) and sends nothing; the next slider
   input carries the new sign. Forward drives the train the way it faces,

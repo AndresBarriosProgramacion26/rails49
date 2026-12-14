@@ -1083,3 +1083,27 @@ def test_a_frame_whose_at_once_is_not_a_boolean_writes_nothing() -> None:
     runs(bus, app, clock, 1.0)
 
     assert speeds(written) == []
+
+
+def test_the_stop_buttons_zero_stops_a_train_in_manual() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B", MANUAL)
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
+
+    turns(bus, "single", 0, at_once=True)
+
+    assert speeds(written) == [("3", 0.0)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written) == [("3", 0.0)]
+
+
+def test_the_stop_buttons_zero_ends_the_wait_after_a_far_sensor_stop() -> None:
+    """It is a `0` (#1421): the frame after it drives the train."""
+    bus, _app, _clock, written = at_80()
+    reads(bus, "dn_e.B", "occupied")
+
+    turns(bus, "single", 0, at_once=True)
+    turns(bus, "single", 10)
+
+    assert speeds(written)[-1:] == [("3", FIRST_STEP)]
