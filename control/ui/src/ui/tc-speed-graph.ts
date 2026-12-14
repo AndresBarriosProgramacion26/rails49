@@ -13,6 +13,7 @@
 import "@shoelace-style/shoelace/dist/components/radio-button/radio-button.js";
 import "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
 import type SlRadioGroup from "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
+import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js";
 import { lookTheme } from "@rails49/look";
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -100,12 +101,12 @@ export class TcSpeedGraph extends LitElement {
       <div class="choice">
         <sl-radio-group
           size="small"
-          aria-label="Horizontal axis"
           value=${this.axis}
           @sl-change=${(event: Event) => {
             this.axis = (event.target as SlRadioGroup).value as Axis;
           }}
         >
+          <sl-visually-hidden slot="label">Horizontal axis</sl-visually-hidden>
           ${(Object.keys(AXES) as Axis[]).map(
             (axis) => html`
               <sl-radio-button

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import "../src/ui/tc-speed-graph.js";
 import type { TcSpeedGraph } from "../src/ui/tc-speed-graph.js";
+import { named } from "./support/named.js";
 
 const MOTION = { acceleration: 30, deceleration: 45, max_speed: 120, full_power: 50 };
 
@@ -62,6 +63,11 @@ describe("the speed graph's lines", () => {
 });
 
 describe("the speed graph's axis", () => {
+  it("is a choice named Horizontal axis", async () => {
+    const graph = await drawn(87);
+    expect(named<SlRadioGroup>(graph.shadowRoot!, "Horizontal axis")?.value).toBe("time");
+  });
+
   it("opens on time, in s", async () => {
     const graph = await drawn(87);
     expect(part<SlRadioGroup>(graph, "sl-radio-group").value).toBe("time");
