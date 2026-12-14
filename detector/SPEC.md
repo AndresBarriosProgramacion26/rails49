@@ -21,7 +21,7 @@ The training and export pipeline lives in `detector/`.
 
 ### Input geometry is DPT-normalized
 
-Decided in [ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md) ([rails49/occupancy#130](https://github.com/rails49/occupancy/issues/130)). The export side ([#25](https://github.com/rails49/detector/issues/25)) and the runtime ([#10](https://github.com/rails49/detector/issues/10)) are built. The export takes a frame's layout from one pure function, `inputLayout` in the `@rails49/detector` root: the scale to the target DPT, the resampled size and the tile positions. The runtime follows it through the cases in `conformance/`. The runtime scales a frame in both directions and refuses no DPT; training only scales down, and an archive below the DPT it is exported at is fatal. The runtime reduces a frame with the same filter as training ([#7](https://github.com/rails49/detector/issues/7)); `docs/SYSTEM.md` § The pipeline says how.
+Decided in [ADR 0014](docs/adr/0014-dpt-normalized-input-padded-never-resized.md) ([rails49/occupancy#130](https://github.com/rails49/occupancy/issues/130)). The export side ([#25](https://github.com/rails49/detector/issues/25)) and the runtime ([#10](https://github.com/rails49/detector/issues/10)) are built. The export takes a frame's layout from one pure function, `inputLayout` in the `@rails49/detector` root: the scale to the target DPT, the resampled size and the tile positions. The runtime follows it through the cases in `conformance/`. The runtime scales a frame in both directions and refuses no DPT; training only scales down, and an archive below the DPT it is exported at is fatal. Below the target DPT the runtime scales a frame up, which training never does; occupancy's editor says so. The runtime reduces a frame with the same filter as training ([#7](https://github.com/rails49/detector/issues/7)); `docs/SYSTEM.md` § The pipeline says how.
 
 Requirements:
 
@@ -35,10 +35,6 @@ Requirements:
 The canvas is 2048 (`detector.canvas`). The `end2end` head's anchor floor bounds it from below (`H·W ≥ ~14,629` px, measured). Training memory bounds it from above; [rails49/occupancy#128](https://github.com/rails49/occupancy/issues/128) measured that ceiling on the M2, where YOLO26l trains at 2048 with batch 2.
 
 The tile overlap is `detector.tile_overlap_mm`, a prototype length converted to pixels like car width: `DPT × tile_overlap_mm / standard_gauge`.
-
-### Minimum DPT
-
-Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT.
 
 ### Car width is derived from DPT, never stored
 
@@ -56,7 +52,7 @@ A car's width in pixels is `DPT × standard_width / standard_gauge` (`carWidthPx
 
 ### The Python runtime
 
-`rails49-detector` (`lib/detector-py`, imported as `detector`) is the runtime for the occupancy service. It has no Torch. `Detector(model_path, engine="onnxruntime", device=None, threads=None)` loads a model, `detect(frame, dpt)` takes a frame (height × width × RGB, 8 bits) and its DPT and returns L0 in that frame's pixels, and `car_width_px(dpt)` returns the car width. Each detection has the fields above, under those names, with `centre` as `x` and `y`.
+`rails49-detector` (`lib/detector-py`, imported as `detector`) is the runtime for the occupancy service. It has no Torch. `Detector(model_path, engine="onnxruntime", device=None, threads=None)` loads a model, `detect(frame, dpt)` takes a frame (height × width × RGB, 8 bits) and its DPT and returns L0 in that frame's pixels, `car_width_px(dpt)` returns the car width, and `dpt` is the model's target DPT, from its JSON file. Each detection has the fields above, under those names, with `centre` as `x` and `y`.
 
 It follows the input layout of `@rails49/detector`, and the rules the cases in `conformance/` fix: tiles padded on the right and bottom with level 114, values scaled to `0…1`, one model run per tile, a strict `>` on the threshold, the long axis as `length`, and duplicate removal across all tiles at once, class-agnostic and ordered by confidence. It runs every case in `conformance/`; `@rails49/detector` runs the layout and resample cases.
 
@@ -95,7 +91,6 @@ Safety: nothing here may be presented as a safety interlock. The detector does s
 ```yaml
 layout:
   standard_width: 3000.0      # prototype mm — widest real stock (SBB RAm TEE I)
-  min_dpt: 20                 # warns persistently, never blocks
 
 detector:
   canvas: 2048                # square tile side, px — the model's input

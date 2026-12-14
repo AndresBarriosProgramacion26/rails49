@@ -20,12 +20,6 @@ export const STANDARD_GAUGE = 1435.0;
  */
 export const STANDARD_WIDTH = 3000.0;
 
-/**
- * Minimum usable DPT. Warns persistently, never blocks — the first
- * corpus sat below it at DPT 18-19.
- */
-export const MIN_DPT = 20;
-
 /** Every scale name @rails49/r49's data file defines a ratio for. */
 export type Scale = "G" | "O" | "S" | "HO" | "T" | "N" | "Z";
 

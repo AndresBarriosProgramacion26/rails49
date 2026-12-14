@@ -145,7 +145,6 @@ def render_generated_ts(config: dict, r49: dict) -> str:
     vocabulary = require(r49, "vocabulary", source=R49_DATA)
 
     standard_width = require(config, "layout", "standard_width")
-    min_dpt = require(config, "layout", "min_dpt")
 
     canvas = require(config, "detector", "canvas")
     target_dpt = require(config, "detector", "dpt")
@@ -209,12 +208,6 @@ def render_generated_ts(config: dict, r49: dict) -> str:
             f"ratio cancels: a car is the same {width_in_gauges} track-widths wide in every scale.",
         ),
         f"export const STANDARD_WIDTH = {ts_literal(standard_width)};",
-        "",
-        doc(
-            "Minimum usable DPT. Warns persistently, never blocks — the first",
-            "corpus sat below it at DPT 18-19.",
-        ),
-        f"export const MIN_DPT = {ts_literal(min_dpt)};",
         "",
         doc("Every scale name @rails49/r49's data file defines a ratio for."),
         f"export type Scale = {scale_union};",
@@ -316,7 +309,6 @@ def render_index_ts() -> str:
             "export {",
             "  STANDARD_GAUGE,",
             "  STANDARD_WIDTH,",
-            "  MIN_DPT,",
             "  SCALE_TO_RATIO,",
             "  SCALES,",
             "  type Scale,",

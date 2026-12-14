@@ -18,7 +18,6 @@
 export {
   STANDARD_GAUGE,
   STANDARD_WIDTH,
-  MIN_DPT,
   SCALE_TO_RATIO,
   SCALES,
   type Scale,

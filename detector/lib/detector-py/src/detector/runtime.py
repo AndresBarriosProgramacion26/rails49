@@ -92,6 +92,11 @@ class Detector:
             outputs, layout, size, self._config.confidence_threshold, self._config
         )
 
+    @property
+    def dpt(self) -> float:
+        """The target DPT: the DPT the model was trained at, which every frame is resampled to."""
+        return self._config.dpt
+
     def car_width_px(self, dpt: float) -> float:
         """A car's width in pixels at `dpt`: `dpt × standard_width / standard_gauge`.
 

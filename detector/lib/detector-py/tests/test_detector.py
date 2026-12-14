@@ -78,6 +78,7 @@ def test_the_target_dpt_comes_from_the_json_file(tmp_path):
     # Target 8: 60 × 40 at DPT 32 resamples to 15 × 10, so a box comes back × 4.
     low = write_model(tmp_path, fixed_output([CAR]), dpt=8)
     assert Detector(low).detect(frame(40, 60), 32)[0]["length"] == 80.0
+    assert Detector(low).dpt == 8
 
 
 def test_the_car_width_comes_from_the_json_file(tmp_path):

@@ -13,10 +13,6 @@ layout:
   # output deliberately errs in. See SPEC.md § Car width is derived from DPT,
   # never stored.
   standard_width: 3000.0
-  # Below this a car is too few pixels across to localize reliably. Warns
-  # persistently, never blocks — the first corpus sat at DPT 18-19. Under
-  # `layout` because it gates the editor.
-  min_dpt: 20
 
 # ====================================================================================
 # Detector parameters (YOLO26n-OBB)

@@ -21,7 +21,7 @@ import { planArchive, type ImageDecoder, type ImagePlan, type PlanOptions } from
 const A_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 const FRAME = { width: 1920, height: 1080 };
 
-/** Two calibration points at equal height, far enough apart to clear MIN_DPT at HO. */
+/** Two calibration points at equal height, 1000 px apart over 800 mm: DPT 20.6 at HO. */
 const CALIBRATED = [
   { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
   { px: { x: 1000, y: 0 }, world: { x: 800, y: 0, z: 0 } },

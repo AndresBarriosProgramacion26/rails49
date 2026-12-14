@@ -16,6 +16,7 @@ for car in detector.detect(frame, dpt):  # frame: height × width × RGB, uint8
     print(car["centre"], car["length"], car["angle"], car["class"], car["confidence"])
 
 detector.car_width_px(dpt)
+detector.dpt  # the target DPT, from the model's JSON file
 ```
 
 The wheel holds no model. A model is an ONNX file with a JSON file of the same stem
