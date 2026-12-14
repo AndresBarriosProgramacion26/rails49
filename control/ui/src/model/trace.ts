@@ -384,12 +384,21 @@ export function settingsWanted(change: SettingsChange): Frame {
  *  `throttle` is the id of the throttle turning the lever, and `layout`
  *  applies the speed only where that throttle holds the train
  *  ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
- *  Left out, the frame carries no `throttle` field. */
-export function throttleWanted(train: string, speed: number, throttle?: string): Frame {
-  return {
-    topic: THROTTLE_WANTED,
-    payload: throttle === undefined ? { train, speed } : { train, speed, throttle },
-  };
+ *  Left out, the frame carries no `throttle` field.
+ *
+ *  `atOnce` true adds `at_once: true`: `layout` writes the speed without
+ *  momentum, the stop button's (#1851). False, the frame carries no
+ *  `at_once` field. */
+export function throttleWanted(
+  train: string,
+  speed: number,
+  throttle?: string,
+  atOnce = false,
+): Frame {
+  const payload: Record<string, unknown> =
+    throttle === undefined ? { train, speed } : { train, speed, throttle };
+  if (atOnce) payload.at_once = true;
+  return { topic: THROTTLE_WANTED, payload };
 }
 
 /** A `take_wanted` frame: this throttle is to hold the train, or, with

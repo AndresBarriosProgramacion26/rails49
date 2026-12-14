@@ -41,13 +41,15 @@ import "./tc-clock.js";
 import { drivingStyles, TRACK_PAD_PX } from "./tc-driving.styles.js";
 
 /** The slider moved: the train it is about, the speed it now asks for,
- *  signed by the reverser, and the panel's throttle id. The view writes
+ *  signed by the reverser, and the panel's throttle id; `atOnce` true for
+ *  the stop button, whose `0` is written without momentum (#1851). The view writes
  *  nothing itself — the session is the app's, and the app carries the press
  *  there as it carries the band's (ADR-0074's path, ui/THROTTLE.md). */
 export interface ThrottleWanted {
   train: string;
   speed: number;
   throttle: string;
+  atOnce?: boolean;
 }
 
 /** A function button pressed: the train, the panel's throttle id, the
@@ -573,7 +575,9 @@ export class TcDriving extends LitElement {
    *
    * The button is two presses by where the slider is. Above 0 it is the
    * stop: the slider to 0 in one press, what a person reaches for when
-   * something is wrong, the reverser left as it is. At 0 it is the reverser,
+   * something is wrong, the reverser left as it is. Its `0` goes with
+   * `at_once`, so the train stops at once rather than under momentum
+   * (#1851). At 0 it is the reverser,
    * ▶ Forward or ◀ Reverse, and a press flips it and sends nothing; the next
    * slider move carries the new sign (ADR-0084).
    */
@@ -690,21 +694,22 @@ export class TcDriving extends LitElement {
   /** The button under the slider: the stop above 0, the reverser at 0. */
   private going(train: string): void {
     if (!this.live) return;
-    if (this.slider > 0) this.drive(train, 0);
+    if (this.slider > 0) this.drive(train, 0, true);
     else this.reverse = !this.reverse;
   }
 
   /** The slider moved: one `throttle_wanted` carrying the number now shown,
    *  signed by the reverser. What is on screen and what went on the bus are
    *  the same value, which is the whole of the contract with a person's
-   *  hand. */
-  private drive(train: string, speed: number): void {
+   *  hand. `atOnce` is the stop button's; the slider never sends it. */
+  private drive(train: string, speed: number, atOnce = false): void {
     if (!this.live) return;
     this.slider = speed;
     this.say<ThrottleWanted>("throttle-wanted", {
       train,
       speed: this.reverse && speed !== 0 ? -speed : speed,
       throttle: this.throttle,
+      ...(atOnce ? { atOnce } : {}),
     });
   }
 

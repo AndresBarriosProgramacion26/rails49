@@ -274,6 +274,16 @@ describe("throttleWanted", () => {
     });
     expect(throttleWanted("t1", 0.4).payload).not.toHaveProperty("throttle");
   });
+
+  it("carries at_once only where it is true (#1851)", () => {
+    expect(throttleWanted("t1", 0, "k3x9", true).payload).toEqual({
+      train: "t1",
+      speed: 0,
+      throttle: "k3x9",
+      at_once: true,
+    });
+    expect(throttleWanted("t1", 0, "k3x9").payload).not.toHaveProperty("at_once");
+  });
 });
 
 /** One throttle holds a train (ADR-0079): a take names the throttle by the

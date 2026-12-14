@@ -1076,18 +1076,22 @@ describe("the speed limit", () => {
  * (ADR-0084), so the two never want the same press.
  */
 describe("the button under the slider", () => {
-  it("publishes 0 above 0 and leaves the reverser", async () => {
+  it("publishes 0 at once above 0 and leaves the reverser", async () => {
     const shell = await driving();
     await held(shell);
     await reversed(shell);
     await moved(shell, 200);
     expect(part(shell, "button.go")!.getAttribute("aria-label")).toBe("Stop");
+    expect(written().at(-1)).toEqual({
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed: -200, throttle: mine() },
+    });
 
     await pressed(shell, "button.go");
 
     expect(written().at(-1)).toEqual({
       topic: THROTTLE_WANTED,
-      payload: { train: "goods", speed: 0, throttle: mine() },
+      payload: { train: "goods", speed: 0, throttle: mine(), at_once: true },
     });
     expect(standing(lever(shell)!)).toBe(0);
     expect(reverser(shell)).toBe("reverse");

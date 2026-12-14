@@ -397,6 +397,7 @@ export class TcApp extends LitElement {
             event.detail.train,
             event.detail.speed,
             event.detail.throttle,
+            event.detail.atOnce,
           )}
         @function-wanted=${(event: CustomEvent<FunctionWanted>) =>
           this.session?.pressFunction(
