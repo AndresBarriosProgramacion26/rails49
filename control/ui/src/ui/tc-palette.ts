@@ -106,6 +106,7 @@ export class TcPalette extends LitElement {
     const { w, h } = FOOTPRINTS[kind];
     const spec = TILE[kind];
     return html`
+      <!-- // own control: a symbol's palette tile, dragged onto the drawing -->
       <button
         class=${first ? "first" : ""}
         @pointerdown=${(event: PointerEvent) => this.take(kind, event)}
@@ -124,6 +125,7 @@ export class TcPalette extends LitElement {
   private widgetTile(kind: WidgetKind) {
     const [w, h] = widgetFootprint(kind);
     return html`
+      <!-- // own control: a widget's palette tile, dragged onto the drawing -->
       <button
         @pointerdown=${(event: PointerEvent) => this.take(kind, event)}
         @pointerenter=${() => (this.named = WIDGET_TITLES[kind])}

@@ -131,6 +131,7 @@ export class TcTrainPicker extends LitElement {
     const kind =
       cab.holder === null ? "free" : cab.holder === this.throttle ? "mine" : "held";
     return html`
+      <!-- // own control: a train's card in the train picker -->
       <button
         class=${`card ${kind === "held" ? "faded" : kind}`}
         data-train=${cab.train}

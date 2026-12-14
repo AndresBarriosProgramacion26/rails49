@@ -87,6 +87,7 @@ export class TcNetlist extends LitElement {
         ${Object.entries(connection.transits).map(
           ([transit, ends]) => html`
             <li>
+              <!-- // own control: a transit's row in the connection's transit list -->
               <button
                 class=${this.isChosen(name, transit) ? "on" : ""}
                 @click=${() => this.choose(name, transit)}
@@ -166,6 +167,7 @@ export class TcNetlist extends LitElement {
           ${crossing.map(
             ({ connection, transit, legs }) => html`
               <li>
+                <!-- // own control: a transit's row in the symbol's transit list -->
                 <button
                   class=${this.isChosen(connection, transit) ? "on" : ""}
                   @click=${() => this.choose(connection, transit)}

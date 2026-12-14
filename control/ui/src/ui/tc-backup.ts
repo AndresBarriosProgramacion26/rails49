@@ -390,6 +390,7 @@ export class TcBackup extends LitElement {
       ${backups.map(
         (backup) => html`
           <li>
+            <!-- // own control: a backup's row in the backup list -->
             <button
               class=${this.picked === backup.commit ? "on" : ""}
               aria-pressed=${this.picked === backup.commit}

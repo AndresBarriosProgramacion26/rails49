@@ -345,6 +345,7 @@ export class TcSettings extends LitElement {
                 ? this.deletingRow(one)
                 : html`
                 <li>
+                  <!-- // own control: a railroad's row in the railroad list -->
                   <button
                     class=${one === this.railroad ? "railroad loaded" : "railroad"}
                     ?disabled=${pickRefused !== null || busy}
