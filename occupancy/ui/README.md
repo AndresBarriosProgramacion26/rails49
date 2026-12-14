@@ -45,7 +45,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 ```
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
-│   ├── look-band               ← UI name, layout name and scale, where a save goes, settings gear
+│   ├── look-band               ← UI name, layout name and scale, DPT, where a save goes, settings gear
 │   └── look-rail               ← the views; in the editor, History and Tools, and Corpus on a corpus archive
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
@@ -203,6 +203,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#463]: https://github.com/rails49/occupancy/issues/463
 > [#464]: https://github.com/rails49/occupancy/issues/464
 > [#465]: https://github.com/rails49/occupancy/issues/465
+> [#1857]: https://github.com/rails49/rails49/issues/1857
 
 ## State and data flow
 
@@ -347,6 +348,11 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   manifest on every render so a scale changed in the settings dialog is the one shown. It is there
   **only once a manifest has been read**: with nothing loaded it would repeat the UI name, and the
   `N` the settings dialog renders against is a placeholder, an answer no archive gave.
+* A `look-reading` after `look-about` carries the archive's DPT, from `calibrationFit()`, to one decimal:
+  "DPT 18.4", in every view with an archive loaded ([#1857]). Once the fit is over-determined (more
+  than two coplanar points) the fit residual is its tooltip. Below that the fit reproduces its input
+  exactly, so a zero would claim an agreement nothing checked. With no pair that resolves a scale
+  it says "Not calibrated", and its tooltip says how to calibrate. No minimum DPT is checked.
 * Loading is a toast, not band text.
 * **Saving does not validate calibration.** The v3 check read `{p0, p1, size_mm}` structurally, which
   v4 has not — calibration is a list of points that legitimately starts empty, so "uncalibrated" is a
@@ -1229,29 +1235,19 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
     report button 0.
   * The press that **dismisses** the menu is swallowed by `rr-context-menu` and never reaches the
     viewer, so closing a menu over empty image does not place a point.
-* **Track hint** (`.track-hint`, [#298], [#313]). Under the DPT bar while the track tool is selected and DPT
+* **Track hint** (`.track-hint`, [#298], [#313]). Above the image while the track tool is selected and DPT
   resolves: `trackHint`'s sentence for the line being traced, or the session's `refusal`. While the
   preview follows the pointer, the reason the rule refuses a click there, or none ([#324]).
-* **Ruler bar** (`.ruler-bar`, [#415]). Under the DPT bar while the ruler is selected: the height the
+* **Ruler bar** (`.ruler-bar`, [#415]). Above the image while the ruler is selected: the height the
   ruler measures at, as typed, and the session's `heightRefusal` beside it. Text that is not a number
   changes nothing. Under the ruler Backspace removes the last mark and Escape clears the marks,
   unless the key is typed into a field or a dialog. The viewer gets the marks and
   "`<total>` mm at `<height>` mm" once there is a total.
-* **DPT readout** (`.dpt-bar`). `calibrationFit()`'s DPT to one decimal, or "Not calibrated" with a
-  warning style when it is `null` — a real v4 state, reported rather than blocked on, and now with the click
-  that fixes it. Two further states:
-  * **Fit residual** (the same result's `residual`), shown only once the fit is over-determined — more than two
-    coplanar points. Below that the fit reproduces its input exactly, so a zero would claim an
-    agreement nothing checked. It is what makes a mis-typed coordinate visible instead of silently
-    absorbed into the scale.
-  * **Below `MIN_DPT`** (`detection.ts`, r49's recommended DPT), the bar takes the `below-minimum` warning style and says so. It **blocks
-    nothing** — the six fixture archives sit at DPT 18–19, under the threshold of 20, and must stay
-    openable and editable.
 * **Frame mismatch** (`.frame-warning`), from the viewer's `rr-media-frame`. Shown only when the
   loaded image is a different **shape** from `camera.resolution`, naming both sizes — the two
   numbers are what says which half is wrong, since a re-cropped photo and a mis-typed resolution
   read identically otherwise. Labels on such an image are drawn through a stretch and are
-  approximate. It **blocks nothing**, like a below-minimum DPT, and it is cleared when another image
+  approximate. It **blocks nothing**, and it is cleared when another image
   is selected: the next image reports its own size when it decodes, and one that never decodes must
   not inherit this verdict.
 * **Zoom** ([#44]). Three actions and a pan, over one nullable `Rect` of the **authored frame** handed
@@ -1387,7 +1383,7 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   point as **exactly one `history.record` entry targeting `layout`**, labelled "place calibration
   point" or "edit calibration point". Nothing is written until the world position arrives.
 * **Dragging** ([#30]). `beginDrag` grabs what is under the press and returns a drag. `move`
-  writes the manifest, so the DPT readout follows live; `end` writes **one** entry, **never one per
+  writes the manifest, so the band's DPT follows live; `end` writes **one** entry, **never one per
   motion event**, so a drag across the image is
   one Cmd+Z and not two hundred; a drag returned to its origin records **nothing**, suppressed by
   value comparison in `EditHistory` rather than by trusting that the user meant it.

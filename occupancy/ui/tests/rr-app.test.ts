@@ -33,6 +33,10 @@ import type SlIcon from '@shoelace-style/shoelace/dist/components/icon/icon.js';
 // stand a service in.
 global.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
 
+/** The text of each reading on the band. */
+const readings = (el: RRApp) =>
+  [...el.renderRoot.querySelectorAll('look-reading')].map(r => r.textContent!.trim());
+
 describe('rr-app', () => {
   let archive: R49Archive;
 
@@ -206,11 +210,13 @@ describe('rr-app', () => {
       return { el, view };
     }
 
-    const readout = (view: Element) => view.shadowRoot!.querySelector('.dpt-bar')!.textContent!;
+    /** The DPT the editor hands its viewer, to one decimal, or null. */
+    const viewerDpt = (view: Element) =>
+      view.shadowRoot!.querySelector('rr-viewer')!.dpt?.toFixed(1) ?? null;
 
-    it('re-renders the editor after a scale edit, so the DPT readout follows', async () => {
+    it('re-renders the editor after a scale edit, so its DPT follows', async () => {
       const { el, view } = await mountCalibrated();
-      expect(readout(view)).toContain('DPT 89.7');
+      expect(viewerDpt(view)).toBe('89.7');
 
       el.renderRoot.querySelector('rr-settings-dialog')!.dispatchEvent(
         new CustomEvent('rr-layout-change', { detail: { layout: { scale: 'HO' } } })
@@ -219,8 +225,8 @@ describe('rr-app', () => {
       await view.updateComplete;
 
       expect(archive.getManifest().layout.scale).toBe('HO');
-      expect(readout(view)).toContain(`DPT ${getDPT(archive.getManifest())!.toFixed(1)}`);
-      expect(readout(view)).not.toContain('DPT 89.7');
+      expect(viewerDpt(view)).toBe(getDPT(archive.getManifest())!.toFixed(1));
+      expect(viewerDpt(view)).not.toBe('89.7');
     });
 
     it('re-renders the editor after a camera-height edit', async () => {
@@ -229,7 +235,7 @@ describe('rr-app', () => {
       for (const point of archive.getManifest().layout.calibration.points) point.world.z = 10;
       view.requestUpdate();
       await view.updateComplete;
-      expect(readout(view)).toContain('Not calibrated');
+      expect(viewerDpt(view)).toBeNull();
 
       el.renderRoot.querySelector('rr-settings-dialog')!.dispatchEvent(
         new CustomEvent('rr-camera-height-change', { detail: { camera_height_mm: 1000 } })
@@ -238,7 +244,7 @@ describe('rr-app', () => {
       await view.updateComplete;
 
       expect(archive.getManifest().layout.calibration.camera_height_mm).toBe(1000);
-      expect(readout(view)).toContain(`DPT ${getDPT(archive.getManifest())!.toFixed(1)}`);
+      expect(viewerDpt(view)).toBe(getDPT(archive.getManifest())!.toFixed(1));
     });
   });
 
@@ -556,9 +562,7 @@ describe('rr-app', () => {
         'file-earmark-check'
       );
       // The band says where a save goes, as it does for a bound file.
-      expect(el.shadowRoot!.querySelector('look-reading')!.textContent).toContain(
-        'occupancy service'
-      );
+      expect(readings(el)).toContain('occupancy service');
     });
 
     // A service that cannot write its archive serves the manifest and no
@@ -570,7 +574,7 @@ describe('rr-app', () => {
       expect(session(el)).to.not.be.null;
       expect(files(el)!.etag).toBeNull();
       // Nothing writable is named in the band.
-      expect(el.shadowRoot!.querySelector('look-reading')).to.be.null;
+      expect(readings(el)).not.toContain('occupancy service');
     });
 
     // The version is read from the answer the check already has, and the load
@@ -1492,7 +1496,7 @@ describe('rr-app', () => {
         expect(files(el)!.folder).toBe('corpus/bob/shed.r49');
         expect(queue.total).toBe(3);
         expect(queue.position).toBe(1);
-        expect(el.renderRoot.querySelector('look-reading')!.textContent).toBe('corpus bob/shed.r49');
+        expect(readings(el)).toContain('corpus bob/shed.r49');
         expect(list(el)!.open).toBe('bob/shed.r49');
       });
 
@@ -1534,7 +1538,7 @@ describe('rr-app', () => {
         expect(files(el)!.folder).toBe('archive');
         expect(views(el)).toEqual(['Setup', 'Label', 'Review', 'Live']);
         expect(command(el, 'corpus-back')).toBeNull();
-        expect(el.renderRoot.querySelector('look-reading')!.textContent).toBe('occupancy service');
+        expect(readings(el)).toContain('occupancy service');
       });
 
       it('shows the commit the copy is at, and the new one once it is brought to main', async () => {

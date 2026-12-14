@@ -122,7 +122,7 @@ drag, insert, delete or mark change, which writes nothing and puts a dragged cli
 cleared by the next click or edit, the end of the chain or a tool change; the session also toasts
 `refusalText` through `subscribeNotices`. `trackHint` is one of three sentences: with a refusal, why
 and what to do; while tracing, how to click, mark a straight and end; otherwise, how to start,
-continue or change a line. `rr-editor-view` shows it under the DPT bar while the track tool is
+continue or change a line. `rr-editor-view` shows it above the image while the track tool is
 selected and DPT resolves, with the preview's refusal in place of the session's while a preview
 follows the pointer.
 
@@ -142,7 +142,7 @@ places a mark before anything is hit-tested, so it edits no sensor or reference 
 lands and how a leg is measured are `../SPEC.md`'s. A mark keeps the track it landed on, as the
 object, with its place along it (#416), so an undo or redo, which can change the tracks, clears the
 marks. The view passes the click's `altKey` to `click`.
-`rr-editor-view` shows the height field under the DPT bar while the ruler is selected, sends
+`rr-editor-view` shows the height field above the image while the ruler is selected, sends
 Backspace and Escape to the session unless they are typed into a field or a dialog, and hands the
 viewer the marks, the legs and the total's label, which `rulerMarker.ts` draws.
 

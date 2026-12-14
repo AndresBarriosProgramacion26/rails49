@@ -37,12 +37,6 @@ export interface Detection {
   readonly confidence: number;
 }
 
-/**
- * The DPT below which cars are too few pixels across for reliable detection:
- * r49's recommended DPT.
- */
-export const MIN_DPT: number = r49Data.recommended_dpt;
-
 /** The widest real prototype car, in mm. */
 const STANDARD_WIDTH_MM = 3000;
 

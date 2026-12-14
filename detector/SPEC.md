@@ -38,7 +38,7 @@ The tile overlap is `detector.tile_overlap_mm`, a prototype length converted to 
 
 ### Minimum DPT
 
-Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT. Occupancy's editor warns below it and never blocks ([occupancy SPEC § Calibration](../occupancy/SPEC.md#establishes-the-relation-between-image-pixels-and-physical-dimensions)).
+Below DPT 20 a car is too few pixels across for the detector to place it reliably. The minimum DPT is this detector's [reader requirement](https://github.com/rails49/r49/blob/main/FORMAT.md#reader-requirements), authored as `layout.min_dpt`. It is set separately from the format's recommended DPT.
 
 ### Car width is derived from DPT, never stored
 

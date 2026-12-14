@@ -3,7 +3,6 @@ import type { MockInstance } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
 import { archiveOf } from './archiveFixture.js';
-import { MIN_DPT } from '../src/detection.js';
 import type { ReferencePoint, CarLabel, Point, Sensor, WorldPoint } from '@rails49/r49';
 import { EditSession } from '../src/editSession.js';
 import type { EditView } from '../src/tools.js';
@@ -209,56 +208,21 @@ describe('rr-editor-view', () => {
     });
   });
 
-  describe('DPT readout', () => {
-    it('reports "not calibrated" when no DPT resolves', async () => {
-      const el = await render();
-      const bar = el.shadowRoot!.querySelector('.dpt-bar')!;
-      expect(bar).to.exist;
-      expect(bar.classList.contains('uncalibrated')).to.be.true;
-      expect(bar.textContent).to.contain('Not calibrated');
-      // The fit pairs points of equal height only; "two points" alone misleads.
-      expect(bar.textContent).to.contain('the same height');
-    });
-
-    it('reports the DPT when calibration resolves', async () => {
-      // 100 px over 10 mm in N scale (gauge 1435/160 mm) => 10 px/mm * 8.97 mm
-      archive.getManifest().layout.calibration = {
-        points: [
-          { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
-          { px: { x: 100, y: 0 }, world: { x: 10, y: 0, z: 0 } },
-        ],
-      };
-
-      const el = await render();
-      const bar = el.shadowRoot!.querySelector('.dpt-bar')!;
-      expect(bar.classList.contains('uncalibrated')).to.be.false;
-      expect(bar.textContent).to.contain('DPT 89.7');
-    });
-
-    it('shows the fit residual only once the fit is over-determined', async () => {
-      calibrate();
-      const el = await mount();
-      expect(el.shadowRoot!.querySelector('.dpt-bar')!.textContent).to.not.contain('residual');
-
-      // A third point that disagrees: 210 px where the fitted scale says 200.
-      await el.session!.placeReferencePoint({ x: 210, y: 0 }, { x: 20, y: 0, z: 0 });
-      await el.updateComplete;
-
-      expect(el.shadowRoot!.querySelector('.dpt-bar')!.textContent).to.match(/residual \d/);
-    });
-
-    it('warns persistently below the minimum DPT without blocking anything', async () => {
-      // 100 px over 50 mm in N scale => DPT 17.9, where the fixture corpus sits.
+  describe('DPT (#1857)', () => {
+    // DPT is a reading in rr-app's band. The editor shows no bar for it and
+    // no minimum: the classifier cuts its patches at DPT 16.
+    it('renders no DPT bar and no minimum warning at the classifier\'s DPT', async () => {
+      // 2560 px over 1435 mm in N scale (gauge 1435/160 mm) => DPT 16.0.
       archive.getManifest().layout.calibration.points = [
         { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
-        { px: { x: 100, y: 0 }, world: { x: 50, y: 0, z: 0 } },
+        { px: { x: 2560, y: 0 }, world: { x: 1435, y: 0, z: 0 } },
       ];
       const el = await mount();
 
-      const bar = el.shadowRoot!.querySelector('.dpt-bar')!;
-      expect(bar.classList.contains('below-minimum')).to.be.true;
-      expect(bar.textContent).to.contain('DPT 17.9');
-      expect(bar.textContent).to.contain(`minimum of ${MIN_DPT}`);
+      expect(getDPT(archive.getManifest())!.toFixed(1)).toBe('16.0');
+      expect(el.shadowRoot!.querySelector('.dpt-bar')).to.be.null;
+      expect(el.shadowRoot!.textContent).not.to.contain('DPT');
+      expect(el.shadowRoot!.textContent).not.to.contain('minimum');
     });
   });
 
@@ -315,8 +279,7 @@ describe('rr-editor-view', () => {
     });
 
     it('does not block editing', async () => {
-      // Like a below-minimum DPT: the archive is inconsistent, and the labeler
-      // still has work to do on it.
+      // The archive is inconsistent, and the labeler still has work to do on it.
       const el = await render();
       reportMedia(el, { width: 200, height: 100 }, true);
       await el.updateComplete;
@@ -704,17 +667,17 @@ describe('rr-editor-view', () => {
       expect(points()[0].px).to.deep.equal({ x: 30, y: 20 });
     });
 
-    it('updates the DPT readout as points are placed', async () => {
+    it('resolves DPT as points are placed', async () => {
       const el = await mount('setup');
-      const bar = () => el.shadowRoot!.querySelector('.dpt-bar')!;
+      const dpt = () => getDPT(el.session!.archive.getManifest());
 
       await clickAt(el, { x: 0, y: 0 });
       await commit(el, { x: 0, y: 0, z: 0 });
-      expect(bar().textContent).to.contain('Not calibrated');
+      expect(dpt()).toBeNull();
 
       await clickAt(el, { x: 100, y: 0 });
       await commit(el, { x: 10, y: 0, z: 0 });
-      expect(bar().textContent).to.contain('DPT 89.7');
+      expect(dpt()!.toFixed(1)).toBe('89.7');
     });
 
     describe('dragging', () => {
@@ -741,18 +704,18 @@ describe('rr-editor-view', () => {
         expect(show).not.toHaveBeenCalled();
       });
 
-      it('takes the DPT readout with it, before the pointer is released', async () => {
+      it('takes DPT with it, before the pointer is released', async () => {
         seed({ x: 0, y: 0 }, { x: 100, y: 0 });
         const el = await mount('setup');
-        const bar = () => el.shadowRoot!.querySelector('.dpt-bar')!.textContent!;
-        expect(bar()).to.contain('DPT 89.7');
+        const dpt = () => getDPT(el.session!.archive.getManifest())!.toFixed(1);
+        expect(dpt()).toBe('89.7');
 
         gesture(el, 'rr-pointer-down', { x: 100, y: 0 }, 1);
         gesture(el, 'rr-pointer-move', { x: 200, y: 0 }, 1);
         await flush();
         await el.updateComplete;
 
-        expect(bar()).to.contain('DPT 179.4');
+        expect(dpt()).toBe('179.4');
       });
 
       it('records nothing for a drag returned to its origin, and opens no dialog', async () => {
@@ -875,7 +838,7 @@ describe('rr-editor-view', () => {
         expect((await rightClickAt(el, { x: 80, y: 80 })).defaultPrevented).to.be.true;
       });
 
-      it('deletes the point, closes, and takes the DPT readout with it', async () => {
+      it('deletes the point, closes, and takes DPT with it', async () => {
         seed({ x: 0, y: 0 }, { x: 100, y: 0 });
         const el = await mount('setup');
 
@@ -884,7 +847,7 @@ describe('rr-editor-view', () => {
 
         expect(points()).to.have.length(1);
         expect(menuOf(el).open).to.be.false;
-        expect(el.shadowRoot!.querySelector('.dpt-bar')!.textContent).to.contain('Not calibrated');
+        expect(getDPT(el.session!.archive.getManifest())).toBeNull();
       });
 
       it('does not run the click path for the right button', async () => {

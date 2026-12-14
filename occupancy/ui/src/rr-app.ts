@@ -1,6 +1,13 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
-import { R49Archive, MANIFEST_VERSION, make_id, type Layout, type ManifestData } from '@rails49/r49';
+import {
+  R49Archive,
+  MANIFEST_VERSION,
+  calibrationFit,
+  make_id,
+  type Layout,
+  type ManifestData,
+} from '@rails49/r49';
 import '@rails49/look';
 import '@rails49/look/look.css';
 import { lookTheme, type LookViewDetail } from '@rails49/look';
@@ -1001,23 +1008,42 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * The band: the UI name, the layout's name and scale, and where a save would
-   * land.
+   * The band: the UI name, the layout's name and scale, its DPT, and where a
+   * save would land.
    *
    * With no archive open there is no `look-about`: it would repeat the UI
-   * name. The scale is what the layout's geometry means (#52). The
+   * name. The scale is what the layout's geometry means (#52). The second
    * `look-reading` names the occupancy service where the archive takes writes
    * (#333), or the corpus archive open (#463). A read-only service stays quiet.
    */
-  private _renderBand(layout: Layout | null) {
+  private _renderBand(manifest: ManifestData | null) {
+    const layout = manifest?.layout ?? null;
     const where = this._corpusOpen === null ? 'occupancy service' : `corpus ${this._corpusOpen}`;
     return html`<look-band ui="occupancy">
       ${layout
         ? html`<look-about name=${layout.name ?? ''} detail=${layout.scale}></look-about>`
         : nothing}
+      ${manifest ? this._renderDpt(manifest) : nothing}
       ${this._writable ? html`<look-reading>${where}</look-reading>` : nothing}
       <look-gear @look-press=${() => this._settingsDialog.show()}></look-gear>
     </look-band>`;
+  }
+
+  /**
+   * The archive's DPT, with the fit residual as its tooltip once the fit is
+   * over-determined. With no calibration pair that resolves a scale it says
+   * "Not calibrated", and its tooltip says how to calibrate (#1857).
+   */
+  private _renderDpt(manifest: ManifestData) {
+    const { dpt, residual } = calibrationFit(manifest);
+    if (dpt === null) {
+      return html`<look-reading
+        label="Click the image to place calibration points. Two points at the same height and different positions resolve DPT."
+        >Not calibrated</look-reading
+      >`;
+    }
+    const label = residual === null ? '' : `fit residual ${residual.toFixed(1)} px`;
+    return html`<look-reading label=${label}>DPT ${dpt.toFixed(1)}</look-reading>`;
   }
 
   /** The rail: the views, then the editor's commands while it is shown. */
@@ -1183,7 +1209,7 @@ export class RRApp extends LitElement {
     const review = this._viewMode === 'review';
     return html`
       <look-shell>
-        ${this._renderBand(layout)} ${this._renderRail()}
+        ${this._renderBand(manifest)} ${this._renderRail()}
         <main>
           ${this._viewMode !== 'live'
             ? html`

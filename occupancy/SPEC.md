@@ -131,8 +131,6 @@ The relation between image and layout is expressed as [DPT](GLOSSARY.md#calibrat
 
 Example. Two points in an N-scale layout are 1000 pixels apart in the image and 250 mm apart on the layout: 4 pixels per millimetre. Track gauge in N is `STANDARD_GAUGE/160 = 1435/160 ≈ 9 mm` (`STANDARD_GAUGE` is defined in the `.r49` library). DPT is 4 × 9 = 36.
 
-The editor warns below `MIN_DPT`, `@rails49/r49`'s `recommended_dpt`, and never blocks. The value and the reason for it are in detector's [SPEC § Minimum DPT](../detector/SPEC.md#minimum-dpt).
-
 The [fixtures](GLOSSARY.md#layout-and-archive) sit at DPT 18–19. They exercise every code path in the editor, but they are not training data. Training will use new, higher-DPT images. Do not tune model accuracy against the fixtures or treat their numbers as predictive.
 
 Layouts are not planar and cameras are not at infinity, so scale varies with height. Camera height corrects it ([ADR 0015](docs/adr/0015-camera-height-corrects-scale.md)); see [Camera height](#camera-height-is-what-corrects-the-third-dimension). The derivations are in [`docs/research/camera-calibration.md`](docs/research/camera-calibration.md). Barrel distortion and camera tilt are ignored. Tilt adds to the height error rather than replacing it.
@@ -169,7 +167,7 @@ Points are placed with their own tool, distinct from the sensor tool and drawn d
 
 #### Camera height is what corrects the third dimension
 
-Decided in [ADR 0015](docs/adr/0015-camera-height-corrects-scale.md) ([issues #135](https://github.com/rails49/occupancy/issues/135), [#136](https://github.com/rails49/occupancy/issues/136), [#139](https://github.com/rails49/occupancy/issues/139)). Built in [#143](https://github.com/rails49/occupancy/pull/143) and [#144](https://github.com/rails49/occupancy/pull/144): the two fields, the fit above, the required-metadata dialog and the height check. `dptAtHeight(z)` is built for the [ruler](#the-ruler) ([#415](https://github.com/rails49/occupancy/issues/415)). Not built: the DPT bar's height states, the capture advisory and the suggested height, all below.
+Decided in [ADR 0015](docs/adr/0015-camera-height-corrects-scale.md) ([issues #135](https://github.com/rails49/occupancy/issues/135), [#136](https://github.com/rails49/occupancy/issues/136), [#139](https://github.com/rails49/occupancy/issues/139)). Built in [#143](https://github.com/rails49/occupancy/pull/143) and [#144](https://github.com/rails49/occupancy/pull/144): the two fields, the fit above, the required-metadata dialog and the height check. `dptAtHeight(z)` is built for the [ruler](#the-ruler) ([#415](https://github.com/rails49/occupancy/issues/415)). Not built: the DPT reading's height states, the capture advisory and the suggested height, all below.
 
 Two optional fields:
 
@@ -186,7 +184,7 @@ The fit residual cross-checks `h`. A wrong `h` normalizes pairs at different hei
 
 Remaining perspective error gets a warning in the editor and nothing else:
 
-* The editor's DPT bar reports three states: no `h` (scale on the reference plane only; enter the height to correct it), `h` present (naming the height it corrected with), and `h` present with poor geometry. The middle state is required because entering `h` moves every DPT number by up to 9%, and the bar must say why. Not built.
+* The DPT reading in the band reports three states: no `h` (scale on the reference plane only; enter the height to correct it), `h` present (naming the height it corrected with), and `h` present with poor geometry. The middle state is required because entering `h` moves every DPT number by up to 9%, and the reading must say why. Not built.
 * Without `h`, no magnitude is quoted. A number computed under an assumed height would sit beside measured ones with nothing to tell them apart.
 * The live view says nothing and never refuses on it. A camera remounted at a height other than the authored `h` is a change of pose, and that is [drift](#image-alignment).
 * The capture advisory reports obliquity and how to reduce it, with no threshold. From `h` and the calibration points' world extent, worst-case obliquity is `atan(ρ_max/h)` and the worst-case apparent-width inflation is `1 + (c/w)·tan θ`, where `c/w ≈ 1.43` is a prototype car's height over its width. The ratio does not depend on scale. An HO car at the corner of a 2×1 m layout appears 2.6× its overhead width under a 1 m camera, 1.8× at 2 m and 1.5× at 3 m. Raising the camera is the only control, and it also allows a less extreme wide-angle lens (~19 mm equivalent at 1 m, ~39 mm at 2 m). No `max_obliquity` constant is set: nothing has measured what obliquity costs accuracy. The corpus validator in `rails49/r49` reports the obliquity; the editor does not yet.

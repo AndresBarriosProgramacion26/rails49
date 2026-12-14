@@ -1,8 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import { CHECKED_REASONS, calibrationFit, getDPT } from '@rails49/r49';
+import { CHECKED_REASONS, getDPT } from '@rails49/r49';
 import type { Image, ManifestData, Point } from '@rails49/r49';
-import { MIN_DPT } from './detection.js';
 import { addPickedFiles } from './imageAdd.js';
 import type {
   ClickResult,
@@ -384,10 +383,6 @@ function unreadNotice(filenames: readonly string[]): string {
  * wheel zooms in or out about the pointer (`geometry.ts` § `wheelZoomRect`). Zoom
  * writes nothing, survives an image change and a live chain, and a reveal pans
  * to keep what an undo changed on screen.
- *
- * DPT is reported live, with the fit residual once the fit is over-determined,
- * and a DPT below the detector's `MIN_DPT` warns and blocks nothing. See `SPEC.md`
- * § Reference points.
  */
 /** What a page on a read-only occupancy service says (#381). `rr-app` toasts it too. */
 export const READ_ONLY_MESSAGE = 'This occupancy service does not accept changes.';
@@ -576,28 +571,16 @@ export class RREditorView extends LitElement {
       color: var(--sl-color-neutral-500);
     }
 
-    .dpt-bar,
     .frame-warning {
       flex-shrink: 0;
       padding: 0.5rem 1rem;
       font-family: var(--sl-font-mono);
       font-size: var(--sl-font-size-small);
-      background: var(--sl-color-neutral-100);
-      color: var(--sl-color-neutral-700);
+      background: var(--sl-color-warning-100);
+      color: var(--sl-color-warning-800);
       border-bottom: 1px solid var(--sl-color-neutral-200);
     }
 
-    /* A frame mismatch gets the DPT bar's warning treatment because it is the
-       same kind of statement: the archive is inconsistent with what it is being
-       asked to do, and editing is not blocked. */
-    .dpt-bar.uncalibrated,
-    .dpt-bar.below-minimum,
-    .frame-warning {
-      background: var(--sl-color-warning-100);
-      color: var(--sl-color-warning-800);
-    }
-
-    .dpt-bar .detail,
     .frame-warning .detail {
       margin-left: 1.5rem;
     }
@@ -660,7 +643,6 @@ export class RREditorView extends LitElement {
      * at the same time: they wrap to two lines at this width and were the
      * other thing taking height from the viewer. */
     @media (max-height: ${TURN_HEIGHT_PX}px) {
-      .dpt-bar,
       .frame-warning,
       .track-hint,
       .ruler-bar,
@@ -1627,41 +1609,6 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * DPT readout, plus what makes it trustworthy.
-   *
-   * `null` means no calibration pair resolves a scale — a real v4 state, not an
-   * error, so it is reported with what to do about it. The residual appears
-   * only once the fit is over-determined, where it says something: a mis-typed
-   * coordinate is otherwise absorbed silently into the scale. A DPT below
-   * `MIN_DPT` **warns and blocks nothing** — the six fixture archives sit at
-   * 18–19 and must stay openable and editable (`SPEC.md` § Reference points).
-   */
-  private _renderDpt(manifest: ManifestData) {
-    const { dpt, residual } = calibrationFit(manifest);
-    if (dpt === null) {
-      return html`<div class="dpt-bar uncalibrated">
-        Not calibrated — click the image to place calibration points. Two points at
-        the same height and different positions resolve DPT.
-      </div>`;
-    }
-
-    const belowMinimum = dpt < MIN_DPT;
-
-    return html`<div class="dpt-bar ${belowMinimum ? 'below-minimum' : ''}">
-      DPT ${dpt.toFixed(1)}
-      ${residual !== null
-        ? html`<span class="detail">fit residual ${residual.toFixed(1)} px</span>`
-        : ''}
-      ${belowMinimum
-        ? html`<span class="detail">
-            below the minimum of ${MIN_DPT} — cars are too few pixels across for reliable
-            detection. Editing is not blocked.
-          </span>`
-        : ''}
-    </div>`;
-  }
-
-  /**
    * The frame-mismatch warning, or nothing when there is none.
    *
    * It names both sizes rather than saying "mismatch", because the two numbers
@@ -1848,8 +1795,6 @@ export class RREditorView extends LitElement {
             ${view === 'setup' && this.session.newArchive
               ? html`<div class="new-archive">${NEW_ARCHIVE_MESSAGE}</div>`
               : ''}
-
-            ${this._renderDpt(manifest)}
 
             ${this._renderFrameMismatch()}
 

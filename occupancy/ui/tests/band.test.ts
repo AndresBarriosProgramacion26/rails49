@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { MANIFEST_VERSION, R49Archive, memoryFiles } from '@rails49/r49';
-import type { LookAbout, LookBand, LookGear } from '@rails49/look';
+import type { LookAbout, LookBand, LookGear, LookReading } from '@rails49/look';
 import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
@@ -9,7 +9,7 @@ import { ServiceFiles } from '../src/serviceArchive.js';
 
 /**
  * The band, as `rr-app` declares it on look's elements: the UI name, the
- * layout's name and scale, where a save goes, and the gear.
+ * layout's name and scale, its DPT, where a save goes, and the gear.
  */
 
 let archive: R49Archive;
@@ -46,7 +46,9 @@ async function mount(open: R49Archive | null = archive) {
 
 const band = (el: RRApp) => el.renderRoot.querySelector<LookBand>('look-band')!;
 const about = (el: RRApp) => el.renderRoot.querySelector<LookAbout>('look-about')!;
-const reading = (el: RRApp) => el.renderRoot.querySelector('look-reading');
+const readings = (el: RRApp) => [...el.renderRoot.querySelectorAll<LookReading>('look-reading')];
+const texts = (el: RRApp) => readings(el).map(r => r.textContent!.trim());
+const dpt = (el: RRApp) => readings(el)[0];
 
 describe('the band', () => {
   // look draws the mark and the UI name (org ADR-0019).
@@ -92,11 +94,69 @@ describe('the band', () => {
     const el = await mount();
     (el as any)._files = new ServiceFiles('/live', null);
     await el.updateComplete;
-    expect(reading(el)).toBeNull();
+    expect(texts(el)).toEqual(['Not calibrated']);
 
     (el as any)._files = new ServiceFiles('/live', '"v1"');
     await el.updateComplete;
-    expect(reading(el)?.textContent).toBe('occupancy service');
+    expect(texts(el)).toEqual(['Not calibrated', 'occupancy service']);
+  });
+
+  describe('DPT (#1857)', () => {
+    function calibrate(points: [number, number][]) {
+      archive.getManifest().layout.calibration.points = points.map(([px, mm]) => ({
+        px: { x: px, y: 0 },
+        world: { x: mm, y: 0, z: 0 },
+      }));
+    }
+
+    it('has no reading before an archive is loaded', async () => {
+      expect(readings(await mount(null))).toEqual([]);
+    });
+
+    // DPT 16 is the classifier's. No minimum is checked against it.
+    it('shows the DPT of a calibrated archive, and no minimum', async () => {
+      // 2560 px over 1435 mm in N scale (gauge 1435/160 mm) => DPT 16.0.
+      calibrate([
+        [0, 0],
+        [2560, 1435],
+      ]);
+      const el = await mount();
+
+      expect(dpt(el).textContent!.trim()).toBe('DPT 16.0');
+      expect(dpt(el).label).toBe('');
+      expect(band(el).textContent).not.toContain('minimum');
+    });
+
+    it('says "Not calibrated", and how to calibrate in its tooltip', async () => {
+      const el = await mount();
+
+      expect(dpt(el).textContent!.trim()).toBe('Not calibrated');
+      // The fit pairs points of equal height only; "two points" alone misleads.
+      expect(dpt(el).label).toContain('Click the image to place calibration points');
+      expect(dpt(el).label).toContain('the same height');
+    });
+
+    it('puts the fit residual in its tooltip once the fit is over-determined', async () => {
+      calibrate([
+        [0, 0],
+        [100, 10],
+        [210, 20],
+      ]);
+      const el = await mount();
+
+      expect(dpt(el).label).toMatch(/^fit residual \d+\.\d px$/);
+    });
+
+    it('follows a calibration point placed in the editor', async () => {
+      calibrate([[0, 0]]);
+      const el = await mount();
+      expect(dpt(el).textContent!.trim()).toBe('Not calibrated');
+
+      await (el as any)._session.placeReferencePoint({ x: 100, y: 0 }, { x: 10, y: 0, z: 0 });
+      await el.updateComplete;
+
+      expect(dpt(el).textContent!.trim()).toBe('DPT 89.7');
+    });
   });
 
   it('opens the settings dialog from the gear', async () => {
