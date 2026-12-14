@@ -488,23 +488,16 @@ export const stockStyles = css`
 
   ${fields}
 
-  .field input.name {
+  .field sl-input.name::part(input) {
     font-size: 18px;
     font-weight: 650;
   }
 
-  .field textarea {
-    height: auto;
-    min-height: 96px;
-    padding: 10px 12px;
-    line-height: 1.45;
-    resize: vertical;
-  }
-
-  input.length,
-  input.addr,
-  input.number,
-  .motion input {
+  sl-input.length,
+  sl-input.addr,
+  sl-input.number,
+  sl-input.ask-addr,
+  .motion sl-input {
     font-variant-numeric: tabular-nums;
   }
 
@@ -658,27 +651,15 @@ export const stockStyles = css`
     gap: 8px;
   }
 
-  span.number {
-    position: relative;
-  }
-
-  span.number input {
-    padding-left: 24px;
+  sl-input.number::part(input) {
     font-family: ui-monospace, monospace;
   }
 
-  span.number i {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 10px;
-    display: grid;
-    place-items: center;
+  sl-input.number i {
     color: var(--hint);
     font:
       600 14px ui-monospace,
       monospace;
-    pointer-events: none;
   }
 
   li.function button.remove {
@@ -781,16 +762,8 @@ export const stockStyles = css`
     white-space: pre-line;
   }
 
-  input.ask-addr {
-    width: 100%;
-    box-sizing: border-box;
-    height: 44px;
+  sl-input.ask-addr {
     margin: 8px 0;
-    padding: 0 12px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
   }
 
   /* --- the train editor: the cars as a strip of tiles, head first --- */

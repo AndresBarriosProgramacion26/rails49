@@ -183,7 +183,7 @@ describe("the speed graph", () => {
 
   /** The four fields of the editor open, as typed. */
   function fields(shell: TcApp): string[] {
-    return FIELDS.map((field) => (part(shell, `.motion input.${field}`) as HTMLInputElement).value);
+    return FIELDS.map((field) => (part(shell, `.motion sl-input.${field}`) as HTMLInputElement).value);
   }
 
   const SLIDERS = ["asked", "acceleration", "deceleration", "full-power"];
@@ -241,7 +241,7 @@ describe("the speed graph", () => {
     await pressed(shell, "button.speed-graph");
     const asked = part(shell, "look-dialog.speed-graph input.asked") as HTMLInputElement;
     expect(asked.max).toBe("140");
-    expect(part(shell, "look-dialog.speed-graph input.max-speed")).toBeNull();
+    expect(part(shell, "look-dialog.speed-graph sl-input.max-speed")).toBeNull();
   });
 
   it("runs Up and Down to 100 and Full power % to 100", async () => {

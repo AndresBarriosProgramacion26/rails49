@@ -286,9 +286,9 @@ describe("a model made with a photo", () => {
     const shell = await opened();
     await pressed(shell, "button.new");
     expect(text(shell, ".model-editor .photo-frame b")).toBe("Drop a picture here");
-    const name = part(shell, ".model-editor input.name") as HTMLInputElement;
+    const name = part(shell, ".model-editor sl-input.name") as HTMLInputElement;
     name.value = "Ae 6/6";
-    name.dispatchEvent(new Event("change"));
+    name.dispatchEvent(new Event("sl-change"));
     await settled(shell);
     await dropped(shell, phone());
 

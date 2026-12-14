@@ -119,7 +119,7 @@ async function typed(
   value: string,
 ): Promise<void> {
   (field as HTMLInputElement).value = value;
-  field.dispatchEvent(new Event("change"));
+  field.dispatchEvent(new Event("sl-change"));
   await settled(shell);
 }
 
@@ -159,9 +159,9 @@ async function product(
 ): Promise<void> {
   await tab(shell, "models");
   await pressed(shell, "button.new");
-  await typed(shell, part(shell, ".model-editor input.name"), name);
+  await typed(shell, part(shell, ".model-editor sl-input.name"), name);
   await pressed(shell, `.model-editor .seg.kind button[data-kind="${kind}"]`);
-  await typed(shell, part(shell, ".model-editor input.length"), length);
+  await typed(shell, part(shell, ".model-editor sl-input.length"), length);
 }
 
 /** One model chosen in the Models list, by the name its card shows. */
@@ -187,7 +187,7 @@ async function train(shell: TcApp, name: string): Promise<void> {
   await tab(shell, "trains");
   await pressed(shell, "button.new");
   await away(shell);
-  await typed(shell, part(shell, ".train-editor input.name"), name);
+  await typed(shell, part(shell, ".train-editor sl-input.name"), name);
 }
 
 /** The names on the picker's cards, in the tab it shows. */
@@ -236,7 +236,7 @@ async function car(
  *  (#1632). */
 function motionRows(shell: TcApp, editor: string): string[][] {
   return parts(shell, `${editor} .motion > .row`).map((row) =>
-    [...row.querySelectorAll("input")].map((one) => one.className),
+    [...row.querySelectorAll("sl-input")].map((one) => one.className),
   );
 }
 
@@ -265,7 +265,7 @@ async function ore(shell: TcApp): Promise<void> {
 
 /** The address a new car of a decoder model is asked for, typed and set. */
 async function answered(shell: TcApp, addr: string): Promise<void> {
-  typing(part(shell, "look-dialog.address input"), addr);
+  typing(part(shell, "look-dialog.address sl-input"), addr);
   await pressed(shell, "look-dialog.address .set");
 }
 
@@ -412,7 +412,7 @@ describe("the model editor", () => {
     expect(
       part(shell, "button.card.model[aria-current='true'] .name").textContent,
     ).toBe("New model (2)");
-    expect(model(shell, "input.name").value).toBe("New model (2)");
+    expect(model(shell, "sl-input.name").value).toBe("New model (2)");
     expect(
       part(shell, "sl-tab[panel='models'] .count").textContent,
     ).toBe("2");
@@ -435,7 +435,7 @@ describe("the model editor", () => {
         decoder: false,
       },
     });
-    expect(model(shell, "input.name").value).toBe("Ae 6/6");
+    expect(model(shell, "sl-input.name").value).toBe("Ae 6/6");
   });
 
   it("refuses a name another model has, and puts the field back", async () => {
@@ -443,30 +443,30 @@ describe("the model editor", () => {
     await product(shell, "Ae 6/6", "locomotive", "230");
     await product(shell, "Re 460", "locomotive", "220");
 
-    await typed(shell, model(shell, "input.name"), "Ae 6/6");
+    await typed(shell, model(shell, "sl-input.name"), "Ae 6/6");
 
     expect(trouble(shell)).toBe("There is already a model 'Ae 6/6'.");
-    expect(model(shell, "input.name").value).toBe("Re 460");
+    expect(model(shell, "sl-input.name").value).toBe("Re 460");
   });
 
   it("refuses an empty name, and puts the field back", async () => {
     const shell = await opened();
     await product(shell, "Ae 6/6", "locomotive", "230");
 
-    await typed(shell, model(shell, "input.name"), "  ");
+    await typed(shell, model(shell, "sl-input.name"), "  ");
 
     expect(trouble(shell)).toBe("A model needs a name.");
-    expect(model(shell, "input.name").value).toBe("Ae 6/6");
+    expect(model(shell, "sl-input.name").value).toBe("Ae 6/6");
   });
 
   it("writes the scale, the notes and the kind", async () => {
     catalogued();
     const shell = await opened();
     await tab(shell, "models");
-    await typed(shell, model(shell, "select.scale"), "N");
+    await typed(shell, model(shell, "sl-select.scale"), "N");
     await typed(
       shell,
-      part(shell, ".model-editor textarea.notes"),
+      part(shell, ".model-editor sl-textarea.notes"),
       "Second class, green.",
     );
     await pressed(shell, `.model-editor .seg.kind button[data-kind="special"]`);
@@ -488,7 +488,7 @@ describe("the model editor", () => {
     await product(shell, "hopper", "freight", "100");
 
     expect(
-      model(shell, "input.length").parentElement!.querySelector(".hint")!
+      model(shell, "sl-input.length").parentElement!.querySelector(".hint")!
         .textContent,
     ).toBe("On every item of this product.");
   });
@@ -497,10 +497,10 @@ describe("the model editor", () => {
     const shell = await opened();
     await product(shell, "hopper", "freight", "100");
 
-    await typed(shell, model(shell, "input.length"), "a hundred");
+    await typed(shell, model(shell, "sl-input.length"), "a hundred");
 
     expect(trouble(shell)).toMatch("positive whole number");
-    expect(model(shell, "input.length").value).toBe("100");
+    expect(model(shell, "sl-input.length").value).toBe("100");
   });
 
   /** A locomotive's momentum and maximum speed, each empty where the model
@@ -519,7 +519,7 @@ describe("the model editor", () => {
     function shown(shell: TcApp): [string, string, string][] {
       return FIELDS.flatMap((field) => {
         const one = screen(shell).renderRoot.querySelector<HTMLInputElement>(
-          `.model-editor input.${field}`,
+          `.model-editor sl-input.${field}`,
         );
         return one === null
           ? []
@@ -555,9 +555,9 @@ describe("the model editor", () => {
       engines();
       const shell = await opened();
       await chosen(shell, "Re 460");
-      await typed(shell, model(shell, "input.acceleration"), "20");
-      await typed(shell, model(shell, "input.deceleration"), "35.5");
-      await typed(shell, model(shell, "input.max-speed"), "500");
+      await typed(shell, model(shell, "sl-input.acceleration"), "20");
+      await typed(shell, model(shell, "sl-input.deceleration"), "35.5");
+      await typed(shell, model(shell, "sl-input.max-speed"), "500");
       await saved(shell);
       expect(store.saved[0]).toMatchObject({
         path: "/catalogue/re460",
@@ -565,7 +565,7 @@ describe("the model editor", () => {
       });
 
       store.saved.length = 0;
-      await typed(shell, model(shell, "input.acceleration"), "");
+      await typed(shell, model(shell, "sl-input.acceleration"), "");
       await saved(shell);
       expect(store.saved[0]!.path).toBe("/catalogue/re460");
       expect("acceleration" in (store.saved[0]!.body as object)).toBe(false);
@@ -582,11 +582,11 @@ describe("the model editor", () => {
         const shell = await opened();
         await chosen(shell, "Re 460");
         for (const wrong of ["0", "-5", "501"]) {
-          await typed(shell, model(shell, `input.${field}`), wrong);
+          await typed(shell, model(shell, `sl-input.${field}`), wrong);
           expect(trouble(shell)).toBe(
             `${words} must be a number above 0 and at most 500.`,
           );
-          expect(model(shell, `input.${field}`).value).toBe("");
+          expect(model(shell, `sl-input.${field}`).value).toBe("");
         }
         await saved(shell);
         expect(store.saved).toEqual([]);
@@ -598,7 +598,7 @@ describe("the model editor", () => {
       engines();
       const shell = await opened();
       await chosen(shell, "Re 460");
-      expect(model(shell, "input.full-power").closest("label")!.textContent).toMatch(
+      expect(model(shell, "sl-input.full-power").closest("label")!.textContent).toMatch(
         "Full power, % of maximum speed",
       );
     });
@@ -607,7 +607,7 @@ describe("the model editor", () => {
       engines();
       const shell = await opened();
       await chosen(shell, "Re 460");
-      await typed(shell, model(shell, "input.full-power"), "100");
+      await typed(shell, model(shell, "sl-input.full-power"), "100");
       await saved(shell);
       expect(store.saved[0]).toMatchObject({
         path: "/catalogue/re460",
@@ -615,7 +615,7 @@ describe("the model editor", () => {
       });
 
       store.saved.length = 0;
-      await typed(shell, model(shell, "input.full-power"), "");
+      await typed(shell, model(shell, "sl-input.full-power"), "");
       await saved(shell);
       expect("full_power" in (store.saved[0]!.body as object)).toBe(false);
     });
@@ -625,9 +625,9 @@ describe("the model editor", () => {
       const shell = await opened();
       await chosen(shell, "Re 460");
       for (const wrong of ["0", "-5", "101"]) {
-        await typed(shell, model(shell, "input.full-power"), wrong);
+        await typed(shell, model(shell, "sl-input.full-power"), wrong);
         expect(trouble(shell)).toBe("Full power must be a number above 0 and at most 100.");
-        expect(model(shell, "input.full-power").value).toBe("");
+        expect(model(shell, "sl-input.full-power").value).toBe("");
       }
       await saved(shell);
       expect(store.saved).toEqual([]);
@@ -653,11 +653,11 @@ describe("the model editor", () => {
       );
       expect(rows(shell)).toHaveLength(1);
       expect(
-        (rows(shell)[0]!.querySelector("input.number") as HTMLInputElement)
+        (rows(shell)[0]!.querySelector("sl-input.number") as HTMLInputElement)
           .value,
       ).toBe("0");
       expect(
-        (rows(shell)[0]!.querySelector("input.fn-name") as HTMLInputElement)
+        (rows(shell)[0]!.querySelector("sl-input.fn-name") as HTMLInputElement)
           .value,
       ).toBe("Headlights");
       expect(part(shell, "button.card.model .pill").textContent).toBe(
@@ -671,7 +671,7 @@ describe("the model editor", () => {
       await pressed(shell, ".model-editor button.add-function");
       await typed(
         shell,
-        rows(shell)[1]!.querySelector("input.fn-name")!,
+        rows(shell)[1]!.querySelector("sl-input.fn-name")!,
         "Horn",
       );
       await pressed(
@@ -697,7 +697,7 @@ describe("the model editor", () => {
       await pressed(shell, ".model-editor button.add-function");
       await typed(
         shell,
-        rows(shell)[1]!.querySelector("input.fn-name")!,
+        rows(shell)[1]!.querySelector("sl-input.fn-name")!,
         "Shunting",
       );
       await pressed(
@@ -741,10 +741,10 @@ describe("the model editor", () => {
       await pressed(shell, ".model-editor button.add-function");
       await typed(
         shell,
-        rows(shell)[1]!.querySelector("input.fn-name")!,
+        rows(shell)[1]!.querySelector("sl-input.fn-name")!,
         "Horn",
       );
-      await typed(shell, rows(shell)[1]!.querySelector("input.number")!, "0");
+      await typed(shell, rows(shell)[1]!.querySelector("sl-input.number")!, "0");
 
       const twice = "F0 is listed twice. One number names one function.";
       expect(part(shell, ".model-editor p.twice").textContent).toBe(twice);
@@ -883,13 +883,13 @@ describe("the car editor", () => {
     await pressed(shell, ".ed-head button.new-car");
 
     expect(question(shell)!.getAttribute("label")).toBe("Address for Re 460");
-    typing(part(shell, "look-dialog.address input"), "460");
+    typing(part(shell, "look-dialog.address sl-input"), "460");
     await pressed(shell, "look-dialog.address .set");
     expect(part(shell, "look-dialog.address .trouble").textContent).toBe(
       "Car Re 460 001 already has address 460.",
     );
 
-    typing(part(shell, "look-dialog.address input"), "461");
+    typing(part(shell, "look-dialog.address sl-input"), "461");
     await pressed(shell, "look-dialog.address .set");
     expect(question(shell)).toBeNull();
     await saved(shell);
@@ -904,7 +904,7 @@ describe("the car editor", () => {
 
     expect(question(shell)).toBeNull();
     expect(
-      screen(shell).renderRoot.querySelector(".car-editor input.addr"),
+      screen(shell).renderRoot.querySelector(".car-editor sl-input.addr"),
     ).toBeNull();
     expect(part(shell, ".car-editor .field p.hint").textContent).toBe(
       "EW IV B has no decoder.",
@@ -1055,7 +1055,7 @@ describe("the car editor", () => {
     const shell = await opened();
     await tab(shell, "cars");
     expect((await car(shell, "name")).value).toBe("EW 1");
-    expect(part(shell, ".car-editor input.acceleration")).toBeNull();
+    expect(part(shell, ".car-editor sl-input.acceleration")).toBeNull();
   });
 
   it("shows the model's functions, writes the car's own and removes them", async () => {
@@ -1068,7 +1068,7 @@ describe("the car editor", () => {
 
     await pressed(shell, ".car-editor button.own-functions");
     await pressed(shell, ".car-editor button.add-function");
-    await typed(shell, parts(shell, ".car-editor input.fn-name")[2]!, "Smoke");
+    await typed(shell, parts(shell, ".car-editor sl-input.fn-name")[2]!, "Smoke");
     await saved(shell);
     expect(written()!.cars!["Re 460 001"]!.functions).toEqual({
       "0": { name: "Headlights" },
@@ -1103,7 +1103,7 @@ describe("the car editor", () => {
       "Roco 73283.",
     );
 
-    await typed(shell, part(shell, ".car-editor textarea.notes"), "Weathered.");
+    await typed(shell, part(shell, ".car-editor sl-textarea.notes"), "Weathered.");
     await saved(shell);
 
     expect(written()!.cars!["Re 460 001"]!.notes).toBe("Weathered.");
@@ -1145,7 +1145,7 @@ describe("the car editor", () => {
     const shell = await opened();
     await tab(shell, "cars");
     await pressed(shell, ".car-editor button.open-model");
-    expect(model(shell, "input.name").value).toBe("Re 460");
+    expect(model(shell, "sl-input.name").value).toBe("Re 460");
 
     await tab(shell, "cars");
     await pressed(shell, ".car-editor .in-trains button");
@@ -1153,7 +1153,7 @@ describe("the car editor", () => {
       "trains",
     );
     expect(
-      (part(shell, ".train-editor input.name") as HTMLInputElement).value,
+      (part(shell, ".train-editor sl-input.name") as HTMLInputElement).value,
     ).toBe("IC");
   });
 });
@@ -1166,7 +1166,7 @@ describe("a name of any characters", () => {
     await ore(shell);
     await typed(shell, await car(shell, "name"), "Re 4/4 II");
     await tab(shell, "trains");
-    await typed(shell, part(shell, ".train-editor input.name"), "S 1/S 2");
+    await typed(shell, part(shell, ".train-editor sl-input.name"), "S 1/S 2");
 
     await saved(shell);
 
@@ -1292,7 +1292,7 @@ describe("making up a train", () => {
       "Add to New train (2)",
     );
     expect(
-      (part(shell, ".train-editor input.name") as HTMLInputElement).value,
+      (part(shell, ".train-editor sl-input.name") as HTMLInputElement).value,
     ).toBe("New train (2)");
   });
 
@@ -1309,7 +1309,7 @@ describe("making up a train", () => {
 
     expect(cards(shell)).toEqual(["arnold-ce68", "a"]);
     expect(
-      (part(shell, ".train-editor input.name") as HTMLInputElement).value,
+      (part(shell, ".train-editor sl-input.name") as HTMLInputElement).value,
     ).toBe("arnold-ce68");
   });
 
@@ -1318,23 +1318,23 @@ describe("making up a train", () => {
     await train(shell, "ore");
     await train(shell, "shunt");
 
-    await typed(shell, part(shell, ".train-editor input.name"), "ore");
+    await typed(shell, part(shell, ".train-editor sl-input.name"), "ore");
 
     expect(trouble(shell)).toBe("There is already a train 'ore'.");
     expect(
-      (part(shell, ".train-editor input.name") as HTMLInputElement).value,
+      (part(shell, ".train-editor sl-input.name") as HTMLInputElement).value,
     ).toBe("shunt");
   });
 
   it("writes a priority, and takes it off when emptied", async () => {
     const shell = await opened();
     await ore(shell);
-    await typed(shell, part(shell, ".train-editor input.priority"), "2");
+    await typed(shell, part(shell, ".train-editor sl-input.priority"), "2");
     await saved(shell);
     expect(written()!.trains.ore!.priority).toBe(2);
     expect(part(shell, "button.card.train .pill").textContent).toBe("P2");
 
-    await typed(shell, part(shell, ".train-editor input.priority"), "");
+    await typed(shell, part(shell, ".train-editor sl-input.priority"), "");
     await saved(shell);
     expect(written()!.trains.ore!.priority).toBeUndefined();
   });
@@ -2012,7 +2012,7 @@ function wants(): unknown[] {
 /** The length field of one model, chosen in the Models list by name. */
 async function length(shell: TcApp, name: string): Promise<HTMLInputElement> {
   await chosen(shell, name);
-  return model(shell, "input.length");
+  return model(shell, "sl-input.length");
 }
 
 /** The reason drawn beside a field, `null` where none is. */
@@ -2082,7 +2082,7 @@ describe("edits that wait for power off", () => {
     expect(reason(addr)).toBe(HELD);
 
     await chosen(shell, "arnold-ce68");
-    const row = model(shell, "li.function input.fn-name");
+    const row = model(shell, "li.function sl-input.fn-name");
     expect(row.disabled).toBe(true);
     expect(model(shell, "button.switch").disabled).toBe(true);
     expect(model(shell, "button.add-function").disabled).toBe(true);
@@ -2096,7 +2096,7 @@ describe("edits that wait for power off", () => {
     for (const dead of [
       ".train-editor .tile button.out",
       ".train-editor button.add-tile",
-      ".train-editor input.priority",
+      ".train-editor sl-input.priority",
     ]) {
       expect((part(shell, dead) as HTMLButtonElement).disabled).toBe(true);
     }
@@ -2467,7 +2467,7 @@ describe("the roster's save with an edit the apps built from", () => {
       "a train's priority",
       async (shell) => {
         await tab(shell, "trains");
-        await typed(shell, part(shell, ".train-editor input.priority"), "1");
+        await typed(shell, part(shell, ".train-editor sl-input.priority"), "1");
       },
       (doc) => doc.trains.ore!.priority,
       1,
@@ -2496,7 +2496,7 @@ describe("the roster's save with an edit the apps built from", () => {
     await placed(shell, "off");
     store.saved.length = 0;
     await chosen(shell, "arnold-ce68");
-    await typed(shell, model(shell, "li.function input.fn-name"), "Lights");
+    await typed(shell, model(shell, "li.function sl-input.fn-name"), "Lights");
 
     await saved(shell);
 
@@ -2915,7 +2915,7 @@ describe("the chosen train", () => {
   /** What the chosen train is called, as its editor's name field says. */
   function current(shell: TcApp): string | null {
     const field = screen(shell).renderRoot.querySelector(
-      ".train-editor input.name",
+      ".train-editor sl-input.name",
     );
     return field === null ? null : (field as HTMLInputElement).value;
   }
@@ -2951,7 +2951,7 @@ describe("the chosen train", () => {
   it("goes on naming the train it named when that train is renamed", async () => {
     const shell = await pair();
 
-    await typed(shell, part(shell, ".train-editor input.name"), "shunt-2");
+    await typed(shell, part(shell, ".train-editor sl-input.name"), "shunt-2");
 
     expect(current(shell)).toBe("shunt-2");
     await add(shell, "models", "hopper");
@@ -2966,7 +2966,7 @@ describe("the chosen train", () => {
   it("is left as it was where a rename is refused for the name in use", async () => {
     const shell = await pair();
 
-    await typed(shell, part(shell, ".train-editor input.name"), "ore");
+    await typed(shell, part(shell, ".train-editor sl-input.name"), "ore");
 
     expect(trouble(shell)).toBe("There is already a train 'ore'.");
     expect(current(shell)).toBe("shunt");
@@ -2975,7 +2975,7 @@ describe("the chosen train", () => {
   it("is left as it was where a rename is refused for the name itself", async () => {
     const shell = await pair();
 
-    await typed(shell, part(shell, ".train-editor input.name"), " ");
+    await typed(shell, part(shell, ".train-editor sl-input.name"), " ");
 
     expect(trouble(shell)).toBe("A train needs a name.");
     expect(current(shell)).toBe("shunt");
@@ -3046,11 +3046,11 @@ describe("an edit standing in a field", () => {
     const shell = await opened();
     await ore(shell);
     await chosen(shell, "arnold-ce68");
-    typing(model(shell, "input.length"), "12");
+    typing(model(shell, "sl-input.length"), "12");
 
     await power(shell);
 
-    expect(model(shell, "input.length").value).toBe("12");
+    expect(model(shell, "sl-input.length").value).toBe("12");
   });
 
   it("keeps a car's name and its address", async () => {
@@ -3069,12 +3069,12 @@ describe("an edit standing in a field", () => {
     const shell = await opened();
     await ore(shell);
     await tab(shell, "trains");
-    typing(part(shell, ".train-editor input.name"), "ore up");
+    typing(part(shell, ".train-editor sl-input.name"), "ore up");
 
     await power(shell);
 
     expect(
-      (part(shell, ".train-editor input.name") as HTMLInputElement).value,
+      (part(shell, ".train-editor sl-input.name") as HTMLInputElement).value,
     ).toBe("ore up");
   });
 
