@@ -1,5 +1,6 @@
 """Every package.json that names `typescript` or `vitest` names the same range
-for it (#1696). occupancy's TypeScript is a listed exception (#1696).
+for it (#1696). occupancy/package.json's TypeScript is a listed exception
+(#1839).
 """
 
 import json
@@ -9,8 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("typescript", "vitest")
 SECTIONS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
-# (folder, package) pairs whose range need not match the others'.
-EXCEPTIONS = {("occupancy", "typescript")}
+# (manifest, package) pairs whose range need not match the others'.
+EXCEPTIONS = {("occupancy/package.json", "typescript")}
 
 
 def ranges(manifests: dict[str, dict]) -> dict[str, dict[str, str]]:
@@ -18,10 +19,9 @@ def ranges(manifests: dict[str, dict]) -> dict[str, dict[str, str]]:
     then by the manifest's path, leaving out the exceptions."""
     found: dict[str, dict[str, str]] = {p: {} for p in PACKAGES}
     for path, manifest in manifests.items():
-        folder = path.split("/")[0]
         for section in SECTIONS:
             for package, spec in manifest.get(section, {}).items():
-                if package in found and (folder, package) not in EXCEPTIONS:
+                if package in found and (path, package) not in EXCEPTIONS:
                     found[package][path] = spec
     return found
 
@@ -58,6 +58,16 @@ def test_two_ranges_disagree() -> None:
 def test_an_exception_is_left_out() -> None:
     found = {
         "look/package.json": {"devDependencies": {"typescript": "^7.0.2"}},
-        "occupancy/ui/package.json": {"devDependencies": {"typescript": "~6.0.2"}},
+        "occupancy/package.json": {"devDependencies": {"typescript": "~6.0.2"}},
     }
     assert disagreements(found) == {}
+
+
+def test_an_exception_covers_only_its_manifest() -> None:
+    found = {
+        "look/package.json": {"devDependencies": {"typescript": "^7.0.2"}},
+        "occupancy/ui/package.json": {"devDependencies": {"typescript": "~6.0.2"}},
+    }
+    assert disagreements(found) == {
+        "typescript": {"look/package.json": "^7.0.2", "occupancy/ui/package.json": "~6.0.2"}
+    }
