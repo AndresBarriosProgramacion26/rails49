@@ -151,7 +151,11 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/pass_timed": Topic(
         ("train", "block", "entry", "seconds", "length", "cars", "addr", "fraction")
     ),
-    "tc49/layout/throttle_wanted": Topic(("train", "speed", "throttle"), browser=True),
+    # A person's lever: `at_once`, optional, `true` where the speed is
+    # written without momentum, the throttle's stop button (#1851).
+    "tc49/layout/throttle_wanted": Topic(
+        ("train", "speed", "throttle", "at_once"), browser=True
+    ),
     # A throttle tuning the train it holds: `acceleration` and `deceleration`
     # in scale km/h per second and `full_power_speed` in scale km/h, each
     # above 0 and at most 500. `layout` applies them until the train is

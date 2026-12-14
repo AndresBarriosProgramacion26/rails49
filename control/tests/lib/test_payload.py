@@ -655,6 +655,26 @@ def test_a_throttle_gesture_without_a_throttle_reads_as_naming_none() -> None:
     assert Throttle("freight_1", 100.0).throttle is None
 
 
+def test_a_throttle_gesture_reads_at_once_false_where_absent() -> None:
+    """`at_once` is optional, `false` where absent (#1851)."""
+    assert wanted_throttle({"train": "freight_1", "speed": 0}) == Throttle(
+        "freight_1", 0.0
+    )
+    assert Throttle("freight_1", 0.0).at_once is False
+    assert wanted_throttle(
+        {"train": "freight_1", "speed": 0, "at_once": True}
+    ) == Throttle("freight_1", 0.0, at_once=True)
+    assert wanted_throttle(
+        {"train": "freight_1", "speed": 0, "at_once": False}
+    ) == Throttle("freight_1", 0.0)
+
+
+def test_a_throttle_gesture_whose_at_once_is_not_a_boolean_reads_as_none() -> None:
+    for at_once in [None, 1, 0, "true", [True]]:
+        payload = {"train": "freight_1", "speed": 0, "at_once": at_once}
+        assert wanted_throttle(payload) is None, payload
+
+
 def test_a_payload_turning_no_throttle_reads_as_none() -> None:
     """A throttle is a speed, so a frame that states none turns nothing and
     there is nothing left to act on."""

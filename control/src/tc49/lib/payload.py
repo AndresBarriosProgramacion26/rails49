@@ -795,6 +795,9 @@ class Throttle:
     """The id of the throttle turning the lever, minted by its page, or None
     where the frame names none (ADR-0079). Whether `layout` acts on a frame
     naming none is its own question (#825), not this reader's."""
+    at_once: bool = False
+    """Whether the speed is written at once, without momentum, rather than
+    reached under it; `False` where the frame says nothing (#1851)."""
 
 
 def wanted_throttle(payload: object) -> Throttle | None:
@@ -804,15 +807,17 @@ def wanted_throttle(payload: object) -> Throttle | None:
     its four names: a throttle *is* a speed, so a frame that states none turns
     nothing and there is nothing left to act on. The speed is signed scale
     km/h and no range is checked: `layout` runs a train asked for more than
-    its top speed at its top speed (rails49/.github#90).
+    its top speed at its top speed (rails49/.github#90). `at_once` may be
+    absent, and a value other than a boolean fails the read (#1851).
     """
     if not isinstance(payload, dict):
         return None
     fields = cast(dict[str, object], payload)
     train, speed = fields.get("train"), _fraction(fields, "speed")
-    if not isinstance(train, str) or speed is None:
+    at_once = fields.get("at_once", False)
+    if not isinstance(train, str) or speed is None or not isinstance(at_once, bool):
         return None
-    return Throttle(train, speed, _throttle_id(fields.get("throttle")))
+    return Throttle(train, speed, _throttle_id(fields.get("throttle")), at_once)
 
 
 @dataclass(frozen=True)

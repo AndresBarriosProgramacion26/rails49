@@ -161,7 +161,7 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
     writers — two tabs are two of them — and the row names `layout`, which
     answers them, rather than whoever sent one."""
     assert THROTTLE_WANTED in INBOUND
-    assert TOPICS[THROTTLE_WANTED].fields == ("train", "speed", "throttle")
+    assert TOPICS[THROTTLE_WANTED].fields == ("train", "speed", "throttle", "at_once")
 
 
 def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
