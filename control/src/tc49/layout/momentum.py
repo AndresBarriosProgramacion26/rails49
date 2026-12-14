@@ -83,11 +83,7 @@ def addressed(roster: Roster, train: str) -> tuple[tuple[str, str], ...]:
     the way round it is coupled, in the train's own order.
 
     `()` for a train the roster does not name and for one whose cars carry
-    no address, which are the same answer arrived at a step apart: either
-    way there are no wheels here to turn. No `kind` is read — a powered
-    van is a real thing, and the address is what says a car can be told
-    anything (ADR-0045). A kind is read for the top speed, the starting
-    speed, the rates and whether a train has one locomotive."""
+    no address. A car of any kind with an address counts (ADR-0045)."""
     made_up = roster.trains.get(train)
     return tuple(
         (coupled.car.addr, coupled.orientation)
@@ -665,9 +661,8 @@ class Momentum:
         and which way round each of its cars is coupled.
 
         A car runs positive when the movement is head first and the car is
-        `forward`, or when it is rear first and the car is `reverse` — which
-        is what lets one number drive a top-and-tail set, the two
-        locomotives running opposite (ADR-0045).
+        `forward`, or when it is rear first and the car is `reverse`
+        (ADR-0045).
 
         Each car's fraction is read off the speed curve for its own address
         in `curves`, the rows the change of speed began with, the same
@@ -849,9 +844,8 @@ class Momentum:
 
         That point is where the distance the train needs to slow from the
         speed last written to `to` at its deceleration (`slowing`) reaches
-        `to_go`, less the run of one step at the speed last written: the
-        train is looked at once a step, and the next look would come too
-        late. The rate is its deceleration, or the rate that just reaches
+        `to_go`, less the run of one step at the speed last written. The
+        rate is its deceleration, or the rate that just reaches
         `to` in `to_go` where that is higher (`meeting`), never above
         `FINAL_BRAKING_KMH_S`, and that rate where `to_go` is not above 0."""
         scale = self._scale()
