@@ -12,10 +12,7 @@ past `a.B`, and `b.B` shows `stop` unless a test says otherwise.
 In N 1 km/h is 1.7361 mm/s. Slowing from 30 to 10 km/h at 15 km/h per second
 takes (52.083² − 17.361²) ÷ (2 × 26.042) = 46.3 mm, so in a 1000 mm block,
 whose creep point is 970 mm past `b.A`, the train starts to slow at about
-924 mm. From 80 km/h, 138.889 mm/s, a train needs 364.6 mm to reach 10 at its
-deceleration: in a 200 mm block, 170 mm to the creep point, the rate that
-just reaches 10 there is 18989.0 ÷ 340 = 55.85 mm/s², 32.2 km/h per second,
-and in a 100 mm block it would be 78.1 km/h per second, held to 45.
+924 mm.
 """
 
 import pytest

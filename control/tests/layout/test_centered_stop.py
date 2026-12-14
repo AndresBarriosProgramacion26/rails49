@@ -15,10 +15,7 @@ In N 1 km/h is 1.7361 mm/s. A 200 mm train in a 1000 mm block stops with
 its front (1000 + 200) ÷ 2 = 600 mm past `b.A`. From the stopping speed, 30
 km/h, 52.083 mm/s, it needs 52.083² ÷ (2 × 26.042) = 52.1 mm at its
 deceleration, so it is asked 0 at about 548 mm, up to a step's run early,
-and rests near 600 mm. A 100 mm train in a 300 mm block stops 200 mm past
-`b.A`: from 80 km/h, 138.889 mm/s, it would need 370 mm at its
-deceleration, so it slows from the entry report at 138.889² ÷ 400 = 48.23
-mm/s², 27.8 km/h per second, and rests near 200 mm.
+and rests near 600 mm.
 """
 
 from itertools import pairwise

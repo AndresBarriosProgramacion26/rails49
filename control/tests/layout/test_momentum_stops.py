@@ -4,6 +4,22 @@ and no bus (#1840, GLOSSARY.md, **Far stop**, **Centered stop**).
 Run in N. `express` is `test_block_speeds.py`'s locomotive at address `3`:
 maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,
 full-power speed 40 km/h, on the assumed curve, 250 km/h at full.
+
+In N 1 km/h is 1.7361 mm/s. Slowing from 30 to 10 km/h at 15 km/h per second
+takes (52.083² − 17.361²) ÷ (2 × 26.042) = 46.3 mm, so in a 1000 mm block,
+whose creep point is 970 mm past the entry sensor, the train starts to slow at
+about 924 mm. From 80 km/h, 138.889 mm/s, a train needs 364.6 mm to reach 10
+at its deceleration: in a 200 mm block, 170 mm to the creep point, the rate
+that just reaches 10 there is 18989.0 ÷ 340 = 55.85 mm/s², 32.2 km/h per
+second, and in a 100 mm block it would be 78.1 km/h per second, held to 45.
+
+A 200 mm train in a 1000 mm block stops in a centered stop with its front
+(1000 + 200) ÷ 2 = 600 mm past the entry sensor. From 30 km/h, 52.083 mm/s,
+it needs 52.083² ÷ (2 × 26.042) = 52.1 mm at its deceleration, so it is asked
+0 at about 548 mm, up to a step's run early. A 100 mm train in a 300 mm block
+stops 200 mm past the entry sensor: from 80 km/h it would need 370 mm at its
+deceleration, so it slows from the entry report at 138.889² ÷ 400 = 48.23
+mm/s², 27.8 km/h per second.
 """
 
 from itertools import pairwise
@@ -46,7 +62,7 @@ class Stopping(Rig):
 
 
 def test_a_far_stop_slows_to_creep_speed_by_the_creep_point() -> None:
-    """`test_far_stop.py`'s numbers: from 30 km/h at 15 km/h per second a
+    """From 30 km/h at 15 km/h per second a
     train needs 46.3 mm to reach 10, so it starts to slow at about 924 mm
     and reaches 10 at about 970 mm, the creep point, each within the run of
     one step at 30 km/h."""
@@ -73,7 +89,7 @@ def test_a_steady_train_in_a_far_stop_is_due_a_look_each_step() -> None:
 
 
 def test_a_centered_stop_brakes_to_the_target_and_says_so_at_its_0() -> None:
-    """`test_centered_stop.py`'s numbers: a 200 mm train in a 1000 mm block
+    """A 200 mm train in a 1000 mm block
     stops with its front 600 mm past the entry sensor. From 30 km/h it needs
     52.1 mm at 15 km/h per second, so it is asked 0 at about 548 mm."""
     rig = Stopping("centered", centered_roster(200))
@@ -87,10 +103,10 @@ def test_a_centered_stop_brakes_to_the_target_and_says_so_at_its_0() -> None:
     assert not rig.momentum.under_way(TRAIN)
 
 
-# -- the cases of test_far_stop.py and test_centered_stop.py -------------------
+# -- entering a block at 80 km/h -----------------------------------------------
 #
-# Each module docstring there gives the numbers. The block's far sensor `b.B`
-# shows `stop`, and the train runs into the block at 80 km/h.
+# The module docstring gives the numbers. The block's far sensor `b.B` shows
+# `stop`, and the train runs into the block at 80 km/h.
 
 
 def steps(kmh: list[float]) -> list[float]:
