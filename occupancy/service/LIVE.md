@@ -81,8 +81,8 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
 | `l0` | object | The newest L0, however old. `l0_age_ms` in [`timings`](#timings) says how old. See [L0](#l0). |
-| `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model. It may also have `every_s`, a number above 0: the seconds the detector waits after each run, and with it `paused`, a boolean: whether the detector is [paused](#put-basedetect-paused). Present only on a service set up to run one. |
-| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. Absent while no model has loaded. |
+| `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model, and `dpt`, a number above 0: the DPT its model was trained at. It may also have `every_s`, a number above 0: the seconds the detector waits after each run, and with it `paused`, a boolean: whether the detector is [paused](#put-basedetect-paused). Present only on a service set up to run one. |
+| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. It may also have `dpt`, a number above 0: the DPT the classifier's model was trained at. Absent while no model has loaded. |
 | `processor` | object | The machine the service runs on: `{ "cpu": <string>, "gpu": <string> }`, the model names of its CPU and GPU, each non-empty. `gpu` is absent where there is none. Neither holds a host name. |
 | `scores` | object | Sensor id to P(occupied), from 0 to 1. |
 | `threshold` | number from 0 to 1 | The number a score is compared with. |
@@ -217,8 +217,8 @@ Content-Type: application/json
       { "centre": { "x": 412.5, "y": 630 }, "length": 160, "width": 41.5, "angle": 0.02, "class": "passenger", "confidence": 0.88 }
     ]
   },
-  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector.onnx", "every_s": 10, "paused": false },
-  "classifier": { "engine": "openvino", "device": "GPU", "version": "0.1.0" },
+  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector.onnx", "dpt": 16, "every_s": 10, "paused": false },
+  "classifier": { "engine": "openvino", "device": "GPU", "version": "0.1.0", "dpt": 16 },
   "processor": { "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "Intel(R) UHD Graphics 630 (iGPU)" },
   "scores": { "C3.A": 0.93, "C3.B": 0.02 },
   "threshold": 0.5,
@@ -705,8 +705,8 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `l1/unknown-reason` | `unknown` with no non-empty `reason`. |
 | `l1/unknown-confidence` | `unknown` with a `confidence`. |
 | `optional/l0` | `l0` has the wrong shape, or a detection in it does. |
-| `optional/detector` | `detector` has the wrong shape, an `every_s` that is not a number above 0, or `every_s` without a boolean `paused` or `paused` without `every_s`. |
-| `optional/classifier` | `classifier` has the wrong shape. |
+| `optional/detector` | `detector` has the wrong shape, an `every_s` or a `dpt` that is not a number above 0, or `every_s` without a boolean `paused` or `paused` without `every_s`. |
+| `optional/classifier` | `classifier` has the wrong shape, or a `dpt` that is not a number above 0. |
 | `optional/processor` | `processor` has the wrong shape. |
 | `optional/scores` | `scores` has the wrong shape, or names a sensor not in the manifest. |
 | `optional/threshold` | `threshold` has the wrong shape. |

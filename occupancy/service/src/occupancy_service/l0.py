@@ -62,6 +62,11 @@ class L0Stats:
 class Detector(Protocol):
     """Finds the cars in one frame: the detector's model, or a test's fake."""
 
+    @property
+    def dpt(self) -> float:
+        """The target DPT: the DPT the model was trained at."""
+        ...
+
     def detect(self, frame: npt.NDArray[np.uint8], dpt: float) -> Sequence["Detection"]: ...
 
 

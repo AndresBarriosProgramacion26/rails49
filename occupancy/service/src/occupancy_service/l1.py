@@ -154,15 +154,16 @@ class L1Result:
 @dataclass(frozen=True)
 class DetectorState:
     """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on, its
-    ``model``'s file name, the seconds it waits after each run, ``every_s``, and whether it is
-    ``paused``; or ``failed`` with a ``reason``. ``model`` is None where the settings name no
-    model."""
+    ``model``'s file name, its target DPT, ``dpt``, the seconds it waits after each run,
+    ``every_s``, and whether it is ``paused``; or ``failed`` with a ``reason``. ``model`` is None
+    where the settings name no model."""
 
     state: Literal["ok", "failed"]
     reason: str | None = None
     engine: str | None = None
     device: str | None = None
     model: str | None = None
+    dpt: float | None = None
     every_s: float | None = None
     paused: bool = False
 
@@ -185,7 +186,8 @@ class L1Stats:
     None with no result in the window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when
     no result in it was scored. A sensor outside the frame is not scored. ``l0`` holds the
     detector's, and ``detector`` whether it loaded. Both are None with no detector.
-    ``classifier`` is where the model the settings name runs, None until it loads. ``delays``
+    ``classifier`` is where the model the settings name runs, None until it loads, and
+    ``classifier_dpt`` the target DPT of the scorer's patch shape, None with no scorer. ``delays``
     holds the service delays of the period, None before its first scored result.
     """
 
@@ -202,6 +204,7 @@ class L1Stats:
     l0: L0Stats | None = None
     detector: DetectorState | None = None
     classifier: Choice | None = None
+    classifier_dpt: float | None = None
     delays: Delays | None = None
 
 
@@ -778,6 +781,7 @@ class L1Loop:
                 l0=l0_stats,
                 detector=self._detector_state,
                 classifier=self._classifier_choice,
+                classifier_dpt=None if self._scorer is None else self._scorer.shape.dpt,
                 delays=self._period.delays(),
             )
 
@@ -815,6 +819,7 @@ class L1Loop:
             engine=choice.engine,
             device=choice.device or "CPU",
             model=None if model is None else model.name,
+            dpt=self._detector.dpt,
             every_s=self._settings.detect_every,
         )
         if self._l0_loop is None:

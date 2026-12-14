@@ -269,7 +269,9 @@ def detection(
 
 class FakeDetector:
     """Answers each frame with ``detections``, and logs the frames it is asked about. With ``gate``
-    it waits there before it answers. ``error`` it raises instead."""
+    it waits there before it answers. ``error`` it raises instead. Its target DPT is 16."""
+
+    dpt = 16.0
 
     def __init__(
         self, detections: Sequence[Detection] = (), gate: threading.Event | None = None

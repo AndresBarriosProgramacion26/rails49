@@ -665,6 +665,8 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
     made: list[tuple[Path, str, str | None, int]] = []
 
     class PackageDetector:
+        dpt = 14.5
+
         def __init__(self, model: Path, engine: str, device: str | None, threads: int) -> None:
             made.append((model, engine, device, threads))
 
@@ -692,7 +694,7 @@ def test_the_package_is_used_through_its_detector_with_the_settings(
 
     assert made == [(model, "openvino", "GPU", 3)]
     assert stats.detector == DetectorState(
-        "ok", engine="openvino", device="GPU", model="model.onnx", every_s=10
+        "ok", engine="openvino", device="GPU", model="model.onnx", dpt=14.5, every_s=10
     )
     assert result.l0 is not None
     assert result.l0.detections == (Detection(160, 120, 50, 31, 0.5, "loco", 0.75),)
@@ -713,6 +715,8 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
     made: list[tuple[str, str | None]] = []
 
     class PackageDetector:  # As rails49-detector's: onnxruntime refuses a device.
+        dpt = 16.0
+
         def __init__(self, model: Path, engine: str, device: str | None, threads: int) -> None:
             if engine == "onnxruntime" and device is not None:
                 raise ValueError("onnxruntime takes no device")
@@ -733,7 +737,7 @@ def test_the_default_settings_run_openvino_on_the_cpu_or_onnxruntime_with_no_dev
 
     assert made == [expected]
     assert stats.detector == DetectorState(
-        "ok", engine=expected[0], device="CPU", model="model.onnx", every_s=10
+        "ok", engine=expected[0], device="CPU", model="model.onnx", dpt=16.0, every_s=10
     )
     assert result.l1["s1"] == L1Entry("occupied", confidence=0.75)
 

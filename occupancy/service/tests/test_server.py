@@ -617,6 +617,7 @@ def test_latest_names_the_cpu_for_a_detector_on_onnxruntime(
         "state": "ok",
         "engine": "onnxruntime",
         "device": "CPU",
+        "dpt": 16.0,
         "every_s": 10,
         "paused": False,
     }
@@ -642,6 +643,7 @@ def test_latest_names_the_detectors_model_by_its_file_name(
         "engine": "openvino",
         "device": "CPU",
         "model": "detector-0.3.onnx",
+        "dpt": 16.0,
         "every_s": 10,
         "paused": False,
     }
@@ -1881,7 +1883,9 @@ def test_the_checker_passes_with_the_pinned_model(tmp_path: Path) -> None:
             server.stop()
 
 
-def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Path) -> None:
+def test_the_classifier_names_its_version_and_dpt_once_the_model_has_loaded(
+    tmp_path: Path, classifier_model: Path
+) -> None:
     archive = folder_archive(tmp_path)
     source = FakeSource()
     with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
@@ -1899,6 +1903,7 @@ def test_the_classifier_names_its_version_once_the_model_has_loaded(tmp_path: Pa
         "engine": "onnxruntime",
         "device": "CPU",
         "version": version("rails49-classifier"),
+        "dpt": json.loads(classifier_model.with_suffix(".json").read_text())["dpt"],
     }
 
 

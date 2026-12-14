@@ -567,13 +567,14 @@ def _is_detector(value: Any) -> bool:
 
 
 def _is_classifier(value: Any) -> bool:
-    """``engine`` and ``device``, as ``classifier`` and an ``ok`` detector give them, and the
-    ``version`` that ``classifier`` may give."""
+    """``engine``, ``device`` and an optional ``dpt``, as ``classifier`` and an ``ok`` detector
+    give them, and the ``version`` that ``classifier`` may give."""
     return (
         isinstance(value, dict)
         and _is_text(value.get("engine"))
         and _is_text(value.get("device"))
         and ("version" not in value or _is_text(value["version"]))
+        and ("dpt" not in value or (_is_number(value["dpt"]) and value["dpt"] > 0))
     )
 
 

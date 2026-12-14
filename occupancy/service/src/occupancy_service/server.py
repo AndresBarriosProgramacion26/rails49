@@ -939,6 +939,8 @@ def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) 
             "device": stats.classifier.device,
             "version": classifier_version(),
         }
+        if stats.classifier_dpt is not None:
+            fields["classifier"]["dpt"] = stats.classifier_dpt
     return fields
 
 
@@ -952,6 +954,8 @@ def _detector(detector: DetectorState) -> dict[str, Any]:
     named = {"state": "ok", "engine": detector.engine, "device": detector.device}
     if detector.model is not None:
         named["model"] = detector.model
+    if detector.dpt is not None:
+        named["dpt"] = detector.dpt
     if detector.every_s is not None:
         named["every_s"] = detector.every_s
         named["paused"] = detector.paused

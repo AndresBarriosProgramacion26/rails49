@@ -213,7 +213,7 @@ def test_a_rows_frame_is_saved_in_the_frames_folder_beside_the_archive(
 
 
 def test_latest_names_the_engine_and_device_of_the_flags(
-    tmp_path: Path, camera: FakeFfmpeg, archive: Path
+    tmp_path: Path, camera: FakeFfmpeg, archive: Path, classifier_model: Path
 ) -> None:
     flags = ("--engine", "openvino", "--device", "CPU")
     with started(tmp_path, camera, archive, None, *flags) as service:
@@ -222,6 +222,7 @@ def test_latest_names_the_engine_and_device_of_the_flags(
         "engine": "openvino",
         "device": "CPU",
         "version": version("rails49-classifier"),
+        "dpt": json.loads(classifier_model.with_suffix(".json").read_text())["dpt"],
     }
     assert "the classifier runs on openvino CPU" in service.stderr.read_text()
 
@@ -302,6 +303,7 @@ class Detector:
         if model.read_bytes() != b"fake":
             raise ValueError(f"{model.name} is not a fake model")
         self.engine = engine
+        self.dpt = 14.5
 
     def detect(self, frame, dpt):
         height, width = frame.shape[:2]
@@ -343,6 +345,7 @@ def test_a_detector_model_in_the_image_gives_l0_on_the_detector_flags(
         "engine": "fake",
         "device": "X",
         "model": "detector.onnx",
+        "dpt": 14.5,
         "every_s": 10,
         "paused": False,
     }

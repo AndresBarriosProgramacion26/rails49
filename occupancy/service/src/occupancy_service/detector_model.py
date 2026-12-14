@@ -4,7 +4,8 @@ not a dependency of this package. Nothing imports it unless a detector model pat
 It uses the interface detector's SPEC gives: ``detector.Detector(model_path, engine,
 device, threads)``, whose ``detect(frame, dpt)`` takes a frame as height × width × RGB, 8 bits,
 and the DPT, and returns one dict per detection with ``centre`` (``x`` and ``y``), ``length``,
-``width``, ``angle`` (in radians), ``class`` and ``confidence``, in the frame's pixels.
+``width``, ``angle`` (in radians), ``class`` and ``confidence``, in the frame's pixels; and whose
+``dpt`` is the model's target DPT.
 """
 
 import importlib
@@ -43,6 +44,7 @@ class _Adapter:
 
     def __init__(self, detector: Any) -> None:
         self._detector = detector
+        self.dpt: float = detector.dpt
 
     def detect(self, frame: npt.NDArray[np.uint8], dpt: float) -> Sequence[Detection]:
         return [detection_from_json(d) for d in self._detector.detect(frame, dpt)]
