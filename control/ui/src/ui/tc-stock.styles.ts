@@ -5,7 +5,6 @@ import {
   disabledButton,
   dot,
   fields,
-  pressButton,
   why,
 } from "./shared.styles.js";
 
@@ -53,10 +52,7 @@ export const stockStyles = css`
     color: var(--ink);
   }
 
-  button,
-  input,
-  select,
-  textarea {
+  button {
     font: inherit;
     color: inherit;
   }
@@ -153,7 +149,7 @@ export const stockStyles = css`
     overscroll-behavior: contain;
   }
 
-  button.back {
+  .back {
     display: none;
   }
 
@@ -178,8 +174,8 @@ export const stockStyles = css`
       display: none;
     }
 
-    button.back {
-      display: grid;
+    .back {
+      display: inline-block;
     }
 
     .grid {
@@ -352,17 +348,9 @@ export const stockStyles = css`
     min-width: 0;
   }
 
-  button.back {
+  .back {
     flex: none;
-    width: 40px;
-    height: 40px;
-    place-items: center;
-    padding: 0;
-    border: 1px solid var(--rule);
-    border-radius: 50%;
-    background: var(--paper);
     font-size: 20px;
-    cursor: pointer;
   }
 
   .body {
@@ -436,17 +424,11 @@ export const stockStyles = css`
     margin-top: -12px;
   }
 
-  label.choose,
-  button.take,
-  button.new,
-  button.new-car,
-  button.speed-graph,
-  button.add-function,
-  button.delete {
+  label.choose {
     position: relative;
     display: inline-flex;
     align-items: center;
-    height: 38px;
+    height: var(--sl-input-height-medium);
     padding: 0 14px;
     border: 1px solid var(--rule);
     border-radius: 10px;
@@ -454,21 +436,6 @@ export const stockStyles = css`
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-  }
-
-  button.new,
-  button.new-car,
-  button.speed-graph,
-  button.add-function {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 13px;
-  }
-
-  button.delete {
-    border-color: color-mix(in srgb, var(--wrong) 55%, transparent);
-    background: transparent;
-    color: var(--wrong);
   }
 
   ${disabledButton}
@@ -516,7 +483,7 @@ export const stockStyles = css`
   }
 
   /* *Speed graph* beside the maximum speed, on the line of its input. */
-  .motion button.speed-graph {
+  .motion sl-button.speed-graph {
     align-self: end;
     justify-self: start;
   }
@@ -625,17 +592,6 @@ export const stockStyles = css`
       monospace;
   }
 
-  li.function button.remove {
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--hint);
-    cursor: pointer;
-  }
-
   ul.uses {
     display: flex;
     flex-direction: column;
@@ -647,32 +603,8 @@ export const stockStyles = css`
 
   /* --- the car editor --- */
 
-  button.open-model,
-  button.remove-car,
-  button.unmake {
-    ${pressButton}
-  }
-
-  button.remove-car,
-  button.unmake {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 13px;
-    border-color: color-mix(in srgb, var(--wrong) 55%, transparent);
-    background: transparent;
-    color: var(--wrong);
-  }
-
-  button.link {
+  sl-button.link {
     align-self: flex-start;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--chosen);
-    font-size: 13.5px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
   }
 
   .chips {
@@ -828,49 +760,6 @@ export const stockStyles = css`
     align-items: center;
     justify-content: space-between;
     padding: 2px 4px 6px 6px;
-  }
-
-  button.flip {
-    height: 30px;
-    padding: 0 9px;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    background: var(--body);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  button.address {
-    height: 30px;
-    padding: 0 9px;
-    border: 1px solid color-mix(in srgb, var(--chosen) 50%, transparent);
-    border-radius: 8px;
-    background: var(--body);
-    color: var(--chosen);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .tile.rev button.flip {
-    border-color: color-mix(in srgb, var(--chosen) 50%, transparent);
-    color: var(--chosen);
-  }
-
-  button.out {
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--hint);
-    font-size: 18px;
-    cursor: pointer;
-  }
-
-  button.out:hover {
-    color: var(--wrong);
   }
 
   button.add-tile {

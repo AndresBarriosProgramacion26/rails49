@@ -45,6 +45,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { lookTheme, type LookGapMoveDetail } from "@rails49/look";
 import { live } from "lit/directives/live.js";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
@@ -499,13 +500,14 @@ export class TcStock extends LitElement {
       </sl-tab-group>
       <div class="head">
         <p>${LEAD[this.tab]}</p>
-        <button
+        <sl-button
           class="new"
+          size="small"
           ?disabled=${stock === null}
           @click=${this.made}
         >
           ${NEW[this.tab]}
-        </button>
+        </sl-button>
       </div>
       <div class="cards">${this.cards()}</div>
     `;
@@ -732,15 +734,14 @@ export class TcStock extends LitElement {
   private head(eyebrow: string, press: unknown = nothing) {
     return html`
       <header class="ed-head">
-        <button
+        <sl-icon-button
           class="back"
-          aria-label="Back to the list"
+          name="chevron-left"
+          label="Back to the list"
           @click=${() => {
             this.editing = false;
           }}
-        >
-          ‹
-        </button>
+        ></sl-icon-button>
         <div class="title">
           <p class="eyebrow">${eyebrow}</p>
         </div>
@@ -780,9 +781,9 @@ export class TcStock extends LitElement {
     return html`
       ${this.head(
         "Model",
-        html`<button class="new-car" @click=${() => this.carOf(key)}>
+        html`<sl-button class="new-car" size="small" @click=${() => this.carOf(key)}>
           New car
-        </button>`,
+        </sl-button>`,
       )}
       <div class="body model-editor">
         ${this.photoFrame(key)}
@@ -932,13 +933,13 @@ export class TcStock extends LitElement {
             }}
           />
         </label>
-        <button
+        <sl-button
           class="take"
           ?disabled=${taking}
           @click=${() => void this.takes(key)}
         >
           ${has ? "Retake photo" : "Take photo"}
-        </button>
+        </sl-button>
       </div>
       ${
         this.shot?.model === key
@@ -1082,14 +1083,13 @@ export class TcStock extends LitElement {
                   `,
                 )}
               </div>
-              <button
+              <sl-icon-button
                 class="remove"
-                aria-label=${`Remove F${row.number}`}
+                name="x-lg"
+                label=${`Remove F${row.number}`}
                 ?disabled=${dead}
                 @click=${() => this.changed((one) => one.removeFunction(key, at))}
-              >
-                ×
-              </button>
+              ></sl-icon-button>
             </li>
           `,
         )}
@@ -1097,13 +1097,14 @@ export class TcStock extends LitElement {
       ${why(held)}
       ${twice === null ? nothing : html`<p class="trouble twice">${twice}</p>`}
       <div class="row-end">
-        <button
+        <sl-button
           class="add-function"
+          size="small"
           ?disabled=${dead}
           @click=${() => this.changed((one) => one.addFunction(key))}
         >
           Add a function
-        </button>
+        </sl-button>
         <span class="hint">
           Toggle: one press on, the next off, like lights. Hold: on only while
           the button is held down, like a horn. Off: kept off and on no
@@ -1131,8 +1132,9 @@ export class TcStock extends LitElement {
             : html`<p class="hint">Nothing uses this model.</p>`
         }
         <div class="row-end">
-          <button
+          <sl-button
             class="delete"
+            variant="danger" outline
             ?disabled=${used}
             @click=${() => {
               this.asking = key;
@@ -1140,7 +1142,7 @@ export class TcStock extends LitElement {
             }}
           >
             Delete model
-          </button>
+          </sl-button>
           <span class="hint">
             ${
               used
@@ -1313,8 +1315,9 @@ export class TcStock extends LitElement {
               )}
               ${
                 row === MOTION_ROWS[0]
-                  ? html`<button
+                  ? html`<sl-button
                       class="speed-graph"
+                      size="small"
                       ?disabled=${held !== null}
                       @click=${() => {
                         const values = Object.fromEntries(
@@ -1332,7 +1335,7 @@ export class TcStock extends LitElement {
                       }}
                     >
                       Speed graph
-                    </button>`
+                    </sl-button>`
                   : nothing
               }
             </div>
@@ -1459,13 +1462,14 @@ export class TcStock extends LitElement {
               ? null
               : `In train ${inTrain}. Take it out of the train first.`,
           )}
-          <button
+          <sl-button
             class="remove-car"
+            size="small" variant="danger" outline
             ?disabled=${inTrain !== undefined}
             @click=${() => this.did(this.stock?.removeCar(name))}
           >
             Remove
-          </button>`,
+          </sl-button>`,
       )}
       <div class="body car-editor">
         <div class="photo-frame">
@@ -1482,12 +1486,12 @@ export class TcStock extends LitElement {
           </label>
           <div class="field">
             <span class="label">Model</span>
-            <button
+            <sl-button
               class="open-model"
               @click=${() => this.opened("models", car.model)}
             >
               ${car.modelName}${car.kind === null ? " — no such model" : ""}
-            </button>
+            </sl-button>
           </div>
           ${this.address(car)}
           <label class="field wide">
@@ -1605,12 +1609,13 @@ export class TcStock extends LitElement {
                   ${car.trains.map(
                     (train) =>
                       html`<li>
-                        <button
+                        <sl-button
                           class="link train"
+                          variant="text" size="small"
                           @click=${() => this.opened("trains", train)}
                         >
                           ${train}
-                        </button>
+                        </sl-button>
                       </li>`,
                   )}
                 </ul>`
@@ -1630,9 +1635,9 @@ export class TcStock extends LitElement {
         <div class="field">
           <span class="label">DCC address</span>
           <p class="hint">${car.modelName} has no decoder.</p>
-          <button class="link fitted" @click=${() => void this.fitted(name)}>
+          <sl-button class="link fitted" variant="text" size="small" @click=${() => void this.fitted(name)}>
             Fitted one to this car? Give it an address
-          </button>
+          </sl-button>
         </div>
       `;
     }
@@ -1686,13 +1691,14 @@ export class TcStock extends LitElement {
         <div class="field own-functions">
           <span class="label">Functions, this car's own</span>
           ${this.functions({ car: name }, car.held)}
-          <button
+          <sl-button
             class="link model-functions"
+            variant="text" size="small"
             ?disabled=${car.held !== null}
             @click=${() => this.changed((one) => one.modelFunctions(name))}
           >
             Use the model's functions again
-          </button>
+          </sl-button>
         </div>
       `;
     }
@@ -1718,13 +1724,14 @@ export class TcStock extends LitElement {
                 })
           }
         </div>
-        <button
+        <sl-button
           class="link own-functions"
+          variant="text" size="small"
           ?disabled=${car.held !== null}
           @click=${() => this.changed((one) => one.ownFunctions(name))}
         >
           This car's decoder is different: give it its own functions
-        </button>
+        </sl-button>
         ${why(car.held)}
       </div>
     `;
@@ -1831,12 +1838,13 @@ export class TcStock extends LitElement {
         "Train",
         html`${train.placed ? html`<span class="pill placed">on the layout</span>` : nothing}
           <span class="hint">The cars stay on the roster.</span>
-          <button
+          <sl-button
             class="unmake"
+            size="small" variant="danger" outline
             @click=${() => this.changed((one) => one.removeTrain(name))}
           >
             Unmake
-          </button>`,
+          </sl-button>`,
       )}
       <div class="body train-editor" @dragover=${this.nearEdge}>
         <div class="photo-frame">
@@ -2024,33 +2032,35 @@ export class TcStock extends LitElement {
           <span class="tm">${facts}</span>
         </span>
         <span class="ta">
-          <button
+          <sl-button
             class="flip"
-            aria-pressed=${entry.reverse ? "true" : "false"}
+            size="small"
+            variant=${entry.reverse ? "primary" : "default"}
+            ?outline=${entry.reverse}
             ?disabled=${dead}
             @click=${() => this.changed((one) => one.turn(train, at))}
           >
             ${entry.reverse ? "Reversed" : "Forward"}
-          </button>
+          </sl-button>
           ${
             addressable
-              ? html`<button
+              ? html`<sl-button
                   class="address"
+                  size="small" variant="primary" outline
                   ?disabled=${dead}
                   @click=${() => this.addressed(train, at)}
                 >
                   Give it an address
-                </button>`
+                </sl-button>`
               : nothing
           }
-          <button
+          <sl-icon-button
             class="out"
-            aria-label=${`Take ${entry.name} out`}
+            name="x-lg"
+            label=${`Take ${entry.name} out`}
             ?disabled=${dead}
             @click=${() => this.changed((one) => one.removeEntry(train, at))}
-          >
-            ×
-          </button>
+          ></sl-icon-button>
         </span>
       </div>
     `;

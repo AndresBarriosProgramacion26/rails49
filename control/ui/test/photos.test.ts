@@ -184,7 +184,7 @@ describe("a card's photo", () => {
 
     expect(text(shell, "button.card.model .frame")).toBe("No photo");
     expect(text(shell, ".model-editor .photo-frame b")).toBe("Drop a picture here");
-    expect(text(shell, ".model-editor button.take")).toBe("Take photo");
+    expect(text(shell, ".model-editor sl-button.take")).toBe("Take photo");
   });
 });
 
@@ -241,20 +241,20 @@ describe("a picture the camera took", () => {
     store.camera = () => new Promise<Take>((resolve) => (answer = resolve));
     const shell = await opened();
 
-    await pressed(shell, ".model-editor button.take");
+    await pressed(shell, ".model-editor sl-button.take");
 
     expect(text(shell, ".model-editor .photo-frame .wait")).toBe("Taking a picture…");
-    expect(part(shell, ".model-editor button.take")).toHaveProperty("disabled", true);
+    expect(part(shell, ".model-editor sl-button.take")).toHaveProperty("disabled", true);
     answer(WORKING());
     await settled(shell);
-    expect(part(shell, ".model-editor button.take")).toHaveProperty("disabled", false);
-    expect(text(shell, ".model-editor button.take")).toBe("Retake photo");
+    expect(part(shell, ".model-editor sl-button.take")).toHaveProperty("disabled", false);
+    expect(text(shell, ".model-editor sl-button.take")).toBe("Retake photo");
   });
 
   it("goes to the store as the camera's own bytes, once the view is left", async () => {
     store.camera = WORKING;
     const shell = await opened();
-    await pressed(shell, ".model-editor button.take");
+    await pressed(shell, ".model-editor sl-button.take");
 
     expect(text(shell, ".bar .said")).toBe("1 unsaved change");
     await left(shell);
@@ -270,12 +270,12 @@ describe("a picture the camera took", () => {
     store.camera = () => ({ status: 502, statusText: "Bad Gateway" });
     const shell = await opened();
 
-    await pressed(shell, ".model-editor button.take");
+    await pressed(shell, ".model-editor sl-button.take");
 
     const said = text(shell, ".model-editor .photo-trouble")!;
     expect(said.startsWith("no picture:")).toBe(true);
     expect(said).toContain("502");
-    expect(part(shell, ".model-editor button.take")).toHaveProperty("disabled", false);
+    expect(part(shell, ".model-editor sl-button.take")).toHaveProperty("disabled", false);
   });
 });
 
@@ -284,7 +284,7 @@ describe("a model made with a photo", () => {
    *  it has not got, and a roster naming one (#630, #978). */
   it("is written as the document, then the photo, then the roster, under the key minted", async () => {
     const shell = await opened();
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
     expect(text(shell, ".model-editor .photo-frame b")).toBe("Drop a picture here");
     const name = part(shell, ".model-editor sl-input.name") as HTMLInputElement;
     name.value = "Ae 6/6";

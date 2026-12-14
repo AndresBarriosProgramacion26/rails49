@@ -170,11 +170,17 @@ describe("a train's dot", () => {
 
 /** The car editor's buttons, in the stock view and in the decoder section's
  *  CV section and decoder setup (#1614, #1623): one rule, one look when
- *  disabled, and one line saying why a control is dead. */
+ *  disabled, and one line saying why a control is dead. The stock view's
+ *  presses are Shoelace buttons, which draw themselves (#1869). */
 describe("the car editor's buttons", () => {
-  it("are one rule worn by the stock view, the CV section and the decoder setup", () => {
-    for (const sheet of [stockStyles, cvStyles, decoderSetupStyles]) {
+  it("are one rule worn by the CV section and the decoder setup", () => {
+    for (const sheet of [cvStyles, decoderSetupStyles]) {
       expect(sheet.cssText).toContain(shared.pressButton.cssText);
+    }
+  });
+
+  it("look one way when disabled, with one line saying why, in all three", () => {
+    for (const sheet of [stockStyles, cvStyles, decoderSetupStyles]) {
       expect(sheet.cssText).toContain(shared.disabledButton.cssText);
       expect(sheet.cssText).toContain(shared.why.cssText);
     }

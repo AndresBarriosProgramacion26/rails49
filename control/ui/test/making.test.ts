@@ -158,7 +158,7 @@ async function product(
   length: string,
 ): Promise<void> {
   await tab(shell, "models");
-  await pressed(shell, "button.new");
+  await pressed(shell, "sl-button.new");
   await typed(shell, part(shell, ".model-editor sl-input.name"), name);
   await pressed(shell, `.model-editor .seg.kind button[data-kind="${kind}"]`);
   await typed(shell, part(shell, ".model-editor sl-input.length"), length);
@@ -185,7 +185,7 @@ async function away(shell: TcApp): Promise<void> {
  *  typed over *New train*. */
 async function train(shell: TcApp, name: string): Promise<void> {
   await tab(shell, "trains");
-  await pressed(shell, "button.new");
+  await pressed(shell, "sl-button.new");
   await away(shell);
   await typed(shell, part(shell, ".train-editor sl-input.name"), name);
 }
@@ -292,13 +292,13 @@ describe("with no railroad loaded", () => {
   it("leaves New model dead, and says what to do first", async () => {
     const shell = await empty();
     await tab(shell, "models");
-    const button = part(shell, "button.new") as HTMLButtonElement;
+    const button = part(shell, "sl-button.new") as HTMLButtonElement;
 
     expect(button.textContent!.trim()).toBe("New model");
     expect(button.disabled).toBe(true);
     expect(trouble(shell)).toBe("load a railroad first");
 
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
 
     expect(cards(shell)).toEqual([]);
     expect(store.saved).toEqual([]);
@@ -306,13 +306,13 @@ describe("with no railroad loaded", () => {
 
   it("leaves New train dead, and asks for no name it would drop", async () => {
     const shell = await empty();
-    const button = part(shell, "button.new") as HTMLButtonElement;
+    const button = part(shell, "sl-button.new") as HTMLButtonElement;
     const asked = vi.fn(() => "ore");
     vi.stubGlobal("prompt", asked);
 
     expect(button.disabled).toBe(true);
 
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
 
     expect(asked).not.toHaveBeenCalled();
     expect(cards(shell)).toEqual([]);
@@ -322,7 +322,7 @@ describe("with no railroad loaded", () => {
     between((path) => path === "/catalogue");
     const shell = await opened();
 
-    expect((part(shell, "button.new") as HTMLButtonElement).disabled).toBe(true);
+    expect((part(shell, "sl-button.new") as HTMLButtonElement).disabled).toBe(true);
     expect(trouble(shell)).toBe("GET /catalogue answered 404");
   });
 });
@@ -405,8 +405,8 @@ describe("the model editor", () => {
   it("makes New model, then New model (2), chosen with its name selected", async () => {
     const shell = await opened();
     await tab(shell, "models");
-    await pressed(shell, "button.new");
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
+    await pressed(shell, "sl-button.new");
 
     expect(cards(shell)).toEqual(["New model", "New model (2)"]);
     expect(
@@ -666,7 +666,7 @@ describe("the model editor", () => {
     it("reaches the document with each function's mode", async () => {
       const shell = await opened();
       await decoded(shell);
-      await pressed(shell, ".model-editor button.add-function");
+      await pressed(shell, ".model-editor sl-button.add-function");
       await typed(
         shell,
         rows(shell)[1]!.querySelector("sl-input.fn-name")!,
@@ -692,7 +692,7 @@ describe("the model editor", () => {
     it("reaches the document with a function that is off", async () => {
       const shell = await opened();
       await decoded(shell);
-      await pressed(shell, ".model-editor button.add-function");
+      await pressed(shell, ".model-editor sl-button.add-function");
       await typed(
         shell,
         rows(shell)[1]!.querySelector("sl-input.fn-name")!,
@@ -736,7 +736,7 @@ describe("the model editor", () => {
     it("refuses Save while a number is listed twice, and says so", async () => {
       const shell = await opened();
       await decoded(shell);
-      await pressed(shell, ".model-editor button.add-function");
+      await pressed(shell, ".model-editor sl-button.add-function");
       await typed(
         shell,
         rows(shell)[1]!.querySelector("sl-input.fn-name")!,
@@ -760,7 +760,7 @@ describe("the model editor", () => {
       await chosen(shell, "hopper");
 
       expect(
-        (part(shell, ".model-editor button.delete") as HTMLButtonElement)
+        (part(shell, ".model-editor sl-button.delete") as HTMLButtonElement)
           .disabled,
       ).toBe(true);
       expect(
@@ -772,7 +772,7 @@ describe("the model editor", () => {
       catalogued();
       const shell = await opened();
       await tab(shell, "models");
-      await pressed(shell, ".model-editor button.delete");
+      await pressed(shell, ".model-editor sl-button.delete");
 
       const asked = part(shell, "look-dialog.delete");
       expect(asked.getAttribute("label")).toBe("Delete EW IV B?");
@@ -797,7 +797,7 @@ describe("the model editor", () => {
         path === "/catalogue/coach" ? { status: 400, error: words } : null;
       const shell = await opened();
       await tab(shell, "models");
-      await pressed(shell, ".model-editor button.delete");
+      await pressed(shell, ".model-editor sl-button.delete");
 
       await pressed(shell, "look-dialog.delete .confirm");
 
@@ -810,7 +810,7 @@ describe("the model editor", () => {
     it("drops a model made here without asking the store", async () => {
       const shell = await opened();
       await product(shell, "Ae 6/6", "locomotive", "230");
-      await pressed(shell, ".model-editor button.delete");
+      await pressed(shell, ".model-editor sl-button.delete");
       await pressed(shell, "look-dialog.delete .confirm");
 
       expect(store.deleted).toEqual([]);
@@ -823,7 +823,7 @@ describe("the model editor", () => {
     const shell = await opened();
     await tab(shell, "models");
 
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
 
     expect(part(shell, "sl-tab[active]").getAttribute("panel")).toBe(
       "cars",
@@ -878,7 +878,7 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await chosen(shell, "Re 460");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
 
     expect(question(shell)!.getAttribute("label")).toBe("Address for Re 460");
     typing(part(shell, "look-dialog.address sl-input"), "460");
@@ -898,7 +898,7 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await chosen(shell, "EW IV B");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
 
     expect(question(shell)).toBeNull();
     expect(
@@ -908,7 +908,7 @@ describe("the car editor", () => {
       "EW IV B has no decoder.",
     );
 
-    await pressed(shell, ".car-editor button.fitted");
+    await pressed(shell, ".car-editor sl-button.fitted");
     await typed(shell, await car(shell, "addr"), "7");
     await saved(shell);
     expect(written()!.cars!["EW IV B"]).toEqual({ model: "coach", addr: "7" });
@@ -932,7 +932,7 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await chosen(shell, "Re 460");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "461");
     await tab(shell, "cars");
 
@@ -946,7 +946,7 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await chosen(shell, "Re 460");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await pressed(shell, "look-dialog.address .later");
 
     await typed(shell, await car(shell, "name"), "Re 460 001");
@@ -1064,8 +1064,8 @@ describe("the car editor", () => {
       parts(shell, ".car-editor .fchip").map((chip) => chip.textContent),
     ).toEqual(["F0Headlights", "F2Hornhold"]);
 
-    await pressed(shell, ".car-editor button.own-functions");
-    await pressed(shell, ".car-editor button.add-function");
+    await pressed(shell, ".car-editor sl-button.own-functions");
+    await pressed(shell, ".car-editor sl-button.add-function");
     await typed(shell, parts(shell, ".car-editor sl-input.fn-name")[2]!, "Smoke");
     await saved(shell);
     expect(written()!.cars!["Re 460 001"]!.functions).toEqual({
@@ -1077,7 +1077,7 @@ describe("the car editor", () => {
       store.saved.filter((one) => one.path.startsWith("/catalogue/")),
     ).toEqual([]);
 
-    await pressed(shell, ".car-editor button.model-functions");
+    await pressed(shell, ".car-editor sl-button.model-functions");
     await saved(shell);
     expect("functions" in written()!.cars!["Re 460 001"]!).toBe(false);
   });
@@ -1113,7 +1113,7 @@ describe("the car editor", () => {
     await tab(shell, "cars");
     const remove = part(
       shell,
-      ".ed-head button.remove-car",
+      ".ed-head sl-button.remove-car",
     ) as HTMLButtonElement;
 
     expect(remove.disabled).toBe(true);
@@ -1121,7 +1121,7 @@ describe("the car editor", () => {
       "In train IC. Take it out of the train first.",
     );
     expect(
-      parts(shell, ".car-editor .in-trains button").map((one) =>
+      parts(shell, ".car-editor .in-trains sl-button").map((one) =>
         one.textContent!.trim(),
       ),
     ).toEqual(["IC"]);
@@ -1131,9 +1131,9 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await chosen(shell, "EW IV B");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
 
-    await pressed(shell, ".ed-head button.remove-car");
+    await pressed(shell, ".ed-head sl-button.remove-car");
 
     expect(cards(shell)).toEqual(["Re 460 001"]);
   });
@@ -1142,11 +1142,11 @@ describe("the car editor", () => {
     owned();
     const shell = await opened();
     await tab(shell, "cars");
-    await pressed(shell, ".car-editor button.open-model");
+    await pressed(shell, ".car-editor sl-button.open-model");
     expect(model(shell, "sl-input.name").value).toBe("Re 460");
 
     await tab(shell, "cars");
-    await pressed(shell, ".car-editor .in-trains button");
+    await pressed(shell, ".car-editor .in-trains sl-button");
     expect(part(shell, "sl-tab[active]").getAttribute("panel")).toBe(
       "trains",
     );
@@ -1235,7 +1235,7 @@ describe("the list", () => {
     await ore(shell);
     await tab(shell, "trains");
     expect(part(shell, ".cols").classList.contains("editing")).toBe(true);
-    await pressed(shell, "button.back");
+    await pressed(shell, "sl-icon-button.back");
     expect(part(shell, ".cols").classList.contains("editing")).toBe(false);
     await pressed(shell, "button.card.train");
     expect(part(shell, ".cols").classList.contains("editing")).toBe(true);
@@ -1277,13 +1277,13 @@ describe("making up a train", () => {
   it("makes New train, then New train (2), chosen with the picker open on it", async () => {
     const shell = await opened();
     await tab(shell, "trains");
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
 
     expect(part(shell, "look-dialog.picker").getAttribute("label")).toBe(
       "Add to New train",
     );
     await away(shell);
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
 
     expect(cards(shell)).toEqual(["New train", "New train (2)"]);
     expect(part(shell, "look-dialog.picker").getAttribute("label")).toBe(
@@ -1301,7 +1301,7 @@ describe("making up a train", () => {
     await product(shell, "arnold-ce68", "locomotive", "122");
     await pressed(shell, ".model-editor sl-switch.decoder");
     await train(shell, "a");
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
     await add(shell, "models", "arnold-ce68");
     await answered(shell, "3");
 
@@ -1438,10 +1438,10 @@ describe("making up a train", () => {
     const shell = await opened();
     await ore(shell);
     await chosen(shell, "arnold-ce68");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "4");
     await chosen(shell, "arnold-ce68");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "5");
     await train(shell, "light");
 
@@ -1476,7 +1476,7 @@ describe("making up a train", () => {
     const shell = await opened();
     await ore(shell);
     await chosen(shell, "arnold-ce68");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "4");
     await tab(shell, "trains");
 
@@ -1513,12 +1513,12 @@ describe("making up a train", () => {
 
     const tiles = parts(shell, ".train-editor .tile");
     expect(
-      tiles.map((one) => one.querySelector("button.address") !== null),
+      tiles.map((one) => one.querySelector("sl-button.address") !== null),
     ).toEqual([false, true]);
-    expect(tiles[1]!.querySelector("button.address")!.textContent!.trim()).toBe(
+    expect(tiles[1]!.querySelector("sl-button.address")!.textContent!.trim()).toBe(
       "Give it an address",
     );
-    await pressed(shell, ".tile button.address");
+    await pressed(shell, ".tile sl-button.address");
 
     expect(part(shell, "look-dialog.address").getAttribute("label")).toBe(
       "Address for Re 460",
@@ -1538,10 +1538,10 @@ describe("making up a train", () => {
     const shell = await opened();
     await ore(shell);
     await chosen(shell, "arnold-ce68");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "4");
     await chosen(shell, "arnold-ce68");
-    await pressed(shell, ".ed-head button.new-car");
+    await pressed(shell, ".ed-head sl-button.new-car");
     await answered(shell, "5");
     await tab(shell, "trains");
 
@@ -1653,7 +1653,7 @@ describe("making up a train", () => {
     await pressed(shell, ".train-editor button.add-tile");
     expect(shown()).toEqual(["models:true", "cars:false"]);
     await away(shell);
-    await pressed(shell, "button.new");
+    await pressed(shell, "sl-button.new");
     expect(shown()).toEqual(["models:true", "cars:false"]);
   });
 
@@ -1772,12 +1772,12 @@ describe("making up a train", () => {
     await ore(shell);
     await tab(shell, "trains");
 
-    await pressed(shell, ".tile button.flip", 1);
+    await pressed(shell, ".tile sl-button.flip", 1);
     expect(
-      parts(shell, ".tile button.flip").map((one) => one.textContent!.trim()),
+      parts(shell, ".tile sl-button.flip").map((one) => one.textContent!.trim()),
     ).toEqual(["Forward", "Reversed", "Forward", "Forward"]);
     expect(parts(shell, ".tile")[1]!.classList.contains("rev")).toBe(true);
-    await pressed(shell, ".tile button.out", 3);
+    await pressed(shell, ".tile sl-icon-button.out", 3);
     await saved(shell);
 
     expect(written()!.trains.ore!.cars).toEqual([
@@ -1882,7 +1882,7 @@ describe("making up a train", () => {
       "The cars stay on the roster.",
     );
 
-    await pressed(shell, ".ed-head button.unmake");
+    await pressed(shell, ".ed-head sl-button.unmake");
     await saved(shell);
 
     expect(written()!.trains).toEqual({});
@@ -2083,16 +2083,16 @@ describe("edits that wait for power off", () => {
     const row = model(shell, "li.function sl-input.fn-name");
     expect(row.disabled).toBe(true);
     expect(model(shell, "sl-switch.decoder").disabled).toBe(true);
-    expect(model(shell, "button.add-function").disabled).toBe(true);
+    expect(model(shell, "sl-button.add-function").disabled).toBe(true);
     expect(
       parts(shell, ".model-editor .why").map((one) => one.textContent),
     ).toContain(HELD);
 
     await tab(shell, "trains");
-    const flip = part(shell, ".train-editor .tile button.flip") as HTMLButtonElement;
+    const flip = part(shell, ".train-editor .tile sl-button.flip") as HTMLButtonElement;
     expect(flip.disabled).toBe(true);
     for (const dead of [
-      ".train-editor .tile button.out",
+      ".train-editor .tile sl-icon-button.out",
       ".train-editor button.add-tile",
       ".train-editor sl-input.priority",
     ]) {
@@ -2116,9 +2116,9 @@ describe("edits that wait for power off", () => {
     await train(shell, "mail");
     await add(shell, "models", "hopper");
 
-    const flip = part(shell, ".train-editor .tile button.flip") as HTMLButtonElement;
+    const flip = part(shell, ".train-editor .tile sl-button.flip") as HTMLButtonElement;
     expect(flip.disabled).toBe(false);
-    await pressed(shell, ".train-editor .tile button.flip");
+    await pressed(shell, ".train-editor .tile sl-button.flip");
     expect(parts(shell, ".train-editor .why")).toHaveLength(0);
     expect(screen(shell).railroad!.stock!.roster.trains.mail!.cars).toEqual([
       { model: "hopper", orientation: "reverse" },
@@ -2446,7 +2446,7 @@ describe("the roster's save with an edit the apps built from", () => {
       "a car turned in a train",
       async (shell) => {
         await tab(shell, "trains");
-        await pressed(shell, ".train-editor .tile button.flip");
+        await pressed(shell, ".train-editor .tile sl-button.flip");
       },
       (doc) => doc.trains.ore!.cars![0],
       { car: "arnold-ce68", orientation: "reverse" },
@@ -2455,7 +2455,7 @@ describe("the roster's save with an edit the apps built from", () => {
       "a car added to a train",
       async (shell) => {
         await chosen(shell, "hopper");
-        await pressed(shell, "button.new-car");
+        await pressed(shell, "sl-button.new-car");
         await add(shell, "cars", "hopper");
       },
       (doc) => doc.trains.ore!.cars!.at(-1),
@@ -2921,7 +2921,7 @@ describe("the chosen train", () => {
   it("makes the first train left chosen, and adds to that one", async () => {
     const shell = await pair();
     expect(current(shell)).toBe("shunt");
-    await pressed(shell, ".ed-head button.unmake");
+    await pressed(shell, ".ed-head sl-button.unmake");
 
     expect(cards(shell)).toEqual(["ore"]);
     expect(current(shell)).toBe("ore");
@@ -2932,8 +2932,8 @@ describe("the chosen train", () => {
 
   it("leaves no train to add to where the last train goes", async () => {
     const shell = await pair();
-    await pressed(shell, ".ed-head button.unmake");
-    await pressed(shell, ".ed-head button.unmake");
+    await pressed(shell, ".ed-head sl-button.unmake");
+    await pressed(shell, ".ed-head sl-button.unmake");
 
     expect(cards(shell)).toEqual([]);
     expect(
