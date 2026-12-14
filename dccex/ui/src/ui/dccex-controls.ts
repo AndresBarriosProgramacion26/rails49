@@ -113,8 +113,7 @@ export class DccexControls extends LitElement {
   }
 
   /** A period chosen, handed up as the word it is. An option's value is
-   *  where it is in the list, because Shoelace takes no space in a value and
-   *  `last day` has one. */
+   *  where it is in the list. */
   readonly #chosen = (event: Event): void => {
     const at = Number((event.target as SlSelect).value);
     const choice = this.choices[at];
