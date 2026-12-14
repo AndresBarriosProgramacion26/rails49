@@ -560,6 +560,7 @@ export class TcStock extends LitElement {
     dead = false,
   ) {
     return html`
+      <!-- // own control: a stock card, its photo, name and facts, pressed to choose it -->
       <button
         class=${`card ${which}`}
         aria-current=${chosen ? "true" : "false"}
@@ -923,6 +924,7 @@ export class TcStock extends LitElement {
       <div class="photo-tools">
         <label class="choose">
           Choose file…
+          <!-- // own control: the hidden file input behind Choose file… -->
           <input
             class="file"
             type="file"
@@ -1909,6 +1911,7 @@ export class TcStock extends LitElement {
             ${train.entries.map((entry, at) =>
               this.tile(name, entry, at, train.held),
             )}
+            <!-- // own control: the Add tile at the tail of the strip of cars -->
             <button
               class="add-tile"
               ?disabled=${train.held !== null}
