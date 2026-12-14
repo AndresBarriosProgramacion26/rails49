@@ -205,6 +205,10 @@ src/tc49/
                               what each `align` asked, the crossing it
                               authorises, each reported point's report,
                               and the list on `state/set`
+                momentum.py   Momentum — a train's speed under momentum:
+                              rates, speed curves, the steps of a change of
+                              speed, the far and centered stops, the
+                              traction writes and how far each train has run
                 __main__.py   `python -m tc49.layout --broker … --store …
                               [--saved …]`, the command line a container
                               runs: the

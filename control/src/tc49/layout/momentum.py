@@ -1,11 +1,49 @@
-"""The arithmetic of a stop at a far sensor (#1662) and of a centered stop
-(#1663): speeds in mm/s on the track, rates in mm/s² and distances in mm,
-under a constant rate.
+"""A train's speed under momentum (GLOSSARY.md, **Momentum**,
+rails49/.github#90): the rates and speed curves a speed is read off, the
+steps of a change of speed, a far stop (#1662) and a centered stop (#1663),
+the traction writes and how far each train has run.
 
-`layout` keeps the count of how far a train has run into its block and
-decides when it slows to creep speed or to 0 (`interface.py`, *The traction
-write*); what it needs worked out is here.
+`Momentum` has no bus. It reads the run clock and never advances it
+(ADR-0009); it reads the roster and the scale as they stand at each call; it
+writes each speed through the `write` it is given; and it asks `ahead` which
+stop `LayoutInterface` drives a train to. It reads no crossing, position,
+aspect or block speed: the speed limit where the front is comes from
+`LayoutInterface`, and the stops are worked out here from `Ahead`.
+
+Speeds are in scale km/h, head first positive, unless said otherwise. The
+arithmetic of a stop below them is in mm/s on the track, rates in mm/s² and
+distances in mm, under a constant rate.
 """
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Literal
+
+from bus.clock import Clock
+
+from tc49.lib import roster as rosters
+from tc49.lib.payload import Tuning
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, Roster
+from tc49.lib.settings import kmh, mm_per_s
+from tc49.lib.speed_curve import ASSUMED_TOP_KMH, SpeedCurve, assumed, fraction_for
+
+STEP_S = 0.1
+"""How long after one step of a speed changing under momentum the next is
+due, in seconds of the run clock."""
+
+FINAL_BRAKING_KMH_S = 45.0
+"""The final braking rate, in scale km/h per second: the highest rate a train
+is slowed at short of its far sensor, to creep speed or to the target of a
+centered stop (`Momentum._slows`)."""
+
+CREEP_SPEED_KMH = 10.0
+"""Creep speed, in scale km/h: what a train stopping at its far sensor runs
+at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
+`Momentum._creeping`, #1662)."""
+
+CREEP_DISTANCE_MM = 30.0
+"""How far before the far sensor the creep point is, in mm on the track
+(`Momentum._creeping`, #1662)."""
 
 
 def slowing(speed: float, to: float, rate: float) -> float:
@@ -38,3 +76,821 @@ def from_clear(train: float, ran: float, cleared: float) -> float:
     `clear`: `train` + `ran` − `cleared`. The sensor is taken as a point, so
     the tail was at it at that report, and the front `train` past it."""
     return train + ran - cleared
+
+
+def addressed(roster: Roster, train: str) -> tuple[tuple[str, str], ...]:
+    """Each car of the train that can be told a speed, as its address and
+    the way round it is coupled, in the train's own order.
+
+    `()` for a train the roster does not name and for one whose cars carry
+    no address, which are the same answer arrived at a step apart: either
+    way there are no wheels here to turn. No `kind` is read — a powered
+    van is a real thing, and the address is what says a car can be told
+    anything (ADR-0045). A kind is read for the top speed, the starting
+    speed, the rates and whether a train has one locomotive."""
+    made_up = roster.trains.get(train)
+    return tuple(
+        (coupled.car.addr, coupled.orientation)
+        for coupled in (made_up.cars if made_up is not None else ())
+        if coupled.car.addr is not None
+    )
+
+
+@dataclass(frozen=True)
+class Rates:
+    """A train's acceleration and deceleration, in scale km/h per second, and
+    its maximum speed and full-power speed, in scale km/h
+    (`Momentum.rates`, #1564, #1575)."""
+
+    acceleration: float
+    deceleration: float
+    maximum: float
+    full_power: float
+
+    def up(self, speed: float) -> float:
+        """The rate the train gains speed at from `speed`, a magnitude in
+        scale km/h: its acceleration up to its full-power speed, and
+        acceleration × full-power speed ÷ `speed` above it."""
+        if speed <= self.full_power:
+            return self.acceleration
+        return self.acceleration * self.full_power / speed
+
+
+@dataclass(frozen=True)
+class Ahead:
+    """Which stop `LayoutInterface` drives a train to, the one question
+    `Momentum` asks about the crossing (#1840).
+
+    `stop` is `"far"` for a far stop, `"centered"` for a centered stop, and
+    None where `LayoutInterface` drives the train with no stop ahead. `far`
+    is the far sensor, `length` the block's length in mm, `head_first`
+    which way the move runs the train, and `entry` the train's total run
+    (`Momentum.ran`) at its entry sensor, as the crossing keeps it, None
+    until that sensor's first `occupied` report in order. A stop is given
+    only with an `entry`."""
+
+    stop: Literal["far", "centered"] | None
+    far: str
+    length: float
+    head_first: bool
+    entry: float | None
+
+    def runs_its_way(self, asked: float) -> bool:
+        """Whether `asked`, a signed speed, is other than 0 and the way the
+        move runs the train (`head_first`)."""
+        return asked != 0.0 and (asked > 0.0) == self.head_first
+
+
+@dataclass(frozen=True)
+class _Run:
+    """How far a train has run in total: `mm` on the track up to `at`, a
+    run-clock reading, and `kmh` the magnitude of the speed held for it since
+    then (`_Held.speed`)."""
+
+    mm: float
+    kmh: float
+    at: float
+
+    def to(self, now: float, scale: str) -> float:
+        """How far the train has run by `now`, in mm on the track at
+        `scale`: `mm` and the run at `kmh` since `at`."""
+        return self.mm + mm_per_s(self.kmh, scale) * (now - self.at)
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A train's speed under momentum: `speed` is the one last written,
+    `asked` the one the train is to reach, so a facing row arriving during a
+    change turns no step of it. `at` is the reading of the run clock at which
+    the last step was due: the turn that wrote it for the first step of a
+    change, and `STEP_S` after the step before for every later one, however
+    late the turn that wrote it came. The speed is changing where `speed` and
+    `asked` differ. A step from a `speed` of 0 goes to the starting speed
+    `curves` give (`Momentum._starting`).
+
+    `braking` is the far sensor of the block whose centered stop's target the
+    train brakes for, and None where it does not brake: a braking asks 0 and
+    ends with `0.0` (`Momentum._brake_for_target`, #1663). `down` is the rate
+    of that braking, in scale km/h per second, the rate that slows a train to
+    creep speed by the creep point (`Momentum._creeping`), and None where the
+    speed falls at the train's deceleration. `at` is moved on to the turn
+    that looks at a train running steady in a far stop (`Momentum._creep`).
+    `zeroed` says the train's throttle sent `0` during the braking
+    (`Momentum.lever_zero`): from then each step falls at the higher of
+    `down` and the train's deceleration as it stands at that step. A speed
+    asked sets all three back, `down` to the rate it is asked with.
+
+    `curves` is the speed curve row held for each of the train's addresses
+    when the change of speed began, an address with no row left out: every
+    step of the change and of a braking that follows it is read off these
+    (`Momentum._take_step`)."""
+
+    speed: float
+    asked: float
+    at: float
+    braking: str | None = None
+    down: float | None = None
+    zeroed: bool = False
+    curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
+
+
+class Momentum:
+    def __init__(
+        self,
+        clock: Clock,
+        roster: Callable[[], Roster],
+        scale: Callable[[], str],
+        write: Callable[[str, float], None],
+        ahead: Callable[[str], Ahead | None],
+        braked: Callable[[str], None],
+    ) -> None:
+        """`clock`: the run clock, read and never advanced here.
+
+        `roster` and `scale`: the roster and the installation's scale as they
+        stand now, read at each call, so a roster read again and a scale
+        changed hold from the next speed written.
+
+        `write(addr, speed)`: one speed, a signed fraction, written to one
+        address.
+
+        `ahead(train)`: which stop the train is driven to, None where
+        `LayoutInterface` does not drive it to a stop (`Ahead`).
+
+        `braked(train)`: called after the step that ends a braking for the
+        target of a centered stop with its `0.0`."""
+        self._clock = clock
+        self._roster = roster
+        self._scale = scale
+        self._write = write
+        self._ahead = ahead
+        self._braked = braked
+        # Each train's speed under momentum: a train with no entry stands at
+        # 0 and is asked 0, and a train with no addressed car has none.
+        self._held: dict[str, _Held] = {}
+        # The speed curve `curves` last said for each address, read when a
+        # speed is asked of a train that stands or runs at a steady speed.
+        self._curves: dict[str, SpeedCurve] = {}
+        # The acceleration, deceleration and full-power speed a throttle
+        # tuned each train it holds to (#1566, #1577).
+        self._tuned: dict[str, Tuning] = {}
+        # The last speed written on each address, a fraction, and how many
+        # times it has changed, each `supply_off` counted as one.
+        self._wrote: dict[str, float] = {}
+        self._changes: dict[str, int] = {}
+        # The last nonzero speed written for each train, which a lever of the
+        # other sign is refused against until the train is stopped (ADR-0084,
+        # ADR-0088).
+        self._heading: dict[str, float] = {}
+        # How far each train has run in total.
+        self._ran: dict[str, _Run] = {}
+
+    # -- commands -------------------------------------------------------------
+
+    def ask(self, train: str, speed: float) -> None:
+        """The speed the train is to reach, reached in steps from the speed
+        it has (`_ask`). It ends a braking."""
+        self._ask(train, speed)
+
+    def to_limit(self, train: str, limit: float) -> None:
+        """The train asked `limit`, its speed limit where its front is, the
+        way the move runs it, from the speed it has (#1659).
+
+        Only where `ahead` says `LayoutInterface` drives the train and its
+        momentum asks a speed other than 0 the way the move takes it. So a
+        train that stands is written nothing here, nor one a person left
+        running back the other way, and no sign changes here (ADR-0084). A
+        train in a far stop that has reached the point where it slows to
+        creep speed is asked that instead (`_creeping`, #1662).
+
+        One braking for the target of a centered stop is asked its limit
+        once that stop has ended, the far signal having left `stop`, from the
+        speed it has (#1663); it is otherwise written nothing here. One in a
+        centered stop that has reached the point where it stops is asked 0
+        instead (`_asked_for_target`)."""
+        ahead = self._ahead(train)
+        held = self._held.get(train)
+        if ahead is None or held is None:
+            return
+        if held.braking is not None:
+            if held.braking != ahead.far or ahead.stop is not None:
+                return
+        elif not ahead.runs_its_way(held.asked):
+            return
+        limit, down = self._creeping(train, limit)
+        limit, centering = self._asked_for_target(train, limit)
+        if limit == 0.0:
+            self._brake_for_target(train, centering)
+            return
+        self._ask(train, limit if ahead.head_first else -limit, down)
+
+    def corrected(self, train: str, limit: float) -> None:
+        """A train in a centered stop asked again in the turn its count is
+        corrected (#1688). One not yet braking for its target is looked at as
+        at any step (`_step_to_target`). One braking for it ends that braking
+        and goes on from the speed it has: asked 0 where it has reached the
+        point where it stops for the corrected target, and `limit` short of
+        that point, to be asked 0 again where it reaches the point
+        (`_asked_for_target`). A train at rest is written nothing."""
+        if self.braking(train) is None:
+            self._step_to_target(train)
+            return
+        ahead = self._ahead(train)
+        if ahead is None or self._to_target(train) is None:
+            return
+        limit, down = self._asked_for_target(train, limit)
+        if limit == 0.0:
+            self._brake_for_target(train, down)
+            return
+        self._ask(train, limit if ahead.head_first else -limit)
+
+    def step(self) -> None:
+        """The next step of every train whose speed is changing and whose
+        next step is due, `STEP_S` after the last was (`_take_step`). One
+        step a train a call, held as due when it was and not when this call
+        came: a call that comes late leaves the next step due sooner, so a
+        change of speed and a braking last as long as their rates say
+        (`due`). Before each, a train in a far stop is looked at for creep
+        speed (`_creep`, #1662), and so is one running steady in a far stop
+        whose last look is `STEP_S` old; a train in a centered stop is looked
+        at for its target the same way (`_step_to_target`, #1663)."""
+        now = self._clock.now
+        for train in list(self._held):
+            held = self._held.get(train)
+            if held is None or held.at + STEP_S > now:
+                continue
+            self._creep(train)
+            self._step_to_target(train)
+            held = self._held.get(train)
+            if (
+                held is not None
+                and held.speed != held.asked
+                and held.at + STEP_S <= now
+            ):
+                self._take_step(train, held.at + STEP_S)
+
+    def stop(self, train: str) -> bool:
+        """`0.0` to each of the train's addressed cars, at once, and the sign
+        held against a reversing lever dropped with it: this app stopping a
+        train stops it as its throttle's own `0` does once reached
+        (ADR-0088, decision 1). A change of speed under way ends here, a
+        braking included, so no step follows the `0.0`. Whether it ended a
+        braking."""
+        braking = self.braking(train) is not None
+        self._held.pop(train, None)
+        self._count(train)
+        self._heading.pop(train, None)
+        self._zero(train)
+        return braking
+
+    def refuse(self, train: str) -> None:
+        """The `0.0` for a refused lever, at once: the change of speed under
+        way ended and the sign held against a reversing lever kept, the
+        `0.0` not being a stop the person asked for (ADR-0084, ADR-0088,
+        decision 2)."""
+        self._held.pop(train, None)
+        self._count(train)
+        self._zero(train)
+
+    def lever_zero(self, train: str) -> None:
+        """A throttle's `0` during a braking for a target: from the next step
+        the speed falls at the higher of the braking's rate and the train's
+        deceleration (`_Held.zeroed`)."""
+        self._held[train] = replace(self._held[train], zeroed=True)
+
+    def rest(self, addrs: list[str]) -> list[str]:
+        """`0.0` to each address given, every speed held dropped and every
+        sign held against a reversing lever with it: the railroad at rest
+        (ADR-0054, ADR-0088). Every change of speed under way ends, a braking
+        included, and no step follows. The trains whose braking it ended."""
+        for addr in addrs:
+            self._traction_write(addr, 0.0)
+        braking = [
+            train for train, held in self._held.items() if held.braking is not None
+        ]
+        stopped = list(self._held)
+        self._held.clear()
+        for train in stopped:
+            self._count(train)
+        self._heading.clear()
+        return braking
+
+    def curve(self, row: SpeedCurve) -> None:
+        """A speed curve row for its address, held until the next. It takes
+        effect on a train at the next speed asked of it, never at a step of a
+        change or of a braking under way (`_ask`)."""
+        self._curves[row.addr] = row
+
+    def tune(self, tuning: Tuning) -> None:
+        """A throttle's tuning of the train it holds: its rates replace the
+        locomotives' from the next step (`rates`, #1566, #1577)."""
+        self._tuned[tuning.train] = tuning
+
+    def untune(self, train: str) -> None:
+        """The end of a throttle's tuning of the train, at a release."""
+        self._tuned.pop(train, None)
+
+    def supply_off(self) -> None:
+        """A change counted on every address written (`changes`): a train
+        stands while the supply is off."""
+        for addr in self._wrote:
+            self._changes[addr] = self._changes.get(addr, 0) + 1
+
+    # -- questions ------------------------------------------------------------
+
+    def due(self) -> float | None:
+        """The reading of the run clock at which `step` next has a step to
+        write or a train to look at, or None with none: `STEP_S` after the
+        last step of each train whose speed is changing, and after the last
+        look at each train running steady in a far stop above creep speed or
+        in a centered stop not yet braking (`_watched`)."""
+        return min(
+            (
+                held.at + STEP_S
+                for train, held in self._held.items()
+                if held.speed != held.asked or self._watched(train)
+            ),
+            default=None,
+        )
+
+    def rates(self, train: str) -> Rates:
+        """The train's acceleration, deceleration, maximum speed and
+        full-power speed. The first three are the lowest of each among its
+        cars whose kind is locomotive, with an address or not, as the roster
+        holds them now, and the roster's defaults for a train with no such
+        car (#1564); the full-power speed is worked out below. The
+        acceleration, deceleration and full-power speed a throttle tuned the
+        train to replace its locomotives' while they hold (`tune`, #1566,
+        #1577).
+
+        Its full-power speed is the speed up to which it gains speed at its
+        acceleration (`Rates.up`, #1575). A locomotive's is its `full_power`
+        percentage of its maximum speed, and it gains speed at the lowest
+        rate any of them has at each speed: the lowest of acceleration ×
+        full-power speed among them, divided by the train's acceleration.
+        It may lie above the train's maximum speed. A train with no
+        locomotive has the default percentage of the default maximum
+        speed."""
+        made_up = self._roster().trains.get(train)
+        cars = [
+            coupled.car
+            for coupled in (made_up.cars if made_up is not None else ())
+            if coupled.car.kind == LOCOMOTIVE
+        ]
+        maximum = min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH)
+        acceleration = min(
+            (car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S
+        )
+        if cars:
+            pull = min(
+                car.acceleration * car.full_power / 100 * car.max_speed for car in cars
+            )
+            full_power = pull / acceleration
+        else:
+            full_power = rosters.FULL_POWER_PERCENT / 100 * rosters.MAX_SPEED_KMH
+        tuned = self._tuned.get(train)
+        if tuned is not None:
+            return Rates(
+                tuned.acceleration,
+                tuned.deceleration,
+                maximum,
+                tuned.full_power_speed,
+            )
+        return Rates(
+            acceleration,
+            min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
+            maximum,
+            full_power,
+        )
+
+    def speed(self, train: str) -> float:
+        """The speed last written under momentum, 0 with none held."""
+        held = self._held.get(train)
+        return held.speed if held is not None else 0.0
+
+    def asked(self, train: str) -> float:
+        """The speed the train is to reach, 0 with none held: one slowing to
+        a lever's `0` is asked 0 and still `running`."""
+        held = self._held.get(train)
+        return held.asked if held is not None else 0.0
+
+    def under_way(self, train: str) -> bool:
+        """Whether a speed is held for the train."""
+        return train in self._held
+
+    def running(self, train: str) -> bool:
+        """Whether the last speed written on any of the train's addressed
+        cars is other than `0.0`, or the train's speed is changing under
+        momentum: one written `0.0` on its way from one sign to the other
+        runs, its next step going up the other way. A car never written is
+        standing."""
+        return train in self._held or any(
+            self._wrote.get(addr, 0.0) != 0.0
+            for addr, _orientation in addressed(self._roster(), train)
+        )
+
+    def braking(self, train: str) -> str | None:
+        """The far sensor whose centered stop's target the train brakes for,
+        None where it does not brake (`_Held.braking`)."""
+        held = self._held.get(train)
+        return held.braking if held is not None else None
+
+    def reverses(self, train: str, speed: float) -> bool:
+        """Whether a lever's `speed` is of the other sign to the one held
+        against a reversing lever (ADR-0084)."""
+        heading = self._heading.get(train)
+        return heading is not None and speed != 0.0 and (speed > 0.0) != (heading > 0.0)
+
+    def refused(self, train: str) -> bool:
+        """Whether a sign is held with no speed held: a lever refused as a
+        reversal, the train stopped and its lever not yet at `0`."""
+        return train in self._heading and train not in self._held
+
+    def written(self, addr: str) -> float:
+        """The last speed written on the address, a fraction, `0.0` where
+        none was."""
+        return self._wrote.get(addr, 0.0)
+
+    def changes(self, addr: str) -> int:
+        """How many times the speed written on the address has changed, a
+        first write and each `supply_off` counted."""
+        return self._changes.get(addr, 0)
+
+    def ran(self, train: str) -> float:
+        """How far the train has run in total, in mm on the track at the
+        scale as it stands now: each speed held for it times how long it was
+        held, on the run clock (#1662)."""
+        run = self._ran.get(train)
+        return run.to(self._clock.now, self._scale()) if run is not None else 0.0
+
+    # -- the steps --------------------------------------------------------------
+
+    def _ask(self, train: str, speed: float, down: float | None = None) -> None:
+        """The speed the train is to reach, its magnitude held to the train's
+        top speed (`_top`), so a change ends at the speed the train runs at.
+        It is reached in steps (`_take_step`). `down` is the rate it slows
+        at, in scale km/h per second, where that is not its deceleration
+        (`_Held.down`, `_creep`).
+
+        Where it is the speed last written, nothing is written. Otherwise a
+        train that was at the speed asked of it, or stood with no entry, is
+        written the first step of the change in this turn, half a step. A
+        train whose speed was changing already takes its next step when it
+        was due (`step`), towards the speed asked here. A train with no
+        addressed car has nothing to write and gets no entry.
+
+        A speed asked ends a braking (`_brake_for_target`): the train goes on
+        from the speed it has, at the rates of any other change.
+
+        **Which curves.** A speed asked of a train that stands, or that runs
+        at the speed last asked of it, is read off the speed curve rows held
+        now, its top speed included, and so is every step of the change it
+        starts and of a braking that follows. A speed asked while a change or
+        a braking is under way goes on with the rows that change began with.
+        So a row takes effect on a train at the next speed asked of it, never
+        at a step of a change or a braking under way."""
+        wheels = addressed(self._roster(), train)
+        if not wheels:
+            return
+        held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
+        changing = held.speed != held.asked
+        curves = held.curves
+        if not changing:
+            curves = {
+                addr: self._curves[addr]
+                for addr, _orientation in wheels
+                if addr in self._curves
+            }
+        top = self._top(train, curves)
+        asked = max(-top, min(top, speed))
+        held = replace(held, braking=None, down=down, zeroed=False)
+        if asked == held.speed:
+            if asked == 0.0:
+                self._held.pop(train, None)
+                self._heading.pop(train, None)
+            else:
+                self._held[train] = replace(held, asked=asked)
+            return
+        self._held[train] = replace(held, asked=asked, curves=curves)
+        if not changing:
+            self._take_step(train, self._clock.now, 0.5)
+
+    def _take_step(self, train: str, at: float, part: float = 1.0) -> None:
+        """The next step of the train's speed towards the one asked, written
+        to each of its addressed cars and held as due at `at` (`_Held.at`):
+        the train's rate at the speed it steps from × `STEP_S` where the
+        magnitude grows (`Rates.up`) and its deceleration × `STEP_S` where it
+        shrinks, or the held `down` × `STEP_S` during a braking
+        (`_brake_for_target`), or the higher of it and the deceleration once
+        the throttle sent `0` (`_Held.zeroed`), each rate as it stands at this
+        step (`rates`), times `part`, which is a half for the first step of a
+        change. A step up from 0 goes to the train's starting speed instead,
+        where its curves give one (`_starting`), whichever step of the change
+        it is.
+
+        The step that would pass the speed asked writes it. A step never
+        passes 0: the one that would writes `0.0`, and the next goes up the
+        other way. A nonzero step is held as the sign a reversing lever is
+        refused against. The one that writes `0.0` with 0 asked ends the
+        entry and drops that sign, as `stop` does. Where it ends a braking,
+        `braked` is called after it."""
+        held = self._held[train]
+        speed, asked = held.speed, held.asked
+        rates = self.rates(train)
+        if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
+            starting = self._starting(train, held.curves) if speed == 0.0 else None
+            if starting is None:
+                reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
+            else:
+                reached = starting
+            reached = min(reached, abs(asked))
+            speed = reached if asked > 0.0 else -reached
+        else:
+            # Down to the speed asked, or to 0 where that lies the other way.
+            floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
+            down = rates.deceleration
+            if held.down is not None:
+                down = max(held.down, down) if held.zeroed else held.down
+            reached = abs(speed) - down * STEP_S * part
+            reached = max(reached, floor)
+            speed = reached if speed > 0.0 else -reached
+        if speed == 0.0 and asked == 0.0:
+            del self._held[train]
+            self._heading.pop(train, None)
+        else:
+            self._held[train] = replace(held, speed=speed, at=at)
+        self._count(train)
+        if speed != 0.0:
+            self._heading[train] = speed
+        if speed == 0.0:
+            self._zero(train)
+            if held.braking is not None:
+                self._braked(train)
+            return
+        fractions = self._fractions(train, speed > 0.0, abs(speed), held.curves)
+        for addr, fraction in fractions:
+            self._traction_write(addr, fraction)
+
+    def _zero(self, train: str) -> None:
+        """`0.0` to each of the train's addressed cars."""
+        for addr, _orientation in addressed(self._roster(), train):
+            self._traction_write(addr, 0.0)
+
+    def _traction_write(self, addr: str, speed: float) -> None:
+        """One speed written to one address (`write`), held as the last
+        written on it and counted where it differs from that one: a row never
+        written counts as changed by its first write."""
+        if speed != self._wrote.get(addr):
+            self._changes[addr] = self._changes.get(addr, 0) + 1
+        self._wrote[addr] = speed
+        self._write(addr, speed)
+
+    def _count(self, train: str) -> None:
+        """How far the train has run brought up to now, and the speed held
+        from here noted. Called after each change of the speed held."""
+        held = self._held.get(train)
+        kmh_now = abs(held.speed) if held is not None else 0.0
+        self._ran[train] = _Run(self.ran(train), kmh_now, self._clock.now)
+
+    # -- the speed written ------------------------------------------------------
+
+    def _fractions(
+        self,
+        train: str,
+        head_first: bool,
+        speed: float,
+        curves: Mapping[str, SpeedCurve],
+    ) -> tuple[tuple[str, float], ...]:
+        """The signed fraction each addressed car of the train is given, out
+        of `speed`, a magnitude in scale km/h, whether it runs head first,
+        and which way round each of its cars is coupled.
+
+        A car runs positive when the movement is head first and the car is
+        `forward`, or when it is rear first and the car is `reverse` — which
+        is what lets one number drive a top-and-tail set, the two
+        locomotives running opposite (ADR-0045).
+
+        Each car's fraction is read off the speed curve for its own address
+        in `curves`, the rows the change of speed began with, the same
+        either way the car runs, and rounded to six decimal places. A train
+        asked for more than its top speed runs at it (`_top`). The scale is
+        read at each call."""
+        on_track = mm_per_s(min(speed, self._top(train, curves)), self._scale())
+        fractions: list[tuple[str, float]] = []
+        for addr, orientation in addressed(self._roster(), train):
+            forward = (orientation == FORWARD) == head_first
+            fraction = round(fraction_for(self._curve(addr, curves), on_track), 6)
+            fractions.append((addr, fraction if forward else -fraction))
+        return tuple(fractions)
+
+    def _curve(self, addr: str, curves: Mapping[str, SpeedCurve]) -> SpeedCurve:
+        """The speed curve for the address: the one `curves` holds for it, or
+        the assumed curve at the scale where it holds none."""
+        return curves.get(addr) or assumed(addr, self._scale())
+
+    def _top(self, train: str, curves: Mapping[str, SpeedCurve]) -> float:
+        """The train's top speed: the lowest `top` among the speed curves of
+        its cars whose kind is locomotive and that have an address, and
+        `ASSUMED_TOP_KMH` for a train with no such car. An addressed car of
+        another kind is written a speed and does not count here."""
+        made_up = self._roster().trains.get(train)
+        tops = [
+            self._curve(addr, curves).top
+            for addr in (made_up.locomotives if made_up is not None else ())
+        ]
+        if not tops:
+            return ASSUMED_TOP_KMH
+        return kmh(min(tops), self._scale())
+
+    def _starting(self, train: str, curves: Mapping[str, SpeedCurve]) -> float | None:
+        """The train's starting speed: the highest among the `curves` of its
+        addressed locomotives of the speed at a curve's first point, counting
+        only a curve that has `measured`, so every motor turns. None where no
+        curve has one (#1563). An addressed car of another kind does not
+        count, as in `_top`."""
+        made_up = self._roster().trains.get(train)
+        scale = self._scale()
+        return max(
+            (
+                kmh(curve.points[0][1], scale)
+                for addr in (made_up.locomotives if made_up is not None else ())
+                if (curve := curves.get(addr)) is not None
+                and curve.measured is not None
+            ),
+            default=None,
+        )
+
+    # -- the two stops ----------------------------------------------------------
+
+    def _to_creep_point(self, train: str) -> float | None:
+        """How far the train's front has left to run to the creep point, in
+        mm on the track, where it is in a far stop, and None where it is not
+        (#1662). The creep point is `CREEP_DISTANCE_MM` before the far
+        sensor: the block's length less that past the entry sensor, by the
+        count since the entry sensor (`Ahead.entry`, `ran`).
+
+        A far stop is a train `ahead` says is in one, whose momentum asks a
+        speed other than 0 the way the move takes it, not braking."""
+        ahead = self._ahead(train)
+        held = self._held.get(train)
+        if (
+            ahead is None
+            or held is None
+            or ahead.stop != "far"
+            or ahead.entry is None
+            or held.braking is not None
+            or not ahead.runs_its_way(held.asked)
+        ):
+            return None
+        return ahead.length - CREEP_DISTANCE_MM - (self.ran(train) - ahead.entry)
+
+    def _watched(self, train: str) -> bool:
+        """Whether the train is in a far stop asked a speed above creep
+        speed, or in a centered stop and not yet braking, so `_creep` and
+        `_step_to_target` look at it each step whether its speed changes or
+        not."""
+        held = self._held.get(train)
+        if held is None:
+            return False
+        if held.braking is None and self._to_target(train) is not None:
+            return True
+        return (
+            abs(held.asked) > CREEP_SPEED_KMH
+            and self._to_creep_point(train) is not None
+        )
+
+    def _creeping(self, train: str, speed: float) -> tuple[float, float | None]:
+        """What the train is asked in place of `speed`, a magnitude, and the
+        rate it slows at, in scale km/h per second, None for its deceleration
+        (#1662). `speed` and None, bar a train in a far stop
+        (`_to_creep_point`) that has reached the point where it slows to
+        creep speed, `C`, `CREEP_SPEED_KMH`, by the creep point (`_slows`).
+        There the train is asked the lower of `speed` and `C`, so the creep
+        never raises a speed asked, and above `C` it slows at the rate
+        `_slows` gives."""
+        to_go = self._to_creep_point(train)
+        if to_go is None:
+            return speed, None
+        down = self._slows(train, to_go, CREEP_SPEED_KMH)
+        if down is None:
+            return speed, None
+        if abs(self._held[train].speed) <= CREEP_SPEED_KMH:
+            down = None
+        return min(speed, CREEP_SPEED_KMH), down
+
+    def _creep(self, train: str) -> None:
+        """A train in a far stop looked at once a step (`step`): asked creep
+        speed where it has reached the point to slow to it (`_creeping`,
+        #1662). The rate it slows at is set once, where it is asked creep
+        speed or, asked less already, where it reaches that point; past the
+        creep point a train above creep speed slows at the final braking
+        rate. A train running steady short of that point is looked at again
+        a step later (`_Held.at`)."""
+        to_go = self._to_creep_point(train)
+        if to_go is None:
+            return
+        held = self._held[train]
+        asked = abs(held.asked)
+        speed, down = self._creeping(train, asked)
+        if speed != asked:
+            self._ask(train, speed if held.asked > 0.0 else -speed, down)
+        elif down is not None and (held.down is None or to_go <= 0.0):
+            self._held[train] = replace(held, down=down)
+        held = self._held[train]
+        if held.speed == held.asked:
+            self._held[train] = replace(held, at=self._clock.now)
+
+    def _to_target(self, train: str) -> float | None:
+        """How far the train's front has left to run to its target, in mm on
+        the track, where it is in a centered stop, and None where it is not
+        (#1663). The target is `target`: the front (block length + train
+        length, the roster's) ÷ 2 past the entry sensor, by the count since
+        the entry sensor (`Ahead.entry`, `ran`), less than 0 where the front
+        is past it.
+
+        A centered stop is a train `ahead` says is in one, whose momentum
+        asks a speed other than 0 the way the move takes it or brakes for
+        that far sensor's target (`_step_to_target`)."""
+        ahead = self._ahead(train)
+        held = self._held.get(train)
+        if (
+            ahead is None
+            or held is None
+            or ahead.stop != "centered"
+            or ahead.entry is None
+        ):
+            return None
+        if held.braking is None:
+            if not ahead.runs_its_way(held.asked):
+                return None
+        elif held.braking != ahead.far:
+            return None
+        length = self._roster().trains[train].length
+        return target(ahead.length, length) - (self.ran(train) - ahead.entry)
+
+    def _asked_for_target(self, train: str, speed: float) -> tuple[float, float | None]:
+        """What the train is asked in place of `speed`, a magnitude, and the
+        rate it slows at, in scale km/h per second, None for its deceleration
+        (#1663). `speed` and None, bar a train in a centered stop
+        (`_to_target`) that has reached the point where it stops at its
+        target (`_slows`). There it is asked 0, at the rate `_slows` gives."""
+        to_go = self._to_target(train)
+        if to_go is None:
+            return speed, None
+        down = self._slows(train, to_go, 0.0)
+        if down is None:
+            return speed, None
+        return 0.0, down
+
+    def _slows(self, train: str, to_go: float, to: float) -> float | None:
+        """The rate the train slows at, in scale km/h per second, where it
+        has reached the point where it slows to `to`, in scale km/h, with
+        `to_go` mm on the track to run; None short of that point
+        (`_creeping`, `_asked_for_target`).
+
+        That point is where the distance the train needs to slow from the
+        speed last written to `to` at its deceleration (`slowing`) reaches
+        `to_go`, less the run of one step at the speed last written: the
+        train is looked at once a step, and the next look would come too
+        late. The rate is its deceleration, or the rate that just reaches
+        `to` in `to_go` where that is higher (`meeting`), never above
+        `FINAL_BRAKING_KMH_S`, and that rate where `to_go` is not above 0."""
+        scale = self._scale()
+        running = mm_per_s(abs(self._held[train].speed), scale)
+        aim = mm_per_s(to, scale)
+        rates = self.rates(train)
+        needs = slowing(running, aim, mm_per_s(rates.deceleration, scale))
+        if needs < to_go - running * STEP_S:
+            return None
+        if to_go <= 0.0:
+            return FINAL_BRAKING_KMH_S
+        meets = kmh(meeting(running, aim, to_go), scale)
+        return min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
+
+    def _step_to_target(self, train: str) -> None:
+        """A train in a centered stop looked at once a step (`step`): where
+        it has reached the point where it stops (`_asked_for_target`, #1663),
+        it is asked 0 and brakes for its target, at a rate set here once
+        (`_brake_for_target`). A train running steady short of that point is
+        looked at again a step later (`_Held.at`)."""
+        held = self._held.get(train)
+        if held is None or held.braking is not None or self._to_target(train) is None:
+            return
+        speed, down = self._asked_for_target(train, abs(held.asked))
+        if speed == 0.0:
+            self._brake_for_target(train, down)
+            return
+        if held.speed == held.asked:
+            self._held[train] = replace(held, at=self._clock.now)
+
+    def _brake_for_target(self, train: str, down: float | None) -> None:
+        """The train in a centered stop asked 0 at `down` (`_ask`), and
+        braking for its target: held as braking for the far sensor `ahead`
+        names, so the step that writes its `0.0` calls `braked`
+        (`_take_step`)."""
+        ahead = self._ahead(train)
+        if ahead is None:
+            return
+        self._ask(train, 0.0, down)
+        held = self._held.get(train)
+        if held is not None:
+            self._held[train] = replace(held, braking=ahead.far)
