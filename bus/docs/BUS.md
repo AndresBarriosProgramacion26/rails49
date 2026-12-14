@@ -963,12 +963,24 @@ what a drop would cost:
   `layout`'s, which reads the roster: a train led by its rear is written the
   reverse speed. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
-  one. The lever's speed is reached under momentum, `0` included: `layout`
+  one. `at_once`: a boolean, optional, `false` where absent; a value other
+  than a boolean drops the frame. Each frame says it for itself, and nothing
+  is held for the frames after it
+  ([#1851](https://github.com/rails49/rails49/issues/1851)). Without it the
+  lever's speed is reached under momentum, `0` included: `layout`
   writes `wanted/traction` every 0.1 s while the train's speed changes, at
   the train's acceleration up and its deceleration down, the lowest of its
   locomotives'
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
-  [#1564](https://github.com/rails49/control/issues/1564)). On
+  [#1564](https://github.com/rails49/control/issues/1564)). With
+  `at_once` true the speed is written at once: a `0` is `layout`'s own stop,
+  `0.0` to every address of the train in that turn, in either driving mode,
+  ending any change of speed under way, a braking for a centered stop's
+  target included, dropping the sign held against a reversing lever and
+  ending the wait for a `0` below; another speed is written in one write and
+  held, with no steps. The reverser rule below holds `at_once` or not. The
+  throttle's stop button sends `0` with `at_once` true; the slider never
+  sends it. On
   the first `occupied` report from the far sensor of a granted move
   `layout` writes the train `0.0` at once, in that turn
   ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)); the far sensor

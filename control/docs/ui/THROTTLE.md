@@ -310,9 +310,12 @@ slider stands, since the reverser moves only with the slider at 0
 ([ADR-0084](../adr/0084-a-reverser-moves-only-with-the-lever-at-0.md)):
 
 - **Above 0**, a white square on red: the stop. One press puts the slider to 0
-  and publishes `0`, and leaves the reverser where it is, because it is the
-  control a person reaches for when something is wrong and sliding back
-  through every speed between is not that.
+  and publishes `0` with `at_once: true`, and leaves the reverser where it is,
+  because it is the control a person reaches for when something is wrong and
+  sliding back through every speed between is not that. `layout` writes the
+  train `0.0` at once, without momentum
+  ([#1851](https://github.com/rails49/rails49/issues/1851)). It is no
+  emergency stop: track power stays on.
 - **At 0**, ▶ with the reverser at Forward and ◀ at Reverse: a press flips the
   reverser (GLOSSARY.md, **Reverser**) and sends nothing; the next slider
   input carries the new sign. Forward drives the train the way it faces,
@@ -329,7 +332,7 @@ train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
 **Momentum**): `layout` raises its speed at the train's acceleration, more
 slowly above its full-power speed, and lowers it at its deceleration, the
-slider's `0` and the stop included, so the reading
+slider's `0` included, so the reading
 above the slider
 is the speed asked and the train follows it
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way

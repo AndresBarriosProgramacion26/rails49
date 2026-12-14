@@ -469,7 +469,7 @@ The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
 to their full-power speed and more slowly above it, and slows down at their
 deceleration. A stop control makes on its own is at once, bar the braking to
-a centered stop's target. A train brakes harder than its deceleration only to
+a centered stop's target, and so is the throttle's stop button. A train brakes harder than its deceleration only to
 reach creep speed in time or to stop at the block's centre. Decoders run with none of their own.
 _Avoid_: inertia, ramp
 

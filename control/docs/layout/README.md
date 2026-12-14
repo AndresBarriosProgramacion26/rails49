@@ -403,7 +403,8 @@ stop this app makes of its own, bar the braking for a centered stop's target
 below, is written at once and
 ends the change under way: the arrival's, the one for both sensors unknown,
 the overdue stop, a release, a placement, a removal, a withdrawal, a wrong
-point report, a cut and the reverser's.
+point report, a cut and the reverser's. A lever frame with `at_once` true, the
+throttle's stop button, is not reached under momentum (*The lever*, below).
 
 The first step from standstill goes to the train's **starting speed**, or to
 the speed asked where that is lower, so the motor turns at once. The steps
@@ -1026,6 +1027,20 @@ under a move this app drives: a move is signed once, and the scheduler changes
 the facing and the leading end together at a grant. A row that changes a
 train's facing and not its leading end writes nothing
 ([#1514](https://github.com/rails49/control/issues/1514)).
+
+**`at_once` writes the lever's speed without momentum**
+([#1851](https://github.com/rails49/rails49/issues/1851)). A frame with
+`at_once` true and speed `0`, the throttle's stop button, is a stop this app
+makes of its own: `0.0` to each addressed car in that turn, in either driving
+mode. It ends the change of speed under way, a braking for a centered stop's
+target included, drops the sign held against a reversing lever
+([ADR-0088](../adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md))
+and ends the wait for a `0` after a far-sensor stop. With another speed, the
+speed is written in one write and held, with no steps, where the lever would
+not be refused: a frame of the other sign on a running train still writes
+`0.0`, as below, and a nonzero frame to a train braking for its target or
+waiting for a `0` is handled as without `at_once`. Each frame says it for
+itself.
 
 These drop a lever, and none of them is answered:
 
