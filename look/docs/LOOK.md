@@ -104,6 +104,7 @@ Typeface and type scale are Shoelace's theme's.
   `// own control: <what it is>`: a comment of its own in code, or
   `<!-- // own control: <what it is> -->` inside an `html` template.
 - A control of our own that more than one UI uses goes in look.
-- The root gate holds every UI to this: `scripts/controls.py` fails on a
-  plain `<button`, `<input`, `<select` or `<textarea`, or a widget `role`,
-  that is not marked. It names the file and line.
+- The root gate holds the UIs of control, occupancy, dccex and look to this:
+  `scripts/controls.py` fails on a plain `<button`, `<input`, `<select` or
+  `<textarea`, or a widget `role`, that is not marked. It names the file and
+  line.

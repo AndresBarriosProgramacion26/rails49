@@ -2,8 +2,8 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""The control check: fail on a generic control that a UI bound by LOOK.md
-builds itself instead of taking from Shoelace.
+"""The control check: fail on a generic control that the UI of control,
+occupancy, dccex or look builds itself instead of taking from Shoelace.
 
 Usage, from anywhere in the checkout:
     uv run scripts/controls.py
