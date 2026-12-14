@@ -590,12 +590,19 @@ in [BUS.md](../../bus/docs/BUS.md#device-vocabulary).
    where it already does. A `moving` row that cannot be read, and no row at
    all, counts as a train moving. `on` during a drain ends it (ADR-0078,
    [ADR-0062](adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md)).
-9. On `on`, in `automatic`, `layout` writes each train with a move outstanding
-   and no throttle its speed limit, so a train a cut left between
-   blocks finishes its move. In `manual` it writes nothing: the trains that
-   carry on are the ones a throttle holds, whose speed the person sets
-   (ADR-0078 decision 6,
-   [ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+   Each `off` sets the driving mode `manual` and `layout` states it on
+   `state/driving`; a drain still running leaves the mode alone. `on` leaves
+   the mode as it stands, so a person who switched to `automatic` while the
+   power was `off` gets `automatic`
+   ([#1848](https://github.com/rails49/rails49/issues/1848)).
+9. On `on`, `layout` writes its speed limit to each train with a move
+   outstanding and no throttle that it was driving when the cut came, so a
+   train a cut left between blocks finishes its move, in `manual` too, and
+   then waits for a person. In `automatic` it writes every train with a move
+   outstanding and no throttle. The trains a throttle holds carry on at the
+   speed the person sets (ADR-0078 decision 6,
+   [ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)
+   decision 8, [#1848](https://github.com/rails49/rails49/issues/1848)).
 10. Before an applied `off` goes out, a press or the end of a drain, `layout`
     writes `0.0` to every retained `wanted/traction` row
     ([#435](https://github.com/rails49/control/issues/435)).

@@ -442,7 +442,9 @@ noun)
 Who drives the trains, set for the whole railroad: `manual`, where people
 drive every train from throttles, or `automatic`, where the app drives every
 train no throttle has taken. The railroad comes up `manual`
-([ADR-0079](docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+([ADR-0079](docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
+and track power going `off` sets it `manual`
+([#1848](https://github.com/rails49/rails49/issues/1848)).
 _Avoid_: hand control, taken over, mode (alone), auto
 
 **Throttle**:

@@ -924,7 +924,10 @@ decide is who writes the wheels
 **The mode.** `tc49/layout/driving_wanted` switches it, at any power, and this
 app states it on `tc49/layout/state/driving`. It comes up `manual`, and a value
 a previous session left there is superseded rather than adopted. A gesture that
-cannot be read is dropped.
+cannot be read is dropped. Track power reaching `off`, by an emergency stop or
+the end of a drain, sets it `manual` and states it; a drain still running and
+`on` leave it as it is
+([#1848](https://github.com/rails49/rails49/issues/1848)).
 
 - **To `manual`**, nothing is written. A train this app is driving finishes its
   outstanding move, is stopped at its far sensor's arrival, and stands: its
@@ -1297,13 +1300,16 @@ pressed while nothing moves is answered `off` at once.
 `_apply` (:1160) carries out the word:
 
 - `off`, a person's emergency stop or the end of a drain: `_traction_rest`
-  first, so the zeros reach a translator before the word does, then
+  first, so the zeros reach a translator before the word does, then the
+  driving mode set `manual` and stated on `state/driving` (#1848), then
   `wanted/track: off`.
 - `draining`: nothing written to the hardware. The supply stays on.
-- `on`: `wanted/track: on`, then `_resume` (:1189), which in `automatic`
-  writes each train with a move outstanding and no throttle its speed
-  limit, so a train a cut left between blocks carries on. In
-  `manual` it writes nothing; a throttle's train is the person's (#825).
+- `on`: `wanted/track: on`, then `_resume` (:1189), which writes each train
+  with a move outstanding and no throttle its speed limit, so a train a cut
+  left between blocks carries on. In `manual` that is only a train whose
+  crossing this app was driving (`_Crossing.driving`): it finishes its move
+  and its next grant waits for a person (#1848). A throttle's train is the
+  person's (#825).
 
 Each calls `_publish_power`.
 
