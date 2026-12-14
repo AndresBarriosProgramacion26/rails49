@@ -112,6 +112,19 @@ function between(which: (path: string) => boolean): void {
     which(path) ? { status: 404, statusText: "" } : null;
 }
 
+/** A Shoelace control by the name a screen reader reads for it: its label
+ *  slot, or a switch's text. */
+function labelled(within: Element, name: string): HTMLElement {
+  const controls = within.querySelectorAll<HTMLElement>(
+    "sl-input, sl-textarea, sl-select, sl-switch, sl-radio-group, sl-range",
+  );
+  return [...controls].find((one) => {
+    const label =
+      one.localName === "sl-switch" ? one : one.querySelector(':scope > [slot="label"]');
+    return label?.textContent!.trim() === name;
+  })!;
+}
+
 /** Type into a control and leave it, which is when an edit is taken. */
 async function typed(
   shell: TcApp,
@@ -160,7 +173,7 @@ async function product(
   await tab(shell, "models");
   await pressed(shell, "sl-button.new");
   await typed(shell, part(shell, ".model-editor sl-input.name"), name);
-  await pressed(shell, `.model-editor .seg.kind button[data-kind="${kind}"]`);
+  await typed(shell, labelled(part(shell, ".model-editor"), "Kind"), kind);
   await typed(shell, part(shell, ".model-editor sl-input.length"), length);
 }
 
@@ -265,7 +278,7 @@ async function ore(shell: TcApp): Promise<void> {
 
 /** The address a new car of a decoder model is asked for, typed and set. */
 async function answered(shell: TcApp, addr: string): Promise<void> {
-  typing(part(shell, "look-dialog.address sl-input"), addr);
+  typing(labelled(part(shell, "look-dialog.address"), "DCC address"), addr);
   await pressed(shell, "look-dialog.address .set");
 }
 
@@ -469,7 +482,7 @@ describe("the model editor", () => {
       part(shell, ".model-editor sl-textarea.notes"),
       "Second class, green.",
     );
-    await pressed(shell, `.model-editor .seg.kind button[data-kind="special"]`);
+    await typed(shell, labelled(part(shell, ".model-editor"), "Kind"), "special");
 
     await saved(shell);
 
@@ -644,6 +657,20 @@ describe("the model editor", () => {
       return parts(shell, ".model-editor li.function");
     }
 
+    it("names the decoder switch and each control of a function row", async () => {
+      const shell = await opened();
+      await product(shell, "Ae 6/6", "locomotive", "230");
+      labelled(part(shell, ".model-editor"), "Has a decoder").click();
+      await settled(shell);
+
+      const row = rows(shell)[0]!;
+      expect((labelled(row, "Function number") as HTMLInputElement).value).toBe("0");
+      expect((labelled(row, "Function name") as HTMLInputElement).value).toBe("Headlights");
+      expect((labelled(row, "Toggle, hold or off") as HTMLInputElement).value).toBe(
+        "latching",
+      );
+    });
+
     it("adds F0 Headlights when the decoder is turned on", async () => {
       const shell = await opened();
       await decoded(shell);
@@ -672,11 +699,7 @@ describe("the model editor", () => {
         rows(shell)[1]!.querySelector("sl-input.fn-name")!,
         "Horn",
       );
-      await pressed(
-        shell,
-        `.model-editor li.function button[data-mode="momentary"]`,
-        1,
-      );
+      await typed(shell, labelled(rows(shell)[1]!, "Toggle, hold or off"), "momentary");
 
       await saved(shell);
 
@@ -698,28 +721,18 @@ describe("the model editor", () => {
         rows(shell)[1]!.querySelector("sl-input.fn-name")!,
         "Shunting",
       );
-      await pressed(
-        shell,
-        `.model-editor li.function button[data-mode="off"]`,
-        1,
-      );
+      await typed(shell, labelled(rows(shell)[1]!, "Toggle, hold or off"), "off");
 
       await saved(shell);
 
       expect(store.saved[0]!.body).toMatchObject({
         functions: { "1": { name: "Shunting", mode: "off" } },
       });
-      const buttons = [...rows(shell)[1]!.querySelectorAll(".seg.mode button")];
-      expect(buttons.map((one) => one.textContent!.trim())).toEqual([
-        "Toggle",
-        "Hold",
-        "Off",
-      ]);
+      const mode = labelled(rows(shell)[1]!, "Toggle, hold or off") as HTMLInputElement;
       expect(
-        rows(shell)[1]!
-          .querySelector(`button[data-mode="off"]`)!
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
+        [...mode.querySelectorAll("sl-radio-button")].map((one) => one.textContent!.trim()),
+      ).toEqual(["Toggle", "Hold", "Off"]);
+      expect(mode.value).toBe("off");
     });
 
     it("drops the functions when the decoder is turned off", async () => {
@@ -1158,6 +1171,41 @@ describe("the car editor", () => {
 
 /** Car and train names take any character, as model names do: no topic level
  *  or path carries one unencoded (#978). */
+/** Every field and choice of the three editors, found by the name a screen
+ *  reader reads for it (#1869). */
+describe("the editors' names for a screen reader", () => {
+  it("names each field of the model, car and train editors", async () => {
+    const shell = await opened();
+    await ore(shell);
+    const names = (editor: string, wanted: string[]) =>
+      wanted.filter((name) => labelled(part(shell, editor), name) === undefined);
+
+    await chosen(shell, "arnold-ce68");
+    expect(
+      names(".model-editor", [
+        "Name",
+        "Kind",
+        "Scale",
+        "Length over buffers, mm",
+        "Notes",
+        "Has a decoder",
+      ]),
+    ).toEqual([]);
+    await tab(shell, "cars");
+    expect(
+      names(".car-editor", [
+        "Name",
+        "DCC address",
+        "Camera address",
+        "Length over buffers, mm",
+        "Notes",
+      ]),
+    ).toEqual([]);
+    await tab(shell, "trains");
+    expect(names(".train-editor", ["Name", "Priority", "Colour"])).toEqual([]);
+  });
+});
+
 describe("a name of any characters", () => {
   it("saves a car named Re 4/4 II and a train named S 1/S 2", async () => {
     const shell = await opened();
@@ -2518,7 +2566,7 @@ describe("the roster's save with an edit the apps built from", () => {
     await typed(shell, await car(shell, "notes"), "dented");
     await typed(shell, await car(shell, "name"), "krokodil");
     await chosen(shell, "hopper");
-    await pressed(shell, '.model-editor .seg.kind button[data-kind="special"]');
+    await typed(shell, labelled(part(shell, ".model-editor"), "Kind"), "special");
 
     await saved(shell);
 

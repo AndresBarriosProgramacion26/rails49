@@ -181,7 +181,7 @@ export const stockStyles = css`
       grid-template-columns: 64px minmax(0, 1fr) 36px;
     }
 
-    li.function .seg {
+    li.function sl-radio-group {
       grid-column: 1 / -2;
       grid-row: 2;
     }
@@ -492,37 +492,6 @@ export const stockStyles = css`
   .slider .amount {
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-
-  .seg {
-    display: flex;
-    padding: 3px;
-    border-radius: 11px;
-    background: var(--rule);
-  }
-
-  .seg button {
-    flex: 1;
-    min-width: 0;
-    height: 38px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--hint);
-    font-size: 13.5px;
-    font-weight: 650;
-    cursor: pointer;
-  }
-
-  .seg button[aria-pressed="true"] {
-    background: var(--body);
-    color: var(--ink);
-  }
-
-  .seg.mode button {
-    height: 32px;
-    font-size: 12.5px;
   }
 
   .sec {
