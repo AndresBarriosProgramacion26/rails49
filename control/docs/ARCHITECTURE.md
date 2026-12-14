@@ -201,10 +201,10 @@ src/tc49/
                               the traction write, whose sign is the train's
                               facing and leading end composed with each car's
                               orientation (docs/layout/README.md)
-                set_transits.py
-                              SetTransits — which transits are set, the
-                              list on `state/set`, from each `align`, each
-                              point write and each point's report
+                points.py     Points — the point writes a gap apart,
+                              what each `align` asked, the crossing it
+                              authorises, each reported point's report,
+                              and the list on `state/set`
                 __main__.py   `python -m tc49.layout --broker … --store …
                               [--saved …]`, the command line a container
                               runs: the
