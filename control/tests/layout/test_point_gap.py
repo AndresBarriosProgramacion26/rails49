@@ -8,6 +8,7 @@ order behind whatever is still going out. The dispatcher sends the `move`
 only once the transit is on `state/set`, one gap after the last of them
 (#1425), so `layout` holds the `move` for none of this. Time is the injected
 clock's, driven here.
+The rule itself, fed by hand, is `test_points.py`'s.
 
 The bench railroad's `to_dn` throws `12` and `13`; the suite's own `align`
 adds `14` where it wants three points.
@@ -74,19 +75,6 @@ def three(bus: InProcessBus, transit: str = "to_dn") -> None:
     bus.drain()
 
 
-def hand(bus: InProcessBus, addr: str, position: str) -> None:
-    """A point thrown by hand, an `align` naming no transit (ADR-0068)."""
-    bus.publish(
-        ALIGN,
-        {
-            "connection": None,
-            "transit": None,
-            "points": [{"addr": addr, "position": position, "reported": False}],
-        },
-    )
-    bus.drain()
-
-
 def writes(bus: InProcessBus) -> list[tuple[str, Payload]]:
     """Every point write from here on, the rows a bus hands back on
     subscribing left out."""
@@ -134,22 +122,6 @@ def test_a_move_is_not_held_for_points_still_queued_or_inside_their_gap() -> Non
     assert app.position == {"single": "dn_e"}
 
 
-def test_an_align_repeated_writes_every_point_again_a_gap_apart() -> None:
-    """`wanted/point` says what was asked, not where the point lies: a hand
-    may have flipped it since, or its solenoid failed to fire (#1136)."""
-    bus, app, clock, written = ready()
-    align(bus, "crossover", "to_dn")
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-    del written[:]
-
-    align(bus, "crossover", "to_dn")
-
-    assert when(written) == [("12", "thrown", 2.0)]
-    settle(bus, app, clock, after=GAP)
-    assert when(written) == [("12", "thrown", 2.0), ("13", "thrown", 3.0)]
-
-
 def test_points_a_bus_hands_back_are_written_again() -> None:
     """What `wanted/point` holds is what the last run asked, not where the
     point lies, so the first `align` of this one writes it (#1136)."""
@@ -165,40 +137,6 @@ def test_points_a_bus_hands_back_are_written_again() -> None:
     settle(bus, app, clock, after=GAP)
 
     assert when(written) == [("12", "thrown", 0.0), ("13", "thrown", 1.0)]
-
-
-def test_a_hand_throw_of_a_point_already_asked_writes_it_again() -> None:
-    bus, app, clock, written = ready()
-    hand(bus, "13", "thrown")
-    settle(bus, app, clock, after=GAP)
-
-    hand(bus, "13", "thrown")
-
-    assert when(written) == [("13", "thrown", 0.0), ("13", "thrown", 1.0)]
-
-
-def test_a_second_align_waits_behind_the_first() -> None:
-    bus, app, clock, written = ready()
-    three(bus)
-    hand(bus, "12", "closed")
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-
-    assert when(written)[-1] == ("14", "thrown", 2.0)
-    settle(bus, app, clock, after=GAP / 2)
-    assert len(written) == 3
-    settle(bus, app, clock, after=GAP / 2)
-    assert when(written)[-1] == ("12", "closed", 3.0)
-
-
-def test_a_hand_throw_spaces_the_points_after_it() -> None:
-    bus, app, clock, written = ready()
-    hand(bus, "13", "thrown")
-    align(bus, "crossover", "straight")
-
-    assert when(written) == [("13", "thrown", 0.0)]
-    settle(bus, app, clock, after=GAP)
-    assert when(written) == [("13", "thrown", 0.0), ("12", "closed", 1.0)]
 
 
 def test_a_move_is_not_held_for_a_reported_point_inside_its_gap() -> None:

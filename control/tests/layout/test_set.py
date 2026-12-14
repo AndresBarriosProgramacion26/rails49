@@ -7,6 +7,7 @@ the `align` marked it reported, says that position on `device/point`. It comes
 off when a later `align` gives one of its points another position, or a
 reported point of it reports another position. A crossing does not take it
 off. Time is the injected clock's, driven here.
+The rule itself, fed by hand, is `test_points.py`'s.
 
 The bench railroad's `to_dn` throws `12` and `13`, and `straight` wants `12`
 closed; the suite's own `align` adds `14` where it wants three points.
@@ -24,7 +25,6 @@ from tests.layout.railroad import (
     energised,
     faces,
     heard,
-    lies,
     move,
     runs,
     settle,
@@ -90,33 +90,6 @@ def test_a_transit_is_listed_once_its_last_point_has_had_its_gap() -> None:
     assert len(said) == 2
 
 
-def test_a_reported_point_lists_its_transit_only_once_it_says_the_position() -> None:
-    bus, app, clock, said = ready()
-    align(bus, "crossover", "to_dn", reported=("12",))
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == []
-
-    lies(bus, "12", "closed")
-    assert listed(said) == []
-
-    lies(bus, "12", "thrown")
-    assert listed(said) == ["crossover.to_dn"]
-
-
-def hand(bus: InProcessBus, addr: str, position: str) -> None:
-    """A point thrown by hand, an `align` naming no transit (ADR-0068)."""
-    bus.publish(
-        ALIGN,
-        {
-            "connection": None,
-            "transit": None,
-            "points": [{"addr": addr, "position": position, "reported": False}],
-        },
-    )
-    bus.drain()
-
-
 def listed_to_dn(
     gap: float = GAP,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
@@ -127,70 +100,6 @@ def listed_to_dn(
     settle(bus, app, clock, after=gap)
     assert listed(said) == ["crossover.to_dn"]
     return bus, app, clock, said
-
-
-def test_an_align_moving_a_shared_point_takes_the_transit_off_when_it_arrives() -> None:
-    bus, app, clock, said = listed_to_dn()
-    align(bus, "crossover", "straight")
-    assert listed(said) == []
-
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == ["crossover.straight"]
-
-
-def test_a_throw_by_hand_moving_one_of_its_points_takes_it_off() -> None:
-    bus, app, clock, said = listed_to_dn()
-    hand(bus, "13", "closed")
-    assert listed(said) == []
-
-    settle(bus, app, clock, after=GAP)
-    hand(bus, "13", "thrown")
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == []
-
-
-def test_an_align_writing_the_positions_already_shown_keeps_it_listed() -> None:
-    """Locked again over points that lie right: both are written again a gap
-    apart (#1136), and neither starts a gap, so no row drops it."""
-    bus, app, clock, said = listed_to_dn()
-    rows = len(said)
-    align(bus, "crossover", "to_dn")
-    hand(bus, "12", "thrown")
-    settle(bus, app, clock, after=GAP / 2)
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == ["crossover.to_dn"]
-    assert len(said) == rows
-
-
-def test_a_transit_locked_again_over_points_that_lie_right_is_listed_at_once() -> None:
-    bus, app, clock, said = listed_to_dn()
-    align(bus, "crossover", "straight")
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == ["crossover.straight"]
-
-    align(bus, "crossover", "straight")
-    assert listed(said) == ["crossover.straight"]
-    hand(bus, "13", "closed")
-    align(bus, "crossover", "straight")
-    assert listed(said) == ["crossover.straight"]
-
-
-def test_a_reported_point_saying_another_position_takes_it_off_until_it_comes_back() -> (
-    None
-):
-    bus, app, clock, said = ready()
-    align(bus, "crossover", "to_dn", reported=("12",))
-    lies(bus, "12", "thrown")
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-    assert listed(said) == ["crossover.to_dn"]
-
-    lies(bus, "12", "closed")
-    assert listed(said) == []
-
-    lies(bus, "12", "thrown")
-    assert listed(said) == ["crossover.to_dn"]
 
 
 def test_a_crossing_leaves_its_transit_listed() -> None:
@@ -206,10 +115,3 @@ def test_a_crossing_leaves_its_transit_listed() -> None:
     assert app.position == {"single": "dn_e"}
     settle(bus, app, clock, after=GAP)
     assert listed(said) == ["crossover.to_dn"]
-
-
-def test_a_transit_with_no_points_is_listed_at_once() -> None:
-    bus, _app, _clock, said = ready()
-    bus.publish(ALIGN, {"connection": "crossover", "transit": "straight", "points": []})
-    bus.drain()
-    assert listed(said) == ["crossover.straight"]
