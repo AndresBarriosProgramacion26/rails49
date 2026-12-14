@@ -1,4 +1,4 @@
-"""The arithmetic of a stop (`tc49.layout.stop`, #1662): speeds in mm/s on
+"""The arithmetic of a stop (`tc49.layout.momentum`, #1662): speeds in mm/s on
 the track, rates in mm/s² and distances in mm.
 
 The numbers are N's: 1 scale km/h is 1000000 ÷ 3600 ÷ 160 = 1.7361 mm/s, so
@@ -8,7 +8,7 @@ per second are 26.042 and 78.125 mm/s².
 
 import pytest
 
-from tc49.layout.stop import from_clear, meeting, slowing, target
+from tc49.layout.momentum import from_clear, meeting, slowing, target
 
 C = 17.361
 THIRTY = 52.083

@@ -334,9 +334,9 @@ the far sensor of the block its move enters, that sensor's signal showing
 it runs at the stopping speed until the distance it needs to slow from the
 speed last written to `C` at its deceleration reaches the distance left to
 the creep point, less one step's run, and is then asked `C`
-(`stop.slowing`, `_creeping`). It slows at its deceleration, or at the rate
+(`momentum.slowing`, `_creeping`). It slows at its deceleration, or at the rate
 that just reaches `C` at the creep point where that is higher
-(`stop.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
+(`momentum.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
 the creep point. It runs at `C` to the far sensor, and is written `0.0` at
 the arrival, as above. A train asked `C` or less is not raised to it, and one with no
 entry report has no count and no creep. The far signal leaving `stop` and a
@@ -347,7 +347,7 @@ shorter than that block, at rest with its middle near the block's middle
 whose `last` is true (`_Crossing.centered`); every other move takes the far
 stop, above.
 Its target is the front (block length + train length) ÷ 2 past the entry
-sensor, by the same count (`stop.target`, `_to_target`). It runs at the
+sensor, by the same count (`momentum.target`, `_to_target`). It runs at the
 stopping speed until the distance it needs to stop from the speed last
 written at its deceleration reaches the distance left to the target, less
 one step's run, and is then asked 0 (`_asked_for_target`). It slows at its
@@ -360,7 +360,7 @@ the move, the count is corrected, whoever drives the train (#1688). The
 sensor is taken as a point: at the first report of that `clear` the tail was
 at it and the front the train's length (the roster's) past it. The count
 becomes the train's length plus what the train ran, by the count, since that
-report, and runs on from there (`stop.from_clear`, `_Crossing.ran_at_clear`,
+report, and runs on from there (`momentum.from_clear`, `_Crossing.ran_at_clear`,
 `_arrived_centered`). A `clear` that does not stand corrects nothing, and
 nor does one whose sensor did not read `occupied` until its first report, as
 on a return from `unknown`. In that turn a train not yet braking for its
@@ -477,7 +477,7 @@ from bus.inventory import (
 )
 
 from tc49.layout.points import Points
-from tc49.layout.stop import from_clear, meeting, slowing, target
+from tc49.layout.momentum import from_clear, meeting, slowing, target
 from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.cv_request import (
@@ -2653,7 +2653,7 @@ class LayoutInterface:
     def _to_target(self, train: str) -> float | None:
         """How far the train's front has left to run to its target, in mm
         on the track, where it is in a centered stop, and None where it is
-        not (#1663). The target is `stop.target`: the front (block length +
+        not (#1663). The target is `momentum.target`: the front (block length +
         train length) ÷ 2 past the entry sensor, by the count
         (`_Crossing.ran`), less than 0 where the front is past it.
 
@@ -2708,11 +2708,11 @@ class LayoutInterface:
         (`_creeping`, `_asked_for_target`).
 
         That point is where the distance the train needs to slow from the
-        speed last written to `to` at its deceleration (`stop.slowing`)
+        speed last written to `to` at its deceleration (`momentum.slowing`)
         reaches `to_go`, less the run of one step at the speed last written:
         the train is looked at once a step, and the next look would come too
         late. The rate is its deceleration, or the rate that just reaches
-        `to` in `to_go` where that is higher (`stop.meeting`), never above
+        `to` in `to_go` where that is higher (`momentum.meeting`), never above
         `FINAL_BRAKING_KMH_S`, and that rate where `to_go` is not above 0."""
         scale = self._installation.scale
         running = mm_per_s(abs(self._momentum[train].speed), scale)
@@ -4552,7 +4552,7 @@ class LayoutInterface:
         Here the count is corrected, whoever drives the train (#1688). The
         tail was at the entry sensor at the first report of this `clear`, so
         the count becomes the train's length plus what it ran, by the count,
-        since that report (`stop.from_clear`, `_Crossing.ran_at_clear`). It
+        since that report (`momentum.from_clear`, `_Crossing.ran_at_clear`). It
         runs on from there, and a train this app drives is asked again for
         its target (`_to_corrected_target`). Where nothing was kept for this
         `clear`, the count stays as it is."""
