@@ -790,9 +790,7 @@ class Momentum:
             self.ask(train, speed if held.asked > 0.0 else -speed, down=down)
         elif down is not None and (held.down is None or to_go <= 0.0):
             self._held[train] = replace(held, down=down)
-        held = self._held[train]
-        if held.speed == held.asked:
-            self._held[train] = replace(held, at=self._clock.now)
+        self._looked_at(train)
 
     def _to_target(self, train: str) -> float | None:
         """How far the train's front has left to run to its target, in mm on
@@ -873,6 +871,12 @@ class Momentum:
         if speed == 0.0:
             self._brake_for_target(train, down)
             return
+        self._looked_at(train)
+
+    def _looked_at(self, train: str) -> None:
+        """A train running steady held as looked at now, so the next look is
+        due `STEP_S` from now (`_Held.at`, `due`)."""
+        held = self._held[train]
         if held.speed == held.asked:
             self._held[train] = replace(held, at=self._clock.now)
 
