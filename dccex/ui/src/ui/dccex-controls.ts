@@ -20,6 +20,12 @@
  */
 
 import { lookTheme } from "@rails49/look";
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/option/option.js";
+import "@shoelace-style/shoelace/dist/components/select/select.js";
+import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
+import "@shoelace-style/shoelace/dist/components/switch/switch.js";
+import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { LitElement, html, type TemplateResult } from "lit";
 
 import { JOURNAL_PATH } from "../face.js";
@@ -75,34 +81,29 @@ export class DccexControls extends LitElement {
   override render(): TemplateResult {
     return html`
       <div class="controls">
-        <label class="period">
-          ${PERIOD}
-          <select
-            class="choices"
-            .value=${this.choice}
-            @change=${this.#chosen}
-          >
-            ${this.choices.map(
-              (choice: string) => html`
-                <option value=${choice} ?selected=${choice === this.choice}>
-                  ${choice}
-                </option>
-              `,
-            )}
-          </select>
-        </label>
-        <label class="shows">
-          <input
-            class="toggle"
-            type="checkbox"
-            .checked=${this.routine}
-            @change=${this.#toggled}
-          />
-          ${ROUTINE}
-        </label>
-        <button class="reloads" type="button" @click=${this.#reloads}>
-          ${RELOADS}
-        </button>
+        <sl-select
+          class="choices"
+          size="small"
+          label=${PERIOD}
+          value=${String(this.choices.indexOf(this.choice))}
+          @sl-change=${this.#chosen}
+        >
+          ${this.choices.map(
+            (choice: string, at: number) => html`
+              <sl-option value=${String(at)}>${choice}</sl-option>
+            `,
+          )}
+        </sl-select>
+        <sl-switch
+          class="toggle"
+          size="small"
+          ?checked=${this.routine}
+          @sl-change=${this.#toggled}
+          >${ROUTINE}</sl-switch
+        >
+        <sl-button class="reloads" size="small" @click=${this.#reloads}
+          >${RELOADS}</sl-button
+        >
         <span class="size">${this.bytes === null ? "" : size(this.bytes)}</span>
         <a class="downloads" href=${JOURNAL_PATH} download=${FILE}>
           ${DOWNLOADS}
@@ -111,14 +112,20 @@ export class DccexControls extends LitElement {
     `;
   }
 
-  /** A period chosen, handed up as the word it is. */
+  /** A period chosen, handed up as the word it is. An option's value is
+   *  where it is in the list, because Shoelace takes no space in a value and
+   *  `last day` has one. */
   readonly #chosen = (event: Event): void => {
-    this.picks((event.target as HTMLSelectElement).value);
+    const at = Number((event.target as SlSelect).value);
+    const choice = this.choices[at];
+    if (choice !== undefined) {
+      this.picks(choice);
+    }
   };
 
   /** The routine lines asked for, or given up. */
   readonly #toggled = (event: Event): void => {
-    this.toggles((event.target as HTMLInputElement).checked);
+    this.toggles((event.target as SlSwitch).checked);
   };
 
   /** The journal asked for again. What is in front of a person is what the

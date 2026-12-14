@@ -8,6 +8,9 @@
  * the face's own address.
  */
 
+import type SlOption from "@shoelace-style/shoelace/dist/components/option/option.js";
+import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
+import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { expect, test } from "vitest";
 
 import { JOURNAL_PATH } from "../src/face.js";
@@ -23,6 +26,27 @@ const CHOICES = [
   "v5.6.4-rails49.6",
   "v5.6.4-rails49.1",
 ];
+
+/** The period chooser, drawn. */
+async function chooser(drawn: DccexControls): Promise<SlSelect> {
+  const select = part(drawn, ".choices") as SlSelect;
+  // The select reads its options when they reach its slot, a turn after it
+  // drew.
+  await new Promise((later) => setTimeout(later));
+  await select.updateComplete;
+  return select;
+}
+
+/** The option in the chooser that reads `choice`. */
+function option(drawn: DccexControls, choice: string): SlOption {
+  const found = [
+    ...drawn.renderRoot.querySelectorAll<SlOption>(".choices sl-option"),
+  ].find((drawnOption) => drawnOption.textContent?.trim() === choice);
+  if (found === undefined) {
+    throw new Error(`no option reads ${choice}`);
+  }
+  return found;
+}
 
 /** The controls, and everything a press of them handed up. */
 async function controls(
@@ -64,26 +88,30 @@ async function controls(
 
 test("the periods are one chooser: the spans and the builds in the file", async () => {
   const { drawn } = await controls();
-  expect(all(drawn, ".choices option")).toStrictEqual(CHOICES);
+  expect(all(drawn, ".choices sl-option")).toStrictEqual(CHOICES);
 });
 
 test("the period being read is the one the chooser shows", async () => {
   const { drawn } = await controls({ choice: "last day" });
-  expect((part(drawn, ".choices") as HTMLSelectElement).value).toBe("last day");
+  const shown = (await chooser(drawn)).selectedOptions;
+  expect(shown.map((chosen) => chosen.textContent?.trim())).toStrictEqual([
+    "last day",
+  ]);
 });
 
 test("choosing a period hands it up and keeps none of its own", async () => {
   const { drawn, picked } = await controls();
-  const chooser = part(drawn, ".choices") as HTMLSelectElement;
-  chooser.value = "v5.6.4-rails49.6";
-  chooser.dispatchEvent(new Event("change"));
+  const select = await chooser(drawn);
+  select.value = option(drawn, "v5.6.4-rails49.6").value;
+  select.dispatchEvent(new CustomEvent("sl-change"));
   expect(picked).toStrictEqual(["v5.6.4-rails49.6"]);
   expect(drawn.choice).toBe("all");
 });
 
 test("the toggle hands up whether the routine lines are wanted", async () => {
   const { drawn, toggled } = await controls();
-  const toggle = part(drawn, ".toggle") as HTMLInputElement;
+  const toggle = part(drawn, ".toggle") as SlSwitch;
+  await toggle.updateComplete;
   expect(toggle.checked).toBe(false);
   toggle.click();
   expect(toggled).toStrictEqual([true]);
@@ -91,7 +119,7 @@ test("the toggle hands up whether the routine lines are wanted", async () => {
 
 test("a toggle the view says is on is drawn on", async () => {
   const { drawn } = await controls({ routine: true });
-  expect((part(drawn, ".toggle") as HTMLInputElement).checked).toBe(true);
+  expect((part(drawn, ".toggle") as SlSwitch).checked).toBe(true);
 });
 
 test("the reload asks the view for the journal again", async () => {
@@ -118,5 +146,5 @@ test("controls nobody handed anything to press nothing", async () => {
   // counted another.
   const drawn = await mounted(new DccexControls());
   press(drawn, ".reloads");
-  expect(all(drawn, ".choices option")).toStrictEqual([]);
+  expect(all(drawn, ".choices sl-option")).toStrictEqual([]);
 });
