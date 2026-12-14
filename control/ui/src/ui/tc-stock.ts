@@ -47,15 +47,19 @@ import { live } from "lit/directives/live.js";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
+import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/radio-button/radio-button.js";
 import "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
+import type SlRadioGroup from "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
 import "@shoelace-style/shoelace/dist/components/range/range.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
+import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
 import "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import "@shoelace-style/shoelace/dist/components/tab/tab.js";
 import "@shoelace-style/shoelace/dist/components/tab-group/tab-group.js";
 import "@shoelace-style/shoelace/dist/components/textarea/textarea.js";
+import type SlTextarea from "@shoelace-style/shoelace/dist/components/textarea/textarea.js";
 import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js";
 
 import { TRAIN_COLOURS } from "../colour.generated.js";
@@ -1685,7 +1689,7 @@ export class TcStock extends LitElement {
     this.fitting = name;
     await this.updateComplete;
     this.renderRoot
-      .querySelector<HTMLInputElement>(".car-editor sl-input.addr")
+      .querySelector<SlInput>(".car-editor sl-input.addr")
       ?.focus();
   }
 
@@ -1802,7 +1806,7 @@ export class TcStock extends LitElement {
   /** *Set address*: the one typed, or nothing where none was, and the
    *  question gone; a refusal stays in the question. */
   private setAddress(name: string): void {
-    const field = this.renderRoot.querySelector<HTMLInputElement>(
+    const field = this.renderRoot.querySelector<SlInput>(
       "look-dialog.address sl-input",
     );
     const typed = field?.value.trim() ?? "";
@@ -2364,7 +2368,7 @@ export class TcStock extends LitElement {
     this.did(null);
     await this.updateComplete;
     this.renderRoot
-      .querySelector<HTMLInputElement>(".model-editor sl-input.name")
+      .querySelector<SlInput>(".model-editor sl-input.name")
       ?.select();
   }
 
@@ -2460,11 +2464,10 @@ function why(held: string | null) {
   return held === null ? nothing : html`<span class="why">${held}</span>`;
 }
 
-/** What was typed into a control, whichever kind it is. */
+/** What was typed into a control, whichever kind it is. A select here takes
+ *  one option, so its value is a string. */
 function value(event: Event): string {
-  return (
-    event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-  ).value;
+  return (event.target as SlInput | SlTextarea | SlRadioGroup | SlSelect).value as string;
 }
 
 /** A length, a speed or a rate as typed, `null` for a field left empty —

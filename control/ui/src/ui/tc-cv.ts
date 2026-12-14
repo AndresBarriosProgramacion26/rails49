@@ -12,8 +12,10 @@
 
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
+import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
+import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -109,7 +111,7 @@ export class TcCv extends LitElement {
             placeholder=${`1 to ${CV_MAX}`}
             .value=${live(this.cv)}
             @sl-change=${(event: Event) => {
-              this.cv = (event.target as HTMLInputElement).value;
+              this.cv = (event.target as SlInput).value;
             }}
           ></sl-input>
           <sl-input
@@ -119,7 +121,7 @@ export class TcCv extends LitElement {
             placeholder=${`0 to ${VALUE_MAX}`}
             .value=${live(this.value)}
             @sl-change=${(event: Event) => {
-              this.value = (event.target as HTMLInputElement).value;
+              this.value = (event.target as SlInput).value;
             }}
           ></sl-input>
           <sl-select
@@ -127,7 +129,7 @@ export class TcCv extends LitElement {
             label="Track"
             .value=${live(this.track)}
             @sl-change=${(event: Event) => {
-              this.track = (event.target as HTMLSelectElement).value as CvTrack;
+              this.track = (event.target as SlSelect).value as CvTrack;
             }}
           >
             <sl-option value="programming">Programming track</sl-option>

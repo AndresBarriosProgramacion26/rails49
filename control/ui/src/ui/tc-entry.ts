@@ -35,6 +35,7 @@
 
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
+import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import { LitElement, html, noChange, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -134,7 +135,7 @@ export class TcEntry extends LitElement {
   /** A field left, or Enter pressed in it, with its words changed. The field
    *  is drawn again with what the entry has. */
   private typed(entry: Entry, field: Field, event: Event): void {
-    const words = (event.target as HTMLInputElement).value;
+    const words = (event.target as SlInput).value;
     const now = edited(entry, field, words);
     const why =
       now === null

@@ -22,7 +22,7 @@ export function nameOf(control: Element): string {
 
 /** The control under `within` whose name is `name`, `undefined` for none. */
 export function named<T extends HTMLElement = HTMLElement>(
-  within: Element | ShadowRoot,
+  within: Element | DocumentFragment,
   name: string,
 ): T | undefined {
   return [...within.querySelectorAll<T>(CONTROLS)].find((one) => nameOf(one) === name);
