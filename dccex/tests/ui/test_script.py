@@ -388,6 +388,15 @@ def test_the_pane_is_the_work_panes_and_not_the_chromes() -> None:
     assert not borrowed, f"the pane takes the chrome's {borrowed}"
 
 
+def test_the_presses_are_sized_for_a_thumb() -> None:
+    """The pane is pressed on a phone held at the layout. Shoelace's `large`
+    is taller than look's minimum for a thumb (`--rail-button`)."""
+    presses = re.findall(r"<sl-button\b[^>]*", PANE.read_text())
+    assert presses, "the pane draws no press"
+    for control in presses:
+        assert 'size="large"' in control, f"under a thumb: {control}"
+
+
 def test_the_script_is_a_view_the_rail_offers() -> None:
     """One entry in the list both ends of the page read, and one shape on the
     rail (`view.ts`, `tests/ui/test_rail.py`). Which view a hash names is run

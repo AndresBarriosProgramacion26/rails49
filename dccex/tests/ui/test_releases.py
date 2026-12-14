@@ -403,6 +403,15 @@ def test_the_row_is_the_work_pane_s_and_not_the_chrome_s() -> None:
     assert not borrowed, f"the row takes the chrome's {borrowed}"
 
 
+def test_the_control_that_writes_a_release_is_sized_for_a_thumb() -> None:
+    """It is pressed on a phone held at the layout, as the command box's send
+    is. Shoelace's `large` is taller than look's minimum for a thumb
+    (`--rail-button`)."""
+    chooses = re.search(r"<sl-button\b[^>]*class=\"chooses\"[^>]*", LIST.read_text())
+    assert chooses is not None, "the row draws no press that writes a release"
+    assert 'size="large"' in chooses.group(), f"under a thumb: {chooses.group()}"
+
+
 # -- what the browser asks ----------------------------------------------------
 
 

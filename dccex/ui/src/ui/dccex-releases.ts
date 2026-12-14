@@ -207,6 +207,7 @@ export class DccexReleases extends LitElement {
                 </div>
                 ${release.flashable
                   ? html`<sl-button
+                      size="large"
                       class="chooses"
                       variant="primary"
                       ?disabled=${this.step !== null || this.flashing !== null}

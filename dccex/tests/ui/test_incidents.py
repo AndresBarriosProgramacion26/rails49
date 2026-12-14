@@ -57,6 +57,7 @@ from tests.ui.test_journal import (
     restore,
     up,
 )
+from tests.ui.test_monitor import rule
 from tests.ui.test_stream import code, quoted
 
 #: What the view draws, and the module it is the whole of.
@@ -70,6 +71,7 @@ VIEW = UI / "src" / "ui" / "dccex-journal.ts"
 TABLE = UI / "src" / "ui" / "dccex-counts.ts"
 LIST = UI / "src" / "ui" / "dccex-incidents.ts"
 CONTROLS = UI / "src" / "ui" / "dccex-controls.ts"
+CONTROLS_STYLES = UI / "src" / "ui" / "dccex-controls.styles.ts"
 
 #: When the journals are read: the moment after the last line of them, so that
 #: a span counted back from it holds every line. The module takes the clock as
@@ -600,6 +602,20 @@ def test_the_components_write_none_of_the_module_s_sentences_out_again() -> None
         written = quoted(component.read_text())
         for word in says:
             assert word not in written, f"{component.name} writes {word!r} out again"
+
+
+def test_the_controls_are_sized_for_a_thumb() -> None:
+    """The chooser, the switch and the reload are pressed on a phone held at
+    the layout. Shoelace's `large` select and button are taller than look's
+    minimum for a thumb (`--rail-button`); its large switch is not, so the
+    switch's base, which takes the press, is held to that minimum."""
+    drawn = CONTROLS.read_text()
+    controls = re.findall(r"<sl-(?:button|select|switch)\b[^>]*", drawn)
+    assert len(controls) == 3, f"the controls are {controls}"
+    for control in controls:
+        assert 'size="large"' in control, f"under a thumb: {control}"
+    base = rule(CONTROLS_STYLES.read_text(), "sl-switch::part(base)")
+    assert "min-height: var(--rail-button)" in base, "the switch is under a thumb"
 
 
 def test_the_pane_holds_no_counterparty_of_its_own() -> None:

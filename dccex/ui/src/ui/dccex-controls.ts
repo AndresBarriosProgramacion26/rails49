@@ -83,7 +83,7 @@ export class DccexControls extends LitElement {
       <div class="controls">
         <sl-select
           class="choices"
-          size="small"
+          size="large"
           label=${PERIOD}
           value=${String(this.choices.indexOf(this.choice))}
           @sl-change=${this.#chosen}
@@ -96,12 +96,12 @@ export class DccexControls extends LitElement {
         </sl-select>
         <sl-switch
           class="toggle"
-          size="small"
+          size="large"
           ?checked=${this.routine}
           @sl-change=${this.#toggled}
           >${ROUTINE}</sl-switch
         >
-        <sl-button class="reloads" size="small" @click=${this.#reloads}
+        <sl-button class="reloads" size="large" @click=${this.#reloads}
           >${RELOADS}</sl-button
         >
         <span class="size">${this.bytes === null ? "" : size(this.bytes)}</span>

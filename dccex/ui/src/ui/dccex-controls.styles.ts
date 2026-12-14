@@ -7,10 +7,10 @@ import { css } from "lit";
  * Shoelace's theme tokens and they follow the system's light or dark setting
  * (`look.css`). The chrome's colours stay on the chrome.
  *
- * **They wrap rather than running off the side.** The chooser, the switch and
- * the reload are Shoelace's, drawn as Shoelace draws them; the download link
- * keeps the look rules' thumb size, `--rail-button`
- * (`dccex-monitor.styles.ts`).
+ * **They wrap rather than running off the side, and each is sized for a
+ * thumb.** The chooser and the reload are Shoelace's `large`, taller than the
+ * look rules' minimum for a thumb, `--rail-button`. The switch and the
+ * download link are held to that minimum (`dccex-monitor.styles.ts`).
  */
 export const controlsStyles = css`
   :host {
@@ -27,6 +27,12 @@ export const controlsStyles = css`
     gap: 0.5rem;
     font-family: var(--sl-font-sans);
     font-size: var(--sl-font-size-small);
+  }
+
+  /* The switch's base takes the press, and Shoelace's large switch is under
+     a thumb. */
+  sl-switch::part(base) {
+    min-height: var(--rail-button);
   }
 
   /* The chooser, kept from running across the row with a long build tag. */

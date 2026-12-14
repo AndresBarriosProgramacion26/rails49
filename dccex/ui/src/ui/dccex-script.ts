@@ -273,7 +273,7 @@ export class DccexScript extends LitElement {
     return html`
       <div class="unloaded">
         <p class="warns" role="alert">${GONE}</p>
-        <sl-button class="discards" variant="danger" @click=${this.#discards}
+        <sl-button size="large" class="discards" variant="danger" @click=${this.#discards}
           >${DISCARDS}</sl-button
         >
       </div>
@@ -390,6 +390,7 @@ export class DccexScript extends LitElement {
     return html`
       <div class="controls">
         <sl-button
+          size="large"
           class="applies"
           variant="primary"
           ?disabled=${this.applying ||
@@ -410,6 +411,7 @@ export class DccexScript extends LitElement {
             <div class="warning">
               <p class="warns" role="alert">${STOPS}</p>
               <sl-button
+                size="large"
                 class="confirms"
                 variant="danger"
                 ?disabled=${this.applying}
@@ -418,7 +420,7 @@ export class DccexScript extends LitElement {
                 }}
                 >${CONFIRMS}</sl-button
               >
-              <sl-button class="cancels" @click=${this.#cancels}
+              <sl-button size="large" class="cancels" @click=${this.#cancels}
                 >${CANCELS}</sl-button
               >
             </div>
