@@ -112,15 +112,16 @@ TOPICS: dict[str, Topic] = {
     # The simulator lists a transit as soon as an `align` names it (#1425).
     "tc49/layout/state/set": Topic((AT, "transits")),
     # Each train's speed now, from `layout`: `speeds` maps each train `layout`
-    # holds a position for to `{speed, maximum, acceleration, deceleration,
-    # full_power_speed, limit}`. `speed` is the speed last written, in scale
-    # km/h rounded to 0.1, positive the way the train faces as
-    # `throttle_wanted` signs it, 0 for a train standing; `maximum` the
-    # train's maximum speed in scale km/h; `acceleration` and `deceleration`
-    # the rates in force, in scale km/h per second; `full_power_speed` the
-    # train's full-power speed in force, in scale km/h; `limit` the train's
-    # speed limit where its front is, in scale km/h rounded to 0.1, whoever
-    # drives it (#1565, #1576, #1660).
+    # holds a position for to `{speed, maximum, throttle_maximum,
+    # acceleration, deceleration, full_power_speed, limit}`. `speed` is the
+    # speed last written, in scale km/h rounded to 0.1, positive the way the
+    # train faces as `throttle_wanted` signs it, 0 for a train standing;
+    # `maximum` the train's maximum speed in scale km/h; `throttle_maximum`
+    # 120% of it rounded up to a multiple of 5 km/h; `acceleration` and
+    # `deceleration` the rates in force, in scale km/h per second;
+    # `full_power_speed` the train's full-power speed in force, in scale
+    # km/h; `limit` the train's speed limit where its front is, in scale km/h
+    # rounded to 0.1, whoever drives it (#1565, #1576, #1660, #1852).
     "tc49/layout/state/speeds": Topic((AT, "speeds")),
     "tc49/layout/power_wanted": Topic(("power",), browser=True),
     "tc49/layout/state/power": Topic((AT, "power")),

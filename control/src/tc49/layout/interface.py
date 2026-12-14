@@ -73,8 +73,8 @@ the list.
 
 **Each train's speed now** is said on `state/speeds` (#1565): for each train
 this app holds a position for, the speed it last wrote, signed as a lever
-signs it, with the train's maximum speed, rates, full-power speed and speed
-limit (`_publish_speeds`, #1660). The row is published at the end of each frame handled
+signs it, with the train's maximum speed, throttle maximum, rates,
+full-power speed and speed limit (`_publish_speeds`, #1660, #1852). The row is published at the end of each frame handled
 and of each `settle` that changed it, so each step of a change of speed is
 said.
 
@@ -545,6 +545,7 @@ from tc49.lib.speed_curve import (
     CURVE,
     speed_curve,
 )
+from tc49.lib.top_speed import throttle_maximum
 
 _log = logging.getLogger(__name__)
 
@@ -3730,7 +3731,8 @@ class LayoutInterface:
         written for it, in scale km/h rounded to 0.1 and positive the way the
         train faces, as a lever signs it (`_on_throttle_wanted`), 0 for a
         train with no momentum held; its maximum speed, rates and full-power
-        speed (`Momentum.rates`, #1576); and its speed limit (`_limit`), rounded to
+        speed (`Momentum.rates`, #1576); its throttle maximum
+        (`throttle_maximum`, #1852); and its speed limit (`_limit`), rounded to
         0.1, whoever drives it (#1660)."""
         speeds: dict[str, dict[str, float]] = {}
         for train in self._position:
@@ -3742,6 +3744,7 @@ class LayoutInterface:
                 # `+ 0.0` turns a -0.0 into 0.0.
                 "speed": round(speed, 1) + 0.0,
                 "maximum": rates.maximum,
+                "throttle_maximum": throttle_maximum(rates.maximum),
                 "acceleration": rates.acceleration,
                 "deceleration": rates.deceleration,
                 "full_power_speed": rates.full_power,

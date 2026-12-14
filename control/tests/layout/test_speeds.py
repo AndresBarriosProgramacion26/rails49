@@ -1,6 +1,7 @@
-"""`tc49/layout/state/speeds`: each train's speed now, its maximum speed,
-the rates in force, its full-power speed and its speed limit, one entry for
-each train `layout` holds a position for (#1565, #1576, #1660).
+"""`tc49/layout/state/speeds`: each train's speed now, its maximum speed and
+throttle maximum, the rates in force, its full-power speed and its speed
+limit, one entry for each train `layout` holds a position for (#1565, #1576,
+#1660, #1852).
 
 Run on the line of `test_arrival.py`, a throttle holding the train `rated`
 standing in `w` with its nose to `w.B`, its locomotive's rates and maximum
@@ -12,6 +13,7 @@ import pytest
 from bus.bus import Payload
 from bus.inventory import MANUAL
 
+from tc49.lib.top_speed import throttle_maximum
 from tests.layout import test_block_speeds as block_speeds
 from tests.layout.railroad import (
     BENCH_DOWN_KMH_S,
@@ -38,13 +40,15 @@ def now(rig: Rig) -> Payload:
 
 
 def test_a_standing_train_has_speed_0_its_maximum_speed_rates_and_full_power() -> None:
-    """Its locomotive's full-power speed is 25 % of 80 km/h."""
+    """Its locomotive's full-power speed is 25 % of 80 km/h, and a throttle
+    may run it at 100 km/h, 120 % of 80 rounded up to a multiple of 5."""
     rig = rated(car("3", up=20, down=40, maximum=80, full_power=25))
 
     assert now(rig) == {
         "rated": {
             "speed": 0.0,
             "maximum": 80,
+            "throttle_maximum": 100,
             "acceleration": 20,
             "deceleration": 40,
             "full_power_speed": 20,
@@ -94,6 +98,7 @@ def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
     assert now(rig)["rated"] == {
         "speed": 0.0,
         "maximum": 80,
+        "throttle_maximum": 100,
         "acceleration": 20,
         "deceleration": 40,
         "full_power_speed": 30,
@@ -142,6 +147,7 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
     bench = {
         "speed": 0.0,
         "maximum": BENCH_MAX_KMH,
+        "throttle_maximum": throttle_maximum(BENCH_MAX_KMH),
         "acceleration": BENCH_UP_KMH_S,
         "deceleration": BENCH_DOWN_KMH_S,
         "full_power_speed": BENCH_MAX_KMH,
