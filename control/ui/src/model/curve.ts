@@ -12,7 +12,7 @@
  * the stock view judges a decoder (rails49/.github#116), and no other
  * field. A train runs at most at the lowest top of its locomotives, which is
  * where `layout` holds it (#1470), so the throttle's lever runs to that in
- * scale km/h, or to the train's maximum speed where that is lower. The car
+ * scale km/h, or to the train's throttle maximum where that is lower. The car
  * editor's decoder section says how far the locomotive
  * is measured, and reads its record again when the highest speed measured,
  * the top, the estimate or the count changes (#1481, #1537). A row `curves`
@@ -25,7 +25,7 @@ import type { Scale } from "./settings.js";
 import type { TraceEvent } from "./trace.js";
 
 /** A train's top speed in scale km/h where none of its addresses has a
- *  curve row, its maximum speed where it has none, and how far the lever
+ *  curve row, its throttle maximum where it has none, and how far the lever
  *  runs where the scale has not been said. */
 export const ASSUMED_TOP_KMH = 250;
 
@@ -109,8 +109,8 @@ export function curveCleared(event: TraceEvent): string | null {
 
 /**
  * How far a throttle's lever runs for a train, in whole scale km/h: the
- * lower of `maximum`, the train's maximum speed from `state/speeds`, and the
- * lowest `top` in `tops` (address → mm/s) of the train's `addresses`, at
+ * lower of `maximum`, the train's throttle maximum from `state/speeds`, and
+ * the lowest `top` in `tops` (address → mm/s) of the train's `addresses`, at
  * `scale`, each rounded down (`wholeKmh`). `ASSUMED_TOP_KMH` stands for the
  * rows where none of the addresses has one, and for the maximum where the
  * train has no entry (`null`). `ASSUMED_TOP_KMH` where `scale` is `null`.

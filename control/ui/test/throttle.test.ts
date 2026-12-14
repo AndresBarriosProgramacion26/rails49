@@ -910,13 +910,15 @@ describe("the slider", () => {
 
 const SPEEDS = "tc49/layout/state/speeds";
 
-/** `layout`'s row for `goods`, with a maximum speed of 80 km/h and a speed
- *  limit of 40 km/h (#1565, #1576, #1660). */
+/** `layout`'s row for `goods`, with a maximum speed of 65 km/h, a throttle
+ *  maximum of 80 km/h and a speed limit of 40 km/h (#1565, #1576, #1660,
+ *  #1852). */
 const RUNNING = {
   speeds: {
     goods: {
       speed: -41.6,
-      maximum: 80,
+      maximum: 65,
+      throttle_maximum: 80,
       acceleration: 30,
       deceleration: 45,
       full_power_speed: 20,
@@ -947,9 +949,10 @@ describe("the speeds", () => {
     }
   });
 
-  /** The top is the train's maximum speed, 250 km/h where `state/speeds`
-   *  has no entry for it, and a curve row's top where that is lower (#1633). */
-  it("runs to the train's maximum speed, and to a curve row's top below it", async () => {
+  /** The top is the train's throttle maximum, 250 km/h where `state/speeds`
+   *  has no entry for it, and a curve row's top where that is lower (#1633,
+   *  #1852). */
+  it("runs to the train's throttle maximum, and to a curve row's top below it", async () => {
     const shell = await driving();
     await held(shell);
     await said(shell, SETTINGS, { scale: "N" });
@@ -957,7 +960,7 @@ describe("the speeds", () => {
     expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 65 } },
+      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 50, throttle_maximum: 65 } },
     });
     expect(top(lever(shell)!)).toBe(65);
     expect(reads(shell, ".right .assumed")).toBe("assumed");
@@ -967,7 +970,7 @@ describe("the speeds", () => {
     expect(part(shell, ".assumed")).toBeNull();
 
     await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 140 } },
+      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 140, throttle_maximum: 170 } },
     });
     expect(top(lever(shell)!)).toBe(120);
   });
@@ -1067,6 +1070,37 @@ describe("the speed limit", () => {
     await limits(shell, 60);
     expect(line(shell)!.getAttribute("style")).toContain("--limit: 0.75");
     expect(reads(shell, ".limit")).toBe("max 60");
+  });
+});
+
+/** A mark on the slider at the train's maximum speed, below the throttle
+ *  maximum it runs to (#1852). `goods` runs to 80 km/h. */
+describe("the maximum speed mark", () => {
+  const mark = (shell: TcApp) => part<HTMLElement>(shell, ".track .maximum-mark");
+
+  it("sits at the maximum speed", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await said(shell, SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, maximum: 60 } } });
+    expect(top(lever(shell)!)).toBe(80);
+    expect(mark(shell)!.getAttribute("style")).toContain("--maximum: 0.75");
+  });
+
+  it("sits at the top where a curve row's top is below the maximum speed", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await said(shell, SPEEDS, RUNNING);
+    await said(shell, curve("12"), { addr: "12", top: 52.083333333333336 });
+    expect(top(lever(shell)!)).toBe(30);
+    expect(mark(shell)!.getAttribute("style")).toContain("--maximum: 1");
+  });
+
+  it("is not drawn for a train with no row", async () => {
+    const shell = await driving();
+    await held(shell);
+    expect(mark(shell)).toBeNull();
   });
 });
 
@@ -1246,6 +1280,7 @@ describe("the blocks", () => {
       ahead: [],
       functions: [],
       top: 250,
+      maximum: null,
       assumed: true,
       limit: null,
       ...cab,

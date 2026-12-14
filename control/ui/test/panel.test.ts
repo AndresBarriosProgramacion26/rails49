@@ -3269,6 +3269,7 @@ describe("the trains' speed rows", () => {
   const ROW = {
     speed: 20,
     maximum: 80,
+    throttle_maximum: 100,
     acceleration: 30,
     deceleration: 45,
     full_power_speed: 20,

@@ -397,6 +397,17 @@ export const drivingStyles = css`
     background: var(--ink);
   }
 
+  /* The maximum speed: a short mark at each edge of the track. */
+  .track .maximum-mark {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(${PAD} + (100% - 2 * ${PAD}) * var(--maximum) - 1px);
+    height: 2px;
+    border-left: 10px solid var(--ink);
+    border-right: 10px solid var(--ink);
+  }
+
   .track .thumb {
     position: absolute;
     left: 8px;

@@ -261,7 +261,11 @@ in steps of 1 km/h, with
 21 tick marks every 5 % of its travel that get longer toward the top, those at or below the
 value in the accent colour. A line across the track marks the speed limit,
 at the top where the limit is at or above the slider's top, and no line where
-the train has no row on `state/speeds`. **Nothing enforces the limit**: the
+the train has no row on `state/speeds`. A short mark at each edge of the
+track marks the train's maximum speed, the `maximum` of its row, at the top
+where that is at or above the slider's top and none where the train has no
+row (#1852). The reading does not change above it.
+**Nothing enforces the limit**: the
 slider still runs to its top, and a speed above the limit is sent on
 `tc49/layout/throttle_wanted` as any other (#1661). **Dragging the blue handle moves the value by the
 distance the finger travels** over the track's usable height, so a touch on
@@ -274,16 +278,18 @@ during a drag moves nothing until the finger moves. No drag scrolls the page. Th
 and PageDown 10 km/h. Leaving the block is the person's responsibility;
 nothing stops a held train at its block's ends.
 
-**The slider's top** is the lower of the train's maximum speed and its top
-speed, each rounded down to a whole km/h (#1480, #1633, #1691). The maximum
-speed is the train's `maximum` from `tc49/layout/state/speeds`, and 250 km/h
-where it has no entry there. The top speed is the lowest top speed of the
+**The slider's top** is the lower of the train's throttle maximum and its top
+speed, each rounded down to a whole km/h (#1480, #1633, #1691, #1852). The
+throttle maximum is the train's `throttle_maximum` from
+`tc49/layout/state/speeds`, 120% of its maximum speed rounded up to a
+multiple of 5 km/h as `layout` works it out, and 250 km/h where it has no
+entry there. The top speed is the lowest top speed of the
 curve rows `tc49/curves/state/curve/<addr>` for the train's addresses, turned
 into km/h at the scale `tc49/layout/state/settings` says, and 250 km/h where
 none of its addresses has a row. The slider's top is 250 km/h where the scale
 is not said. `curves` publishes a row for every addressed locomotive car, and
 a row's top is 250 km/h or more until the locomotive is measured at full, so
-the slider of a train on a running railroad runs to its maximum speed. The
+the slider of a train on a running railroad runs to its throttle maximum. The
 trains route does not say which addresses are
 locomotives, and `curves` publishes a row for no other car, so the top
 speed is the one `layout` holds the train to whatever
@@ -590,9 +596,9 @@ off where the row does not name it, has not been heard or cannot be read, and
 the slider's top: 250 km/h before any curve row, 120 km/h with a row for
 one of its addresses at 120 km/h in N, unchanged by a row for another address
 or one that cannot be read, the assumed top again after a reset, and the
-maximum speed from `state/speeds` under a row whose top is above it.
+throttle maximum from `state/speeds` under a row whose top is above it.
 `ui/test/curve.test.ts` checks the km/h of a mm/s at a scale, which curve rows
-are read, and the slider's top as the lower of the maximum speed and the
+are read, and the slider's top as the lower of the throttle maximum and the
 lowest of the train's addresses' rows, rounded down, with 250 km/h for
 either one that is missing.
 `ui/test/session.test.ts` checks the ids — `throttleFor(0)` the same twice and
@@ -619,7 +625,7 @@ stays open when a third throttle has it, that Release writes one `null` and is
 disabled with no train, that the
 slider drives a held train with no move outstanding and runs from 0 to 250
 km/h with no curve row and no `state/speeds` entry, to 120 km/h with a row for the train's address at
-120 km/h, and to the maximum speed where `state/speeds` gives one below the row's top, that a
+120 km/h, and to the throttle maximum where `state/speeds` gives one below the row's top, that a
 drag of the handle moves it by the distance dragged in whole km/h and a
 touch on it publishes nothing, that a press on the grey publishes the value
 there, a drag from it follows the finger, and above and below the travel is
@@ -631,8 +637,9 @@ stays put on a frame that ends no move, that 21 marks
 light up to the value, that the speed asked is the one speed shown, with no
 speed now, maximum speed, top speed or tuning field, that *assumed* shows
 under it until a curve row of one of the train's addresses gives `measured`,
-the slider running to the train's maximum speed from `state/speeds` before
-then, that the speed reads as whole km/h and which way the
+the slider running to the train's throttle maximum from `state/speeds` before
+then, that the maximum speed mark sits at the train's `maximum`, at the top
+where a curve row's top is below it, and is not drawn with no row, that the speed reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
 the new top, that the button under the slider publishes 0 above 0 and

@@ -89,10 +89,13 @@ export interface Cab {
    *  `state/functions` has it. Empty where its cars declare none, which is
    *  most of the stock a railroad owns. */
   functions: readonly CabFunction[];
-  /** How far the lever runs, in whole scale km/h: the lower of its maximum
-   *  speed and the lowest top of its addresses' curve rows (`topKmh`, #1480,
-   *  #1691). */
+  /** How far the lever runs, in whole scale km/h: the lower of its throttle
+   *  maximum and the lowest top of its addresses' curve rows (`topKmh`,
+   *  #1480, #1691, #1852). */
   top: number;
+  /** Its maximum speed in scale km/h, as its row on `state/speeds` says,
+   *  `null` where it has no row. The lever marks it (#1852). */
+  maximum: number | null;
   /** Whether its speed curve is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
@@ -117,8 +120,8 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
-  /** train → its row on `state/speeds`, whose maximum speed the lever runs
-   *  to where no curve row's top is lower (#1633, #1691). */
+  /** train → its row on `state/speeds`, whose throttle maximum the lever
+   *  runs to where no curve row's top is lower (#1633, #1691, #1852). */
   speeds: ReadonlyMap<string, Speeds>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
@@ -174,7 +177,8 @@ export function cabs(driving: Driving): Cab[] {
         locomotive: stock[train]?.locomotive ?? null,
         addresses,
         camera: stock[train]?.camera === true,
-        top: topKmh(addresses, tops, scale, speeds.get(train)?.maximum ?? null),
+        top: topKmh(addresses, tops, scale, speeds.get(train)?.throttle_maximum ?? null),
+        maximum: speeds.get(train)?.maximum ?? null,
         assumed: !addresses.some((addr) => measured.has(addr)),
         limit: speeds.get(train)?.limit ?? null,
       };

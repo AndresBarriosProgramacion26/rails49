@@ -334,7 +334,8 @@ _Avoid_: maximum speed (the prototype's)
 The fastest a locomotive's prototype may run, given by its model and
 overridden on a car. A train's is the lowest of its locomotives'. Where no
 block's speed limit holds, a train runs at its maximum speed, no faster than
-its top speed.
+its top speed. A throttle may run a train up to 120% of it, rounded up to a
+multiple of 5 km/h; `layout` never drives one above it.
 _Avoid_: top speed (what the decoder gives at full), line speed
 
 **Full-power speed**:
