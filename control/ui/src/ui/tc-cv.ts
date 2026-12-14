@@ -10,6 +10,10 @@
  * whose presses are published on the bus.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/input/input.js";
+import "@shoelace-style/shoelace/dist/components/option/option.js";
+import "@shoelace-style/shoelace/dist/components/select/select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -98,43 +102,37 @@ export class TcCv extends LitElement {
     return html`
       <div class="field">
         <div class="fields">
-          <label class="field">
-            <span class="label">Number</span>
-            <input
-              class="cv"
-              inputmode="numeric"
-              placeholder=${`1 to ${CV_MAX}`}
-              .value=${live(this.cv)}
-              @change=${(event: Event) => {
-                this.cv = (event.target as HTMLInputElement).value;
-              }}
-            />
-          </label>
-          <label class="field">
-            <span class="label">Value</span>
-            <input
-              class="value"
-              inputmode="numeric"
-              placeholder=${`0 to ${VALUE_MAX}`}
-              .value=${live(this.value)}
-              @change=${(event: Event) => {
-                this.value = (event.target as HTMLInputElement).value;
-              }}
-            />
-          </label>
-          <label class="field">
-            <span class="label">Track</span>
-            <select
-              class="track"
-              .value=${live(this.track)}
-              @change=${(event: Event) => {
-                this.track = (event.target as HTMLSelectElement).value as CvTrack;
-              }}
-            >
-              <option value="programming" ?selected=${!main}>Programming track</option>
-              <option value="main" ?selected=${main}>Main</option>
-            </select>
-          </label>
+          <sl-input
+            class="cv"
+            label="Number"
+            inputmode="numeric"
+            placeholder=${`1 to ${CV_MAX}`}
+            .value=${live(this.cv)}
+            @sl-change=${(event: Event) => {
+              this.cv = (event.target as HTMLInputElement).value;
+            }}
+          ></sl-input>
+          <sl-input
+            class="value"
+            label="Value"
+            inputmode="numeric"
+            placeholder=${`0 to ${VALUE_MAX}`}
+            .value=${live(this.value)}
+            @sl-change=${(event: Event) => {
+              this.value = (event.target as HTMLInputElement).value;
+            }}
+          ></sl-input>
+          <sl-select
+            class="track"
+            label="Track"
+            .value=${live(this.track)}
+            @sl-change=${(event: Event) => {
+              this.track = (event.target as HTMLSelectElement).value as CvTrack;
+            }}
+          >
+            <sl-option value="programming">Programming track</sl-option>
+            <sl-option value="main">Main</sl-option>
+          </sl-select>
         </div>
         <p class="hint">
           ${main
@@ -142,12 +140,12 @@ export class TcCv extends LitElement {
             : "Reads or writes whichever decoder stands on the programming track."}
         </p>
         <div class="presses">
-          <button class="read" ?disabled=${main || busy} @click=${() => this.pressed(false)}>
+          <sl-button class="read" ?disabled=${main || busy} @click=${() => this.pressed(false)}>
             Read
-          </button>
-          <button class="write" ?disabled=${busy} @click=${() => this.pressed(true)}>
+          </sl-button>
+          <sl-button class="write" ?disabled=${busy} @click=${() => this.pressed(true)}>
             Write
-          </button>
+          </sl-button>
           ${main ? html`<span class="why">Read works on the programming track only.</span>` : nothing}
         </div>
         ${this.shown()}

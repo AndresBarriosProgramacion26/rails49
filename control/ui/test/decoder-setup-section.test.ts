@@ -157,10 +157,14 @@ function section(shell: TcApp): HTMLElement | null {
 
 /** Every element of the Decoder section that `wanted` picks, in the order a
  *  person reads them, through the components it is made of. */
-function reading(shell: TcApp, wanted: (element: Element) => boolean): string[] {
+function reading(
+  shell: TcApp,
+  wanted: (element: Element) => boolean,
+  said: (element: Element) => string = (one) => one.textContent!.trim(),
+): string[] {
   const read: string[] = [];
   const walk = (node: Node): void => {
-    if (node instanceof Element && wanted(node)) read.push(node.textContent!.trim());
+    if (node instanceof Element && wanted(node)) read.push(said(node));
     const shadow = node instanceof Element ? node.shadowRoot : null;
     for (const child of (shadow ?? node).childNodes) walk(child);
   };
@@ -173,9 +177,14 @@ function headings(shell: TcApp): string[] {
   return reading(shell, (one) => one.tagName === "H3" || one.tagName === "H4");
 }
 
-/** The field labels of the Decoder section, in order. */
+/** The field labels of the Decoder section, in order: each Shoelace field's
+ *  `label`. */
 function labels(shell: TcApp): string[] {
-  return reading(shell, (one) => one.classList.contains("label"));
+  return reading(
+    shell,
+    (one) => one.tagName.startsWith("SL-") && one.hasAttribute("label"),
+    (one) => one.getAttribute("label")!,
+  );
 }
 
 /** The decoder section's setup and top speed parts, `null` where it shows
@@ -201,19 +210,19 @@ function texts(shell: TcApp, selector: string): string[] {
 }
 
 function buttons(shell: TcApp): HTMLButtonElement[] {
-  return [...part(shell)!.renderRoot.querySelectorAll<HTMLButtonElement>("button")];
+  return [...part(shell)!.renderRoot.querySelectorAll<HTMLButtonElement>("sl-button")];
 }
 
 async function pressed(shell: TcApp, button: string): Promise<void> {
-  found<HTMLButtonElement>(shell, `button.${button}`)!.click();
+  found<HTMLButtonElement>(shell, `sl-button.${button}`)!.click();
   await settled(shell);
 }
 
 /** A make chosen for the next setup, as a person chooses it. */
 async function picked(shell: TcApp, make: string): Promise<void> {
-  const select = found<HTMLSelectElement>(shell, "select.next-make")!;
+  const select = found<HTMLSelectElement>(shell, "sl-select.next-make")!;
   select.value = make;
-  select.dispatchEvent(new Event("change"));
+  select.dispatchEvent(new Event("sl-change"));
   await settled(shell);
 }
 
@@ -302,7 +311,7 @@ describe("Setup", () => {
   it("reads Not set up with no record, and offers Set up decoder", async () => {
     const shell = await opened();
     expect(text(shell, ".setup .line")).toBe("Not set up");
-    expect(texts(shell, ".setup button")).toEqual(["Set up decoder"]);
+    expect(texts(shell, ".setup sl-button")).toEqual(["Set up decoder"]);
     expect(texts(shell, ".setup .hint")).toEqual([
       MAKES_UNSAID,
       "The locomotive stands on the programming track, and nothing else does.",
@@ -313,7 +322,7 @@ describe("Setup", () => {
     store.decoders = { "460": UNSET };
     const shell = await opened();
     expect(text(shell, ".setup .line")).toBe("Not set up");
-    expect(texts(shell, ".setup button")).toEqual(["Set up decoder"]);
+    expect(texts(shell, ".setup sl-button")).toEqual(["Set up decoder"]);
   });
 
   it("reads Set up with the make by its name, and offers Set up again", async () => {
@@ -323,7 +332,7 @@ describe("Setup", () => {
 
     await said(shell, MAKES_ROW, MAKES);
     expect(text(shell, ".setup .line")).toBe("Set up, Lenz Silver+ mini");
-    expect(texts(shell, ".setup button")).toEqual(["Set up again"]);
+    expect(texts(shell, ".setup sl-button")).toEqual(["Set up again"]);
     expect(texts(shell, ".setup .hint")).toEqual([
       MAKE_HINT,
       "The locomotive stands on the programming track, and nothing else does.",
@@ -339,11 +348,11 @@ describe("Setup", () => {
 
   it("offers the makes, Recognise it first, under the label Make", async () => {
     const shell = await opened();
-    expect(texts(shell, "select.next-make option")).toEqual(["Recognise it"]);
+    expect(texts(shell, "sl-select.next-make sl-option")).toEqual(["Recognise it"]);
 
     await said(shell, MAKES_ROW, MAKES);
-    expect(text(shell, ".setup .label")).toBe("Make");
-    expect(texts(shell, "select.next-make option")).toEqual([
+    expect(found(shell, "sl-select.next-make")!.getAttribute("label")).toBe("Make");
+    expect(texts(shell, "sl-select.next-make sl-option")).toEqual([
       "Recognise it",
       "ESU LokPilot 5 micro DCC",
       "Lenz Silver+ mini",
@@ -422,14 +431,14 @@ describe("Top speed", () => {
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("460"), CURVE(250));
     expect(found(shell, ".verdict")).toBeNull();
-    expect(texts(shell, ".top-speed button")).toEqual([]);
+    expect(texts(shell, ".top-speed sl-button")).toEqual([]);
     expect(texts(shell, ".top-speed .hint")).toEqual(["Set up the decoder first."]);
   });
 
   it("offers Adjust top speed on a decoder set up", async () => {
     store.decoders = { "460": SET };
     const shell = await opened();
-    expect(texts(shell, ".top-speed button")).toEqual(["Adjust top speed"]);
+    expect(texts(shell, ".top-speed sl-button")).toEqual(["Adjust top speed"]);
     expect(texts(shell, ".top-speed .hint")).toEqual([
       "The locomotive stands anywhere on the railroad, power on.",
     ]);
@@ -544,7 +553,7 @@ describe("the presses", () => {
     store.decoders = { "460": SET };
     const shell = await opened();
     await said(shell, curve("460"), CURVE(142));
-    expect(texts(shell, "button")).toEqual(["Set up again", "Adjust top speed"]);
+    expect(texts(shell, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
 
     for (const button of buttons(shell)) button.click();
     await settled(shell);
@@ -663,7 +672,7 @@ describe("the record read again", () => {
     store.decoders = { "460": SET };
     await said(shell, setup("460"), { addr: "460", action: "setup", state: "done" });
     expect(text(shell, ".setup .line")).toBe("Set up, lenz-silver-plus-mini");
-    expect(texts(shell, "button")).toEqual(["Set up again", "Adjust top speed"]);
+    expect(texts(shell, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
   });
 });
 
@@ -675,9 +684,9 @@ describe("the make chosen", () => {
     await picked(shell, "nmra");
     await pressed(shell, "set-up");
     await said(shell, setup("460"), { addr: "460", action: "setup", state: "failed" });
-    expect(found<HTMLSelectElement>(shell, "select.next-make")!.value).toBe("nmra");
+    expect(found<HTMLSelectElement>(shell, "sl-select.next-make")!.value).toBe("nmra");
 
     await chosen(shell, "Re 460 003");
-    expect(found<HTMLSelectElement>(shell, "select.next-make")!.value).toBe("");
+    expect(found<HTMLSelectElement>(shell, "sl-select.next-make")!.value).toBe("recognise");
   });
 });

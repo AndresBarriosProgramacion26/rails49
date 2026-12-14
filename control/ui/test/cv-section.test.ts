@@ -107,12 +107,12 @@ function text(shell: TcApp, selector: string): string | null {
 async function typed(shell: TcApp, selector: string, value: string): Promise<void> {
   const field = part<HTMLInputElement | HTMLSelectElement>(shell, selector)!;
   field.value = value;
-  field.dispatchEvent(new Event("change"));
+  field.dispatchEvent(new Event("sl-change"));
   await settled(shell);
 }
 
 async function pressed(shell: TcApp, button: "read" | "write"): Promise<void> {
-  part<HTMLButtonElement>(shell, `button.${button}`)!.click();
+  part<HTMLButtonElement>(shell, `sl-button.${button}`)!.click();
   await settled(shell);
 }
 
@@ -131,8 +131,8 @@ function lastId(): string {
 /** Whether each button is disabled, Read first. */
 function disabled(shell: TcApp): [boolean, boolean] {
   return [
-    part<HTMLButtonElement>(shell, "button.read")!.disabled,
-    part<HTMLButtonElement>(shell, "button.write")!.disabled,
+    part<HTMLButtonElement>(shell, "sl-button.read")!.disabled,
+    part<HTMLButtonElement>(shell, "sl-button.write")!.disabled,
   ];
 }
 
@@ -160,7 +160,7 @@ describe("the CV section", () => {
 
   it("reads a CV on the programming track", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "8");
+    await typed(shell, "sl-input.cv", "8");
     await pressed(shell, "read");
 
     expect(requests()).toEqual([{ id: expect.stringMatching(ID), track: "programming", cv: 8 }]);
@@ -174,8 +174,8 @@ describe("the CV section", () => {
 
   it("writes a CV on the programming track", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "5");
-    await typed(shell, "input.value", "84");
+    await typed(shell, "sl-input.cv", "5");
+    await typed(shell, "sl-input.value", "84");
     await pressed(shell, "write");
 
     expect(requests()).toEqual([
@@ -187,12 +187,12 @@ describe("the CV section", () => {
 
   it("writes a CV on the main, and reads none there", async () => {
     const shell = await opened();
-    await typed(shell, "select.track", "main");
+    await typed(shell, "sl-select.track", "main");
     expect(disabled(shell)).toEqual([true, false]);
     expect(text(shell, ".why")).toBe("Read works on the programming track only.");
 
-    await typed(shell, "input.cv", "5");
-    await typed(shell, "input.value", "84");
+    await typed(shell, "sl-input.cv", "5");
+    await typed(shell, "sl-input.value", "84");
     await pressed(shell, "write");
     expect(requests()).toEqual([
       { id: expect.stringMatching(ID), track: "main", addr: "460", cv: 5, value: 84 },
@@ -208,9 +208,9 @@ describe("the CV section", () => {
 
   it("says why a write failed", async () => {
     const shell = await opened();
-    await typed(shell, "select.track", "main");
-    await typed(shell, "input.cv", "5");
-    await typed(shell, "input.value", "84");
+    await typed(shell, "sl-select.track", "main");
+    await typed(shell, "sl-input.cv", "5");
+    await typed(shell, "sl-input.value", "84");
     await pressed(shell, "write");
 
     await said(shell, CV_ANSWERED, { id: lastId(), cv: 5, failed: "track power is not on" });
@@ -219,7 +219,7 @@ describe("the CV section", () => {
 
   it("ignores an answer to another request", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "8");
+    await typed(shell, "sl-input.cv", "8");
     await pressed(shell, "read");
 
     await said(shell, CV_ANSWERED, { id: "00000000-1", cv: 8, value: 151 });
@@ -229,7 +229,7 @@ describe("the CV section", () => {
 
   it("counts a request with no answer within 15 s failed, and ignores a late answer", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "8");
+    await typed(shell, "sl-input.cv", "8");
     await pressed(shell, "read");
     const id = lastId();
 
@@ -248,7 +248,7 @@ describe("the CV section", () => {
 
   it.each(["0", "1025", "5.5", ""])("refuses CV %j and sends nothing", async (cv) => {
     const shell = await opened();
-    await typed(shell, "input.cv", cv);
+    await typed(shell, "sl-input.cv", cv);
     await pressed(shell, "read");
     expect(line(shell)).toEqual(["trouble", "A CV number is a whole number from 1 to 1024."]);
     expect(requests()).toEqual([]);
@@ -256,8 +256,8 @@ describe("the CV section", () => {
 
   it.each(["256", "-1", ""])("refuses value %j on a write and sends nothing", async (value) => {
     const shell = await opened();
-    await typed(shell, "input.cv", "5");
-    await typed(shell, "input.value", value);
+    await typed(shell, "sl-input.cv", "5");
+    await typed(shell, "sl-input.value", value);
     await pressed(shell, "write");
     expect(line(shell)).toEqual(["trouble", "A value is a whole number from 0 to 255."]);
     expect(requests()).toEqual([]);
@@ -265,24 +265,24 @@ describe("the CV section", () => {
 
   it("reads whatever the value field holds", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "8");
-    await typed(shell, "input.value", "999");
+    await typed(shell, "sl-input.cv", "8");
+    await typed(shell, "sl-input.value", "999");
     await pressed(shell, "read");
     expect(requests()).toEqual([{ id: expect.stringMatching(ID), track: "programming", cv: 8 }]);
   });
 
   it("empties when another car is chosen", async () => {
     const shell = await opened();
-    await typed(shell, "input.cv", "8");
-    await typed(shell, "input.value", "84");
+    await typed(shell, "sl-input.cv", "8");
+    await typed(shell, "sl-input.value", "84");
     await pressed(shell, "read");
     const id = lastId();
 
     await chosen(shell, "Re 460 003");
     expect(section(shell)!.addr).toBe("461");
-    expect(part<HTMLInputElement>(shell, "input.cv")!.value).toBe("");
-    expect(part<HTMLInputElement>(shell, "input.value")!.value).toBe("");
-    expect(part<HTMLSelectElement>(shell, "select.track")!.value).toBe("programming");
+    expect(part<HTMLInputElement>(shell, "sl-input.cv")!.value).toBe("");
+    expect(part<HTMLInputElement>(shell, "sl-input.value")!.value).toBe("");
+    expect(part<HTMLSelectElement>(shell, "sl-select.track")!.value).toBe("programming");
     expect(line(shell)).toBeNull();
     expect(disabled(shell)).toEqual([false, false]);
 
@@ -321,8 +321,8 @@ describe("a write the make refuses", () => {
   }
 
   async function wrote(shell: TcApp, cv: string, value: string): Promise<void> {
-    await typed(shell, "input.cv", cv);
-    await typed(shell, "input.value", value);
+    await typed(shell, "sl-input.cv", cv);
+    await typed(shell, "sl-input.value", value);
     await pressed(shell, "write");
   }
 
@@ -333,7 +333,7 @@ describe("a write the make refuses", () => {
       "trouble",
       "Not sent: ESU LokPilot 5 micro DCC refuses any write of CV 8.",
     ]);
-    await typed(shell, "select.track", "main");
+    await typed(shell, "sl-select.track", "main");
     await wrote(shell, "8", "3");
     expect(line(shell)).toEqual([
       "trouble",
@@ -359,7 +359,7 @@ describe("a write the make refuses", () => {
 
   it("leaves a read of that CV alone", async () => {
     const shell = await made(ESU);
-    await typed(shell, "input.cv", "8");
+    await typed(shell, "sl-input.cv", "8");
     await pressed(shell, "read");
     expect(requests()).toEqual([{ id: expect.stringMatching(ID), track: "programming", cv: 8 }]);
   });

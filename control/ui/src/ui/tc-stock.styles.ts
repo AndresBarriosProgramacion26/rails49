@@ -1,12 +1,7 @@
 import { css } from "lit";
 
 import { LIMITS, SPACE } from "../model/divider.js";
-import {
-  disabledButton,
-  dot,
-  fields,
-  why,
-} from "./shared.styles.js";
+import { dot, fields, why } from "./shared.styles.js";
 
 /**
  * The stock view (`tc-stock`), as
@@ -431,7 +426,10 @@ export const stockStyles = css`
     cursor: pointer;
   }
 
-  ${disabledButton}
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   input.file {
     position: absolute;

@@ -168,26 +168,20 @@ describe("a train's dot", () => {
   });
 });
 
-/** The car editor's buttons, in the stock view and in the decoder section's
- *  CV section and decoder setup (#1614, #1623): one rule, one look when
- *  disabled, and one line saying why a control is dead. The stock view's
- *  presses are Shoelace buttons, which draw themselves (#1869). */
-describe("the car editor's buttons", () => {
-  it("are one rule worn by the CV section and the decoder setup", () => {
-    for (const sheet of [cvStyles, decoderSetupStyles]) {
-      expect(sheet.cssText).toContain(shared.pressButton.cssText);
-    }
-  });
-
-  it("look one way when disabled, with one line saying why, in all three", () => {
+/** Why a control is dead, in the stock view and in the decoder section's CV
+ *  section and decoder setup (#1614, #1623): one line. */
+describe("why a control of the car editor is dead", () => {
+  it("is one rule worn by the stock view, the CV section and the decoder setup", () => {
     for (const sheet of [stockStyles, cvStyles, decoderSetupStyles]) {
-      expect(sheet.cssText).toContain(shared.disabledButton.cssText);
       expect(sheet.cssText).toContain(shared.why.cssText);
     }
   });
+});
 
+/** The stock view's buttons (#1614). */
+describe("the stock view's buttons", () => {
   it("are dimmed when disabled, not drawn in the hint colour", () => {
-    const disabled = rule(shared.disabledButton.cssText, "button:disabled");
+    const disabled = rule(stockStyles.cssText, "button:disabled");
     expect(disabled).toMatch(/opacity:\s*0\.5/);
     expect(disabled).not.toContain("color");
   });

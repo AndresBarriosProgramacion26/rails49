@@ -10,6 +10,9 @@
  * app hands to `Session.pressDecoder`.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/option/option.js";
+import "@shoelace-style/shoelace/dist/components/select/select.js";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -49,6 +52,10 @@ export interface DecoderWanted {
   action: DecoderAction;
   make?: string;
 }
+
+/** The Make picker's value for *Recognise it*: an `sl-select` takes no
+ *  empty value. It stands for no make chosen. */
+const RECOGNISE_VALUE = "recognise";
 
 @customElement("tc-decoder-setup")
 export class TcDecoderSetup extends LitElement {
@@ -102,22 +109,20 @@ export class TcDecoderSetup extends LitElement {
         <h4>Setup</h4>
         <p class="line">${setupLine(this.record, this.makes)}</p>
         <div class="pick">
-          <label class="field">
-            <span class="label">Make</span>
-            <select
-              class="next-make"
-              .value=${live(this.picked)}
-              @change=${(event: Event) => {
-                this.picked = (event.target as HTMLSelectElement).value;
-              }}
-            >
-              <option value="" ?selected=${this.picked === ""}>${RECOGNISE}</option>
-              ${(this.makes ?? []).map(
-                ({ make, name }) =>
-                  html`<option value=${make} ?selected=${this.picked === make}>${name}</option>`,
-              )}
-            </select>
-          </label>
+          <sl-select
+            class="next-make field"
+            label="Make"
+            .value=${live(this.picked === "" ? RECOGNISE_VALUE : this.picked)}
+            @sl-change=${(event: Event) => {
+              const value = (event.target as HTMLSelectElement).value;
+              this.picked = value === RECOGNISE_VALUE ? "" : value;
+            }}
+          >
+            <sl-option value=${RECOGNISE_VALUE}>${RECOGNISE}</sl-option>
+            ${(this.makes ?? []).map(
+              ({ make, name }) => html`<sl-option value=${make}>${name}</sl-option>`,
+            )}
+          </sl-select>
           ${this.button("set-up", set ? "Set up again" : "Set up decoder", "setup", why)}
         </div>
         <p class="hint">${this.makes === null ? MAKES_UNSAID : MAKE_HINT}</p>
@@ -159,9 +164,13 @@ export class TcDecoderSetup extends LitElement {
   private button(className: string, words: string, action: DecoderAction, why: string | null) {
     return html`
       <div class="buttons">
-        <button class=${className} ?disabled=${why !== null} @click=${() => this.pressed(action)}>
+        <sl-button
+          class=${className}
+          ?disabled=${why !== null}
+          @click=${() => this.pressed(action)}
+        >
           ${words}
-        </button>
+        </sl-button>
         ${why === null ? nothing : html`<span class="why">${why}</span>`}
       </div>
     `;

@@ -72,25 +72,6 @@ export const columnHeading = css`
   color: var(--hint);
 `;
 
-/**
- * Declaration body. A button of the car editor, in `tc-stock` and in the
- * decoder section's CV section (`tc-cv`) and decoder setup
- * (`tc-decoder-setup`): 44 px high, as a field's control is, on the paper
- * colour.
- */
-export const pressButton = css`
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--paper);
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-`;
-
 // --- Whole rule sets ------------------------------------------------------
 // Interpolated at the top level of a sheet, selectors and all: `${symbols}`.
 
@@ -240,17 +221,6 @@ export const fields = css`
     color: var(--wrong);
     font-size: 13px;
     font-weight: 600;
-  }
-`;
-
-/**
- * Whole rule set. A disabled button of the stock view, in `tc-stock`, `tc-cv`
- * and `tc-decoder-setup`: dimmed, and refusing the pointer.
- */
-export const disabledButton = css`
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 `;
 
