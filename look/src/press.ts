@@ -30,6 +30,7 @@ export interface Press {
 export function press(p: Press) {
   const why = p.disabled ? p.reason : '';
   return html`<sl-tooltip content=${why || tip(p.label, p.key ?? '')} placement=${p.placement} hoist>
+    <!-- // own control: a press on the rail or the band -->
     <button
       class="${p.word ? 'word' : 'icon'} ${p.part ?? ''}"
       aria-label=${p.word ? nothing : p.label}

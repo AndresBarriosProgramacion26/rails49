@@ -3810,6 +3810,7 @@ const mi = (t, e) => e ? `${t}  ${gi(e)}` : t;
 function ue(t) {
   const e = t.disabled ? t.reason : "";
   return x`<sl-tooltip content=${e || mi(t.label, t.key ?? "")} placement=${t.placement} hoist>
+    <!-- // own control: a press on the rail or the band -->
     <button
       class="${t.word ? "word" : "icon"} ${t.part ?? ""}"
       aria-label=${t.word ? w : t.label}
@@ -3899,6 +3900,7 @@ const Do = class Do extends E {
   inTooltip(e) {
     const o = this.label || this.text;
     return x`<sl-tooltip content=${o} ?disabled=${!o} placement="bottom" hoist>
+      <!-- // own control: the band's status text, which shows its whole text -->
       <button>${e}</button>
     </sl-tooltip>`;
   }
@@ -4352,6 +4354,7 @@ let it = class extends E {
   render() {
     const t = this.disabled ? this.reason : "";
     return x`<sl-tooltip content=${t} ?disabled=${!t} placement="right" hoist>
+      <!-- // own control: a view on the rail -->
       <button
         aria-current=${this.current ? "page" : w}
         aria-disabled=${this.disabled ? "true" : w}

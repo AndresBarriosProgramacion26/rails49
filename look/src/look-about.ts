@@ -83,6 +83,7 @@ export class LookAbout extends LitElement {
       >${this.name}${this.detail ? html`<small>${this.detail}</small>` : nothing}</span
     >`;
     if (!this.pressable) return html`<div class="about">${text}</div>`;
+    // own control: what the UI is about, on the band, which opens the app's picker
     return html`<button class="about" @click=${(e: Event) => firePress(this, e)}>
       ${text}<sl-icon name="chevron-down"></sl-icon>
     </button>`;

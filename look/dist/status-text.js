@@ -53,6 +53,7 @@ export class StatusText extends LitElement {
     inTooltip(content) {
         const tip = this.label || this.text;
         return html `<sl-tooltip content=${tip} ?disabled=${!tip} placement="bottom" hoist>
+      <!-- // own control: the band's status text, which shows its whole text -->
       <button>${content}</button>
     </sl-tooltip>`;
     }

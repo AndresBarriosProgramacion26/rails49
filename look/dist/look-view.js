@@ -114,6 +114,7 @@ let LookView = class LookView extends LitElement {
     render() {
         const why = this.disabled ? this.reason : '';
         return html `<sl-tooltip content=${why} ?disabled=${!why} placement="right" hoist>
+      <!-- // own control: a view on the rail -->
       <button
         aria-current=${this.current ? 'page' : nothing}
         aria-disabled=${this.disabled ? 'true' : nothing}
