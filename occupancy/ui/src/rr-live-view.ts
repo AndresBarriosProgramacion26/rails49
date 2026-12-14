@@ -7,6 +7,7 @@ import type { SlInput } from '@shoelace-style/shoelace';
 import '@shoelace-style/shoelace/dist/components/switch/switch.js';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
+import '@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js';
 import type { Detection, Frame } from './detection.js';
 import type { FrameSource, LiveSources, ResultSource, ServiceDetails, SourceLayout } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
@@ -299,6 +300,7 @@ export class RRLiveView extends LitElement {
               @keydown=${this._onIntervalKey}
               @sl-blur=${this._sendInterval}
             >
+              <sl-visually-hidden slot="label">Detector interval in seconds</sl-visually-hidden>
               <span slot="prefix">every</span>
               <span slot="suffix">s</span>
             </sl-input>`}

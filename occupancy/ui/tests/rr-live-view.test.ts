@@ -472,7 +472,11 @@ describe('rr-live-view', () => {
     });
 
     describe('Reset and the detector interval (rails49/occupancy-service#188)', () => {
-      const interval = (el: RRLiveView) => el.shadowRoot!.querySelector<SlInput>('.details-bar sl-input');
+      /** The interval field, by the name a screen reader reads for it: its label slot. */
+      const interval = (el: RRLiveView) =>
+        [...el.shadowRoot!.querySelectorAll<SlInput>('.details-bar sl-input')].find(
+          c => c.querySelector(':scope > [slot="label"]')?.textContent!.trim() === 'Detector interval in seconds'
+        ) ?? null;
       const notices = (el: RRLiveView) =>
         [...el.shadowRoot!.querySelectorAll('.notice')].map(n => n.textContent!.replace(/\s+/g, ' ').trim());
       const detector = (every_s?: number, paused = false): ServiceDetails => ({
