@@ -159,11 +159,11 @@ function control(
   drawn: DccexMonitor,
   selector: string,
 ): { tooltip: string | null; label: string | null; glyph: string | null } {
-  const pressed = part(drawn, selector);
+  const glyph = part(drawn, `${selector} sl-icon`);
   return {
-    tooltip: pressed.getAttribute("title"),
-    label: pressed.getAttribute("aria-label"),
-    glyph: part(drawn, `${selector} sl-icon`).getAttribute("name"),
+    tooltip: part(drawn, selector).getAttribute("title"),
+    label: glyph.getAttribute("label"),
+    glyph: glyph.getAttribute("name"),
   };
 }
 
@@ -229,7 +229,7 @@ test("a monitor nobody handed the controls to does nothing when pressed", async 
   press(drawn, ".hold");
   press(drawn, ".empty");
   expect(all(drawn, ".line")).toHaveLength(2);
-  expect(part(drawn, ".hold").getAttribute("aria-label")).toBe("pause");
+  expect(control(drawn, ".hold").label).toBe("pause");
 });
 
 test("the box says a command can be typed with or without its brackets", async () => {

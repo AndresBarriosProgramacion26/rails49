@@ -265,8 +265,8 @@ MEASURE = """
   const button = (view) =>
     box(app.renderRoot.querySelector(`look-view[name=${view}]`));
   const monitor = app.renderRoot.querySelector("dccex-monitor");
-  const typed = box(monitor.renderRoot.querySelector("input.typed"));
-  const send = box(monitor.renderRoot.querySelector(".box button[type=submit]"));
+  const typed = box(monitor.renderRoot.querySelector("sl-input.typed"));
+  const send = box(monitor.renderRoot.querySelector(".box .send"));
   return {
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
@@ -310,10 +310,10 @@ def measured(page, width, height):
     """
     page.set_viewport_size({"width": width, "height": height})
     page.goto(URL)
-    page.wait_for_selector("input.typed")
+    page.wait_for_selector("sl-input.typed")
     drawn = page.evaluate(MEASURE, MONITOR)
-    page.fill("input.typed", TYPED)
-    drawn["reads"] = page.input_value("input.typed")
+    page.fill("sl-input.typed input", TYPED)
+    drawn["reads"] = page.input_value("sl-input.typed input")
     page.click(f"look-view[name={RELEASES_VIEW}]")
     page.wait_for_selector(".release")
     drawn[RELEASES_VIEW] = page.evaluate(MEASURE, RELEASES_VIEW)

@@ -127,7 +127,11 @@
  */
 
 import { lookTheme } from "@rails49/look";
+import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon/icon.js";
+import "@shoelace-style/shoelace/dist/components/input/input.js";
+import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
+import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js";
 import { LitElement, html, nothing, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
@@ -322,24 +326,25 @@ export class DccexMonitor extends LitElement {
     const waits = waiting(this.behind);
     return html`
       <div class="controls">
-        <button
-          type="button"
+        <sl-button
+          size="large"
           class="hold"
           title=${this.paused ? RESUMES : PAUSES}
-          aria-label=${this.paused ? RESUMES : PAUSES}
           @click=${this.pauses}
         >
-          <sl-icon name=${this.paused ? "play-fill" : "pause-fill"}></sl-icon>
-        </button>
-        <button
-          type="button"
+          <sl-icon
+            name=${this.paused ? "play-fill" : "pause-fill"}
+            label=${this.paused ? RESUMES : PAUSES}
+          ></sl-icon>
+        </sl-button>
+        <sl-button
+          size="large"
           class="empty"
           title=${EMPTIES}
-          aria-label=${EMPTIES}
           @click=${this.clears}
         >
-          <sl-icon name="eraser"></sl-icon>
-        </button>
+          <sl-icon name="eraser" label=${EMPTIES}></sl-icon>
+        </sl-button>
         ${waits === null
           ? nothing
           : html`<span class="waiting">${waits}</span>`}
@@ -362,40 +367,43 @@ export class DccexMonitor extends LitElement {
             )}
       </div>
       <form class="box" @submit=${this.#send}>
-        <input
+        <sl-input
+          size="large"
           class="typed"
-          type="text"
           placeholder=${PLACEHOLDER}
-          aria-label="a command for the station"
           enterkeyhint="send"
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
-          spellcheck="false"
+          .spellcheck=${false}
           @keydown=${this.#keys}
-          @focus=${this.#focused}
-        />
-        <button
-          type="button"
+          @sl-focus=${this.#focused}
+        >
+          <sl-visually-hidden slot="label"
+            >a command for the station</sl-visually-hidden
+          >
+        </sl-input>
+        <sl-button
+          size="large"
           class="step older"
-          aria-label="older command"
           ?disabled=${this.#at === 0}
           @mousedown=${staysInBox}
           @click=${() => this.#step(-1)}
         >
-          ↑
-        </button>
-        <button
-          type="button"
+          <sl-icon name="arrow-up" label="older command"></sl-icon>
+        </sl-button>
+        <sl-button
+          size="large"
           class="step newer"
-          aria-label="newer command"
           ?disabled=${this.#at === this.#sent.length}
           @mousedown=${staysInBox}
           @click=${() => this.#step(1)}
         >
-          ↓
-        </button>
-        <button type="submit">send</button>
+          <sl-icon name="arrow-down" label="newer command"></sl-icon>
+        </sl-button>
+        <sl-button size="large" class="send" type="submit" variant="primary"
+          >send</sl-button
+        >
       </form>
     `;
   }
@@ -424,9 +432,9 @@ export class DccexMonitor extends LitElement {
     const first = fold.lines[0];
     return html`
       <div class="fold">
-        <div
+        <!-- // own control: a folded row of lines, pressed to open or fold -->
+        <div role="button"
           class="line folded"
-          role="button"
           aria-expanded=${open ? "true" : "false"}
           @click=${() => this.#unfold(fold.key)}
         >
@@ -625,8 +633,8 @@ export class DccexMonitor extends LitElement {
    *  a property of this component: a monitor that held every keystroke as
    *  state would redraw two thousand lines on each one, and nothing above the
    *  box is about what has not been sent yet. */
-  #box(): HTMLInputElement | null {
-    return this.renderRoot.querySelector<HTMLInputElement>(".typed");
+  #box(): SlInput | null {
+    return this.renderRoot.querySelector<SlInput>(".typed");
   }
 }
 

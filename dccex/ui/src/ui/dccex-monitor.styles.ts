@@ -34,15 +34,14 @@ import { css } from "lit";
  * Beside them is what the pause is holding back, as a count rather than as
  * lines.
  *
- * **The box at the foot is sized for a thumb.** `--rail-button` is the look
- * rules' minimum for one and it is a size rather than a colour — the chrome's
- * six colours stay on the chrome — so it is the value a box meant to be typed
- * at on a phone held at the layout asks for, and the value the controls above
- * are sized by too. The field takes what is left of the width and may shrink
- * to nothing, so a long command never pushes the send off the side.
+ * **The box at the foot is sized for a thumb.** The field and every button on
+ * the pane are Shoelace's `large` size, which is taller than look's minimum
+ * for a thumb (`--rail-button`). The field takes what is left of the width and
+ * may shrink to nothing, so a long command never pushes the send off the side.
  *
- * The ↑ and ↓ beside the send are drawn quieter than it, as the controls
- * above are. A sent line can be tapped to recall it, so it shows a pointer.
+ * The ↑ and ↓ beside the send are Shoelace's default button, quieter than the
+ * send's `primary`, as the controls above are. A sent line can be tapped to
+ * recall it, so it shows a pointer.
  */
 export const monitorStyles = css`
   :host {
@@ -64,17 +63,6 @@ export const monitorStyles = css`
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
-  }
-
-  /* The colour goes to the icon in the button, which takes currentColor, and
-     the font size is what the icon is a multiple of.
-     Neither sets a size of its own: that is the bare button rule's, and a
-     min-height here would win and take the two below a thumb. */
-  .controls button {
-    background: var(--sl-color-neutral-100);
-    color: var(--sl-color-neutral-700);
-    border: 1px solid var(--sl-color-neutral-300);
-    font-size: var(--sl-font-size-small);
   }
 
   /* How many lines are waiting behind the pause, and how many of those went
@@ -211,58 +199,17 @@ export const monitorStyles = css`
 
   /* What is typed. It takes what is left of the width and may shrink to
      nothing, which is what keeps the send button on the page at the width of
-     a phone; the typing is monospaced because a message is. The size is the
-     medium one rather than the lines' small, because a field below that is a
-     field a phone zooms the page into. Its width is zero until it grows, so
-     its natural width does not widen the work pane on a phone. */
+     a phone. Its width is zero until it grows, so its natural width does not
+     widen the work pane on a phone. */
   .typed {
     flex: 1 1 auto;
     width: 0;
     min-width: 0;
-    box-sizing: border-box;
-    min-height: var(--rail-button);
-    padding: 0 0.5rem;
-    border: 1px solid var(--sl-color-neutral-300);
-    border-radius: var(--sl-border-radius-medium);
-    background: var(--sl-color-neutral-0);
-    color: var(--sl-color-neutral-900);
-    font-family: var(--sl-font-mono);
-    font-size: var(--sl-font-size-medium);
   }
 
-  /* The history steps: quiet, and thumb-sized by the rule below. */
-  .box .step {
-    background: var(--sl-color-neutral-100);
-    color: var(--sl-color-neutral-700);
-    border: 1px solid var(--sl-color-neutral-300);
-  }
-
-  .box .step:disabled {
-    color: var(--sl-color-neutral-400);
-    cursor: default;
-  }
-
-  /* Every button on this pane — the send and the two steps at the foot, and
-     the pause and the clear above it — sized for a thumb here and nowhere
-     else. Each keeps its size whatever the width, because each is something
-     a thumb has to hit on a phone held at the layout.
-
-     The .controls button and .box .step rules above are more specific than
-     this one and say nothing about size on purpose: a min-height there would
-     win and take those buttons below a thumb. Both halves of that are held in
-     tests/ui/test_monitor.py. */
-  button {
+  /* Every button on this pane keeps its size whatever the width, because each
+     is something a thumb has to hit on a phone held at the layout. */
+  sl-button {
     flex: none;
-    box-sizing: border-box;
-    min-width: var(--rail-button);
-    min-height: var(--rail-button);
-    padding: 0 1rem;
-    border: none;
-    border-radius: var(--sl-border-radius-medium);
-    background: var(--sl-color-primary-600);
-    color: var(--sl-color-neutral-0);
-    font-family: var(--sl-font-sans);
-    font-size: var(--sl-font-size-medium);
-    cursor: pointer;
   }
 `;
