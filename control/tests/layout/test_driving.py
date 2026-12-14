@@ -15,14 +15,17 @@ from bus.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
     DRIVING,
     DRIVING_WANTED,
+    POWER_WANTED,
     align,
     arrives,
     build,
     commanded,
+    drains,
     energised,
     faces,
     heard,
     move,
+    moves,
     reads,
     runs,
     settle,
@@ -47,6 +50,12 @@ def granted(bus: InProcessBus, train: str) -> None:
     blocks, and the head coming in changes no speed (#1659)."""
     align(bus, "crossover", "to_dn")
     move(bus, train, "crossover", "to_dn", "dn_e", last=True)
+
+
+def powers(bus: InProcessBus, word: str) -> None:
+    """A person's press of the power buttons."""
+    bus.publish(POWER_WANTED, {"power": word})
+    bus.drain()
 
 
 def test_a_switch_is_stated_on_the_row() -> None:
@@ -224,5 +233,111 @@ def test_to_automatic_a_train_that_has_arrived_is_told_nothing() -> None:
     settle(bus, app, clock)
     written = commanded(bus)
     switches(bus, AUTOMATIC)
+
+    assert speeds(written) == []
+
+
+# -- power off puts the railroad in `manual` (#1848) ---------------------------
+
+
+def test_an_emergency_stop_in_automatic_gives_manual() -> None:
+    bus, _app = build()
+    energised(bus)
+    said = heard(bus, DRIVING)
+    powers(bus, "off")
+
+    assert modes(said) == ["automatic", "manual"]
+
+
+def test_the_end_of_a_drain_in_automatic_gives_manual() -> None:
+    bus, _app = build()
+    energised(bus)
+    moves(bus, True)
+    said = heard(bus, DRIVING)
+    drains(bus)
+    assert modes(said) == ["automatic"]
+
+    moves(bus, False)
+
+    assert modes(said) == ["automatic", "manual"]
+
+
+def test_a_drain_still_running_leaves_automatic_alone() -> None:
+    """A train in `automatic` drives on until it stops in its next block."""
+    bus, _app = build()
+    energised(bus)
+    moves(bus, True)
+    said = heard(bus, DRIVING)
+    drains(bus)
+
+    assert modes(said) == ["automatic"]
+
+
+def test_on_after_off_stays_manual() -> None:
+    bus, _app = build()
+    energised(bus)
+    powers(bus, "off")
+    said = heard(bus, DRIVING)
+    powers(bus, "on")
+    energised(bus)
+
+    assert modes(said) == ["manual"]
+
+
+def test_automatic_set_while_off_holds_at_on() -> None:
+    bus, _app = build()
+    energised(bus)
+    powers(bus, "off")
+    switches(bus, AUTOMATIC)
+    said = heard(bus, DRIVING)
+    powers(bus, "on")
+    energised(bus)
+
+    assert modes(said) == ["automatic"]
+
+
+def test_a_train_a_cut_left_between_blocks_finishes_its_move_in_manual() -> None:
+    """`on` gives it its speed limit though the cut left the railroad
+    `manual`, the arrival stops it, and its next grant writes nothing: it
+    waits for a person (ADR-0079, decision 8)."""
+    bus, app, clock = unhurried()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    written = commanded(bus)
+    granted(bus, "single")
+    runs(bus, app, clock, 15.0)
+    powers(bus, "off")
+    assert speeds(written)[-1] == ("3", 0.0)
+
+    powers(bus, "on")
+    energised(bus)
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1] == ("3", 0.12)
+
+    reads(bus, "dn_e.A", "occupied")
+    reads(bus, "dn_e.B", "occupied")
+    settle(bus, app, clock)
+    arrives(bus, app, clock, 3.5)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    granted(bus, "single")
+
+    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
+
+
+def test_a_train_nobody_drove_before_the_cut_is_not_driven_at_on() -> None:
+    """Granted in `manual` and never taken, it stood at its signal, and `on`
+    leaves it there."""
+    bus, app, clock = unhurried(MANUAL)
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    granted(bus, "single")
+    powers(bus, "off")
+    written = commanded(bus)
+    powers(bus, "on")
+    energised(bus)
+    runs(bus, app, clock, 15.0)
 
     assert speeds(written) == []

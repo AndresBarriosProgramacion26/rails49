@@ -21,6 +21,7 @@ from collections.abc import Callable
 
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
+from bus.inventory import AUTOMATIC
 
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
@@ -62,6 +63,7 @@ from tests.layout.railroad import (
     speeds,
     stand,
     stock,
+    switches,
     takes,
     turns,
     unheard,
@@ -746,6 +748,8 @@ def test_a_move_granted_after_a_drain_is_kept_until_on() -> None:
     assert app.position == {"single": "up_w"}
     assert speeds(written) == []
 
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(bus, AUTOMATIC)
     commands(bus, "on")()
     energised(bus)
     runs(bus, app, clock, 15.0)
@@ -768,6 +772,8 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     align(bus, "crossover", "to_dn")
     assert app.position == {"single": "up_w"}
 
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(bus, AUTOMATIC)
     commands(bus, "on")()
     energised(bus)
     runs(bus, app, clock, 15.0)
@@ -805,6 +811,8 @@ def test_a_move_granted_after_an_emergency_stop_is_kept_until_on() -> None:
     assert app.position == {"single": "up_w"}
     assert speeds(written) == []
 
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(bus, AUTOMATIC)
     commands(bus, "on")()
     energised(bus)
     runs(bus, app, clock, 15.0)

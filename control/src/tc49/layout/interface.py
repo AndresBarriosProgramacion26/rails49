@@ -387,7 +387,8 @@ publish (#296).
 
 **Who drives.** The railroad has one driving mode, `manual` or `automatic`,
 and at most one throttle holds a train (ADR-0079). `driving_wanted` moves the
-mode and `state/driving` says where it stands, `manual` from the start;
+mode and `state/driving` says where it stands, `manual` from the start
+and from each `off` (#1848);
 `take_wanted` and `throttle_alive` move who holds which train, and
 `state/taken` says it. Neither changes the route: a train is granted moves,
 gets its points thrown and its near end checked whoever drives. What they
@@ -3089,6 +3090,13 @@ class LayoutInterface:
         and only `state/power` moves: the dispatcher grants nothing new, and
         each moving train stops at the end of the move it was granted.
 
+        **`off` puts the railroad in `manual`** and says so on
+        `state/driving` (#1848), whichever way it was reached. A drain still
+        running leaves the mode alone, so a train in `automatic` drives on to
+        its next block. `on` leaves the mode where it stands: after an `off`
+        the railroad is `manual` until a person switches it, and a switch to
+        `automatic` made while the power is `off` holds at the `on`.
+
         **`on` resumes** what a cut left between blocks (`_resume`).
 
         The arrival allowance follows `state/power` and not the word: `off`
@@ -3098,6 +3106,9 @@ class LayoutInterface:
         """
         if word == OFF:
             self._traction_rest()
+            if self._driving != MANUAL:
+                self._driving = MANUAL
+                self._bus.publish(DRIVING, {"driving": MANUAL})
         if word != DRAINING:
             self._bus.publish(WANTED_TRACK, {"power": word})
         self._publish_power()
@@ -3105,25 +3116,28 @@ class LayoutInterface:
             self._resume()
 
     def _resume(self) -> None:
-        """Every train with a move outstanding that this app drives — no
-        throttle holds it, in `automatic` — given its speed limit,
-        so a train a cut left between blocks carries on to its
-        sensor (ADR-0078, decision 6).
+        """Every train with a move outstanding that no throttle holds and
+        this app drives given its speed limit, so a train a cut left between
+        blocks carries on to its sensor (ADR-0078, decision 6). In
+        `automatic` that is each such train. In `manual`, where the cut left
+        the railroad, it is each train this app was driving when the cut
+        came (`_Crossing.driving`): it finishes its move as at a switch to
+        `manual` (ADR-0079, decision 8), and its next grant waits for a
+        person (#1848). A train a throttle holds carries on at the speed
+        the person sets (#825).
 
         Written on the press and not when the hardware reports the supply
         back: a translator holds the row and sends it once the rails are
         live, and a press that waited for the report would leave the train
-        standing on a live railroad with its move outstanding. In `manual`
-        nothing is written, the trains that carry on being the ones a
-        throttle holds, whose speed the person sets (#825). A train still
+        standing on a live railroad with its move outstanding. A train still
         running at its limit when `on` ends a drain is written
         nothing (`Momentum.ask`).
         """
-        if self._driving != AUTOMATIC:
-            return
         for train in {crossing.train for crossing in self._crossing.values()}:
             flight = self._outstanding(train)
             if train in self._taken or flight is None or not flight[1].gives_speed:
+                continue
+            if self._driving != AUTOMATIC and not flight[1].driving:
                 continue
             self._give(*flight)
 

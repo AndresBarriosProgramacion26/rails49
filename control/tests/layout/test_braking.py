@@ -11,7 +11,7 @@ each row is the km/h over the 250 km/h assumed at full.
 """
 
 import pytest
-from bus.inventory import MANUAL
+from bus.inventory import AUTOMATIC, MANUAL
 
 from tests.layout.railroad import (
     POWER_WANTED,
@@ -157,6 +157,8 @@ def test_a_move_held_for_a_braking_that_a_cut_ends_is_acted_on_at_on() -> None:
     assert kmh(rig) == [0.0]
     assert rig.app.position[TRAIN] == "b"
 
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(rig.bus, AUTOMATIC)
     powers(rig, "on")
     assert rig.app.position[TRAIN] == "a"
     assert kmh(rig) == [0.0, 0.5]

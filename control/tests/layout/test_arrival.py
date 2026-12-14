@@ -846,6 +846,8 @@ def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
     rig.read(FAR)
     rig.takes_out()
 
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(rig.bus, AUTOMATIC)
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
     energised(rig.bus)
@@ -863,6 +865,8 @@ def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> N
     rig.bus.drain()
     faces(rig.bus, single="x.A-to-B")
     rig.backs()
+    # The cut left the railroad `manual`, and a person switched it back (#1848).
+    switches(rig.bus, AUTOMATIC)
     rig.takes_out()
 
     rig.bus.publish(POWER_WANTED, {"power": "on"})
