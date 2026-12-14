@@ -6,6 +6,8 @@
  * model with no scale.
  */
 
+import type SlRadioButton from "@shoelace-style/shoelace/dist/components/radio-button/radio-button.js";
+import type SlRadioGroup from "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import "../src/ui/tc-speed-graph.js";
@@ -27,8 +29,19 @@ async function drawn(ratio: number | null): Promise<TcSpeedGraph> {
   return graph;
 }
 
-function part(graph: TcSpeedGraph, selector: string): HTMLElement {
-  return graph.shadowRoot!.querySelector<HTMLElement>(selector)!;
+/** An axis chosen, as the radio group says a person chose it. */
+async function chosen(graph: TcSpeedGraph, axis: string): Promise<void> {
+  const group = part<SlRadioGroup>(graph, "sl-radio-group");
+  group.value = axis;
+  group.dispatchEvent(new CustomEvent("sl-change"));
+  await graph.updateComplete;
+}
+
+function part<T extends HTMLElement = HTMLElement>(
+  graph: TcSpeedGraph,
+  selector: string,
+): T {
+  return graph.shadowRoot!.querySelector<T>(selector)!;
 }
 
 /** The horizontal axis's numbers and the three lines' amounts. */
@@ -51,7 +64,7 @@ describe("the speed graph's lines", () => {
 describe("the speed graph's axis", () => {
   it("opens on time, in s", async () => {
     const graph = await drawn(87);
-    expect(part(graph, 'button[data-axis="time"]').getAttribute("aria-pressed")).toBe("true");
+    expect(part<SlRadioGroup>(graph, "sl-radio-group").value).toBe("time");
     for (const one of said(graph)) expect(one).toMatch(/^[\d.]+ s$/);
   });
 
@@ -61,19 +74,16 @@ describe("the speed graph's axis", () => {
       ["model", "mm"],
       ["prototype", "m"],
     ]) {
-      part(graph, `button[data-axis="${axis}"]`).click();
-      await graph.updateComplete;
+      await chosen(graph, axis);
       for (const one of said(graph)) expect(one).toMatch(new RegExp(`^[\\d.]+ ${unit}$`));
     }
   });
 
   it("says a model distance as the prototype's ÷ the ratio, in mm", async () => {
     const graph = await drawn(87);
-    part(graph, 'button[data-axis="prototype"]').click();
-    await graph.updateComplete;
+    await chosen(graph, "prototype");
     const metres = parseFloat(part(graph, ".stop").textContent!);
-    part(graph, 'button[data-axis="model"]').click();
-    await graph.updateComplete;
+    await chosen(graph, "model");
     const mm = parseFloat(part(graph, ".stop").textContent!);
     expect(Math.abs(mm - (metres / 87) * 1000)).toBeLessThanOrEqual(1);
   });
@@ -85,7 +95,7 @@ describe("the speed graph's axis", () => {
 
   it("has Model, mm dead for a model with no scale, and says why", async () => {
     const graph = await drawn(null);
-    expect((part(graph, 'button[data-axis="model"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(part<SlRadioButton>(graph, 'sl-radio-button[data-axis="model"]').disabled).toBe(true);
     expect(part(graph, ".why").textContent).toContain("no scale");
     expect((await drawn(87)).shadowRoot!.querySelector(".why")).toBeNull();
   });

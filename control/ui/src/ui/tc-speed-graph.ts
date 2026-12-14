@@ -10,6 +10,9 @@
  * It reads no bus and no store.
  */
 
+import "@shoelace-style/shoelace/dist/components/radio-button/radio-button.js";
+import "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
+import type SlRadioGroup from "@shoelace-style/shoelace/dist/components/radio-group/radio-group.js";
 import { lookTheme } from "@rails49/look";
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
@@ -95,22 +98,26 @@ export class TcSpeedGraph extends LitElement {
       `${value.toFixed(unit === "mm" ? 0 : 1)} ${unit}`;
     return html`
       <div class="choice">
-        <div class="seg" role="group" aria-label="Horizontal axis">
-        ${(Object.keys(AXES) as Axis[]).map(
-          (axis) => html`
-            <button
-              data-axis=${axis}
-              aria-pressed=${this.axis === axis ? "true" : "false"}
-              ?disabled=${axis === "model" && this.ratio === null}
-              @click=${() => {
-                this.axis = axis;
-              }}
-            >
-              ${AXES[axis].name}
-            </button>
-          `,
-        )}
-        </div>
+        <sl-radio-group
+          size="small"
+          aria-label="Horizontal axis"
+          value=${this.axis}
+          @sl-change=${(event: Event) => {
+            this.axis = (event.target as SlRadioGroup).value as Axis;
+          }}
+        >
+          ${(Object.keys(AXES) as Axis[]).map(
+            (axis) => html`
+              <sl-radio-button
+                data-axis=${axis}
+                value=${axis}
+                ?disabled=${axis === "model" && this.ratio === null}
+              >
+                ${AXES[axis].name}
+              </sl-radio-button>
+            `,
+          )}
+        </sl-radio-group>
         ${
           this.ratio === null
             ? html`<span class="why">The model has no scale.</span>`
