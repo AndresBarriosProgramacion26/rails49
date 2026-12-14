@@ -513,6 +513,7 @@ export class TcDriving extends LitElement {
   private function(cab: Cab, one: CabFunction) {
     return one.mode === "momentary"
       ? html`
+          <!-- // own control: throttle function button, momentary -->
           <button
             class="function"
             aria-pressed=${one.on}
@@ -540,6 +541,7 @@ export class TcDriving extends LitElement {
           </button>
         `
       : html`
+          <!-- // own control: throttle function button, latching -->
           <button
             class="function"
             aria-pressed=${one.on}
