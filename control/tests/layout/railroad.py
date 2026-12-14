@@ -19,9 +19,9 @@ from tc49.layout import LayoutInterface
 from tc49.layout.interface import (
     ARRIVAL_ALLOWANCE_S,
     SENSOR_SILENCE_S,
-    STEP_S,
     THROTTLE_SILENCE_S,
 )
+from tc49.layout.momentum import STEP_S
 from tc49.lib.layout import Layout
 from tc49.lib.roster import (
     FORWARD,

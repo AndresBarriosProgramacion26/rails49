@@ -24,7 +24,7 @@ from bus.clock import Clock
 from bus.inventory import AUTOMATIC
 
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import STEP_S
+from tc49.layout.momentum import STEP_S
 from tc49.lib.layout import Layout
 from tc49.lib.settings import CONFIRM_TIME_S
 from tests.layout.railroad import (

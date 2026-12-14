@@ -286,7 +286,7 @@ to the train's maximum speed, the lowest of its locomotives' (`Momentum.rates`,
 curve for its address (`tc49/curves/state/curve/<addr>`), and through the
 assumed curve where no row has come: a straight line from 0 to 250 km/h at
 full. A train runs at most at its top speed, the lowest of its locomotives'
-curves, and one asked for more runs at that (`Momentum._fractions`, `Momentum._top`,
+curves, and one asked for more runs at that (`Momentum.ask`, GLOSSARY.md, **Top speed**,
 rails49/.github#90). A lever is held to the top speed only.
 **When** a train this app drives is asked its limit: when a move acted on
 gives it a speed (`_give`); at the entry sensor's first `occupied` report in
@@ -303,7 +303,7 @@ stands or runs at the speed last asked, never at a step of a change or of a
 braking under way (`Momentum.ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
-`STEP_S` apart, the first step of a change half a step. Where the magnitude
+`momentum.STEP_S` apart, the first step of a change half a step. Where the magnitude
 shrinks it falls at the train's deceleration. Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
@@ -330,12 +330,12 @@ the run clock, less that total at the report (`_Crossing.ran_at_entry`). In
 a far stop no sensor adds to it; a centered stop corrects it at the entry
 sensor's `clear` (below). A train this app drives whose front is short of
 the far sensor of the block its move enters, that sensor's signal showing
-`stop`, is in a far stop (`Momentum._to_creep_point`). With `C` the creep speed, `CREEP_SPEED_KMH`
+`stop`, is in a far stop (GLOSSARY.md, **Far stop**). With `C` the creep speed, `CREEP_SPEED_KMH`
 (10), and the creep point `CREEP_DISTANCE_MM` (30 mm) before the far sensor,
 it runs at the stopping speed until the distance it needs to slow from the
 speed last written to `C` at its deceleration reaches the distance left to
 the creep point, less one step's run, and is then asked `C`
-(`momentum.slowing`, `Momentum._creeping`). It slows at its deceleration, or at the rate
+(`momentum.slowing`, `Momentum.step`, `Momentum.to_limit`). It slows at its deceleration, or at the rate
 that just reaches `C` at the creep point where that is higher
 (`momentum.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
 the creep point. It runs at `C` to the far sensor, and is written `0.0` at
@@ -348,13 +348,13 @@ shorter than that block, at rest with its middle near the block's middle
 whose `last` is true (`_Crossing.centered`); every other move takes the far
 stop, above.
 Its target is the front (block length + train length) ÷ 2 past the entry
-sensor, by the same count (`momentum.target`, `Momentum._to_target`). It runs at the
+sensor, by the same count (`momentum.target`). It runs at the
 stopping speed until the distance it needs to stop from the speed last
 written at its deceleration reaches the distance left to the target, less
-one step's run, and is then asked 0 (`Momentum._asked_for_target`). It slows at its
+one step's run, and is then asked 0 (`Momentum.step`). It slows at its
 deceleration, or at the rate that just stops it at the target where that is
 higher, never above `FINAL_BRAKING_KMH_S`; the rate is set once, there
-(`Momentum._step_to_target`). It ends with `0.0`, and a move back out by the end it came in at
+(GLOSSARY.md, **Centered stop**). It ends with `0.0`, and a move back out by the end it came in at
 waits for that `0.0` as for a braking's.
 At the entry sensor's `clear` that stands with the head in, the arrival of
 the move, the count is corrected, whoever drives the train (#1688). The
@@ -478,7 +478,6 @@ from bus.inventory import (
     split_device,
 )
 
-from tc49.layout import momentum
 from tc49.layout.momentum import Ahead, Momentum, addressed, from_clear
 from tc49.layout.points import Points
 from tc49.lib import settings
@@ -604,10 +603,6 @@ closed, a network gone (ADR-0079)."""
 SENSOR_SILENCE_S = settings.SENSOR_SILENCE_S
 """How long a sensor may go unheard, in seconds, by default: an installation
 keeps its own, which a person sets on `settings_wanted` (#1149)."""
-
-STEP_S = momentum.STEP_S
-"""How long after one step of a speed changing under momentum the next is
-due, in seconds of the run clock (`Momentum.step`)."""
 
 ARRIVAL_ALLOWANCE_S = settings.ARRIVAL_ALLOWANCE_S
 """How long a move this app drives may run without arriving, in seconds, by
@@ -759,7 +754,7 @@ class _Crossing(Seen):
     the roster names the train, shorter than that block. Its arrival is the
     whole train in (`_arrived_centered`), which leaves the crossing not
     outstanding and `gives_speed`, the train braking on to its target
-    (`Momentum._to_target`). A further move (`_passed`) and any other arrival end it.
+    (`Momentum.step`). A further move (`_passed`) and any other arrival end it.
     """
 
     origin: str
@@ -840,7 +835,7 @@ class LayoutInterface:
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
         traction write carries (ADR-0045). A car's kind is read for the
-        train's top speed (`Momentum._top`), for its starting speed (`Momentum._starting`), for
+        train's top speed and its starting speed (`Momentum.ask`), for
         its rates and maximum speed (`Momentum.rates`) and for whether it has one
         locomotive, whose pass is timed (`_one_locomotive`), and for nothing
         else.
@@ -885,7 +880,7 @@ class LayoutInterface:
         silences, it is said on `state/settings` and a person changes it on
         `settings_wanted`. It is what turns scale km/h into mm/s on the
         track, read at each write of a speed, so a change holds from the
-        next speed written (`Momentum._fractions`, rails49/.github#90).
+        next speed written (`Momentum.ask`, rails49/.github#90).
 
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
@@ -1191,7 +1186,7 @@ class LayoutInterface:
         held was `clear` already it did not change, and no row is published.
         The moves held for a braking for the target of a centered stop that a
         stop at once ended since the last call are put back through the rules
-        (`_stop`, `_put_back`, `Momentum._step_to_target`, #1663).
+        (`_stop`, `_put_back`, `Momentum.stop`, #1663).
 
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
@@ -1267,7 +1262,7 @@ class LayoutInterface:
         after the last one was due, of each train whose speed is changing
         (`Momentum.due`, rails49/.github#90), and a look `STEP_S` after the
         last of each train running steady in a far stop above creep speed
-        (`Momentum._creep`, #1662). After a call that came late
+        (`Momentum.due`, #1662). After a call that came late
         this is a reading already past, so the loop calls again at once and
         the steps catch up, one a call.
 
@@ -1703,7 +1698,7 @@ class LayoutInterface:
 
         A move into a `centered` block that has arrived with the whole train
         in holds a move back out the same way while the train still runs to
-        its target (`Momentum._step_to_target`, #1663)."""
+        its target (`Momentum.braking`, #1663)."""
         braking = self._momentum.braking(train)
         if braking is not None and opposite_end(braking) == near:
             return True
@@ -1805,7 +1800,7 @@ class LayoutInterface:
         **How fast** is not the move's to say: it is the train's speed limit
         where its front is, worked out at each speed asked (`_limit`, #1659).
         Each car's fraction is read
-        off the speed curve for its address (`Momentum._fractions`,
+        off the speed curve for its address (`Momentum.ask`,
         rails49/.github#90).
 
         **Which way** is three facts composed. The first is whether the move
@@ -1821,12 +1816,12 @@ class LayoutInterface:
         it is coupled, which lets a locomotive at each end of a train run
         opposite (ADR-0045). So a car runs positive when the movement is head
         first and the car is `forward`, or rear first and the car is
-        `reverse`, and negative otherwise (`Momentum._fractions`).
+        `reverse`, and negative otherwise (`Momentum.ask`).
 
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
         says a car can be told a speed. A kind counts only for the train's
-        top speed (`Momentum._top`), its starting speed (`Momentum._starting`), its rates and
+        top speed and its starting speed (`Momentum.ask`), its rates and
         maximum speed (`Momentum.rates`) and for whether it has one locomotive
         (`_one_locomotive`).
 
@@ -2459,7 +2454,7 @@ class LayoutInterface:
 
         The lever is scale km/h signed for the **train** — positive is the way
         the train faces — and a train asked for more than its top speed runs
-        at its top speed (`Momentum._top`, rails49/.github#90). So the lever's sign
+        at its top speed (`Momentum.ask`, rails49/.github#90). So the lever's sign
         says nose-first outright, and the train's leading end, held when the
         frame arrives, turns it into head first or rear first (`_head_first`):
         a train led by its rear is written the reverse speed. The facing's
@@ -3465,7 +3460,7 @@ class LayoutInterface:
         The first such report starts the count of how far the front has run
         into the block (`_Crossing.ran_at_entry`), and is the first point at which a
         train stopping at the far sensor may slow to creep speed
-        (`Momentum._creeping`, #1662).
+        (GLOSSARY.md, **Far stop**, #1662).
 
         The first such report is where the head came in, so a far sensor's
         report before it is not counted against a take-back
@@ -3888,14 +3883,14 @@ class LayoutInterface:
         `occupied` and then `clear`, each having stood. The arrival allowance
         no longer times it and the train leaves `state/overdue`. No stop is
         written, whoever drives the train: one
-        this app drives runs on to its target (`Momentum._to_target`), and its far
+        this app drives runs on to its target (`Momentum.step`), and its far
         sensor still stops it, at once where a throttle holds it (`_stand`)
         and once its `occupied` has stood otherwise (`_read_crossing`). The
         crossing stays, so the next
         move out by the far sensor reads that sensor's report as this train
         (`_short_of_exit`). What a held move does next is `_put_back`'s: here
         where the train stands, and at the `0.0` that ends its braking for
-        its target where it still runs (`Momentum._take_step`).
+        its target where it still runs (`Momentum.step`).
 
         Here the count is corrected, whoever drives the train (#1688). The
         tail was at the entry sensor at the first report of this `clear`, so
@@ -3919,7 +3914,7 @@ class LayoutInterface:
         back while the train ran, which is withdrawn and never starts (#1176).
 
         Called at the arrival, at the step that ends a braking for a target
-        with `0.0` (`Momentum._take_step`), and from `settle` after a stop at once
+        with `0.0` (`Momentum.step`), and from `settle` after a stop at once
         ended such a braking. While the train still brakes nothing is put back
         and no ask is answered: both wait for that `0.0` (#1663)."""
         if self._momentum.braking(train) is not None:

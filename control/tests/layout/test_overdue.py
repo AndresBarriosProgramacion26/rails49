@@ -17,7 +17,8 @@ from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
 
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import ARRIVAL_ALLOWANCE_S, STEP_S
+from tc49.layout.interface import ARRIVAL_ALLOWANCE_S
+from tc49.layout.momentum import STEP_S
 from tc49.lib.layout import Layout
 from tests.layout.railroad import (
     ALIGN,
