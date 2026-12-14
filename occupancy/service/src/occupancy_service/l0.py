@@ -92,7 +92,7 @@ class L0Loop:
         self._l0: L0 | None = None
         self._clears = 0
         self._paused = False
-        self._switches = 0  # Each pause and resume, to end the wait after a run at once.
+        self._switches = 0  # Counts each pause and each resume.
         self._stats_shown = True  # False from a pause until the first run after it.
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
@@ -151,12 +151,14 @@ class L0Loop:
     def _detect_and_wait(self, frame: Frame) -> None:
         if self._wait_while_paused():
             newest = self._source.latest()
-            if newest is None:
+            if newest is None or self._stopping.is_set():
                 return
             frame = newest
         with self._lock:
+            if self._paused:
+                return
             switches = self._switches
-        self._detect(frame)
+        self._detect(frame, switches)
         ran = time.monotonic()
         while not self._stopping.is_set():
             with self._lock:
@@ -165,7 +167,7 @@ class L0Loop:
                 self._every_set.clear()
             if switched:
                 self._wait_while_paused()
-                return  # each_new_frame gives the newest frame at once.
+                return
             if left <= 0:
                 return
             self._every_set.wait(min(left, threading.TIMEOUT_MAX))
@@ -182,7 +184,8 @@ class L0Loop:
             self._every_set.wait()
         return waited
 
-    def _detect(self, frame: Frame) -> None:
+    def _detect(self, frame: Frame, switches: int) -> None:
+        """Run on ``frame``. Nothing is kept from a run that a pause or resume came during."""
         with self._lock:
             clears = self._clears
         dpt, size, homography = self._view()
@@ -203,11 +206,12 @@ class L0Loop:
             back = inverse(homography)
             detections = tuple(_in_reference(d, back) for d in detections)
         with self._lock:
+            if self._switches != switches:
+                return
             if self._clears == clears:
                 self._l0 = L0(frame, detections)
-            if not self._paused:
-                self._detect_ms, self._stats_shown = detect_ms, True
-                self._runs.add(time.monotonic())
+            self._detect_ms, self._stats_shown = detect_ms, True
+            self._runs.add(time.monotonic())
 
 
 def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:

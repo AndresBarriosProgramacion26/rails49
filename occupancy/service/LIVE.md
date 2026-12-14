@@ -554,7 +554,7 @@ It is not required, and [`live-check`](#conformance) does not test it.
 
 ## `PUT <base>/detect-paused`
 
-Takes `{"paused": <boolean>}`. A [paused](../GLOSSARY.md#paused) detector is loaded and starts no run. Pausing drops the newest L0 at once, and a run in progress keeps none: `latest` has no `l0`, and on a service that combines L0 with its classifier, L1 is the classifier's alone. Setting it running again runs it on the newest frame at once, then it waits its interval as before. The interval can be [set](#put-basedetect-every) while paused, and is used once the detector runs again. Each pause and each resume starts a new period of [`delays`](#delays) as with a [reset](#post-basedelaysreset). The state is not stored: a restart sets the detector running. `paused` in `detector` gives the state in use.
+Takes `{"paused": <boolean>}`. A [paused](../GLOSSARY.md#paused) detector is loaded and starts no run. Pausing drops the newest L0 at once, and a run in progress keeps none: `latest` has no `l0`, and on a service that combines L0 with its classifier, L1 is the classifier's alone. Setting it running again runs it on the newest frame at once, then it waits its interval as before. The interval can be [set](#put-basedetect-every) while paused, and is used once the detector runs again. Each pause and each resume starts a new period of [`delays`](#delays) as with a [reset](#post-basedelaysreset). The state in use sent again changes nothing. The state is not stored: a restart sets the detector running. `paused` in `detector` gives the state in use.
 
 The answers, with the refusals checked in this order:
 

@@ -749,7 +749,7 @@ class _Handler(BaseHTTPRequestHandler):
                 if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
                     raise Refused(403)
                 self._need_length()
-                if not self.live.loop.pause_detector(_paused_in(b"".join(self._body()))):
+                if not self.live.loop.set_detector_paused(_paused_in(b"".join(self._body()))):
                     raise Refused(409, _NO_DETECTOR)
                 self._no_content()
             except Refused as refused:

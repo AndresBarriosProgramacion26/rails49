@@ -672,8 +672,26 @@ def test_pausing_and_resuming_the_detector_each_start_a_new_period(
         for paused in switches:
             serve_each(loop, source, [0])
             assert loop.stats().delays is not None
-            assert loop.pause_detector(paused)
+            assert loop.set_detector_paused(paused)
             assert loop.stats().delays is None
+
+
+def test_the_detectors_state_in_use_sent_again_keeps_the_period(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    loop = L1Loop(
+        L1Settings(archive, detect_every=60),
+        source,
+        FakeScorer({"s1": 0.9}),
+        detector=FakeDetector(),
+    )
+
+    with running(loop):
+        serve_each(loop, source, [0])
+        assert loop.set_detector_paused(False)
+        delays = loop.stats().delays
+
+    assert delays is not None and delays.count == 1
 
 
 def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path) -> None:

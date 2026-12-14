@@ -1579,8 +1579,8 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
   Beside it a **Detector** button and an **every … s** field are absent unless `detector` is `ok`
   with `every_s`. Detector has `aria-pressed` true while the last answer's `detector.paused` is
   false, and a click sends `PUT /live/detect-paused` with the other state; a refused click leaves
-  the button showing the state in use. The field shows `detector.every_s` from the last answer. Enter, or leaving the field, sends
-  `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
+  the button showing the state in use. The field shows `detector.every_s` from the last answer.
+  Enter, or leaving the field, sends `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
   and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
   refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
   status, until the next write, and a refused interval puts the one in use back in the field. The

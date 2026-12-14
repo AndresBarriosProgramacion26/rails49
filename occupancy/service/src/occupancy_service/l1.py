@@ -625,14 +625,16 @@ class L1Loop:
         self.reset_delays()
         return True
 
-    def pause_detector(self, paused: bool) -> bool:
+    def set_detector_paused(self, paused: bool) -> bool:
         """Pause the detector or set it running again. A pause starts no run and drops L0 at once,
         a run in progress included. A run after it takes the newest frame at once. Each switch
-        starts a new period of service delays as ``reset_delays`` does. False, with nothing
-        changed, when no detector runs."""
+        starts a new period of service delays as ``reset_delays`` does; the state in use sent again
+        changes nothing. False, with nothing changed, when no detector runs."""
         with self._lock:
             if self._l0_loop is None or self._detector_state is None:
                 return False
+            if paused == self._detector_state.paused:
+                return True
             self._l0_loop.set_paused(paused)
             self._detector_state = replace(self._detector_state, paused=paused)
             self._advance()
