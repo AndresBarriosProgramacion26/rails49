@@ -713,11 +713,11 @@ or model and DPT notices: the service publishes states this page cannot withhold
 state arrives with each answer. The stats bar shows only the service delay from the service's
 `delays`: the max, the median / mean, and Since, the local time of `since`
 (rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The service bar
-holds Details and Reset, and a Detector button and a detector interval field in seconds
-shown only while the service's `detector` is `ok` with `every_s`, which the field shows. Detector is
-pressed while `detector.paused` is false, and a click sends `PUT /live/detect-paused` with the other
-state; the button shows the state the service last sent, so a refused click changes nothing on it.
-Reset sends `POST /live/delays/reset`.
+holds, left to right, the Details switch, the Detector switch and a detector interval field in
+seconds, both shown only while the service's `detector` is `ok` with `every_s`, which the field
+shows, and the Reset delays button. Detector is on while `detector.paused` is false, and a change
+sends `PUT /live/detect-paused` with the other state; the switch shows the state the service last
+sent, so a refused change puts it back. Reset delays sends `POST /live/delays/reset`.
 The field sends `PUT /live/detect-every` on Enter or when it loses focus, unless it holds the
 interval in use; an empty or non-numeric entry sends nothing and the field shows the interval in use
 again. A refused or failed write shows a refusal notice, in the danger colours, with the service's
@@ -734,7 +734,7 @@ hands the same object in twice; a frame may carry data only its own source reads
 
 `tests/rr-live-view.test.ts` drives the view with stand-ins: a frame source and a result source
 apart, and one object shaped like a service — the picture through `src`, the layout re-read every
-frame, a turn with no new frame, Reset and the interval, Details and its divider — and the
+frame, a turn with no new frame, the two switches, Reset delays and the interval, Details and its divider — and the
 real `occupancyService` over a stubbed `fetch` for Details and the alignment.
 
 ## An occupancy service is found at `/live` and read in one place (#331, #333)

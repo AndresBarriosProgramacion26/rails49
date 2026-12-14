@@ -3,6 +3,7 @@ import { fixture, html } from '@open-wc/testing';
 import type { Detection } from '../src/detection.js';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
+import type { SlButton, SlInput, SlSwitch } from '@shoelace-style/shoelace';
 import type { FrameSource, ResultSource, ServiceDetails, SourceFrame } from '../src/liveSources.js';
 import type { SensorState } from '../src/occupancy.js';
 import { occupancyService } from '../src/occupancyService.js';
@@ -83,6 +84,15 @@ async function waitFor(el: RRLiveView, done: () => boolean, budgetMs = 1000) {
   }
   await el.updateComplete;
 }
+
+/** The service bar's switch or button with this label, or `undefined`. */
+const control = (el: RRLiveView, label: string) =>
+  [...el.shadowRoot!.querySelectorAll<SlSwitch | SlButton>('.details-bar sl-switch, .details-bar sl-button')].find(
+    c => c.textContent!.trim() === label
+  );
+/** The service bar's switch with this label, or `undefined`. */
+const toggle = (el: RRLiveView, label: string) =>
+  [...el.shadowRoot!.querySelectorAll<SlSwitch>('.details-bar sl-switch')].find(c => c.textContent!.trim() === label);
 
 describe('rr-live-view', () => {
   const mountPair = (frames: FrameSource, results: ResultSource) =>
@@ -433,9 +443,7 @@ describe('rr-live-view', () => {
 
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
-        [...el.shadowRoot!.querySelectorAll('button')]
-          .find(b => b.textContent!.trim() === 'Details')!
-          .click();
+        toggle(el, 'Details')!.click();
         await el.updateComplete;
 
         expect(el.shadowRoot!.querySelector('rr-service-details')!.sensors).toEqual([]);
@@ -451,11 +459,20 @@ describe('rr-live-view', () => {
       expect(labels).not.toContain('Freeze');
     });
 
+    it('lays the bar out as Details, Detector, its interval, then Reset delays (#1861)', async () => {
+      const source = fakeService([
+        { src: 'blob:one', details: { detector: { state: 'ok', every_s: 10, paused: false } } },
+      ]);
+      const el = await mount(source);
+      await waitFor(el, () => toggle(el, 'Detector') !== undefined);
+
+      const bar = [...el.shadowRoot!.querySelector('.details-bar')!.children];
+      expect(bar.map(c => c.tagName.toLowerCase())).toEqual(['sl-switch', 'sl-switch', 'sl-input', 'sl-button']);
+      expect(bar.map(c => c.textContent!.trim())).toEqual(['Details', 'Detector', expect.anything(), 'Reset delays']);
+    });
+
     describe('Reset and the detector interval (rails49/occupancy-service#188)', () => {
-      const button = (el: RRLiveView, label: string) =>
-        [...el.shadowRoot!.querySelectorAll('button')].find(b => b.textContent!.trim() === label);
-      const interval = (el: RRLiveView) =>
-        el.shadowRoot!.querySelector<HTMLInputElement>('.details-bar input');
+      const interval = (el: RRLiveView) => el.shadowRoot!.querySelector<SlInput>('.details-bar sl-input');
       const notices = (el: RRLiveView) =>
         [...el.shadowRoot!.querySelectorAll('.notice')].map(n => n.textContent!.replace(/\s+/g, ' ').trim());
       const detector = (every_s?: number, paused = false): ServiceDetails => ({
@@ -479,20 +496,22 @@ describe('rr-live-view', () => {
 
       afterEach(() => vi.unstubAllGlobals());
 
-      /** Type `value` into the interval field, as a person does: focus first. */
+      /** Type `value` into the interval field, as a person does: focus first, then the field's own input. */
       function type(el: RRLiveView, value: string) {
         const input = interval(el)!;
         input.focus();
-        input.value = value;
+        const typed = input.shadowRoot!.querySelector('input')!;
+        typed.value = value;
+        typed.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         return input;
       }
 
-      it('Reset sends the reset request', async () => {
+      it('Reset delays sends the reset request', async () => {
         const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
 
-        button(el, 'Reset')!.click();
+        control(el, 'Reset delays')!.click();
         await waitFor(el, () => written.length > 0);
 
         expect(written).toHaveLength(1);
@@ -579,9 +598,9 @@ describe('rr-live-view', () => {
           await waitFor(el, () => source.asked > 1);
 
           expect(interval(el), JSON.stringify(details)).to.be.null;
-          expect(button(el, 'Detector'), JSON.stringify(details)).to.be.undefined;
-          // Reset stands whatever the detector is.
-          expect(button(el, 'Reset')).to.not.be.undefined;
+          expect(toggle(el, 'Detector'), JSON.stringify(details)).to.be.undefined;
+          // Reset delays stands whatever the detector is.
+          expect(control(el, 'Reset delays')).to.not.be.undefined;
         }
       });
 
@@ -601,18 +620,18 @@ describe('rr-live-view', () => {
         expect(interval(el)!.value).toBe('10');
       });
 
-      it('shows the Detector button just before the interval, pressed while the detector runs', async () => {
+      it('shows the Detector switch just before the interval, on while the detector runs', async () => {
         const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
         const el = await mount(source);
-        await waitFor(el, () => button(el, 'Detector') !== undefined);
+        await waitFor(el, () => toggle(el, 'Detector') !== undefined);
 
-        const toggle = button(el, 'Detector')!;
-        expect(toggle.getAttribute('aria-pressed')).toBe('true');
-        expect(toggle.nextElementSibling).toBe(interval(el)!.closest('label'));
+        const detectorSwitch = toggle(el, 'Detector')!;
+        expect(detectorSwitch.checked).toBe(true);
+        expect(detectorSwitch.nextElementSibling).toBe(interval(el));
 
         source.say({ src: 'blob:two', details: detector(10, true) });
-        await waitFor(el, () => button(el, 'Detector')!.getAttribute('aria-pressed') === 'false');
-        expect(button(el, 'Detector')!.getAttribute('aria-pressed')).toBe('false');
+        await waitFor(el, () => toggle(el, 'Detector')!.checked === false);
+        expect(toggle(el, 'Detector')!.checked).toBe(false);
         // The interval stays editable while paused.
         expect(interval(el)!.disabled).toBe(false);
       });
@@ -625,9 +644,9 @@ describe('rr-live-view', () => {
           written = [];
           const source = fakeService([{ src: 'blob:one', details: detector(10, paused) }]);
           const el = await mount(source);
-          await waitFor(el, () => button(el, 'Detector') !== undefined);
+          await waitFor(el, () => toggle(el, 'Detector') !== undefined);
 
-          button(el, 'Detector')!.click();
+          toggle(el, 'Detector')!.click();
           await waitFor(el, () => written.length > 0);
 
           expect(written).toHaveLength(1);
@@ -637,20 +656,20 @@ describe('rr-live-view', () => {
         }
       });
 
-      it("shows the service's reason for a refused pause, and the state in use", async () => {
+      it("shows the service's reason for a refused pause, and puts the switch back to the state in use", async () => {
         answer = () => jsonAnswer({ error: 'detector/none' }, 409);
         const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
         const el = await mount(source);
-        await waitFor(el, () => button(el, 'Detector') !== undefined);
+        await waitFor(el, () => toggle(el, 'Detector') !== undefined);
 
-        button(el, 'Detector')!.click();
+        toggle(el, 'Detector')!.click();
         await waitFor(el, () => notices(el).some(n => n.includes('detector/none')));
         const turns = source.asked;
         await waitFor(el, () => source.asked > turns + 2);
 
         expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
         expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('pause the detector');
-        expect(button(el, 'Detector')!.getAttribute('aria-pressed')).toBe('true');
+        expect(toggle(el, 'Detector')!.checked).toBe(true);
       });
 
       it('shows a write the network failed as a refusal', async () => {
@@ -661,7 +680,7 @@ describe('rr-live-view', () => {
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
 
-        button(el, 'Reset')!.click();
+        control(el, 'Reset delays')!.click();
         await waitFor(el, () => notices(el).some(n => n.includes('Failed to fetch')));
 
         expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('Cannot reach');
@@ -673,22 +692,21 @@ describe('rr-live-view', () => {
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
 
-        button(el, 'Reset')!.click();
+        control(el, 'Reset delays')!.click();
         await waitFor(el, () => notices(el).some(n => n.includes('403')));
         expect(notices(el).filter(n => n.includes('403'))).toHaveLength(1);
         // A refusal, in the danger colours.
         expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('403');
 
         answer = () => new Response(null, { status: 204 });
-        button(el, 'Reset')!.click();
+        control(el, 'Reset delays')!.click();
         await waitFor(el, () => !notices(el).some(n => n.includes('403')));
         expect(notices(el)).toEqual([]);
       });
     });
 
     describe('Details (#332)', () => {
-      const detailsButton = (el: RRLiveView) =>
-        [...el.shadowRoot!.querySelectorAll('button')].find(b => b.textContent!.trim() === 'Details');
+      const detailsSwitch = (el: RRLiveView) => toggle(el, 'Details');
       const panel = (el: RRLiveView) => el.shadowRoot!.querySelector('rr-service-details');
 
       it('opens a panel with what the service sent, asking for patches while it is open', async () => {
@@ -699,17 +717,17 @@ describe('rr-live-view', () => {
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
         expect(panel(el)).to.be.null;
-        expect(detailsButton(el)!.getAttribute('aria-pressed')).toBe('false');
+        expect(detailsSwitch(el)!.checked).toBe(false);
 
-        detailsButton(el)!.click();
+        detailsSwitch(el)!.click();
         await el.updateComplete;
         expect(source.patches).toEqual([false, true]);
-        expect(detailsButton(el)!.getAttribute('aria-pressed')).toBe('true');
+        expect(detailsSwitch(el)!.checked).toBe(true);
         expect(panel(el)!.details).toBe(details);
         expect(panel(el)!.sensors).toEqual(SENSORS);
         expect(panel(el)!.states).toBe(states);
 
-        detailsButton(el)!.click();
+        detailsSwitch(el)!.click();
         await el.updateComplete;
         expect(source.patches).toEqual([false, true, false]);
         expect(panel(el)).to.be.null;
@@ -724,12 +742,12 @@ describe('rr-live-view', () => {
         expect(viewer.tracks).toEqual([]);
         expect(viewer.calibrationPoints).toEqual([]);
 
-        detailsButton(el)!.click();
+        detailsSwitch(el)!.click();
         await el.updateComplete;
         expect(viewer.tracks).toEqual(TRACKS);
         expect(viewer.calibrationPoints).toEqual(LAYOUT.calibrationPoints);
 
-        detailsButton(el)!.click();
+        detailsSwitch(el)!.click();
         await el.updateComplete;
         expect(viewer.tracks).toEqual([]);
         expect(viewer.calibrationPoints).toEqual([]);
@@ -740,7 +758,7 @@ describe('rr-live-view', () => {
 
         const first = await mount(source);
         await waitFor(first, () => source.asked > 0);
-        detailsButton(first)!.click();
+        detailsSwitch(first)!.click();
         first.remove();
 
         const second = await mount(source);
@@ -760,9 +778,7 @@ describe('rr-live-view', () => {
       const height = (el: RRLiveView) => panel(el)!.style.getPropertyValue('--details-height');
 
       async function pressDetails(el: RRLiveView) {
-        [...el.shadowRoot!.querySelectorAll('button')]
-          .find(b => b.textContent!.trim() === 'Details')!
-          .click();
+        toggle(el, 'Details')!.click();
         await el.updateComplete;
       }
 
@@ -953,7 +969,7 @@ describe('rr-live-view', () => {
       await waitFor(el, () => latest().length > 1);
       expect(latest().some(url => url.includes('patches=1'))).toBe(false);
 
-      el.shadowRoot!.querySelector<HTMLButtonElement>('.details-bar button')!.click();
+      toggle(el, 'Details')!.click();
       await waitFor(el, () => patchImg(el) !== null);
 
       const panel = el.shadowRoot!.querySelector('rr-service-details')!.shadowRoot!;
@@ -976,7 +992,7 @@ describe('rr-live-view', () => {
       }
       expect(el.shadowRoot!.querySelector('rr-viewer')!.tracks).toEqual([TRACK]);
 
-      el.shadowRoot!.querySelector<HTMLButtonElement>('.details-bar button')!.click();
+      toggle(el, 'Details')!.click();
       await el.updateComplete;
       const closedAt = latest().length;
       await waitFor(el, () => latest().length > closedAt + 1);
@@ -993,7 +1009,7 @@ describe('rr-live-view', () => {
       const opened = async () => {
         const el = await mountService();
         const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.details-bar button')!.click();
+        toggle(el, 'Details')!.click();
         await waitFor(el, () => viewer.detections.length > 0 && viewer.tracks.length > 0);
         return viewer;
       };
@@ -1060,7 +1076,7 @@ describe('rr-live-view', () => {
       await waitFor(el, () => viewer.sensorStates!.size > 0);
 
       expect(viewer.sensorStates!.get(ID)).toEqual({ state: 'clear' });
-      el.shadowRoot!.querySelector<HTMLButtonElement>('.details-bar button')!.click();
+      toggle(el, 'Details')!.click();
       await waitFor(el, () => patchImg(el) !== null);
       const text = el.shadowRoot!.querySelector('rr-service-details')!.shadowRoot!.textContent!;
       expect(text).to.not.contain('Score');

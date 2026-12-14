@@ -2,6 +2,11 @@ import { LitElement, html, css } from 'lit';
 import { lookTheme } from '@rails49/look';
 import type { LookGapMoveDetail } from '@rails49/look';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
+import type { SlInput } from '@shoelace-style/shoelace';
+import '@shoelace-style/shoelace/dist/components/switch/switch.js';
+import '@shoelace-style/shoelace/dist/components/input/input.js';
+import '@shoelace-style/shoelace/dist/components/button/button.js';
 import type { Detection, Frame } from './detection.js';
 import type { FrameSource, LiveSources, ResultSource, ServiceDetails, SourceLayout } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
@@ -24,12 +29,12 @@ const DEFAULT_RESOLUTION: Frame = { width: 1920, height: 1080 };
  * what came back. Drift is the service's: its state arrives in the answer's
  * `drift`, and its alignment places the overlay (#409).
  *
- * A Details button opens `rr-service-details` below the viewer, and while it is
- * open the viewer draws the layout's tracks and calibration points (#409) and
- * the service is asked for patches (#332). **Reset**, **Detector**,
- * which pauses the detector or sets it running (#1855), and the detector
- * interval field write to the service, and a refused or failed write is shown
- * as a refusal (rails49/occupancy-service#188).
+ * The Details switch opens `rr-service-details` below the viewer, and while it
+ * is open the viewer draws the layout's tracks and calibration points (#409)
+ * and the service is asked for patches (#332). The **Detector** switch, which
+ * pauses the detector or sets it running (#1855), the detector interval field
+ * and **Reset delays** write to the service, and a refused or failed write is
+ * shown as a refusal (rails49/occupancy-service#188).
  *
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
@@ -117,6 +122,9 @@ export class RRLiveView extends LitElement {
     }
 
     .details-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
       padding: 0.25rem 1rem;
       background: var(--sl-color-neutral-100);
       color: var(--sl-color-neutral-700);
@@ -144,24 +152,13 @@ export class RRLiveView extends LitElement {
       background: var(--sl-color-neutral-200);
     }
 
-    .details-bar label {
-      margin-left: 0.75rem;
+    .details-bar sl-input {
+      width: 9em;
     }
 
-    .details-bar input {
-      width: 5em;
-      font: inherit;
-    }
-
-    .details-bar button {
-      margin-left: 0.75rem;
-      padding: 0.15rem 0.6rem;
-      font: inherit;
-      color: inherit;
-      background: color-mix(in srgb, currentColor 12%, transparent);
-      border: 1px solid currentColor;
-      border-radius: 4px;
-      cursor: pointer;
+    /* Reset delays is the one action: it stands apart from the switches. */
+    .details-bar sl-button {
+      margin-left: auto;
     }
   `,
   ];
@@ -247,14 +244,14 @@ export class RRLiveView extends LitElement {
     return false;
   }
 
-  /** Reset: the service starts a new period of service delays. */
+  /** Reset delays: the service starts a new period of service delays. */
   private _resetDelays() {
     void this._write(() => resetDelays(), 'reset the service delays');
   }
 
   /** Enter leaves the interval field, and leaving it is what sends. */
   private _onIntervalKey(e: KeyboardEvent) {
-    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+    if (e.key === 'Enter') (e.currentTarget as SlInput).blur();
   }
 
   /**
@@ -262,8 +259,8 @@ export class RRLiveView extends LitElement {
    * non-numeric entry sends nothing; it, and a refused value, are replaced by
    * the one in use.
    */
-  private async _sendInterval(e: FocusEvent) {
-    const input = e.target as HTMLInputElement;
+  private async _sendInterval(e: Event) {
+    const input = e.currentTarget as SlInput;
     const seconds = input.valueAsNumber;
     if (this._everyS === null || seconds === this._everyS) return;
     if (Number.isNaN(seconds)) {
@@ -275,34 +272,37 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * The service bar: Details, Reset, and the Detector button and the
-   * detector's interval where the service runs a detector and sends `every_s`.
-   * Detector is pressed while the detector runs.
+   * The service bar, left to right: the Details switch, the Detector switch
+   * and the detector's interval where the service runs a detector and sends
+   * `every_s`, then Reset delays.
+   *
+   * Each switch shows the state in use: `live` sets it back on the next
+   * render, so a click the service refused does not leave it moved.
    */
   private _renderServiceBar() {
     const everyS = this._everyS;
     return html`<div class="details-bar">
-      <button aria-pressed=${this._detailsOpen ? 'true' : 'false'} @click=${this._toggleDetails}>
+      <sl-switch size="small" .checked=${live(this._detailsOpen)} @sl-change=${this._toggleDetails}>
         Details
-      </button>
-      <button @click=${this._resetDelays}>Reset</button>
+      </sl-switch>
       ${everyS === null
         ? ''
-        : html`<button aria-pressed=${this._paused ? 'false' : 'true'} @click=${this._toggleDetector}>
+        : html`<sl-switch size="small" .checked=${live(!this._paused)} @sl-change=${this._toggleDetector}>
               Detector
-            </button>
-            <label
-              >every
-            <input
+            </sl-switch>
+            <sl-input
+              size="small"
               type="number"
               min="0"
               step="any"
               .value=${String(everyS)}
               @keydown=${this._onIntervalKey}
-              @blur=${this._sendInterval}
-            />
-            s</label
-          >`}
+              @sl-blur=${this._sendInterval}
+            >
+              <span slot="prefix">every</span>
+              <span slot="suffix">s</span>
+            </sl-input>`}
+      <sl-button size="small" @click=${this._resetDelays}>Reset delays</sl-button>
     </div>`;
   }
 

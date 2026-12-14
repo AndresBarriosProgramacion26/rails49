@@ -1563,18 +1563,22 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 * **It shows the service's judgement.** No drift banner, recorder, alignment readout, model or DPT
   notices: the service's drift state arrives with each answer and its alignment places the overlay
   ([#409]). A service's `open()` failure is shown, in its own words.
-* **Reset, Detector and the detector interval** (rails49/occupancy-service#188, #1855). **Reset**
-  follows Details and sends `POST /live/delays/reset`, which starts a new period of service delays.
-  Beside it a **Detector** button and an **every … s** field are absent unless `detector` is `ok`
-  with `every_s`. Detector has `aria-pressed` true while the last answer's `detector.paused` is
-  false, and a click sends `PUT /live/detect-paused` with the other state; a refused click leaves
-  the button showing the state in use. The field shows `detector.every_s` from the last answer.
+* **The service bar** is, left to right, the Details switch, the Detector switch with its
+  **every … s** field, and the **Reset delays** button (#1861). They are `sl-switch`, `sl-input`
+  and `sl-button`.
+* **Detector, the detector interval and Reset delays** (rails49/occupancy-service#188, #1855).
+  The **Detector** switch and its field are absent unless `detector` is `ok` with `every_s`.
+  Detector is on while the last answer's `detector.paused` is false, and a change sends
+  `PUT /live/detect-paused` with the other state; a refused change puts the switch back to the
+  state in use. **Reset delays** sends `POST /live/delays/reset`, which starts a new period of
+  service delays. The field shows `detector.every_s` from the last answer.
   Enter, or leaving the field, sends `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
   and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
   refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
   status, until the next write, and a refused interval puts the one in use back in the field. The
   field stays editable while the detector is paused.
-* **Details** ([#332]): the first button of the service bar. It is closed each time the view opens.
+* **Details** ([#332]): the first switch of the service bar, on while the panel shows. It is closed
+  each time the view opens.
   While it is open, `rr-service-details` sits below the viewer with the last answer's
   `FrameResult.details`, the viewer draws the layout's tracks as centerlines and its calibration
   points ([#409]), and the result source is told `setPatches(true)`; closing it sends
