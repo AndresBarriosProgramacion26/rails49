@@ -95,3 +95,15 @@ Typeface and type scale are Shoelace's theme's.
 - Switching views is the rail's first group.
 - A colour says the same thing in every UI.
 - A UI may name any Bootstrap icon. A drawn glyph is added to look.
+- A generic control that Shoelace has (button, switch, text or number field,
+  select, checkbox, tabs, dialog) is that Shoelace component. No UI builds
+  its own. An on/off setting is an `sl-switch`, a one-shot action an
+  `sl-button`.
+- A control made for one purpose in one UI stays in that UI, styled for that
+  purpose. The line directly above the line that opens it carries
+  `// own control: <what it is>`: a comment of its own in code, or
+  `<!-- // own control: <what it is> -->` inside an `html` template.
+- A control of our own that more than one UI uses goes in look.
+- The root gate holds every UI to this: `scripts/controls.py` fails on a
+  plain `<button`, `<input`, `<select` or `<textarea`, or a widget `role`,
+  that is not marked. It names the file and line.
