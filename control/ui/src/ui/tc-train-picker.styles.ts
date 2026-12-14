@@ -4,8 +4,7 @@ import { css } from "lit";
  * The train selector (`tc-train-picker`): a header, a grid of cards two
  * across, and a full-width Release, filling a throttle's panel — over the
  * driving controls where it was opened from the picture (ui/THROTTLE.md).
- * Every press is at least 40 px high, a thumb's target; the dialog that asks
- * before taking a train another throttle holds sits over the selector.
+ * Every press is at least 40 px high, a thumb's target.
  */
 export const pickerStyles = css`
   :host {
@@ -51,17 +50,13 @@ export const pickerStyles = css`
     cursor: default;
   }
 
-  .card[aria-disabled="true"],
-  button.confirmed[aria-disabled="true"] {
+  .card[aria-disabled="true"] {
     filter: grayscale(1);
   }
 
-  button.close {
+  sl-icon-button.close {
     flex: none;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border-radius: 50%;
+    font-size: 1.5rem;
   }
 
   ul.cards {
@@ -140,17 +135,8 @@ export const pickerStyles = css`
     border-top: 1px solid var(--rule);
   }
 
-  button.release {
+  sl-button.release {
     width: 100%;
-    height: 48px;
-    border-color: var(--chosen);
-    color: var(--chosen);
-  }
-
-  button.release:disabled,
-  button.release[aria-disabled="true"] {
-    border-color: var(--rule);
-    color: var(--hint);
   }
 
   /* Why nothing can be taken: the power, or a session that is not there. */
@@ -166,49 +152,5 @@ export const pickerStyles = css`
     font-size: 0.7rem;
     line-height: 1.6;
     color: var(--hint);
-  }
-
-  /* Taking a train another throttle holds: asked inside the panel. */
-  .confirm {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding: 1.2rem;
-    background: color-mix(in srgb, var(--ink) 35%, transparent);
-  }
-
-  .dialog {
-    max-width: 20rem;
-    padding: 1.2rem;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    background: var(--body);
-  }
-
-  .dialog h3 {
-    margin: 0 0 0.5rem;
-  }
-
-  .dialog p {
-    margin: 0 0 1rem;
-    line-height: 1.45;
-    color: var(--hint);
-  }
-
-  .row {
-    display: flex;
-    gap: 0.6rem;
-  }
-
-  .row button {
-    flex: 1;
-    height: 46px;
-  }
-
-  button.confirmed {
-    border-color: var(--chosen);
-    background: var(--chosen);
-    color: var(--body);
   }
 `;

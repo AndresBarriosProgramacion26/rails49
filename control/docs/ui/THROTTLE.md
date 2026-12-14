@@ -79,7 +79,7 @@ load. The cards are a grid two across, and **every card is a press**:
   that order (a throttle holds one train, ADR-0089).
 - **A train another throttle holds**, another panel on this page and another
   tab on the same device included, is faded and says *held by another
-  throttle*. Pressing it asks first, in a dialog inside the panel: *Take
+  throttle*. Pressing it asks first, in a dialog: *Take
   <name>?* — *Another throttle is driving this train. Taking it releases it
   there first. In manual driving the train stops before it is yours.* —
   with *Cancel*, which writes nothing, and *Take train*, which writes — where

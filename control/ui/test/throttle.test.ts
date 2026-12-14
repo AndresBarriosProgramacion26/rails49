@@ -165,12 +165,12 @@ async function choosing(shell: TcApp): Promise<void> {
 /** The selector's Release, the selector opened from the picture first. */
 async function release(shell: TcApp): Promise<HTMLButtonElement> {
   await choosing(shell);
-  return onPicker<HTMLButtonElement>(shell, "button.release")!;
+  return onPicker<HTMLButtonElement>(shell, "sl-button.release")!;
 }
 
 /** One of the confirmation's two presses, `null` while it is not open. */
 function asked(shell: TcApp, which: "cancel" | "confirmed"): HTMLButtonElement | null {
-  return onPicker<HTMLButtonElement>(shell, `.confirm button.${which}`);
+  return onPicker<HTMLButtonElement>(shell, `look-dialog sl-button.${which}`);
 }
 
 async function pressed(shell: TcApp, selector: string): Promise<void> {
@@ -343,7 +343,7 @@ describe("the picker", () => {
     expect(onPicker(shell, ".sub")!.textContent!.trim()).toBe(
       "2 trains on the layout",
     );
-    expect(onPicker(shell, "button.close")).toBeNull();
+    expect(onPicker(shell, "sl-icon-button.close")).toBeNull();
   });
 
   it("says where each train stands", async () => {
@@ -458,16 +458,14 @@ describe("a train another throttle holds", () => {
   });
 
   /** Taking it releases it where it is held, so a person is asked first —
-   *  in the panel, not with `window.confirm`. */
+   *  in a dialog, not with `window.confirm`. */
   it("opens the dialog and writes nothing, and Cancel writes nothing", async () => {
     const shell = await driving();
     await said(shell, TAKEN, { taken: { goods: "another-page" } });
 
     await taking(shell, "goods");
-    expect(onPicker(shell, ".confirm h3")!.textContent!.trim()).toBe(
-      "Take goods?",
-    );
-    expect(onPicker(shell, ".confirm p")!.textContent).toContain(
+    expect(onPicker(shell, "look-dialog")!.getAttribute("label")).toBe("Take goods?");
+    expect(onPicker(shell, "look-dialog p")!.textContent).toContain(
       "Another throttle is driving this train.",
     );
     expect(written()).toEqual([]);
@@ -534,10 +532,10 @@ describe("the train selector", () => {
 
     await choosing(shell);
     expect(picker(shell)).not.toBeNull();
-    expect(onPicker(shell, "button.close")).not.toBeNull();
+    expect(onPicker(shell, "sl-icon-button.close")).not.toBeNull();
     expect(lever(shell)).not.toBeNull();
 
-    onPicker<HTMLButtonElement>(shell, "button.close")!.click();
+    onPicker<HTMLButtonElement>(shell, "sl-icon-button.close")!.click();
     await settled(shell);
     expect(picker(shell)).toBeNull();
     expect(written().length).toBe(before);
@@ -610,9 +608,9 @@ describe("the train selector", () => {
 
   it("has Release disabled, and no close button, with no train", async () => {
     const shell = await driving();
-    const button = onPicker<HTMLButtonElement>(shell, "button.release")!;
+    const button = onPicker<HTMLButtonElement>(shell, "sl-button.release")!;
     expect(button.disabled).toBe(true);
-    expect(onPicker(shell, "button.close")).toBeNull();
+    expect(onPicker(shell, "sl-icon-button.close")).toBeNull();
 
     button.click();
     await settled(shell);
@@ -1744,7 +1742,7 @@ describe("giving it back", () => {
     expect(lever(shell)).toBeNull();
     expect(offered(shell)).toEqual(["goods"]);
     expect(card(shell, "goods")!.className).toBe("card free");
-    expect(onPicker(shell, "button.close")).toBeNull();
+    expect(onPicker(shell, "sl-icon-button.close")).toBeNull();
   });
 
   /** One gesture per press. `layout` writes the speed a release implies, so
@@ -2237,7 +2235,7 @@ describe("with the rails dead", () => {
 
     (await release(shell)).click();
     await settled(shell);
-    onPicker<HTMLButtonElement>(shell, "button.close")!.click();
+    onPicker<HTMLButtonElement>(shell, "sl-icon-button.close")!.click();
     await settled(shell);
     part<HTMLButtonElement>(shell, "button.go")!.click();
     await moved(shell, 175);
@@ -2281,7 +2279,7 @@ describe("with the rails dead", () => {
 
     asked(shell, "confirmed")!.click();
     for (const train of ["coal", "goods", "shunter"]) card(shell, train)!.click();
-    onPicker<HTMLButtonElement>(shell, "button.release")!.click();
+    onPicker<HTMLButtonElement>(shell, "sl-button.release")!.click();
     await settled(shell);
 
     expect(written().length).toBe(before);
@@ -2464,7 +2462,7 @@ describe("a row of throttles", () => {
     await settled(shell);
     expect(written().length).toBe(sent);
     expect(
-      pickerIn(panels(shell)[0]!).renderRoot.querySelector(".confirm"),
+      pickerIn(panels(shell)[0]!).renderRoot.querySelector("look-dialog"),
     ).not.toBeNull();
   });
 

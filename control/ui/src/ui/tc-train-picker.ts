@@ -5,7 +5,7 @@
  * the picture of the train it holds opens over the whole panel. A card for
  * each placed train, two across, every one of them a press: the panel's own
  * train closes the selector, a free one is taken, and one another throttle
- * holds asks first, in a dialog inside the panel, since taking it releases it
+ * holds asks first, in a dialog, since taking it releases it
  * there. Another throttle is any id but this panel's, the panel beside it on
  * the same page included. Below the cards, Release gives the panel's train
  * back.
@@ -26,6 +26,9 @@
  * to the panel and not the app: nothing goes on the bus.
  */
 
+import "@rails49/look";
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -88,13 +91,12 @@ export class TcTrainPicker extends LitElement {
         </div>
         ${mine === undefined
           ? nothing
-          : html`<button
+          : html`<sl-icon-button
               class="close"
-              aria-label="Close"
+              name="x-lg"
+              label="Close"
               @click=${() => this.say<null>("selector-closed", null)}
-            >
-              ✕
-            </button>`}
+            ></sl-icon-button>`}
       </header>
       ${count === 0
         ? html`<p class="hint">
@@ -107,14 +109,17 @@ export class TcTrainPicker extends LitElement {
             </ul>
           `}
       <footer>
-        <button
+        <sl-button
           class="release"
+          variant="primary"
+          outline
+          size="large"
           ?disabled=${mine === undefined}
           aria-disabled=${still !== null}
           @click=${() => this.releasing()}
         >
           ${mine === undefined ? "Release" : `Release ${mine.train}`}
-        </button>
+        </sl-button>
       </footer>
       ${this.asking === null ? nothing : this.dialog(this.asking)}
     `;
@@ -146,24 +151,29 @@ export class TcTrainPicker extends LitElement {
 
   /** Taking a train another throttle holds, asked inside the panel. */
   private dialog(train: string) {
-    return html`<div class="confirm">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="asking">
-        <h3 id="asking">Take ${train}?</h3>
-        <p>
-          Another throttle is driving this train. Taking it releases it there first. In
-          manual driving the train stops before it is yours.
-        </p>
-        <div class="row">
-          <button class="cancel" @click=${() => (this.asking = null)}>Cancel</button>
-          <button
-            class="confirmed"
-            aria-disabled=${this.still !== null}
-            @click=${() => this.seizing(train)}>
-            Take train
-          </button>
-        </div>
-      </div>
-    </div>`;
+    return html`<look-dialog
+      open
+      size="small"
+      label=${`Take ${train}?`}
+      @sl-after-hide=${() => (this.asking = null)}
+    >
+      <p>
+        Another throttle is driving this train. Taking it releases it there first. In manual
+        driving the train stops before it is yours.
+      </p>
+      <sl-button slot="footer" class="cancel" @click=${() => (this.asking = null)}>
+        Cancel
+      </sl-button>
+      <sl-button
+        slot="footer"
+        variant="primary"
+        class="confirmed"
+        ?disabled=${this.still !== null}
+        @click=${() => this.seizing(train)}
+      >
+        Take train
+      </sl-button>
+    </look-dialog>`;
   }
 
   /** The model photo of the train's first locomotive, or its name where it
