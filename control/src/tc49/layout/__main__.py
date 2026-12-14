@@ -344,6 +344,7 @@ class _Binding:
             confirm_time_s=self._installation.confirm_time,
             clear_hold_s=self._installation.clear_hold,
             scale=self._installation.scale,
+            report_delay_s=self._installation.report_delay,
             short_blocks=(settings or KeptSettings()).short_blocks,
             without_sensors=(settings or KeptSettings()).without_sensors,
         )

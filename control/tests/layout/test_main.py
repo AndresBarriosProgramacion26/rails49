@@ -64,6 +64,7 @@ from tc49.lib.settings import (
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
     POINT_GAP_S,
+    REPORT_DELAY_S,
     SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
@@ -1008,6 +1009,7 @@ def test_a_sensor_silence_a_person_sets_is_kept_and_a_layout_started_after_says_
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -1057,6 +1059,7 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_a_layout_started_after_s
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -1104,6 +1107,7 @@ def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_a_layout_start
             "confirm_time": 2.0,
             "clear_hold": 0.0,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -1152,6 +1156,7 @@ def test_a_scale_a_person_sets_is_kept_and_a_layout_started_after_says_it(
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": "0",
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -1198,6 +1203,7 @@ def test_a_throttle_silence_a_person_sets_is_kept_and_outlives_a_load(
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
         "scale": SCALE,
+        "report_delay": REPORT_DELAY_S,
     }
     assert not (root / "layouts" / f"{NAME}.settings.yaml").exists()
 

@@ -117,6 +117,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    REPORT_DELAY_S,
     SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
@@ -191,6 +192,7 @@ class Simulator:
         confirm_time_s: float = CONFIRM_TIME_S,
         clear_hold_s: float = CLEAR_HOLD_S,
         scale: str = SCALE,
+        report_delay_s: float = REPORT_DELAY_S,
     ) -> None:
         """`layout`: the track this binding stands in for; what resolves a
         move's transit to the block its train must be standing in.
@@ -246,6 +248,10 @@ class Simulator:
 
         `scale`: the installation's scale, the same (rails49/.github#90).
 
+        `report_delay_s`: the installation's report delay, kept so that a
+        setting a person changes keeps it. No `settings_wanted` changes it
+        and this binding runs on nothing of it (#1847).
+
         `keep`: where a setting a person changes on
         `tc49/layout/settings_wanted` goes to be kept, the railroad's
         settings or the installation's, as `layout` hands them on (#1140).
@@ -261,6 +267,7 @@ class Simulator:
             confirm_time_s,
             clear_hold_s,
             scale,
+            report_delay_s,
         )
         self._keep = keep
         self._clock = clock

@@ -23,6 +23,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    REPORT_DELAY_S,
     SCALE,
     SENSOR_SILENCE_S,
     KeptInstallation,
@@ -319,6 +320,7 @@ def test_the_installations_sensor_silence_is_kept_beside_the_throttle_silence(
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
         "scale": SCALE,
+        "report_delay": REPORT_DELAY_S,
     }
 
 
@@ -369,7 +371,7 @@ def test_an_arrival_allowance_the_store_cannot_read_is_raised(
 def test_the_installations_confirm_time_and_clear_hold_are_kept_beside_the_silences(
     url: str, root: Path
 ) -> None:
-    """Each document says all five, so setting one leaves the others
+    """Each document says every field, so setting one leaves the others
     (rails49/.github#88)."""
     documents = client(url)
     documents.put_installation(KeptInstallation(10.0, 20.0, 120.0, 2.0, 0.0))
@@ -381,6 +383,7 @@ def test_the_installations_confirm_time_and_clear_hold_are_kept_beside_the_silen
         "confirm_time": 2.0,
         "clear_hold": 0.0,
         "scale": SCALE,
+        "report_delay": REPORT_DELAY_S,
     }
 
 

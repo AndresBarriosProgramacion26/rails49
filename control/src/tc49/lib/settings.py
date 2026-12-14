@@ -86,6 +86,15 @@ wait."""
 CLEAR_HOLD_MAX_S = 5.0
 """The longest clear hold, in seconds."""
 
+REPORT_DELAY_S = 0.0
+"""The average report delay of the installation's detectors (GLOSSARY.md,
+**Report delay**), in seconds, where the installation keeps none
+(`installation.yaml`, #1847). A centered stop moves its target back by the
+run at this delay."""
+
+REPORT_DELAY_MAX_S = 1.0
+"""The longest report delay, in seconds."""
+
 ARRIVAL_ALLOWANCE_S = 60.0
 """How long a move `layout` drives may run without arriving before it stops
 the train, in seconds, where the installation keeps none
@@ -176,6 +185,17 @@ def clear_hold(value: object) -> float | None:
         return None
     # Written so that `nan`, which compares false with everything, fails.
     if not 0 <= value <= CLEAR_HOLD_MAX_S:
+        return None
+    return float(value)
+
+
+def report_delay(value: object) -> float | None:
+    """`value` as a report delay, or None where it is not one: a finite
+    number from `0` to `REPORT_DELAY_MAX_S`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    # Written so that `nan`, which compares false with everything, fails.
+    if not 0 <= value <= REPORT_DELAY_MAX_S:
         return None
     return float(value)
 
@@ -276,8 +296,7 @@ def kept_settings(doc: object) -> KeptSettings:
     short = short_blocks(fields.get("short_blocks", False))
     if short is None:
         raise TypeError(
-            f"settings 'short_blocks' is {fields['short_blocks']!r},"
-            " not true or false"
+            f"settings 'short_blocks' is {fields['short_blocks']!r}, not true or false"
         )
     without = without_sensors(fields.get("without_sensors", False))
     if without is None:
@@ -292,8 +311,11 @@ def kept_settings(doc: object) -> KeptSettings:
 class KeptInstallation:
     """What the installation keeps of its settings, `installation.yaml`: the
     throttle silence, the sensor silence, the arrival allowance, the confirm
-    time and the clear hold, in seconds, and the scale, one of `SCALE_RATIOS`
-    (#1132, #1149, #1188, rails49/.github#88, rails49/.github#90)."""
+    time and the clear hold, in seconds, the scale, one of `SCALE_RATIOS`,
+    and the report delay, in seconds (#1132, #1149, #1188,
+    rails49/.github#88, rails49/.github#90, #1847). The report delay is
+    entered by hand: no `settings_wanted` sets it and `state/settings` does
+    not say it."""
 
     throttle_silence: float = THROTTLE_SILENCE_S
     sensor_silence: float = SENSOR_SILENCE_S
@@ -301,6 +323,7 @@ class KeptInstallation:
     confirm_time: float = CONFIRM_TIME_S
     clear_hold: float = CLEAR_HOLD_S
     scale: str = SCALE
+    report_delay: float = REPORT_DELAY_S
 
     def document(self) -> dict[str, float | str]:
         """The store's document."""
@@ -311,6 +334,7 @@ class KeptInstallation:
             "confirm_time": self.confirm_time,
             "clear_hold": self.clear_hold,
             "scale": self.scale,
+            "report_delay": self.report_delay,
         }
 
 
@@ -322,6 +346,7 @@ _INSTALLATION_FIELDS = frozenset(
         "confirm_time",
         "clear_hold",
         "scale",
+        "report_delay",
     }
 )
 
@@ -329,23 +354,25 @@ _INSTALLATION_FIELDS = frozenset(
 def kept_installation(doc: object) -> KeptInstallation:
     """The `KeptInstallation` a store document says, or `ValueError` or
     `TypeError` naming what is wrong with it: any of `throttle_silence`,
-    `sensor_silence`, `arrival_allowance`, `confirm_time`, `clear_hold` and
-    `scale`, at least one, each in range, and nothing else. One left out is
-    its default (#1149, #1188, rails49/.github#88, rails49/.github#90). YAML
+    `sensor_silence`, `arrival_allowance`, `confirm_time`, `clear_hold`,
+    `scale` and `report_delay`, at least one, each in range, and nothing
+    else. One left out is its default (#1149, #1188, rails49/.github#88,
+    rails49/.github#90, #1847). YAML
     reads `scale: 0` as a number, which is refused naming the quotes rather
     than read as the scale `0`."""
     if not isinstance(doc, dict):
         raise TypeError(
             "the installation's settings are a document of 'throttle_silence',"
             " 'sensor_silence', 'arrival_allowance', 'confirm_time',"
-            " 'clear_hold' and 'scale'"
+            " 'clear_hold', 'scale' and 'report_delay'"
         )
     fields = cast(dict[str, Any], doc)
     if not fields or not set(fields) <= _INSTALLATION_FIELDS:
         raise ValueError(
             "the installation's settings have 'throttle_silence',"
             " 'sensor_silence', 'arrival_allowance', 'confirm_time',"
-            f" 'clear_hold' or 'scale', not {sorted(map(str, fields))}"
+            " 'clear_hold', 'scale' or 'report_delay',"
+            f" not {sorted(map(str, fields))}"
         )
     throttle = throttle_silence(fields.get("throttle_silence", THROTTLE_SILENCE_S))
     if throttle is None:
@@ -380,6 +407,12 @@ def kept_installation(doc: object) -> KeptInstallation:
             f"'clear_hold' is {fields['clear_hold']!r}, not a number"
             f" of seconds from 0 to {CLEAR_HOLD_MAX_S:g}"
         )
+    delay = report_delay(fields.get("report_delay", REPORT_DELAY_S))
+    if delay is None:
+        raise ValueError(
+            f"'report_delay' is {fields['report_delay']!r}, not a number"
+            f" of seconds from 0 to {REPORT_DELAY_MAX_S:g}"
+        )
     stated = fields.get("scale", SCALE)
     if not isinstance(stated, str):
         raise TypeError(
@@ -387,7 +420,7 @@ def kept_installation(doc: object) -> KeptInstallation:
         )
     if scale(stated) is None:
         raise ValueError(f"'scale' is {stated!r}, not one of {', '.join(SCALE_RATIOS)}")
-    return KeptInstallation(throttle, sensor, allowance, confirm, hold, stated)
+    return KeptInstallation(throttle, sensor, allowance, confirm, hold, stated, delay)
 
 
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
@@ -471,6 +504,7 @@ def taken(
                 else wanted.clear_hold
             ),
             installation.scale if wanted.scale is None else wanted.scale,
+            installation.report_delay,
         )
         changed.append(installation)
     return kept, installation, changed

@@ -322,6 +322,7 @@ class _Binding:
             confirm_time_s=self._installation.confirm_time,
             clear_hold_s=self._installation.clear_hold,
             scale=self._installation.scale,
+            report_delay_s=self._installation.report_delay,
         )
         return _Running(simulator, rows[0], self._alive, self._stop, self._period_s)
 

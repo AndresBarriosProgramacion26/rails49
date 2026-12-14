@@ -349,6 +349,20 @@ def test_a_throttle_silence_set_keeps_the_confirm_time_and_clear_hold() -> None:
     assert kept[-1] == KeptInstallation(8.0, confirm_time=2.0, clear_hold=0.0)
 
 
+def test_a_setting_set_keeps_the_report_delay_and_does_not_say_it() -> None:
+    """The report delay is entered by hand in `installation.yaml` (#1847)."""
+    clock = Clock()
+    bus = InProcessBus(clock)
+    kept: list[Kept] = []
+    LayoutInterface(
+        bus, railroad(), stock(), clock, keep=kept.append, report_delay_s=0.3
+    )
+    bus.drain()
+    sets(bus, {"throttle_silence": 8})
+    assert kept[-1] == KeptInstallation(8.0, report_delay=0.3)
+    assert "report_delay" not in bus.last_values[SETTINGS]
+
+
 def test_a_confirm_time_and_clear_hold_kept_are_the_ones_a_layout_built_afterwards_says(
     tmp_path: Path,
 ) -> None:

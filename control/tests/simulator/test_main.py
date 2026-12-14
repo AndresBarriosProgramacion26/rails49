@@ -36,6 +36,7 @@ from tc49.lib.settings import (
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
     POINT_GAP_S,
+    REPORT_DELAY_S,
     SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
@@ -739,6 +740,7 @@ def test_a_throttle_silence_a_person_sets_is_kept_and_said_by_the_next_simulator
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
         assert not (root / "layouts" / f"{RAILROAD_NAME}.settings.yaml").exists()
     finally:
@@ -783,6 +785,7 @@ def test_a_sensor_silence_a_person_sets_is_kept_and_said_by_the_next_simulator(
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -826,6 +829,7 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_said_by_the_next_simulat
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -869,6 +873,7 @@ def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_said_by_the_ne
             "confirm_time": 2.0,
             "clear_hold": 0.0,
             "scale": SCALE,
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()
@@ -915,6 +920,7 @@ def test_a_scale_a_person_sets_is_kept_and_said_by_the_next_simulator(
             "confirm_time": CONFIRM_TIME_S,
             "clear_hold": CLEAR_HOLD_S,
             "scale": "1",
+            "report_delay": REPORT_DELAY_S,
         }
     finally:
         first.stop()

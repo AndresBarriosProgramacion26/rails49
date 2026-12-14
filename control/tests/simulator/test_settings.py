@@ -83,6 +83,7 @@ class Built:
         confirm_time_s: float = CONFIRM_TIME_S,
         clear_hold_s: float = CLEAR_HOLD_S,
         scale: str = SCALE,
+        report_delay_s: float = 0.0,
     ) -> None:
         layout, _roster, _scenario = load("crossover-yard/meet")
         clock = Clock()
@@ -99,6 +100,7 @@ class Built:
             confirm_time_s=confirm_time_s,
             clear_hold_s=clear_hold_s,
             scale=scale,
+            report_delay_s=report_delay_s,
         )
         self.bus.drain()
 
@@ -311,3 +313,11 @@ def test_a_gesture_the_contract_does_not_read_changes_nothing(
     built.bus.drain()
     assert built.said == before
     assert built.kept == []
+
+
+def test_a_setting_a_person_sets_keeps_the_report_delay_and_does_not_say_it() -> None:
+    """The report delay is entered by hand in `installation.yaml` (#1847)."""
+    built = Built(report_delay_s=0.3)
+    built.wanted({"throttle_silence": 8})
+    assert built.kept == [KeptInstallation(8.0, report_delay=0.3)]
+    assert "report_delay" not in built.said

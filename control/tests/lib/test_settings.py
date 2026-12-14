@@ -3,6 +3,7 @@ speed in scale km/h into (rails49/.github#90)."""
 
 import pytest
 
+from tc49.lib.payload import SettingsWanted
 from tc49.lib.roster import SCALES
 from tc49.lib.settings import (
     SCALE,
@@ -14,6 +15,7 @@ from tc49.lib.settings import (
     mm_per_s,
     said,
     scale,
+    taken,
 )
 
 
@@ -75,3 +77,29 @@ def test_a_railroad_document_without_speeds_reads() -> None:
 
 def test_the_settings_row_says_no_speeds() -> None:
     assert "speeds" not in said(KeptSettings(), KeptInstallation())
+
+
+def test_an_installation_document_keeps_its_report_delay() -> None:
+    """Beside the confirm time and the clear hold, in seconds (#1847)."""
+    kept = kept_installation({"report_delay": 0.25})
+    assert kept == KeptInstallation(report_delay=0.25)
+    assert kept.document()["report_delay"] == 0.25
+
+
+def test_an_installation_without_a_report_delay_reads_at_0() -> None:
+    assert kept_installation({"clear_hold": 1}).report_delay == 0.0
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.1, True, "0.2"])
+def test_a_report_delay_outside_0_to_1_is_refused(value: object) -> None:
+    with pytest.raises(ValueError, match="'report_delay'"):
+        kept_installation({"report_delay": value})
+
+
+def test_a_setting_a_person_changes_keeps_the_report_delay() -> None:
+    """The report delay is entered by hand in `installation.yaml`, and no
+    `settings_wanted` changes it (#1847)."""
+    _kept, installation, _changed = taken(
+        KeptSettings(), KeptInstallation(report_delay=0.3), SettingsWanted(clear_hold=0)
+    )
+    assert installation == KeptInstallation(clear_hold=0.0, report_delay=0.3)

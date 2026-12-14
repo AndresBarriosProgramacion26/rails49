@@ -311,7 +311,10 @@ LAN is still the trust boundary and a browser is not on it
   binding reads once as it starts and writes when a person sets one
   ([#1132](https://github.com/rails49/control/issues/1132),
   [#1149](https://github.com/rails49/control/issues/1149),
-  [#1188](https://github.com/rails49/control/issues/1188)).
+  [#1188](https://github.com/rails49/control/issues/1188)). Its
+  `report_delay`, in seconds from 0 to 1, 0 where it says none, is entered
+  by hand and no person's setting changes it
+  ([#1847](https://github.com/rails49/rails49/issues/1847)).
   `GET /backup` also answers how far behind the copy off the machine is, in
   `copy`: how many backups the remote has not been given — every one on the
   branch where a remote has no upstream — how long the oldest has been waiting

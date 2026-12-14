@@ -824,6 +824,7 @@ class LayoutInterface:
         confirm_time_s: float = settings.CONFIRM_TIME_S,
         clear_hold_s: float = settings.CLEAR_HOLD_S,
         scale: str = settings.SCALE,
+        report_delay_s: float = settings.REPORT_DELAY_S,
     ) -> None:
         """`layout`: the railroad this app answers for — the transits a `move`
         may name, and the signal standing at each block end. The whole of what
@@ -882,6 +883,11 @@ class LayoutInterface:
         track, read at each write of a speed, so a change holds from the
         next speed written (`Momentum.ask`, rails49/.github#90).
 
+        `report_delay_s`: the installation's report delay, `REPORT_DELAY_S`
+        by default. `__main__` reads it off `installation.yaml`; no
+        `settings_wanted` changes it and `state/settings` does not say it. A
+        centered stop's target moves back by the run at it (#1847).
+
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
         the dispatcher places one; the last build's, less any train whose
@@ -938,6 +944,7 @@ class LayoutInterface:
             confirm_time_s,
             clear_hold_s,
             scale,
+            report_delay_s,
         )
         self._settings = KeptSettings(point_gap, short_blocks, without_sensors)
         self._keep = keep

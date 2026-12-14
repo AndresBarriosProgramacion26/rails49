@@ -26,6 +26,7 @@ describe are in [GOALS.md](../GOALS.md) and
 catalogue/<model>.yaml                          # what a product is
 catalogue/<model>.jpg                           # its photo, where one was taken
 decoders/<addr>.yaml                            # what one decoder has measured
+installation.yaml                               # the installation's settings; its report_delay is entered by hand
 layouts/<layout>.drawing.yaml                   # the railroad, drawn
 layouts/<layout>.roster.yaml                    # the cars it owns, and its trains
 layouts/<layout>.script.py                      # the script its translator loads
