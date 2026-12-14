@@ -396,7 +396,9 @@ decide is who writes the wheels: the throttle holding a train, in either mode
 and at any time, granted move or not (ADR-0081); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
 throttle holds in `manual`, which stands at its signal. A lever's speed
-reaches the wheels under momentum, its `0` included. The far sensor's first
+reaches the wheels under momentum, its `0` included, bar a frame with
+`at_once`, the throttle's stop button: its `0` is written at once as this
+app's own stops are, and another speed in one write (#1851). The far sensor's first
 `occupied` report writes a held train `0.0` at once; a train this app drives
 is written `0.0` at the arrival. A held train whose lever asked a speed at
 that report stands until its throttle sends `0`: until then every nonzero
@@ -2471,6 +2473,15 @@ class LayoutInterface:
         other speed. A frame asking the speed the train already has writes
         nothing, a `0` to a standing train included.
 
+        **A frame with `at_once` is written without momentum** (#1851): the
+        throttle's stop button. Its `0` is this app's own stop (`_stop`),
+        `0.0` to every addressed car in this turn, in either driving mode: it
+        ends any change of speed under way, a braking for a target included,
+        drops the sign held against a reversing lever and ends the wait for a
+        `0` after a far-sensor stop. Another speed is written in one write
+        and held (`Momentum.at_once`), after the same refusals as a speed
+        under momentum.
+
         **A throttle drives the train it holds at any time,** granted move or
         not, in either driving mode (ADR-0081, decision 1). A person backs a
         train up a few centimetres at a platform with no request made. Leaving
@@ -2560,6 +2571,10 @@ class LayoutInterface:
             return
         # Head first positive, read with the leading end held now (`Momentum`).
         speed = turned.speed if self._head_first(train, True) else -turned.speed
+        if turned.at_once and speed == 0.0:
+            self._wait_for_zero.discard(train)
+            self._stop(train)
+            return
         if self._momentum.braking(train) is not None:
             if speed == 0.0:
                 self._momentum.lever_zero(train)
@@ -2573,7 +2588,10 @@ class LayoutInterface:
             return
         if speed != 0.0 and addressed(self._roster, train):
             self._driven.add(train)
-        self._momentum.ask(train, speed)
+        if turned.at_once:
+            self._momentum.at_once(train, speed)
+        else:
+            self._momentum.ask(train, speed)
 
     def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
         """A person tuned the acceleration, deceleration and full-power speed

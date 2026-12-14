@@ -524,11 +524,19 @@ def alive(bus: InProcessBus, throttle: str = THROTTLE) -> None:
 
 
 def turns(
-    bus: InProcessBus, train: str, speed: float, throttle: str = THROTTLE
+    bus: InProcessBus,
+    train: str,
+    speed: float,
+    throttle: str = THROTTLE,
+    at_once: bool | None = None,
 ) -> None:
     """A person's lever, signed for the train — positive is the way the train
-    points, whichever way round its locomotives are wired."""
-    bus.publish(THROTTLE_WANTED, {"train": train, "speed": speed, "throttle": throttle})
+    points, whichever way round its locomotives are wired. `at_once`, where
+    given, goes in the frame (#1851)."""
+    payload: Payload = {"train": train, "speed": speed, "throttle": throttle}
+    if at_once is not None:
+        payload["at_once"] = at_once
+    bus.publish(THROTTLE_WANTED, payload)
     bus.drain()
 
 

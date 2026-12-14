@@ -299,6 +299,29 @@ class Momentum:
         if not changing:
             self._take_step(train, self._clock.now, 0.5)
 
+    def at_once(self, train: str, speed: float) -> None:
+        """A speed other than 0 written at once and held, with no steps: the
+        throttle's `at_once` (#1851). Its magnitude is held to the train's
+        top speed, read off the speed curve rows held now, and any change of
+        speed under way ends, a braking included. It is held as the sign a
+        reversing lever is refused against. A train with no addressed car
+        has nothing to write and gets no entry."""
+        wheels = addressed(self._roster(), train)
+        if not wheels:
+            return
+        curves = {
+            addr: self._curves[addr]
+            for addr, _orientation in wheels
+            if addr in self._curves
+        }
+        top = self._top(train, curves)
+        speed = max(-top, min(top, speed))
+        self._held[train] = _Held(speed, speed, self._clock.now, curves=curves)
+        self._count(train)
+        self._heading[train] = speed
+        for addr, fraction in self._fractions(train, speed > 0.0, abs(speed), curves):
+            self._traction_write(addr, fraction)
+
     def to_limit(self, train: str, limit: float) -> None:
         """The train asked `limit`, its speed limit where its front is, the
         way the move runs it, from the speed it has (#1659).

@@ -73,6 +73,18 @@ def test_a_levers_0_leaves_a_braking_that_falls_faster_than_the_train_as_it_is()
     assert kmh(taken) == kmh(quiet)
 
 
+def test_the_stop_buttons_zero_ends_a_braking_at_once() -> None:
+    """`at_once` with `0` ends the braking with `0.0` in that turn, and no
+    step follows (#1851)."""
+    rig = braking(taken=True)
+
+    turns(rig.bus, TRAIN, 0, at_once=True)
+
+    assert kmh(rig) == [0.0]
+    rig.runs(1.0)
+    assert kmh(rig) == [0.0]
+
+
 # -- what leaves a braking as it is ----------------------------------------------
 
 

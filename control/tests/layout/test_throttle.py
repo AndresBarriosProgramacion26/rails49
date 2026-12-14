@@ -38,6 +38,7 @@ from tc49.lib.settings import mm_per_s
 from tests.layout.railroad import (
     NEVER_SILENT_S,
     POWER_WANTED,
+    THROTTLE,
     THROTTLE_WANTED,
     align,
     alive,
@@ -999,3 +1000,86 @@ def test_the_wait_after_a_changed_leading_end_ends_without_a_zero(
     assert speeds(written)[-1] == ("3", -FIRST_STEP)
     runs(bus, app, clock, 10.0)
     assert speeds(written)[-1] == ("3", -0.4)
+
+
+# -- the stop button: `at_once` (#1851) -------------------------------------------
+
+
+def test_the_stop_buttons_zero_stops_every_car_in_that_turn() -> None:
+    """`at_once` with `0`: `0.0` to every address of the train at once, and
+    no step follows."""
+    bus, app, clock, written = underway("topped", "up_w.A-to-B")
+    turns(bus, "topped", 125)
+    runs(bus, app, clock, 12.5)
+    written.clear()
+
+    turns(bus, "topped", 0, at_once=True)
+
+    assert speeds(written) == [("8", 0.0), ("4", 0.0)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written) == [("8", 0.0), ("4", 0.0)]
+
+
+def test_a_zero_with_at_once_false_still_falls_at_the_deceleration() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
+
+    turns(bus, "single", 0, at_once=False)
+
+    assert speeds(written) == [("3", 0.397)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+
+
+def test_after_the_stop_buttons_zero_a_lever_of_the_other_sign_is_taken() -> None:
+    """The stop drops the sign held against a reversing lever, as the
+    throttle's own `0` does once reached (ADR-0088)."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    turns(bus, "single", 0, at_once=True)
+    written.clear()
+
+    turns(bus, "single", -100)
+
+    assert speeds(written) == [("3", -FIRST_STEP)]
+
+
+def test_at_once_with_a_speed_writes_it_in_one_write() -> None:
+    """Held there: no step follows."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+
+    turns(bus, "single", 100, at_once=True)
+
+    assert speeds(written) == [("3", 0.4)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written) == [("3", 0.4)]
+
+
+def test_at_once_on_a_reversing_lever_writes_zero_and_holds_the_sign() -> None:
+    """The reverser rule stands (ADR-0084): `at_once` or not, a lever of the
+    other sign on a running train writes `0.0` until the throttle sends
+    `0`."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
+
+    turns(bus, "single", -100, at_once=True)
+    turns(bus, "single", -100, at_once=True)
+
+    assert speeds(written) == [("3", 0.0), ("3", 0.0)]
+
+
+def test_a_frame_whose_at_once_is_not_a_boolean_writes_nothing() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    bus.publish(
+        THROTTLE_WANTED,
+        {"train": "single", "speed": 100, "throttle": THROTTLE, "at_once": 1},
+    )
+    bus.drain()
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == []
