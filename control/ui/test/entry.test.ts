@@ -38,6 +38,7 @@ import {
 } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { EntryChange, TcEntry } from "../src/ui/tc-entry.js";
+import { named } from "./support/named.js";
 import type { TcRequests } from "../src/ui/tc-requests.js";
 import { requestsStyles } from "../src/ui/tc-requests.styles.js";
 import { running } from "./support/shell.js";
@@ -372,6 +373,18 @@ describe("tc-entry", () => {
     expect(shown(await opened(BARE))).toEqual(["06:30", "0", ""]);
   });
 
+  it("names each field for a screen reader", async () => {
+    const element = await opened(GOODS);
+    for (const [name, label] of [
+      ["at", "Time"],
+      ["to", "To"],
+      ["dwell", "Dwell"],
+      ["description", "Description"],
+    ] as const) {
+      expect(named(element.renderRoot, label)).toBe(field(element, name));
+    }
+  });
+
   it("has no dwell field on a turn-round", async () => {
     expect(shown(await opened(TURN))).toEqual(["06:10", null, ""]);
   });
@@ -573,7 +586,7 @@ describe("tc-entry", () => {
       expect(seen).toEqual([]);
       expect(refusal(element)).toBe(why);
       const line = element.renderRoot.querySelector(".refused")!;
-      expect(line.previousElementSibling!.querySelector("sl-input")).toBe(field(element, "to"));
+      expect(line.previousElementSibling).toBe(field(element, "to"));
       expect(field(element, "to")!.value).toBe("b.A");
     });
 

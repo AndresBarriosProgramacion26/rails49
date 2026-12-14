@@ -82,29 +82,16 @@ export class TcEntry extends LitElement {
     const entry = this.entry;
     if (entry === null) return nothing;
     return html`
-      <label>
-        <span>Time</span>
-        ${this.field(entry, "at", entry.at)}
-      </label>
+      ${this.field(entry, "at", entry.at, "Time")}
       ${this.why("at")}
       ${entry.to === undefined
         ? nothing
         : html`
-            <label>
-              <span>To</span>
-              ${this.field(entry, "to", entry.to.join(", "))}
-            </label>
+            ${this.field(entry, "to", entry.to.join(", "), "To")}
             ${this.why("to")}
-            <label>
-              <span>Dwell</span>
-              ${this.field(entry, "dwell", String(entry.dwell ?? 0), "numeric")}
-              <span>min</span>
-            </label>
+            ${this.field(entry, "dwell", String(entry.dwell ?? 0), "Dwell", "numeric", "min")}
           `}
-      <label class="under">
-        <span>Description</span>
-        ${this.field(entry, "description", entry.description ?? "")}
-      </label>
+      ${this.field(entry, "description", entry.description ?? "", "Description")}
       <sl-button class="delete" size="small" @click=${() => this.ask(entry, null)}>
         Delete
       </sl-button>
@@ -118,9 +105,17 @@ export class TcEntry extends LitElement {
       : nothing;
   }
 
-  /** One field, showing `words`, what the entry has. The field in use is
-   *  left as the person has it. */
-  private field(entry: Entry, name: Field, words: string, inputmode?: "numeric") {
+  /** One field named `label`, showing `words`, what the entry has, with
+   *  `unit` after it where it has one. The field in use is left as the
+   *  person has it. */
+  private field(
+    entry: Entry,
+    name: Field,
+    words: string,
+    label: string,
+    inputmode?: "numeric",
+    unit?: string,
+  ) {
     return html`<sl-input
       class=${name}
       inputmode=${ifDefined(inputmode)}
@@ -130,7 +125,10 @@ export class TcEntry extends LitElement {
       }}
       @sl-change=${(event: Event) => this.typed(entry, name, event)}
       @sl-blur=${this.left}
-    ></sl-input>`;
+    >
+      <span slot="label">${label}</span>
+      ${unit === undefined ? nothing : html`<span slot="suffix">${unit}</span>`}
+    </sl-input>`;
   }
 
   /** A field left, or Enter pressed in it, with its words changed. The field

@@ -31,51 +31,60 @@ export const entryStyles = css`
     user-select: text;
   }
 
-  label {
+  sl-input {
+    min-width: 0;
+  }
+
+  /* The time, the arrival ends and the dwell: the name, then the field. */
+  sl-input::part(form-control) {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
+  }
+
+  sl-input::part(form-control-label) {
+    flex: none;
+    width: 3.5em;
+    margin: 0;
     font-size: 0.7rem;
     color: var(--hint);
   }
 
-  label span:first-child {
-    flex: none;
-    width: 3.5em;
+  sl-input::part(form-control-input) {
+    flex: 1;
+    min-width: 0;
   }
 
-  label.under {
+  /* The description: the name above the field. */
+  .description::part(form-control) {
     flex-direction: column;
     align-items: stretch;
     gap: 0.1rem;
   }
 
-  label.under span:first-child {
+  .description::part(form-control-label) {
     width: auto;
   }
 
-  sl-input {
-    min-width: 0;
+  .at::part(form-control-input) {
+    flex: none;
+    width: 6.5rem;
   }
 
-  .at {
-    width: 6.5rem;
+  .at,
+  .dwell {
     font-variant-numeric: tabular-nums;
   }
 
-  .to {
-    flex: 1;
+  .dwell::part(form-control-input) {
+    flex: none;
+    width: 6.5rem;
   }
 
   .refused {
     margin: 0;
     font-size: 0.7rem;
     color: var(--red);
-  }
-
-  .dwell {
-    width: 5rem;
-    font-variant-numeric: tabular-nums;
   }
 
   sl-button.delete {
