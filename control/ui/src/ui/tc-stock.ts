@@ -48,6 +48,7 @@ import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
+import "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import "@shoelace-style/shoelace/dist/components/tab/tab.js";
 import "@shoelace-style/shoelace/dist/components/tab-group/tab-group.js";
 import "@shoelace-style/shoelace/dist/components/textarea/textarea.js";
@@ -1012,16 +1013,13 @@ export class TcStock extends LitElement {
             </p>
             ${why(held)}
           </div>
-          <button
-            class="switch"
-            role="switch"
-            aria-checked=${on ? "true" : "false"}
+          <sl-switch
+            class="decoder"
             aria-label="Has a decoder"
+            .checked=${live(on)}
             ?disabled=${held !== null}
-            @click=${() => this.changed((one) => one.modelDecoder(key, !on))}
-          >
-            <i></i>
-          </button>
+            @sl-change=${() => this.changed((one) => one.modelDecoder(key, !on))}
+          ></sl-switch>
         </div>
         ${on ? this.functions(key, held) : nothing}
       </section>

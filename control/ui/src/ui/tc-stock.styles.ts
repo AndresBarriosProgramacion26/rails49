@@ -594,43 +594,6 @@ export const stockStyles = css`
     gap: 12px;
   }
 
-  button.switch {
-    position: relative;
-    flex: none;
-    width: 50px;
-    height: 30px;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: var(--rule);
-    cursor: pointer;
-  }
-
-  button.switch i {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--body);
-    transition: transform 120ms;
-  }
-
-  button.switch[aria-checked="true"] {
-    background: var(--chosen);
-  }
-
-  button.switch[aria-checked="true"] i {
-    transform: translateX(20px);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    button.switch i {
-      transition: none;
-    }
-  }
-
   ul,
   ol {
     margin: 0;

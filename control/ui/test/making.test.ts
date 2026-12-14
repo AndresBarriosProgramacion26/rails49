@@ -253,7 +253,7 @@ function written(): RosterDoc | undefined {
  *  hoppers with nothing of their own. */
 async function ore(shell: TcApp): Promise<void> {
   await product(shell, "arnold-ce68", "locomotive", "122");
-  await pressed(shell, ".model-editor button.switch");
+  await pressed(shell, ".model-editor sl-switch.decoder");
   await product(shell, "hopper", "freight", "100");
   await train(shell, "ore");
   await add(shell, "models", "arnold-ce68");
@@ -637,7 +637,7 @@ describe("the model editor", () => {
   describe("its decoder and functions", () => {
     async function decoded(shell: TcApp): Promise<void> {
       await product(shell, "Ae 6/6", "locomotive", "230");
-      await pressed(shell, ".model-editor button.switch");
+      await pressed(shell, ".model-editor sl-switch.decoder");
     }
 
     function rows(shell: TcApp): HTMLElement[] {
@@ -648,9 +648,7 @@ describe("the model editor", () => {
       const shell = await opened();
       await decoded(shell);
 
-      expect(part(shell, "button.switch").getAttribute("aria-checked")).toBe(
-        "true",
-      );
+      expect((part(shell, "sl-switch.decoder") as HTMLInputElement).checked).toBe(true);
       expect(rows(shell)).toHaveLength(1);
       expect(
         (rows(shell)[0]!.querySelector("sl-input.number") as HTMLInputElement)
@@ -727,7 +725,7 @@ describe("the model editor", () => {
     it("drops the functions when the decoder is turned off", async () => {
       const shell = await opened();
       await decoded(shell);
-      await pressed(shell, ".model-editor button.switch");
+      await pressed(shell, ".model-editor sl-switch.decoder");
 
       expect(rows(shell)).toHaveLength(0);
       await saved(shell);
@@ -1301,7 +1299,7 @@ describe("making up a train", () => {
   it("names New train after the first locomotive put in it, and keeps it chosen", async () => {
     const shell = await opened();
     await product(shell, "arnold-ce68", "locomotive", "122");
-    await pressed(shell, ".model-editor button.switch");
+    await pressed(shell, ".model-editor sl-switch.decoder");
     await train(shell, "a");
     await pressed(shell, "button.new");
     await add(shell, "models", "arnold-ce68");
@@ -1396,7 +1394,7 @@ describe("making up a train", () => {
   it("makes a car of a decoder model added to a train, and asks its address at once", async () => {
     const shell = await opened();
     await product(shell, "Re 460", "locomotive", "189");
-    await pressed(shell, ".model-editor button.switch");
+    await pressed(shell, ".model-editor sl-switch.decoder");
     await train(shell, "IC");
 
     await add(shell, "models", "Re 460");
@@ -2084,7 +2082,7 @@ describe("edits that wait for power off", () => {
     await chosen(shell, "arnold-ce68");
     const row = model(shell, "li.function sl-input.fn-name");
     expect(row.disabled).toBe(true);
-    expect(model(shell, "button.switch").disabled).toBe(true);
+    expect(model(shell, "sl-switch.decoder").disabled).toBe(true);
     expect(model(shell, "button.add-function").disabled).toBe(true);
     expect(
       parts(shell, ".model-editor .why").map((one) => one.textContent),
