@@ -284,6 +284,7 @@ export class TcDriving extends LitElement {
   private cabinet(cab: Cab) {
     const still = this.still;
     return html`
+      <!-- // own control: the train picture, which opens the train picker -->
       <button
         class="view"
         aria-label="Choose a train"
@@ -598,9 +599,9 @@ export class TcDriving extends LitElement {
       ${limit === null ? nothing : html`<div class="limit">max ${Math.round(limit)}</div>`}
       ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
-      <div
+      <!-- // own control: the throttle slider -->
+      <div role="slider"
         class="track"
-        role="slider"
         tabindex=${this.live ? 0 : -1}
         aria-label="speed"
         aria-orientation="vertical"
@@ -636,6 +637,7 @@ export class TcDriving extends LitElement {
         )}
         <span class="thumb"><i></i><i></i><i></i></span>
       </div>
+      <!-- // own control: the go/stop/reverse button -->
       <button
         class=${moving ? "go stop" : "go reverser"}
         aria-label=${moving

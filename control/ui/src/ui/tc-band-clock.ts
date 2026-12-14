@@ -58,6 +58,7 @@ export class TcBandClock extends LitElement {
     const time = hhmm(clock.time);
     const beside = faster(clock.speedUp);
     return html`
+      <!-- // own control: the band clock -->
       <button class="face" aria-label=${`fast clock ${time}`} @click=${this.open}>
         <tc-clock .time=${clock.time}></tc-clock>
         ${beside === "" ? nothing : html`<span class="faster">${beside}</span>`}
