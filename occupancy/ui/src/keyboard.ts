@@ -15,7 +15,7 @@
  * behaviour must win over any shortcut.
  *
  * Reads `composedPath()[0]`, not `event.target`: Shoelace inputs are custom
- * elements, so the event is retargeted to the host and the focused `<input>`
+ * elements, so the event is retargeted to the host and the focused input element
  * sits inside its shadow root. Checking `target` would see `<sl-input>`, decide
  * it is not editable, and hijack Cmd+Z in the middle of typing a layout name —
  * or swallow a typed `c` into the findings queue's shortcut.

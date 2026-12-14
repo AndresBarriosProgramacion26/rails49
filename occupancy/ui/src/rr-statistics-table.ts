@@ -112,6 +112,7 @@ export class RRStatisticsTable extends LitElement {
       ${rows.map(
         row => html`<tr class="row ${row.key === this.picked ? 'picked' : ''}">
           <td>
+            <!-- // own control: a table row's label, which narrows the queue to the row's findings -->
             <button
               class="pick"
               aria-pressed=${row.key === this.picked ? 'true' : 'false'}

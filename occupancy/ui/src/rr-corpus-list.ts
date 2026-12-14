@@ -147,15 +147,18 @@ export class RRCorpusList extends LitElement {
         ? html`<span class="counting">Counting the findings…</span>`
         : html`<div class="archives">
             ${this.rows.map(
-              row => html`<button
-                class="archive"
-                aria-current=${row.path === this.open ? 'true' : 'false'}
-                title=${row.path}
-                @click=${() => this._open(row.path)}
-              >
-                <span class="name">${row.name ?? row.path}</span>
-                <span class="count">${row.findings === null ? 'not read' : row.findings}</span>
-              </button>`
+              row => html`
+                <!-- // own control: a corpus archive's row, its name and its count of findings -->
+                <button
+                  class="archive"
+                  aria-current=${row.path === this.open ? 'true' : 'false'}
+                  title=${row.path}
+                  @click=${() => this._open(row.path)}
+                >
+                  <span class="name">${row.name ?? row.path}</span>
+                  <span class="count">${row.findings === null ? 'not read' : row.findings}</span>
+                </button>
+              `
             )}
           </div>`}
       <slot></slot>
