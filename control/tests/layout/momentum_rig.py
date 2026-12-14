@@ -37,7 +37,7 @@ class Rig:
     def runs(self, seconds: float) -> None:
         """The clock moved on a step at a time, `step` called at each."""
         for _step in range(round(seconds / STEP_S)):
-            self.clock.now = round(self.clock.now + STEP_S, 6)
+            self.clock.advance(self.clock.now + STEP_S)
             self.momentum.step()
 
     def kmh(self) -> list[float]:

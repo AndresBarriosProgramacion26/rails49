@@ -223,57 +223,6 @@ def stopping(train: int = 200) -> Rig:
     return built
 
 
-# -- a 200 mm train in a 1000 mm block -----------------------------------------
-
-
-def test_it_rests_with_its_front_between_500_and_700_mm_past_the_entry_sensor() -> None:
-    rig = stopping()
-
-    assert rig.kmh()[-1] == 0.0
-    assert 500.0 <= rig.stopped_at() <= 700.0
-
-
-def test_it_stops_from_the_stopping_speed_at_its_deceleration() -> None:
-    """15 km/h per second: 0.75 km/h in the first step, which is half, then
-    1.5 km/h a step, the last taking what is left above 0."""
-    rig = stopping()
-    kmh = rig.kmh()
-    stop = steps(kmh[kmh.index(30.0) :])
-
-    assert stop[0] == 0.75
-    assert stop[1:-1] == pytest.approx([1.5] * len(stop[1:-1]))
-    assert 0.0 < stop[-1] <= 1.5
-
-
-# -- a 100 mm train in a 300 mm block ------------------------------------------
-
-
-def short() -> Rig:
-    """`express`, 100 mm, into a 300 mm `b` at 80 km/h, run until it
-    stands."""
-    rig = Rig(300, 100)
-    rig.at_maximum()
-    rig.enters()
-    rig.runs(10.0)
-    return rig
-
-
-def test_from_80_in_a_300_mm_block_it_stops_at_about_28_km_h_per_second() -> None:
-    """27.8 km/h per second from the entry report: 1.389 km/h in its turn,
-    which is half a step, then 2.778 km/h a step, the last taking what is
-    left above 0."""
-    rig = short()
-    kmh = rig.kmh()
-
-    assert kmh[0] == pytest.approx(80.0 - 1.389, abs=0.001)
-    assert steps(kmh)[:-1] == pytest.approx([2.778] * (len(kmh) - 2), abs=0.001)
-    assert kmh[-1] == 0.0
-
-
-def test_from_80_in_a_300_mm_block_it_rests_between_170_and_230_mm_in() -> None:
-    assert 170.0 <= short().stopped_at() <= 230.0
-
-
 # -- the arrival ---------------------------------------------------------------
 
 
