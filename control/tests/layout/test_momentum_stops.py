@@ -14,10 +14,8 @@ import pytest
 from tc49.layout.momentum import STEP_S, Ahead
 from tc49.lib.roster import Roster
 from tc49.lib.settings import mm_per_s
-from tests.layout.momentum_rig import Rig
+from tests.layout.momentum_rig import TRAIN, Rig, centered_roster
 from tests.layout.railroad import covered
-from tests.layout.test_block_speeds import TRAIN
-from tests.layout.test_centered_stop import roster as centered_roster
 
 
 def one_step(kmh: float) -> float:
@@ -40,9 +38,9 @@ class Stopping(Rig):
         entry = self.momentum.ran(TRAIN)
         self.ahead = Ahead(stop, "b.B", 1000.0, True, entry)
         self.written.clear()
+        self.after_write = self._note_run
 
-    def _write(self, addr: str, speed: float) -> None:
-        super()._write(addr, speed)
+    def _note_run(self) -> None:
         if self.ahead is not None and self.ahead.entry is not None:
             self.run.append(self.momentum.ran(TRAIN) - self.ahead.entry)
 

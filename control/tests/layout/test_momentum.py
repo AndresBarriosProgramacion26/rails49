@@ -11,25 +11,22 @@ the 250 km/h assumed at full. The test of a start from standstill publishes a
 row, and reads each write back off the row's points.
 """
 
-import pytest
 from bus.bus import InProcessBus
 from bus.inventory import AUTOMATIC, MANUAL
 
 from tc49.lib.roster import (
-    ACCELERATION_KMH_S,
-    DECELERATION_KMH_S,
-    FULL_POWER_PERCENT,
-    LOCOMOTIVE,
-    MAX_SPEED_KMH,
     Car,
-    Colour,
-    Coupled,
-    Roster,
-    Train,
 )
 from tc49.lib.settings import kmh as to_kmh
-from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
+from tests.layout.momentum_rig import (
+    FROM_STANDSTILL,
+    car,
+    near,
+    powered,
+    rated_roster,
+    starts_at,
+)
 from tests.layout.railroad import (
     MOMENTUM_WANTED,
     NEVER_SILENT_S,
@@ -203,12 +200,6 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
 # -- a start from standstill goes to the lowest speed measured -----------------
 
 
-def starts_at(first_kmh: float) -> Points:
-    """A curve whose first point is at fraction 0.1 and `first_kmh`, rising
-    to 250 km/h at full, in N."""
-    return ((0.1, mm_per_s(first_kmh, "N")), (1.0, mm_per_s(250, "N")))
-
-
 def has_curve(
     bus: InProcessBus, addr: str, points: Points, measured: bool = True
 ) -> None:
@@ -244,37 +235,6 @@ def test_a_lever_from_0_goes_first_to_the_lowest_speed_measured() -> None:
 # -- a train's rates are its locomotives' --------------------------------------
 
 
-def car(
-    addr: str,
-    kind: str = LOCOMOTIVE,
-    up: float = ACCELERATION_KMH_S,
-    down: float = DECELERATION_KMH_S,
-    maximum: float = MAX_SPEED_KMH,
-    full_power: float = FULL_POWER_PERCENT,
-) -> Car:
-    """A car at `addr` with `up` and `down`, in km/h per second, its
-    `maximum` speed, in km/h, and its `full_power`, a percentage of the
-    maximum: the roster's defaults where not given, as for a car whose model
-    states none."""
-    return Car(
-        "rated",
-        kind,
-        600,
-        addr=addr,
-        acceleration=up,
-        deceleration=down,
-        max_speed=maximum,
-        full_power=full_power,
-    )
-
-
-def rated_roster(*cars: Car) -> Roster:
-    """A roster of one train, `rated`, made up of `cars`, each coupled
-    forward."""
-    train = Train(tuple(Coupled(each) for each in cars), colour=Colour.ORANGE)
-    return Roster("rated", {"rated": train})
-
-
 def rated(*cars: Car) -> Rig:
     """A throttle holding the train `rated_roster` makes up of `cars`."""
     rig = Rig(MANUAL, train="rated", roster=rated_roster(*cars))
@@ -306,23 +266,6 @@ def ramps(rig: Rig) -> tuple[list[float], list[float]]:
 def on_3(rig: Rig) -> list[float]:
     """The speeds written to car 3 since last cleared, in scale km/h."""
     return [round(speed * 250, 6) for addr, speed in rig.wrote() if addr == "3"]
-
-
-def near(expected: list[float]) -> object:
-    """`expected` as a write can carry it: a fraction of full to six places,
-    which is 0.00025 km/h over the 250 km/h assumed at full."""
-    return pytest.approx(expected, abs=0.001)
-
-
-def powered() -> Car:
-    """A locomotive at acceleration 30 km/h per second and maximum speed
-    80 km/h whose full-power speed is 25 % of it, 20 km/h."""
-    return car("3", maximum=80, full_power=25)
-
-
-FROM_STANDSTILL = [1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 19.5, 22.5, 25.166667]
-"""The first nine steps of `powered` from standstill: a half step, then 3 km/h
-a step up to 20 km/h, then 30 × 20 ÷ `v` km/h per second from 22.5."""
 
 
 def test_a_grants_start_gains_speed_more_slowly_above_the_full_power_speed() -> None:

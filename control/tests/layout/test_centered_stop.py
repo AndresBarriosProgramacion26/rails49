@@ -30,7 +30,7 @@ from bus.inventory import AUTOMATIC
 
 from tc49.layout import LayoutInterface
 from tc49.lib.layout import Layout
-from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
+from tests.layout.momentum_rig import centered_roster
 from tests.layout.railroad import (
     ASPECTS,
     NEVER_SILENT_S,
@@ -76,21 +76,6 @@ def line(length: int, fields: dict[str, float | str]) -> Layout:
     )
 
 
-def roster(train: int, deceleration: float = 15) -> Roster:
-    """`express`, one locomotive `train` mm long, with this deceleration."""
-    engine = Car(
-        "express-80",
-        "locomotive",
-        train,
-        addr="3",
-        acceleration=10,
-        deceleration=deceleration,
-        max_speed=80,
-        full_power=50,
-    )
-    return Roster("line", {TRAIN: Train((Coupled(engine),), colour=Colour.ORANGE)})
-
-
 class Rig:
     """The app on the line in `automatic`, live, every sensor reading
     `clear`, with `express` standing in `a`, its nose to `a.B`.
@@ -113,7 +98,7 @@ class Rig:
         self.app = LayoutInterface(
             self.bus,
             line(length, fields),
-            roster(train, deceleration),
+            centered_roster(train, deceleration),
             self.clock,
             throttle_silence_s=NEVER_SILENT_S,
             point_gap=0.0,

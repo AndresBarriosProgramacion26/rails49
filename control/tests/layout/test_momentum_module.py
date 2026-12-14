@@ -17,18 +17,18 @@ from tc49.lib.payload import Tuning
 from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, speed_at
-from tests.layout.momentum_rig import Rig
-from tests.layout.railroad import THROTTLE, line, stock
-from tests.layout.test_block_speeds import TRAIN
-from tests.layout.test_centered_stop import roster as centered_roster
-from tests.layout.test_momentum import (
+from tests.layout.momentum_rig import (
     FROM_STANDSTILL,
+    TRAIN,
+    Rig,
     car,
+    centered_roster,
     near,
     powered,
     rated_roster,
     starts_at,
 )
+from tests.layout.railroad import THROTTLE, line, stock
 
 SINGLE = "single"
 """The bench's train of one locomotive at address `3` (`stock`)."""
