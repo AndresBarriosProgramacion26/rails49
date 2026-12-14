@@ -290,7 +290,6 @@ describe("tc-requests", () => {
       expect(arrivals(element)).toEqual(["e1"]);
       const button = element.renderRoot.querySelector<HTMLButtonElement>(".arrived")!;
       expect(button.textContent!.trim()).toBe("arrived");
-      expect(button.getAttribute("aria-label")).toBe("Train has arrived");
     });
 
     it("is on no row without arrivable or without live", async () => {
@@ -301,7 +300,7 @@ describe("tc-requests", () => {
 
     it("comes before the cancel", async () => {
       const element = await arrivable(true, true);
-      const buttons = [...element.renderRoot.querySelectorAll("li")[0]!.querySelectorAll("button")];
+      const buttons = [...element.renderRoot.querySelectorAll("li")[0]!.querySelectorAll("sl-button, sl-icon-button")];
       expect(buttons.map((button) => button.className)).toEqual(["arrived", "cancel"]);
     });
 
@@ -728,7 +727,7 @@ describe("a held cancel", () => {
 
   function cancels(element: TcRequests): { disabled: boolean; label: string | null }[] {
     return [...element.renderRoot.querySelectorAll<HTMLButtonElement>("li .cancel")].map(
-      (button) => ({ disabled: button.disabled, label: button.getAttribute("aria-label") }),
+      (button) => ({ disabled: button.disabled, label: button.getAttribute("label") }),
     );
   }
 

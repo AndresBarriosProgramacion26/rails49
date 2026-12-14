@@ -17,8 +17,8 @@ import { css } from "lit";
  * (`tc-requests.styles.ts`). Here text is typed and selected, and the cursor
  * is the field's own.
  *
- * Under a finger a field's text is 16px: Safari zooms the page into a field
- * whose text is smaller when it takes the focus.
+ * The fields are Shoelace's medium size, whose text is 16px: Safari zooms
+ * the page into a field whose text is smaller when it takes the focus.
  */
 export const entryStyles = css`
   :host {
@@ -54,20 +54,12 @@ export const entryStyles = css`
     width: auto;
   }
 
-  input {
-    box-sizing: border-box;
+  sl-input {
     min-width: 0;
-    padding: 0.15rem 0.3rem;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: var(--paper);
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.8rem;
   }
 
   .at {
-    width: 4.5em;
+    width: 6.5rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -82,26 +74,11 @@ export const entryStyles = css`
   }
 
   .dwell {
-    width: 3.5em;
+    width: 5rem;
     font-variant-numeric: tabular-nums;
   }
 
-  button {
+  sl-button.delete {
     align-self: flex-end;
-    padding: 0.15rem 0.5rem;
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 0.7rem;
-    cursor: pointer;
-  }
-
-  @media (pointer: coarse) {
-    input,
-    button {
-      font-size: 16px;
-    }
   }
 `;

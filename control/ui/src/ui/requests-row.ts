@@ -28,6 +28,8 @@
  * and nothing on any other row.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import { html, nothing, type TemplateResult } from "lit";
 
 import type { TrainColour } from "../colour.generated.js";
@@ -102,23 +104,23 @@ function buttons(
   const stop = (event: PointerEvent) => event.stopPropagation();
   return html`
     ${arrivable && state === "underway"
-      ? html`<button
+      ? html`<sl-button
           class="arrived"
-          aria-label="Train has arrived"
+          variant="text"
+          size="small"
           @pointerdown=${stop}
           @click=${() => arrived(id)}
         >
           arrived
-        </button>`
+        </sl-button>`
       : nothing}
-    <button
+    <sl-icon-button
       class="cancel"
-      aria-label=${cancelling === undefined ? "Cancel request" : "already cancelling"}
+      name="x-lg"
+      label=${cancelling === undefined ? "Cancel request" : "already cancelling"}
       ?disabled=${cancelling !== undefined}
       @pointerdown=${stop}
       @click=${() => cancel(id)}
-    >
-      ×
-    </button>
+    ></sl-icon-button>
   `;
 }

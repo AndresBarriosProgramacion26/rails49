@@ -318,7 +318,7 @@ async function opened(
 
 /** The field of an open row, `null` where the row has none. */
 function field(element: TcEntry, name: Field): HTMLInputElement | null {
-  return element.renderRoot.querySelector<HTMLInputElement>(`input.${name}`);
+  return element.renderRoot.querySelector<HTMLInputElement>(`sl-input.${name}`);
 }
 
 /** What each field of an open row shows, `null` for a field it has not. */
@@ -334,14 +334,14 @@ function typing(element: TcEntry, name: Field, words: string): HTMLInputElement 
   const input = field(element, name)!;
   input.focus();
   input.value = words;
-  input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  input.dispatchEvent(new Event("sl-input", { bubbles: true, composed: true }));
   return input;
 }
 
 /** `words` typed in a field and the field left, or Enter pressed: the
  *  browser says either with `change`. */
 async function typed(element: TcEntry, name: Field, words: string): Promise<void> {
-  typing(element, name, words).dispatchEvent(new Event("change", { bubbles: true }));
+  typing(element, name, words).dispatchEvent(new Event("sl-change", { bubbles: true }));
   await element.updateComplete;
 }
 
@@ -491,7 +491,7 @@ describe("tc-entry", () => {
     element.entry = moved;
     await element.updateComplete;
     expect(shown(element)).toEqual(["06:10", "2", "meets the local"]);
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("sl-change", { bubbles: true }));
     expect(seen).toEqual([{ was: moved, now: { ...moved, description: "meets the local" } }]);
   });
 
@@ -510,7 +510,7 @@ describe("tc-entry", () => {
   it("asks for the entry to be deleted, without asking the person first", async () => {
     const element = await opened(GOODS);
     const seen = asked(element);
-    element.renderRoot.querySelector<HTMLButtonElement>("button.delete")!.click();
+    element.renderRoot.querySelector<HTMLButtonElement>("sl-button.delete")!.click();
     expect(seen).toEqual([{ was: GOODS, now: null }]);
   });
 
@@ -521,7 +521,7 @@ describe("tc-entry", () => {
     });
 
     it("is drawn after the time and before the dwell", async () => {
-      const inputs = (await opened(GOODS)).renderRoot.querySelectorAll("input");
+      const inputs = (await opened(GOODS)).renderRoot.querySelectorAll("sl-input");
       expect([...inputs].map((input) => input.className)).toEqual([
         "at",
         "to",
@@ -573,7 +573,7 @@ describe("tc-entry", () => {
       expect(seen).toEqual([]);
       expect(refusal(element)).toBe(why);
       const line = element.renderRoot.querySelector(".refused")!;
-      expect(line.previousElementSibling!.querySelector("input")).toBe(field(element, "to"));
+      expect(line.previousElementSibling!.querySelector("sl-input")).toBe(field(element, "to"));
       expect(field(element, "to")!.value).toBe("b.A");
     });
 
@@ -868,7 +868,7 @@ describe("tc-requests with a row tapped", () => {
     expect(seen).toEqual([]);
 
     // The field is left: the change asks with the words typed.
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("sl-change", { bubbles: true }));
     expect(seen).toEqual([{ was: LATER, now: { ...LATER, description: "meets the exp" } }]);
   });
 
@@ -926,7 +926,7 @@ describe("tc-requests with a row tapped", () => {
     const part = parts(element)[4]!;
     await part.updateComplete;
     const input = typing(part, "at", "06:00");
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("sl-change", { bubbles: true }));
     element.timetable = loaded(
       { entry: { ...LATER, at: "06:00" }, state: "held", round: 0 },
       ...ENTRIES.slice(0, 4),
@@ -966,7 +966,7 @@ describe("tc-requests with a row tapped", () => {
   it("closes the row at Delete", async () => {
     const element = await list();
     await tap(element, 4);
-    parts(element)[4]!.renderRoot.querySelector<HTMLButtonElement>("button.delete")!.click();
+    parts(element)[4]!.renderRoot.querySelector<HTMLButtonElement>("sl-button.delete")!.click();
     await element.updateComplete;
     expect(open(element)).toEqual([]);
   });
@@ -1149,7 +1149,7 @@ describe("the run view's open row", () => {
     await opened.updateComplete;
     expect(input.value).toBe("last train");
     expect(written()).toEqual([]);
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("sl-change", { bubbles: true }));
     expect(written()).toEqual([
       { topic: ENTRY_WANTED, payload: { was: LATER, now: { ...LATER, description: "last train" } } },
     ]);
@@ -1175,7 +1175,7 @@ describe("the run view's open row", () => {
   it("writes one entry_wanted with now null for Delete", async () => {
     const { element } = await serving();
     const opened = await part(element, 1);
-    opened.renderRoot.querySelector<HTMLButtonElement>("button.delete")!.click();
+    opened.renderRoot.querySelector<HTMLButtonElement>("sl-button.delete")!.click();
     expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was: GOODS, now: null } }]);
   });
 

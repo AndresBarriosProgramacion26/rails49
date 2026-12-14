@@ -159,25 +159,6 @@ export const requestsStyles = css`
     display: flex;
   }
 
-  .arrived,
-  .cancel {
-    border: none;
-    background: none;
-    color: var(--hint);
-    font: inherit;
-    cursor: pointer;
-    padding: 0 0.2rem;
-  }
-
-  .arrived {
-    font-size: 0.7rem;
-  }
-
-  .arrived:hover,
-  .cancel:hover {
-    color: inherit;
-  }
-
   /* Not shown in a narrow list. */
   .dwell,
   .description {

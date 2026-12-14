@@ -33,6 +33,8 @@
  * @fires entry-changed - `CustomEvent<EntryChange>`: `entry_wanted`'s payload.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/input/input.js";
 import { LitElement, html, noChange, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -103,7 +105,9 @@ export class TcEntry extends LitElement {
         <span>Description</span>
         ${this.field(entry, "description", entry.description ?? "")}
       </label>
-      <button class="delete" @click=${() => this.ask(entry, null)}>Delete</button>
+      <sl-button class="delete" size="small" @click=${() => this.ask(entry, null)}>
+        Delete
+      </sl-button>
     `;
   }
 
@@ -117,16 +121,16 @@ export class TcEntry extends LitElement {
   /** One field, showing `words`, what the entry has. The field in use is
    *  left as the person has it. */
   private field(entry: Entry, name: Field, words: string, inputmode?: "numeric") {
-    return html`<input
+    return html`<sl-input
       class=${name}
       inputmode=${ifDefined(inputmode)}
       .value=${this.typing === name ? noChange : live(words)}
-      @input=${() => {
+      @sl-input=${() => {
         this.typing = name;
       }}
-      @change=${(event: Event) => this.typed(entry, name, event)}
-      @blur=${this.left}
-    />`;
+      @sl-change=${(event: Event) => this.typed(entry, name, event)}
+      @sl-blur=${this.left}
+    ></sl-input>`;
   }
 
   /** A field left, or Enter pressed in it, with its words changed. The field

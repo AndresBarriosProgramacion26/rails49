@@ -140,16 +140,15 @@ describe("a row's cells", () => {
 });
 
 describe("a row's action", () => {
-  /** Each button's class and words. */
+  /** Each button's class and words: its text, or an icon button's label. */
   function buttons(element: HTMLElement): string[][] {
-    return [...element.querySelectorAll<HTMLButtonElement>(".action button")].map((button) => [
-      button.className,
-      button.textContent!.trim(),
-    ]);
+    return [...element.querySelectorAll<HTMLElement>(".action sl-button, .action sl-icon-button")].map(
+      (button) => [button.className, button.getAttribute("label") ?? button.textContent!.trim()],
+    );
   }
 
   it("is a cancel on a request, and nothing on an entry that is not out", () => {
-    expect(buttons(drawn({ request: GOODS }))).toEqual([["cancel", "×"]]);
+    expect(buttons(drawn({ request: GOODS }))).toEqual([["cancel", "Cancel request"]]);
     expect(buttons(drawn({ entry: MEETS, state: "later" }))).toEqual([]);
   });
 
@@ -163,16 +162,16 @@ describe("a row's action", () => {
     const arrivable = { ...LIVE, arrivable: true };
     expect(buttons(drawn({ request: EXPRESS }, arrivable))).toEqual([
       ["arrived", "arrived"],
-      ["cancel", "×"],
+      ["cancel", "Cancel request"],
     ]);
-    expect(buttons(drawn({ request: GOODS }, arrivable))).toEqual([["cancel", "×"]]);
+    expect(buttons(drawn({ request: GOODS }, arrivable))).toEqual([["cancel", "Cancel request"]]);
   });
 
   it("has its cancel disabled while a cancel is held", () => {
     const element = drawn({ request: { ...EXPRESS, cancelling: "B7" } });
     const button = element.querySelector<HTMLButtonElement>(".cancel")!;
     expect(button.disabled).toBe(true);
-    expect(button.getAttribute("aria-label")).toBe("already cancelling");
+    expect(button.getAttribute("label")).toBe("already cancelling");
   });
 
   it("says the request's id to the press, and lets no press through to the row", () => {
@@ -188,9 +187,9 @@ describe("a row's action", () => {
     );
     let reached = 0;
     element.addEventListener("pointerdown", () => (reached += 1));
-    for (const button of element.querySelectorAll<HTMLButtonElement>("button")) {
+    for (const button of element.querySelectorAll<HTMLElement>("sl-button, sl-icon-button")) {
       button.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
-      button.click();
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     }
     expect(pressed).toEqual(["arrived e1", "cancel e1"]);
     expect(reached).toBe(0);
