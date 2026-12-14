@@ -242,10 +242,55 @@ class Momentum:
 
     # -- commands -------------------------------------------------------------
 
-    def ask(self, train: str, speed: float) -> None:
-        """The speed the train is to reach, reached in steps from the speed
-        it has (`_ask`). It ends a braking."""
-        self._ask(train, speed)
+    def ask(self, train: str, speed: float, *, down: float | None = None) -> None:
+        """The speed the train is to reach, its magnitude held to the train's
+        top speed (`_top`), so a change ends at the speed the train runs at.
+        It is reached in steps (`_take_step`). `down` is the rate it slows
+        at, in scale km/h per second, where that is not its deceleration
+        (`_Held.down`, `_creep`).
+
+        Where it is the speed last written, nothing is written. Otherwise a
+        train that was at the speed asked of it, or stood with no entry, is
+        written the first step of the change in this turn, half a step. A
+        train whose speed was changing already takes its next step when it
+        was due (`step`), towards the speed asked here. A train with no
+        addressed car has nothing to write and gets no entry.
+
+        A speed asked ends a braking (`_brake_for_target`): the train goes on
+        from the speed it has, at the rates of any other change.
+
+        **Which curves.** A speed asked of a train that stands, or that runs
+        at the speed last asked of it, is read off the speed curve rows held
+        now, its top speed included, and so is every step of the change it
+        starts and of a braking that follows. A speed asked while a change or
+        a braking is under way goes on with the rows that change began with.
+        So a row takes effect on a train at the next speed asked of it, never
+        at a step of a change or a braking under way."""
+        wheels = addressed(self._roster(), train)
+        if not wheels:
+            return
+        held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
+        changing = held.speed != held.asked
+        curves = held.curves
+        if not changing:
+            curves = {
+                addr: self._curves[addr]
+                for addr, _orientation in wheels
+                if addr in self._curves
+            }
+        top = self._top(train, curves)
+        asked = max(-top, min(top, speed))
+        held = replace(held, braking=None, down=down, zeroed=False)
+        if asked == held.speed:
+            if asked == 0.0:
+                self._held.pop(train, None)
+                self._heading.pop(train, None)
+            else:
+                self._held[train] = replace(held, asked=asked)
+            return
+        self._held[train] = replace(held, asked=asked, curves=curves)
+        if not changing:
+            self._take_step(train, self._clock.now, 0.5)
 
     def to_limit(self, train: str, limit: float) -> None:
         """The train asked `limit`, its speed limit where its front is, the
@@ -277,7 +322,7 @@ class Momentum:
         if limit == 0.0:
             self._brake_for_target(train, centering)
             return
-        self._ask(train, limit if ahead.head_first else -limit, down)
+        self.ask(train, limit if ahead.head_first else -limit, down=down)
 
     def corrected(self, train: str, limit: float) -> None:
         """A train in a centered stop asked again in the turn its count is
@@ -297,7 +342,7 @@ class Momentum:
         if limit == 0.0:
             self._brake_for_target(train, down)
             return
-        self._ask(train, limit if ahead.head_first else -limit)
+        self.ask(train, limit if ahead.head_first else -limit)
 
     def step(self) -> None:
         """The next step of every train whose speed is changing and whose
@@ -373,7 +418,7 @@ class Momentum:
     def curve(self, row: SpeedCurve) -> None:
         """A speed curve row for its address, held until the next. It takes
         effect on a train at the next speed asked of it, never at a step of a
-        change or of a braking under way (`_ask`)."""
+        change or of a braking under way (`ask`)."""
         self._curves[row.addr] = row
 
     def tune(self, tuning: Tuning) -> None:
@@ -519,56 +564,6 @@ class Momentum:
         return run.to(self._clock.now, self._scale()) if run is not None else 0.0
 
     # -- the steps --------------------------------------------------------------
-
-    def _ask(self, train: str, speed: float, down: float | None = None) -> None:
-        """The speed the train is to reach, its magnitude held to the train's
-        top speed (`_top`), so a change ends at the speed the train runs at.
-        It is reached in steps (`_take_step`). `down` is the rate it slows
-        at, in scale km/h per second, where that is not its deceleration
-        (`_Held.down`, `_creep`).
-
-        Where it is the speed last written, nothing is written. Otherwise a
-        train that was at the speed asked of it, or stood with no entry, is
-        written the first step of the change in this turn, half a step. A
-        train whose speed was changing already takes its next step when it
-        was due (`step`), towards the speed asked here. A train with no
-        addressed car has nothing to write and gets no entry.
-
-        A speed asked ends a braking (`_brake_for_target`): the train goes on
-        from the speed it has, at the rates of any other change.
-
-        **Which curves.** A speed asked of a train that stands, or that runs
-        at the speed last asked of it, is read off the speed curve rows held
-        now, its top speed included, and so is every step of the change it
-        starts and of a braking that follows. A speed asked while a change or
-        a braking is under way goes on with the rows that change began with.
-        So a row takes effect on a train at the next speed asked of it, never
-        at a step of a change or a braking under way."""
-        wheels = addressed(self._roster(), train)
-        if not wheels:
-            return
-        held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
-        changing = held.speed != held.asked
-        curves = held.curves
-        if not changing:
-            curves = {
-                addr: self._curves[addr]
-                for addr, _orientation in wheels
-                if addr in self._curves
-            }
-        top = self._top(train, curves)
-        asked = max(-top, min(top, speed))
-        held = replace(held, braking=None, down=down, zeroed=False)
-        if asked == held.speed:
-            if asked == 0.0:
-                self._held.pop(train, None)
-                self._heading.pop(train, None)
-            else:
-                self._held[train] = replace(held, asked=asked)
-            return
-        self._held[train] = replace(held, asked=asked, curves=curves)
-        if not changing:
-            self._take_step(train, self._clock.now, 0.5)
 
     def _take_step(self, train: str, at: float, part: float = 1.0) -> None:
         """The next step of the train's speed towards the one asked, written
@@ -787,7 +782,7 @@ class Momentum:
         asked = abs(held.asked)
         speed, down = self._creeping(train, asked)
         if speed != asked:
-            self._ask(train, speed if held.asked > 0.0 else -speed, down)
+            self.ask(train, speed if held.asked > 0.0 else -speed, down=down)
         elif down is not None and (held.down is None or to_go <= 0.0):
             self._held[train] = replace(held, down=down)
         held = self._held[train]
@@ -877,14 +872,14 @@ class Momentum:
             self._held[train] = replace(held, at=self._clock.now)
 
     def _brake_for_target(self, train: str, down: float | None) -> None:
-        """The train in a centered stop asked 0 at `down` (`_ask`), and
+        """The train in a centered stop asked 0 at `down` (`ask`), and
         braking for its target: held as braking for the far sensor `ahead`
         names, so the step that writes its `0.0` calls `braked`
         (`_take_step`)."""
         ahead = self._ahead(train)
         if ahead is None:
             return
-        self._ask(train, 0.0, down)
+        self.ask(train, 0.0, down=down)
         held = self._held.get(train)
         if held is not None:
             self._held[train] = replace(held, braking=ahead.far)
