@@ -199,13 +199,6 @@ export const stockStyles = css`
     margin: 4px 14px 10px;
   }
 
-  .tabs sl-tab {
-    flex: 1;
-  }
-
-  .tabs sl-tab::part(base) {
-    justify-content: center;
-  }
 
   .count {
     margin-left: 5px;
@@ -455,11 +448,6 @@ export const stockStyles = css`
 
   ${fields}
 
-  .field sl-input.name::part(input) {
-    font-size: 18px;
-    font-weight: 650;
-  }
-
   sl-input.length,
   sl-input.addr,
   sl-input.number,
@@ -579,10 +567,6 @@ export const stockStyles = css`
     grid-template-columns: 74px minmax(0, 1fr) minmax(210px, 260px) 36px;
     align-items: center;
     gap: 8px;
-  }
-
-  sl-input.number::part(input) {
-    font-family: ui-monospace, monospace;
   }
 
   sl-input.number i {

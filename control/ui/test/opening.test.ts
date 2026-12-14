@@ -38,6 +38,7 @@ import {
   settled,
   shows,
   stocking,
+  tabbed,
   type Answers,
 } from "./support/shell.js";
 import { DERIVES, loads, stored as derived, unbrokered } from "./support/session.js";
@@ -160,7 +161,7 @@ describe("the row naming no railroad", () => {
     await loads(shell, "");
 
     expect(stocking(shell).railroad!.name).toBe("");
-    const making = stocking(shell).renderRoot.querySelector<HTMLButtonElement>("button.new")!;
+    const making = stocking(shell).renderRoot.querySelector<HTMLButtonElement>("sl-button.new")!;
     expect(making.disabled).toBe(true);
   });
 
@@ -208,14 +209,12 @@ describe("the roster across a look at another view", () => {
   /** Compose: Add on the train's strip, then the model in the picker's
    *  Models tab, which appends it to the train chosen. */
   async function composed(shell: TcApp): Promise<void> {
-    for (const selector of [
-      ".train-editor button.add-tile",
-      'look-dialog.picker button.tab[data-tab="models"]',
-      "look-dialog.picker button.card.model",
-    ]) {
-      stocking(shell).renderRoot.querySelector<HTMLElement>(selector)!.click();
-      await settled(shell);
-    }
+    const root = stocking(shell).renderRoot;
+    root.querySelector<HTMLElement>(".train-editor button.add-tile")!.click();
+    await settled(shell);
+    await tabbed(shell, root.querySelector('look-dialog.picker sl-tab[panel="models"]')!);
+    root.querySelector<HTMLElement>("look-dialog.picker button.card.model")!.click();
+    await settled(shell);
   }
 
   /** How many places the current train has, which is what an appended entry

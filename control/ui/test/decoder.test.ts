@@ -16,7 +16,7 @@ import type { DecoderDoc } from "../src/model/store.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcDecoder } from "../src/ui/tc-decoder.js";
 import type { TcDecoderSetup } from "../src/ui/tc-decoder-setup.js";
-import { mounted, serving, settled, stocking, type Answers } from "./support/shell.js";
+import { mounted, serving, settled, stocking, tabbed, type Answers } from "./support/shell.js";
 import { brokering, DERIVES, loads, said, stored, unbrokered } from "./support/session.js";
 
 let store: Answers;
@@ -99,8 +99,7 @@ async function opened(): Promise<TcApp> {
 /** One car chosen in the Cars list, by the name its card shows. */
 async function chosen(shell: TcApp, car: string): Promise<void> {
   const root = stocking(shell).renderRoot;
-  root.querySelector<HTMLElement>('button.tab[data-tab="cars"]')!.click();
-  await settled(shell);
+  await tabbed(shell, root.querySelector('sl-tab[panel="cars"]')!);
   const cards = [...root.querySelectorAll<HTMLElement>("button.card.car")];
   cards.find((one) => one.querySelector(".name")!.textContent!.trim() === car)!.click();
   await settled(shell);
