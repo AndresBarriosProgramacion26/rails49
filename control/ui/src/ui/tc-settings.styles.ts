@@ -66,8 +66,7 @@ export const settingsStyles = css`
     align-items: center;
   }
 
-  ul.railroads button.delete {
-    width: auto;
+  ul.railroads sl-icon-button.delete {
     flex: none;
   }
 

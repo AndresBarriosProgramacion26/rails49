@@ -106,7 +106,7 @@ function held(shell: TcApp): Stock {
 function listed(dialog: TcSettings): string[][] {
   return [
     ...dialog.renderRoot.querySelectorAll(
-      "ul.railroads li button:not(.delete)",
+      "ul.railroads li button.railroad",
     ),
   ].map((one) => [
     one.querySelector(".label")!.textContent!.trim(),
@@ -128,7 +128,7 @@ async function pick(shell: TcApp, name: string): Promise<TcSettings> {
   const dialog = await settingsOpened(shell);
   const entries = [
     ...dialog.renderRoot.querySelectorAll(
-      "ul.railroads li button:not(.delete)",
+      "ul.railroads li button.railroad",
     ),
   ];
   const entry = entries.find(
@@ -544,7 +544,7 @@ describe("the dialog before the layout has said", () => {
     expect(
       [
         ...dialog.renderRoot.querySelectorAll<HTMLButtonElement>(
-          "ul.railroads button",
+          "ul.railroads button, ul.railroads sl-icon-button",
         ),
       ].every((one) => one.disabled),
     ).toBe(true);
@@ -729,7 +729,7 @@ describe("a drawing made with no railroad loaded", () => {
     expect(
       [
         ...dialog.renderRoot.querySelectorAll<HTMLButtonElement>(
-          "ul.railroads li button:not(.delete)",
+          "ul.railroads li button.railroad",
         ),
       ].every((one) => one.disabled),
     ).toBe(true);
@@ -830,7 +830,7 @@ function deleting(
   const row = [...dialog.renderRoot.querySelectorAll("ul.railroads li")].find(
     (one) => one.querySelector(".label")?.textContent?.trim() === name,
   );
-  return row?.querySelector<HTMLButtonElement>("button.delete") ?? undefined;
+  return row?.querySelector<HTMLButtonElement>("sl-icon-button.delete") ?? undefined;
 }
 
 /** The rows that have a Delete press, by name. */
@@ -870,7 +870,7 @@ describe("Delete railroad", () => {
 
     const dialog = await settingsOpened(shell);
 
-    expect(deleting(dialog, "otira")!.getAttribute("aria-label")).toBe(
+    expect(deleting(dialog, "otira")!.getAttribute("label")).toBe(
       "Delete otira",
     );
   });
@@ -1045,7 +1045,7 @@ describe("a railroad whose drawing is invalid", () => {
     ]);
     const buttons = [
       ...dialog.renderRoot.querySelectorAll<HTMLButtonElement>(
-        "ul.railroads li button:not(.delete)",
+        "ul.railroads li button.railroad",
       ),
     ];
     expect(buttons.map((one) => one.disabled)).toEqual([false, false, false]);
@@ -1088,7 +1088,7 @@ function viewed(shell: TcApp): string {
 
 /** The railroads whose rows wear the spinner. */
 function busy(dialog: TcSettings): string[] {
-  return [...dialog.renderRoot.querySelectorAll("ul.railroads li button")]
+  return [...dialog.renderRoot.querySelectorAll("ul.railroads li button.railroad")]
     .filter((one) => one.querySelector("sl-spinner") !== null)
     .map((one) => one.querySelector(".label")!.textContent!.trim());
 }
@@ -1096,7 +1096,7 @@ function busy(dialog: TcSettings): string[] {
 /** What a row says beside its name where the layout did not answer. */
 function unanswered(dialog: TcSettings, name: string): string | null {
   const row = [
-    ...dialog.renderRoot.querySelectorAll("ul.railroads li button"),
+    ...dialog.renderRoot.querySelectorAll("ul.railroads li button.railroad"),
   ].find((one) => one.querySelector(".label")!.textContent!.trim() === name);
   return row?.querySelector(".unanswered")?.textContent?.trim() ?? null;
 }
@@ -1118,7 +1118,7 @@ describe("a pick on its way", () => {
     expect(busy(dialog)).toEqual(["otira"]);
     const buttons = [
       ...dialog.renderRoot.querySelectorAll<HTMLButtonElement>(
-        "ul.railroads li button:not(.delete)",
+        "ul.railroads li button.railroad",
       ),
     ];
     expect(buttons.every((one) => one.disabled)).toBe(true);

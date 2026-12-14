@@ -88,6 +88,7 @@ import { lookTheme, type LookDialog } from "@rails49/look";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
 import "@shoelace-style/shoelace/dist/components/icon/icon.js";
+import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
@@ -345,7 +346,7 @@ export class TcSettings extends LitElement {
                 : html`
                 <li>
                   <button
-                    class=${one === this.railroad ? "loaded" : ""}
+                    class=${one === this.railroad ? "railroad loaded" : "railroad"}
                     ?disabled=${pickRefused !== null || busy}
                     @click=${() => void this.wanting(one)}
                   >
@@ -358,16 +359,15 @@ export class TcSettings extends LitElement {
                   </button>
                   ${one === this.railroad || one === this.opened
                     ? nothing
-                    : html`<button
+                    : html`<sl-icon-button
                         class="delete"
-                        aria-label="Delete ${one}"
+                        name="trash"
+                        label="Delete ${one}"
                         ?disabled=${this.railroad === null || busy || this.writing}
                         @click=${() => {
                           this.deleting = one;
                         }}
-                      >
-                        <sl-icon name="trash"></sl-icon>
-                      </button>`}
+                      ></sl-icon-button>`}
                 </li>
               `,
             )}
