@@ -34,6 +34,7 @@ import {
   settled,
   shows,
   stocking,
+  tabbed,
   throttling,
   type Answers,
 } from "./support/shell.js";
@@ -138,7 +139,7 @@ async function tab(
   shell: TcApp,
   which: "trains" | "cars" | "models",
 ): Promise<void> {
-  await pressed(shell, `button.tab[data-tab="${which}"]`);
+  await tabbed(shell, part(shell, `sl-tab[panel="${which}"]`));
 }
 
 /** The cards the list shown draws, by name. */
@@ -205,7 +206,7 @@ async function add(
 ): Promise<void> {
   await tab(shell, "trains");
   await pressed(shell, ".train-editor button.add-tile");
-  await pressed(shell, `look-dialog.picker button.tab[data-tab="${list}"]`);
+  await tabbed(shell, part(shell, `look-dialog.picker sl-tab[panel="${list}"]`));
   const at = offered(shell).indexOf(name);
   expect(at).toBeGreaterThanOrEqual(0);
   await pressed(shell, "look-dialog.picker button.card", at);
@@ -413,7 +414,7 @@ describe("the model editor", () => {
     ).toBe("New model (2)");
     expect(model(shell, "input.name").value).toBe("New model (2)");
     expect(
-      part(shell, "button.tab[data-tab='models'] .count").textContent,
+      part(shell, "sl-tab[panel='models'] .count").textContent,
     ).toBe("2");
   });
 
@@ -826,7 +827,7 @@ describe("the model editor", () => {
 
     await pressed(shell, ".ed-head button.new-car");
 
-    expect(part(shell, "button.tab[aria-selected='true']").dataset.tab).toBe(
+    expect(part(shell, "sl-tab[active]").getAttribute("panel")).toBe(
       "cars",
     );
     expect(cards(shell)).toEqual(["EW IV B"]);
@@ -1148,7 +1149,7 @@ describe("the car editor", () => {
 
     await tab(shell, "cars");
     await pressed(shell, ".car-editor .in-trains button");
-    expect(part(shell, "button.tab[aria-selected='true']").dataset.tab).toBe(
+    expect(part(shell, "sl-tab[active]").getAttribute("panel")).toBe(
       "trains",
     );
     expect(
@@ -1191,7 +1192,7 @@ describe("the list", () => {
     await ore(shell);
 
     expect(
-      parts(shell, "button.tab .count").map((one) => one.textContent),
+      parts(shell, "sl-tab .count").map((one) => one.textContent),
     ).toEqual(["1", "1", "2"]);
     await tab(shell, "trains");
     expect(
@@ -1447,7 +1448,7 @@ describe("making up a train", () => {
     await train(shell, "light");
 
     await pressed(shell, ".train-editor button.add-tile");
-    await pressed(shell, 'look-dialog.picker button.tab[data-tab="cars"]');
+    await tabbed(shell, part(shell, 'look-dialog.picker sl-tab[panel="cars"]'));
     const among = parts(
       shell,
       "look-dialog.picker button.card.car",
@@ -1643,13 +1644,13 @@ describe("making up a train", () => {
     const shell = await opened();
     await ore(shell);
     const shown = () =>
-      parts(shell, "look-dialog.picker button.tab").map(
-        (one) => `${one.dataset.tab}:${one.getAttribute("aria-selected")}`,
+      parts(shell, "look-dialog.picker sl-tab").map(
+        (one) => `${one.getAttribute("panel")}:${one.getAttribute("aria-selected")}`,
       );
     await tab(shell, "trains");
     await pressed(shell, ".train-editor button.add-tile");
     expect(shown()).toEqual(["models:true", "cars:false"]);
-    await pressed(shell, 'look-dialog.picker button.tab[data-tab="cars"]');
+    await tabbed(shell, part(shell, 'look-dialog.picker sl-tab[panel="cars"]'));
     await away(shell);
     await pressed(shell, ".train-editor button.add-tile");
     expect(shown()).toEqual(["models:true", "cars:false"]);
@@ -1663,7 +1664,7 @@ describe("making up a train", () => {
     await ore(shell);
     await tab(shell, "trains");
     await pressed(shell, ".train-editor button.add-tile");
-    await pressed(shell, 'look-dialog.picker button.tab[data-tab="cars"]');
+    await tabbed(shell, part(shell, 'look-dialog.picker sl-tab[panel="cars"]'));
 
     const car = part(
       shell,

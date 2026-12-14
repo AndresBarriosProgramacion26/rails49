@@ -47,6 +47,8 @@ import { live } from "lit/directives/live.js";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/option/option.js";
 import "@shoelace-style/shoelace/dist/components/select/select.js";
+import "@shoelace-style/shoelace/dist/components/tab/tab.js";
+import "@shoelace-style/shoelace/dist/components/tab-group/tab-group.js";
 
 import { TRAIN_COLOURS } from "../colour.generated.js";
 import { isPicture, NOT_A_PICTURE, toJpeg } from "../model/photo.js";
@@ -478,23 +480,20 @@ export class TcStock extends LitElement {
       models: Object.keys(stock?.catalogue ?? {}).length,
     };
     return html`
-      <div class="tabs" role="tablist">
+      <sl-tab-group
+        class="tabs"
+        @sl-tab-show=${(event: CustomEvent<{ name: Tab }>) => {
+          this.tab = event.detail.name;
+        }}
+      >
         ${TABS.map(
           ([tab, label]) => html`
-            <button
-              class="tab"
-              role="tab"
-              data-tab=${tab}
-              aria-selected=${this.tab === tab ? "true" : "false"}
-              @click=${() => {
-                this.tab = tab;
-              }}
-            >
+            <sl-tab slot="nav" panel=${tab} ?active=${this.tab === tab}>
               ${label}<span class="count">${counts[tab]}</span>
-            </button>
+            </sl-tab>
           `,
         )}
-      </div>
+      </sl-tab-group>
       <div class="head">
         <p>${LEAD[this.tab]}</p>
         <button
@@ -2191,7 +2190,12 @@ export class TcStock extends LitElement {
         label=${`Add to ${train}`}
         @sl-after-hide=${() => this.closePicker()}
       >
-        <div class="tabs two" role="tablist">
+        <sl-tab-group
+          class="tabs two"
+          @sl-tab-show=${(event: CustomEvent<{ name: "models" | "cars" }>) => {
+            this.picking = { ...picking, tab: event.detail.name };
+          }}
+        >
           ${(
             [
               ["models", "Models"],
@@ -2199,20 +2203,12 @@ export class TcStock extends LitElement {
             ] as const
           ).map(
             ([tab, label]) => html`
-              <button
-                class="tab"
-                role="tab"
-                data-tab=${tab}
-                aria-selected=${picking.tab === tab ? "true" : "false"}
-                @click=${() => {
-                  this.picking = { ...picking, tab };
-                }}
-              >
+              <sl-tab slot="nav" panel=${tab} ?active=${picking.tab === tab}>
                 ${label}
-              </button>
+              </sl-tab>
             `,
           )}
-        </div>
+        </sl-tab-group>
         <p class="hint">
           ${
             picking.tab === "cars"

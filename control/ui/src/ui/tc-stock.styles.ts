@@ -200,28 +200,15 @@ export const stockStyles = css`
 
   .tabs {
     flex: none;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    margin: 14px 14px 10px;
-    padding: 3px;
-    border-radius: 12px;
-    background: var(--rule);
+    margin: 4px 14px 10px;
   }
 
-  button.tab {
-    height: 38px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--hint);
-    font-size: 14px;
-    font-weight: 650;
-    cursor: pointer;
+  .tabs sl-tab {
+    flex: 1;
   }
 
-  button.tab[aria-selected="true"] {
-    background: var(--body);
-    color: var(--ink);
+  .tabs sl-tab::part(base) {
+    justify-content: center;
   }
 
   .count {
@@ -997,7 +984,6 @@ export const stockStyles = css`
   /* The picker's two tabs, and a car it will not put in greyed. */
   .tabs.two {
     margin: 0 0 10px;
-    grid-template-columns: 1fr 1fr;
   }
 
   .cards.offered {

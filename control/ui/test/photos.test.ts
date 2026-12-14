@@ -30,6 +30,7 @@ import {
   settled,
   shows,
   stocking,
+  tabbed,
   type Answers,
   type Take,
 } from "./support/shell.js";
@@ -125,7 +126,7 @@ async function left(shell: TcApp): Promise<void> {
 }
 
 async function tab(shell: TcApp, which: "trains" | "cars" | "models"): Promise<void> {
-  await pressed(shell, `button.tab[data-tab="${which}"]`);
+  await tabbed(shell, part(shell, `sl-tab[panel="${which}"]`)!);
 }
 
 /** Where a card's photo is pointed. */

@@ -21,7 +21,7 @@ import "../src/ui/tc-app.js";
 import type { RosterDoc } from "../src/model/store.js";
 import { readRoster, readTrains, saveRoster } from "../src/model/store.js";
 import type { TcApp } from "../src/ui/tc-app.js";
-import { mounted, serving, settled, stocking, type Answers } from "./support/shell.js";
+import { mounted, serving, settled, stocking, tabbed, type Answers } from "./support/shell.js";
 import { brokering, loads, stored, unbrokered } from "./support/session.js";
 
 /** A car for each of the two Krokodils, and a rake of anonymous hoppers behind
@@ -173,7 +173,7 @@ describe("the speed graph", () => {
 
   /** One card of a list, by the name it shows, and its editor open. */
   async function chosen(shell: TcApp, list: "cars" | "models", name: string): Promise<void> {
-    await pressed(shell, `button.tab[data-tab="${list}"]`);
+    await tabbed(shell, part(shell, `sl-tab[panel="${list}"]`)!);
     const cards = [...stocking(shell).renderRoot.querySelectorAll<HTMLElement>("button.card")];
     cards.find((one) => one.querySelector(".name")!.textContent!.trim() === name)!.click();
     await settled(shell);

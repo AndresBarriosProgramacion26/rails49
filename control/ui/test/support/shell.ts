@@ -579,6 +579,15 @@ export function stocking(shell: TcApp): TcStock {
   return shell.renderRoot.querySelector("tc-stock")!;
 }
 
+/** A tab of an `sl-tab-group` pressed. happy-dom carries no click from a
+ *  slotted tab into the group's shadow root, where the group listens, so the
+ *  press is the group's own `show`, which a click calls. */
+export async function tabbed(shell: TcApp, tab: Element): Promise<void> {
+  const group = tab.closest("sl-tab-group") as Element & { show(panel: string): void };
+  group.show(tab.getAttribute("panel")!);
+  await settled(shell);
+}
+
 /** The throttle view, and whatever it has drawn inside itself. */
 export function throttling(shell: TcApp): TcThrottle {
   return shell.renderRoot.querySelector("tc-throttle")!;
