@@ -204,6 +204,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#464]: https://github.com/rails49/occupancy/issues/464
 > [#465]: https://github.com/rails49/occupancy/issues/465
 > [#1857]: https://github.com/rails49/rails49/issues/1857
+> [#1858]: https://github.com/rails49/rails49/issues/1858
 
 ## State and data flow
 
@@ -352,7 +353,14 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   "DPT 18.4", in every view with an archive loaded ([#1857]). Once the fit is over-determined (more
   than two coplanar points) the fit residual is its tooltip. Below that the fit reproduces its input
   exactly, so a zero would claim an agreement nothing checked. With no pair that resolves a scale
-  it says "Not calibrated", and its tooltip says how to calibrate. No minimum DPT is checked.
+  it says "Not calibrated", and its tooltip says how to calibrate.
+* As each archive opens, `rr-app` reads `/live/latest` once (`readTargetDpts`) and keeps the
+  [target DPT](../../GLOSSARY.md) of the detector and of the classifier ([#1858]). Where the DPT
+  shown is below one, the reading says so and names each such model: "DPT 14.2: below the DPT
+  the classifier was trained at (16) and the detector's (16). Editing is not blocked." Its tooltip
+  is that sentence, with the fit residual after it where there is one. A model that is absent or
+  failed to load, or a read that failed, adds nothing. It blocks nothing, and says nothing about
+  how well detection works.
 * Loading is a toast, not band text.
 * **Saving does not validate calibration.** The v3 check read `{p0, p1, size_mm}` structurally, which
   v4 has not — calibration is a list of points that legitimately starts empty, so "uncalibrated" is a
@@ -1771,7 +1779,9 @@ a field, a method or a header of it.
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
-| `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0, or one without a boolean `paused`, drops `detector` (rails49/occupancy-service#188) |
+| `LiveDetector` | `detector`: `ok`, with `dpt`, `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. A `dpt` or an `every_s` that is not a number above 0, or an `every_s` without a boolean `paused`, drops `detector` (rails49/occupancy-service#188, [#1858]) |
+| `LiveClassifier` | `classifier`: its `dpt` where the service sent one. Nothing else of it is read. A `dpt` that is not a number above 0 drops `classifier` ([#1858]) |
+| `readTargetDpts(base?)`, `TargetDpts` | One `latest`: the `dpt` of an `ok` detector and of the classifier, each where sent. A read that fails is logged and gives neither ([#1858]) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a

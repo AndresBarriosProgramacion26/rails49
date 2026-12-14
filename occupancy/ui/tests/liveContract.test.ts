@@ -346,7 +346,8 @@ describe('the optional fields (#332)', () => {
         drift: { count: 95, max_ms: 96, median_ms: 52 },
       },
     },
-    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', every_s: 10, paused: true },
+    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', dpt: 16, every_s: 10, paused: true },
+    classifier: { engine: 'openvino', device: 'GPU', version: '0.1.0', dpt: 14.5 },
   };
 
   const PATCHES = [
@@ -364,7 +365,8 @@ describe('the optional fields (#332)', () => {
     expect(details.camera).toEqual(DETAILED.camera);
     expect(details.drift).toEqual(DETAILED.drift);
     expect(details.delays).toEqual(DETAILED.delays);
-    expect(details.detector).toEqual({ state: 'ok', every_s: 10, paused: true });
+    expect(details.detector).toEqual({ state: 'ok', dpt: 16, every_s: 10, paused: true });
+    expect(details.classifier).toEqual({ dpt: 14.5 });
     expect(details.last_messages!.get('Soccupied01')).toEqual(
       new Map([
         ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
@@ -463,6 +465,11 @@ describe('the optional fields (#332)', () => {
       ['detector', { ...DETAILED.detector, paused: undefined }],
       ['detector', { ...DETAILED.detector, paused: 'yes' }],
       ['detector', { state: 'loading' }],
+      ['detector', { ...DETAILED.detector, dpt: 0 }],
+      ['detector', { ...DETAILED.detector, dpt: '16' }],
+      ['classifier', { ...DETAILED.classifier, dpt: -16 }],
+      ['classifier', { ...DETAILED.classifier, dpt: null }],
+      ['classifier', []],
     ];
     for (const [field, value] of wrong) {
       warned.mockClear();
@@ -482,6 +489,11 @@ describe('the optional fields (#332)', () => {
     const by_load = { detector: { count: 3, max_ms: 120, median_ms: 70 }, both: { count: 1, max_ms: 1, median_ms: 1 } };
     const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, by_load } }));
     expect(details.delays!.by_load).toEqual({ detector: { count: 3, max_ms: 120, median_ms: 70 } });
+  });
+
+  it('reads a classifier with no `dpt`', async () => {
+    const classifier = { engine: 'openvino', device: 'CPU', version: '0.1.0' };
+    expect((await readLatest(multipartAnswer({ ...BARE, classifier }))).details.classifier).toEqual({});
   });
 
   it('reads a detector with no `every_s`, and one that failed', async () => {

@@ -145,13 +145,18 @@ export interface LiveDelays {
 }
 
 /**
- * `detector`: whether the detector loaded, and while it did, `every_s`, the
- * seconds it waits after each run, and `paused`, whether it is paused, where
- * the service sends them.
+ * `detector`: whether the detector loaded, and while it did, `dpt`, the DPT
+ * its model was trained at, `every_s`, the seconds it waits after each run,
+ * and `paused`, whether it is paused, where the service sends them.
  */
 export type LiveDetector =
-  | { readonly state: 'ok'; readonly every_s?: number; readonly paused?: boolean }
+  | { readonly state: 'ok'; readonly dpt?: number; readonly every_s?: number; readonly paused?: boolean }
   | { readonly state: 'failed' };
+
+/** `classifier`: `dpt`, the DPT its model was trained at, where the service sends it. */
+export interface LiveClassifier {
+  readonly dpt?: number;
+}
 
 /** One message a profile last published for a sensor. `time` is the service's clock. */
 export interface LiveMessage {
@@ -179,6 +184,7 @@ export interface LiveDetails {
   readonly last_messages?: ReadonlyMap<string, ReadonlyMap<string, LiveMessage>>;
   readonly delays?: LiveDelays;
   readonly detector?: LiveDetector;
+  readonly classifier?: LiveClassifier;
 }
 
 /** A `latest` answer: the JSON part, and the frame where there was one. */
@@ -573,6 +579,32 @@ export function eventsUrl(base: string = LIVE_BASE): string {
   return `${base}/events`;
 }
 
+/** The DPT each of the service's models was trained at, where it sent one (#1858). */
+export interface TargetDpts {
+  readonly detector?: number;
+  readonly classifier?: number;
+}
+
+/**
+ * The target DPT of each model the service has loaded, from one `latest`
+ * answer. A detector that failed to load, a model the answer does not name,
+ * and a read that failed, which is logged, give none.
+ */
+export async function readTargetDpts(base: string = LIVE_BASE): Promise<TargetDpts> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LATEST_TIMEOUT_MS);
+  try {
+    const { details } = await readLatest(await fetch(latestUrl(base), { signal: controller.signal }));
+    const { detector, classifier } = details;
+    return { detector: detector?.state === 'ok' ? detector.dpt : undefined, classifier: classifier?.dpt };
+  } catch (err) {
+    console.error(`Cannot read the target DPTs of the occupancy service's models at ${base}: ${errorText(err)}`);
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Read one `latest` answer with `response.formData()`. If that fails on a real
  * iPhone (#331's device check), this function parses the body itself, as
@@ -652,6 +684,7 @@ const OPTIONAL_FIELDS: {
   last_messages: value => mapOf(value, profiles => mapOf(profiles, parseMessage)),
   delays: parseDelays,
   detector: parseDetector,
+  classifier: parseClassifier,
 };
 
 /**
@@ -772,18 +805,31 @@ function parseDelays(value: unknown): LiveDelays | undefined {
 }
 
 /**
- * Only `state`, `every_s` and `paused` are read. `every_s` is a number above 0,
- * and comes with `paused`, a boolean.
+ * Only `state`, `dpt`, `every_s` and `paused` are read. `dpt` and `every_s`
+ * are numbers above 0, and `every_s` comes with `paused`, a boolean.
  */
 function parseDetector(value: unknown): LiveDetector | undefined {
   if (!isRecord(value)) return undefined;
   if (value.state === 'failed') return { state: 'failed' };
   if (value.state !== 'ok') return undefined;
+  const dpt = parseDpt(value);
+  if (dpt === undefined) return undefined;
   const { every_s: every, paused } = value;
-  if (every === undefined) return { state: 'ok' };
-  return finite(every) && every > 0 && typeof paused === 'boolean'
-    ? { state: 'ok', every_s: every, paused }
+  if (every === undefined) return { state: 'ok', ...dpt };
+  return positive(every) && typeof paused === 'boolean'
+    ? { state: 'ok', ...dpt, every_s: every, paused }
     : undefined;
+}
+
+/** Only `dpt` is read. */
+function parseClassifier(value: unknown): LiveClassifier | undefined {
+  return isRecord(value) ? parseDpt(value) : undefined;
+}
+
+/** `{ dpt }` where `value.dpt` is a number above 0, `{}` where it is absent, and `undefined` otherwise. */
+function parseDpt(value: Readonly<Record<string, unknown>>): { dpt?: number } | undefined {
+  if (value.dpt === undefined) return {};
+  return positive(value.dpt) ? { dpt: value.dpt } : undefined;
 }
 
 const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;
@@ -833,6 +879,10 @@ function count(value: unknown): number | undefined {
 
 function nonNegative(value: unknown): value is number {
   return finite(value) && value >= 0;
+}
+
+function positive(value: unknown): value is number {
+  return finite(value) && value > 0;
 }
 
 function parseJson(text: string): unknown {
