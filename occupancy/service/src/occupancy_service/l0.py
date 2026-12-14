@@ -74,7 +74,8 @@ class L0Loop:
     length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
     holds up only this thread. ``clear`` drops the newest L0, and a run in progress then keeps
     none. ``runs`` records each run. ``set_every`` changes the wait, the one in progress
-    included."""
+    included. ``set_paused(True)`` starts no run, clears, and drops the stats until the first run
+    after ``set_paused(False)``, which takes the newest frame at once."""
 
     def __init__(
         self,
@@ -90,11 +91,15 @@ class L0Loop:
         self._lock = threading.Lock()
         self._l0: L0 | None = None
         self._clears = 0
+        self._paused = False
+        self._switches = 0  # Each pause and resume, to end the wait after a run at once.
+        self._stats_shown = True  # False from a pause until the first run after it.
         self._detect_ms: float | None = None
         self._runs = Rate(_RATE_WINDOW)
         self.runs = Runs()
         self._stopping = threading.Event()
-        self._every_set = threading.Event()  # Ends a wait, to look at ``_every`` again.
+        # Ends a wait, to look at ``_every`` and ``_paused`` again.
+        self._every_set = threading.Event()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -119,29 +124,63 @@ class L0Loop:
             self._every = every
             self._every_set.set()
 
+    def set_paused(self, paused: bool) -> None:
+        with self._lock:
+            if paused == self._paused:
+                return
+            self._paused, self._switches = paused, self._switches + 1
+            if paused:
+                self._l0, self._clears = None, self._clears + 1
+                self._detect_ms, self._runs, self._stats_shown = None, Rate(_RATE_WINDOW), False
+            self._every_set.set()
+
     def clear(self) -> None:
         with self._lock:
             self._l0 = None
             self._clears += 1
 
-    def newest(self) -> tuple[L0 | None, L0Stats]:
-        """The newest L0, however old, and the stats at this moment."""
+    def newest(self) -> tuple[L0 | None, L0Stats | None]:
+        """The newest L0, however old, and the stats at this moment: None while paused and until
+        the first run after it."""
         with self._lock:
             rate = self._runs.per_second(time.monotonic())
             l0 = self._l0
             age_ms = None if l0 is None else l0.frame.age_ms()
-            return l0, L0Stats(self._detect_ms, rate, age_ms)
+            return l0, L0Stats(self._detect_ms, rate, age_ms) if self._stats_shown else None
 
     def _detect_and_wait(self, frame: Frame) -> None:
+        if self._wait_while_paused():
+            newest = self._source.latest()
+            if newest is None:
+                return
+            frame = newest
+        with self._lock:
+            switches = self._switches
         self._detect(frame)
         ran = time.monotonic()
         while not self._stopping.is_set():
             with self._lock:
+                switched = self._switches != switches
                 left = ran + self._every - time.monotonic()
                 self._every_set.clear()
+            if switched:
+                self._wait_while_paused()
+                return  # each_new_frame gives the newest frame at once.
             if left <= 0:
                 return
             self._every_set.wait(min(left, threading.TIMEOUT_MAX))
+
+    def _wait_while_paused(self) -> bool:
+        """Wait until the loop is not paused, or stops. Whether it was paused."""
+        waited = False
+        while not self._stopping.is_set():
+            with self._lock:
+                if not self._paused:
+                    return waited
+                self._every_set.clear()
+            waited = True
+            self._every_set.wait()
+        return waited
 
     def _detect(self, frame: Frame) -> None:
         with self._lock:
@@ -166,8 +205,9 @@ class L0Loop:
         with self._lock:
             if self._clears == clears:
                 self._l0 = L0(frame, detections)
-            self._detect_ms = detect_ms
-            self._runs.add(time.monotonic())
+            if not self._paused:
+                self._detect_ms, self._stats_shown = detect_ms, True
+                self._runs.add(time.monotonic())
 
 
 def _in_reference(detection: Detection, back: Sequence[float]) -> Detection:

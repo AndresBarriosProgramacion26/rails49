@@ -344,6 +344,7 @@ def test_a_detector_model_in_the_image_gives_l0_on_the_detector_flags(
         "device": "X",
         "model": "detector.onnx",
         "every_s": 10,
+        "paused": False,
     }
     assert answer["l0"]["detections"][0]["class"] == "fake"
 

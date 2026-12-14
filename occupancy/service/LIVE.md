@@ -25,6 +25,7 @@ Nothing here is a safety interlock.
 | `POST <base>/row` | no | The [scores of a row of points](#post-baserow) along a track past a sensor |
 | `POST <base>/delays/reset` | no | [Starts a new period](#post-basedelaysreset) of service delays |
 | `PUT <base>/detect-every` | no | [Sets the detector's interval](#put-basedetect-every) while the service runs |
+| `PUT <base>/detect-paused` | no | [Pauses the detector](#put-basedetect-paused), or sets it running again, while the service runs |
 
 MQTT is not in the contract. The [README](README.md#mqtt) documents the profiles.
 
@@ -80,7 +81,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
 | `l0` | object | The newest L0, however old. `l0_age_ms` in [`timings`](#timings) says how old. See [L0](#l0). |
-| `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model. It may also have `every_s`, a number above 0: the seconds the detector waits after each run. Present only on a service set up to run one. |
+| `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model. It may also have `every_s`, a number above 0: the seconds the detector waits after each run, and with it `paused`, a boolean: whether the detector is [paused](#put-basedetect-paused). Present only on a service set up to run one. |
 | `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. Absent while no model has loaded. |
 | `processor` | object | The machine the service runs on: `{ "cpu": <string>, "gpu": <string> }`, the model names of its CPU and GPU, each non-empty. `gpu` is absent where there is none. Neither holds a host name. |
 | `scores` | object | Sensor id to P(occupied), from 0 to 1. |
@@ -111,7 +112,7 @@ A frame's wait starts when the first frame after the one the classifier scored b
 | `report_delay_ms` | The mean of the camera's measured delay plus `service_delay_ms`. |
 | `spread_ms` | Each of those times is added to each sample of the camera's measured delay. This is the 95th percentile of the sums less their 5th. |
 | `predicted_delay_ms` | The mean of the camera's measured delay, plus the processing time per frame a bench measured for `sensors`: its fixed part plus its cost per sensor times `sensors`. It leaves out the wait for the loop to take the frame. |
-| `detect_ms`, `l0_rate_fps`, `l0_age_ms` | The detector's: its newest run, its rate of runs, and the age of its newest L0, however old. |
+| `detect_ms`, `l0_rate_fps`, `l0_age_ms` | The detector's: its newest run, its rate of runs, and the age of its newest L0, however old. Absent while the detector is [paused](#put-basedetect-paused), and back with its first run after. |
 
 The four stage times are present when the window has a frame that has them. `sensors`, `service_delay_ms` and `service_spread_ms` are present whenever a frame has been scored in the window. `report_delay_ms` and `spread_ms` are present only then, and only on a service that holds a measured delay for the camera it runs on. `predicted_delay_ms` is present only with them, and only on a service that also holds a bench result for the setup it runs on. This service's rule for when a stored result is for its camera or its setup is in its [README](README.md#stored-results).
 
@@ -119,7 +120,7 @@ These figures are the classifier's path. On a service that combines L0 with its 
 
 ### Delays
 
-`delays` covers a period: from the service's start, from the last [reset](#post-basedelaysreset) or from the last [change of the detector's interval](#put-basedetect-every), whichever came last. It holds the service delay, as [Timings](#timings) defines it, of every frame scored in the period. It is present once a frame has been scored in the period.
+`delays` covers a period: from the service's start, from the last [reset](#post-basedelaysreset) or from the last [change of the detector's interval](#put-basedetect-every), or from the last [pause or resume of the detector](#put-basedetect-paused), whichever came last. It holds the service delay, as [Timings](#timings) defines it, of every frame scored in the period. It is present once a frame has been scored in the period.
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
@@ -216,7 +217,7 @@ Content-Type: application/json
       { "centre": { "x": 412.5, "y": 630 }, "length": 160, "width": 41.5, "angle": 0.02, "class": "passenger", "confidence": 0.88 }
     ]
   },
-  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector.onnx", "every_s": 10 },
+  "detector": { "state": "ok", "engine": "openvino", "device": "CPU", "model": "detector.onnx", "every_s": 10, "paused": false },
   "classifier": { "engine": "openvino", "device": "GPU", "version": "0.1.0" },
   "processor": { "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "gpu": "Intel(R) UHD Graphics 630 (iGPU)" },
   "scores": { "C3.A": 0.93, "C3.B": 0.02 },
@@ -551,6 +552,23 @@ The answers, with the refusals checked in this order:
 
 It is not required, and [`live-check`](#conformance) does not test it.
 
+## `PUT <base>/detect-paused`
+
+Takes `{"paused": <boolean>}`. A [paused](../GLOSSARY.md#paused) detector is loaded and starts no run. Pausing drops the newest L0 at once, and a run in progress keeps none: `latest` has no `l0`, and on a service that combines L0 with its classifier, L1 is the classifier's alone. Setting it running again runs it on the newest frame at once, then it waits its interval as before. The interval can be [set](#put-basedetect-every) while paused, and is used once the detector runs again. Each pause and each resume starts a new period of [`delays`](#delays) as with a [reset](#post-basedelaysreset). The state is not stored: a restart sets the detector running. `paused` in `detector` gives the state in use.
+
+The answers, with the refusals checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 204 | The state is in use. |
+| 403 | A foreign `Origin`, as for a [write](#every-write). No `Origin` passes. |
+| 411 | There is no `Content-Length`. |
+| 422 | The body is not a JSON object: `{"error": "body/json"}`. |
+| 422 | `paused` is absent, or not a boolean: `{"error": "paused/boolean"}`. |
+| 409 | The service runs no detector, or its detector failed to load: `{"error": "detector/none"}`. |
+
+It is not required, and [`live-check`](#conformance) does not test it.
+
 ## Saving
 
 Saving back to the archive is optional. A service offers it when the archive is a folder it can write to. `GET <base>/archive/manifest.json` then carries a strong `ETag`: the SHA-256 of the file's bytes, in hex, in double quotes.
@@ -687,7 +705,7 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `l1/unknown-reason` | `unknown` with no non-empty `reason`. |
 | `l1/unknown-confidence` | `unknown` with a `confidence`. |
 | `optional/l0` | `l0` has the wrong shape, or a detection in it does. |
-| `optional/detector` | `detector` has the wrong shape, or an `every_s` that is not a number above 0. |
+| `optional/detector` | `detector` has the wrong shape, an `every_s` that is not a number above 0, or `every_s` without a boolean `paused` or `paused` without `every_s`. |
 | `optional/classifier` | `classifier` has the wrong shape. |
 | `optional/processor` | `processor` has the wrong shape. |
 | `optional/scores` | `scores` has the wrong shape, or names a sensor not in the manifest. |

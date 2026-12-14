@@ -237,6 +237,10 @@ A place where a model's output and the labels disagree. The detector's are a mis
 **Occupancy service**:
 A process that takes one archive and one camera, runs the models where the frames are, and publishes L1, and L0 when the detector is installed.
 
+**Paused**:
+The state of an occupancy service's detector that is loaded and makes no runs, so the service has no L0. Set from the live view while the service runs.
+_Avoid_: detector off (that is a service with no detector), disabled, stopped
+
 **Live contract**:
 The rules in [service/LIVE.md](service/LIVE.md).
 

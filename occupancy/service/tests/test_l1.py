@@ -655,6 +655,27 @@ def test_an_interval_change_starts_a_new_period(tmp_path: Path) -> None:
     assert second.max_ms == pytest.approx(100, abs=50)
 
 
+@pytest.mark.parametrize("switches", [[True], [True, False]])
+def test_pausing_and_resuming_the_detector_each_start_a_new_period(
+    tmp_path: Path, switches: list[bool]
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    loop = L1Loop(
+        L1Settings(archive, detect_every=60),
+        source,
+        FakeScorer({"s1": 0.9}),
+        detector=FakeDetector(),
+    )
+
+    with running(loop):
+        for paused in switches:
+            serve_each(loop, source, [0])
+            assert loop.stats().delays is not None
+            assert loop.pause_detector(paused)
+            assert loop.stats().delays is None
+
+
 def test_the_first_result_after_a_reset_waits_from_its_own_frame(tmp_path: Path) -> None:
     archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
     source = FakeSource()

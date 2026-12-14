@@ -258,6 +258,137 @@ def test_with_no_detector_the_interval_cannot_be_set(tmp_path: Path) -> None:
         assert loop.stats().detector is None
 
 
+def test_a_paused_detector_makes_no_runs_and_its_l0_and_detections_go_at_once(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector([detection(160, 120)])
+    settings = L1Settings(archive, detect_every=0.01, combine_l0=True)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        newest(loop, lambda r: r.l0 is not None and r.l1["s1"].state == "occupied")
+        assert loop.pause_detector(True)
+        result = loop.latest()
+        runs = runs_while_frames_arrive(source, detector, 0.5)
+        stats = loop.stats()
+
+    assert result.l0 is None
+    assert result.l1["s1"] == L1Entry("clear")
+    assert runs == 0
+    assert stats.detector is not None and stats.detector.paused
+    assert stats.l0 is None
+
+
+def test_a_run_in_progress_as_the_detector_pauses_keeps_no_l0(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    detector = FakeDetector([detection(160, 120)], gate=release)
+    settings = L1Settings(archive, detect_every=60, combine_l0=True)
+
+    try:
+        with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+            assert detector.started.acquire(timeout=5)
+            assert loop.pause_detector(True)
+            release.set()
+            time.sleep(0.1)
+            result = loop.latest()
+            stats = loop.stats()
+    finally:
+        release.set()
+
+    assert result.l0 is None
+    assert stats.l0 is None
+
+
+def test_a_resumed_detector_runs_on_the_newest_frame_at_once_and_its_timings_come_back(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    release = threading.Event()
+    detector = FakeDetector(gate=release)
+    settings = L1Settings(archive, detect_every=60)
+
+    try:
+        with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+            assert detector.started.acquire(timeout=5)
+            release.set()
+            wait_for(lambda: loop.latest().l0 is not None)
+            release.clear()
+            assert loop.pause_detector(True)
+            newest_frame = source.show()
+            assert loop.pause_detector(False)
+            assert detector.started.acquire(timeout=5)
+            before_the_run_ends = loop.stats()
+            release.set()
+            result = newest(loop, lambda r: r.l0 is not None)
+            after = loop.stats()
+    finally:
+        release.set()
+
+    assert result.l0 is not None and result.l0.frame == newest_frame
+    assert before_the_run_ends.l0 is None
+    assert before_the_run_ends.detector is not None and not before_the_run_ends.detector.paused
+    assert after.l0 is not None and after.l0.detect_ms is not None
+
+
+def test_a_frame_that_arrives_while_paused_is_run_on_at_once_after_resuming(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    settings = L1Settings(archive, detect_every=60)
+    detector = FakeDetector()
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        assert loop.pause_detector(True)
+        frame = source.show()
+        newest(loop, lambda r: r.frame == frame)
+        time.sleep(0.1)
+        runs_paused = detector.runs
+        assert loop.pause_detector(False)
+        result = newest(loop, lambda r: r.l0 is not None)
+
+    assert runs_paused == 0
+    assert result.l0 is not None and result.l0.frame == frame
+
+
+def test_an_interval_set_while_paused_is_used_once_the_detector_runs_again(
+    tmp_path: Path,
+) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+    source = FakeSource()
+    source.show()
+    detector = FakeDetector()
+    settings = L1Settings(archive, detect_every=60)
+
+    with running(L1Loop(settings, source, FakeScorer({"s1": 0.1}), detector=detector)) as loop:
+        assert detector.started.acquire(timeout=5)
+        assert loop.pause_detector(True)
+        assert loop.detect_every(0.1)
+        paused_runs = runs_while_frames_arrive(source, detector, 0.3)
+        state = loop.stats().detector
+        assert loop.pause_detector(False)
+        runs = runs_while_frames_arrive(source, detector, 1.0)
+
+    assert paused_runs == 0
+    assert state is not None and state.paused and state.every_s == 0.1
+    assert 5 <= runs <= 12
+
+
+def test_with_no_detector_it_cannot_be_paused(tmp_path: Path) -> None:
+    archive = write_archive(tmp_path / "a", {"s1": (160, 120)})
+
+    with running(L1Loop(L1Settings(archive), FakeSource(), FakeScorer({"s1": 0.1}))) as loop:
+        assert not loop.pause_detector(True)
+        assert loop.stats().detector is None
+
+
 def test_a_hung_detector_leaves_the_classifier_running_and_its_l0_uncombined_past_the_limit(
     tmp_path: Path,
 ) -> None:

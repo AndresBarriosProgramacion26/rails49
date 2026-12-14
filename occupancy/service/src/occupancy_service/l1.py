@@ -154,8 +154,9 @@ class L1Result:
 @dataclass(frozen=True)
 class DetectorState:
     """Whether the detector loaded: ``ok``, with the ``engine`` and ``device`` it runs on, its
-    ``model``'s file name and the seconds it waits after each run, ``every_s``; or ``failed``
-    with a ``reason``. ``model`` is None where the settings name no model."""
+    ``model``'s file name, the seconds it waits after each run, ``every_s``, and whether it is
+    ``paused``; or ``failed`` with a ``reason``. ``model`` is None where the settings name no
+    model."""
 
     state: Literal["ok", "failed"]
     reason: str | None = None
@@ -163,6 +164,7 @@ class DetectorState:
     device: str | None = None
     model: str | None = None
     every_s: float | None = None
+    paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -620,6 +622,20 @@ class L1Loop:
                 return False
             self._l0_loop.set_every(seconds)
             self._detector_state = replace(self._detector_state, every_s=seconds)
+        self.reset_delays()
+        return True
+
+    def pause_detector(self, paused: bool) -> bool:
+        """Pause the detector or set it running again. A pause starts no run and drops L0 at once,
+        a run in progress included. A run after it takes the newest frame at once. Each switch
+        starts a new period of service delays as ``reset_delays`` does. False, with nothing
+        changed, when no detector runs."""
+        with self._lock:
+            if self._l0_loop is None or self._detector_state is None:
+                return False
+            self._l0_loop.set_paused(paused)
+            self._detector_state = replace(self._detector_state, paused=paused)
+            self._advance()
         self.reset_delays()
         return True
 

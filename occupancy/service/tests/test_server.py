@@ -618,6 +618,7 @@ def test_latest_names_the_cpu_for_a_detector_on_onnxruntime(
         "engine": "onnxruntime",
         "device": "CPU",
         "every_s": 10,
+        "paused": False,
     }
 
 
@@ -642,6 +643,7 @@ def test_latest_names_the_detectors_model_by_its_file_name(
         "device": "CPU",
         "model": "detector-0.3.onnx",
         "every_s": 10,
+        "paused": False,
     }
 
 
@@ -760,6 +762,92 @@ def test_a_put_detect_every_with_a_detector_that_failed_to_load_is_a_409(
     assert answer == (409, {"error": "detector/none"})
     assert "every_s" not in fields["detector"]
     assert "delays" in fields
+
+
+def test_a_put_detect_paused_pauses_and_resumes_the_detector(tmp_path: Path) -> None:
+    detector = FakeDetector([detection(160, 120)])
+    named = {"Host": "layout.example:8000", "Origin": "http://layout.example:8000"}
+    settings = {"detect_every": 60, "combine_l0": True}
+    with live(folder_archive(tmp_path), {"s1": 0.1}, None, settings, detector) as service:
+        service.source.show()
+
+        def combined() -> dict[str, Any] | None:
+            fields = read_latest(service).fields
+            occupied = fields["l1"]["s1"]["state"] == "occupied"
+            return fields if occupied and "delays" in fields else None
+
+        before = wait_for(combined)
+        paused = service.put("/live/detect-paused", {"paused": True}, **named)
+        while_paused = read_latest(service).fields
+        assert check(service.base) == []
+        resumed = service.put("/live/detect-paused", {"paused": False}, **named)
+        right_after = read_latest(service).fields
+        service.source.show()
+        wait_for(lambda: "detect_ms" in read_latest(service).fields["timings"])
+        after = read_latest(service).fields
+
+    timings = {"detect_ms", "l0_rate_fps", "l0_age_ms"}
+    assert before["detector"]["paused"] is False
+    assert before["l1"]["s1"]["state"] == "occupied"
+    assert paused == (204, None) and resumed == (204, None)
+    assert while_paused["detector"]["paused"] is True
+    assert "l0" not in while_paused
+    assert while_paused["l1"]["s1"] == {"state": "clear"}
+    assert not timings & while_paused["timings"].keys()
+    assert "delays" not in while_paused
+    assert right_after["detector"]["paused"] is False
+    assert "delays" not in right_after
+    assert timings <= after["timings"].keys()
+    assert "l0" in after
+
+
+def test_a_put_detect_paused_refuses_a_foreign_origin_then_a_body_of_no_known_length(
+    tmp_path: Path,
+) -> None:
+    named = {"Host": "layout.example:8000"}
+    with live(folder_archive(tmp_path)) as service:
+        foreign = sent_unsized(service, "/live/detect-paused", Origin="http://elsewhere.example")
+        foreign_json = service.put(
+            "/live/detect-paused", b"not json", **named, Origin="http://elsewhere.example"
+        )
+        unsized = sent_unsized(service, "/live/detect-paused")
+
+    assert foreign.startswith(b"HTTP/1.1 403 ")
+    assert foreign_json[0] == 403
+    assert unsized.startswith(b"HTTP/1.1 411 ")
+
+
+@pytest.mark.parametrize(
+    ("body", "answer"),
+    [
+        (b"not json", (422, {"error": "body/json"})),
+        ([True], (422, {"error": "body/json"})),
+        ({}, (422, {"error": "paused/boolean"})),
+        ({"paused": 1}, (422, {"error": "paused/boolean"})),
+        ({"paused": "true"}, (422, {"error": "paused/boolean"})),
+        ({"paused": None}, (422, {"error": "paused/boolean"})),
+        ({"paused": True}, (409, {"error": "detector/none"})),
+    ],
+)
+def test_a_put_detect_paused_with_no_detector_refuses_a_bad_body_before_the_missing_detector(
+    tmp_path: Path, body: Any, answer: tuple[int, Any]
+) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        assert service.put("/live/detect-paused", body) == answer
+
+
+def test_a_put_detect_paused_with_a_detector_that_failed_to_load_is_a_409(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "detector", None)
+    settings = {"detector_model": tmp_path / "model.onnx"}
+    with live(folder_archive(tmp_path), None, None, settings) as service:
+        wait_until_served(service, service.source.show())
+        answer = service.put("/live/detect-paused", {"paused": True})
+        fields = read_latest(service).fields
+
+    assert answer == (409, {"error": "detector/none"})
+    assert "paused" not in fields["detector"]
 
 
 def test_latest_says_why_drift_is_unmeasured_with_a_frame_and_with_none(tmp_path: Path) -> None:

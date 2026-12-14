@@ -562,6 +562,7 @@ def _is_detector(value: Any) -> bool:
         and _is_classifier(value)
         and ("model" not in value or _is_text(value["model"]))
         and ("every_s" not in value or (_is_number(value["every_s"]) and value["every_s"] > 0))
+        and ("every_s" in value) == isinstance(value.get("paused"), bool)
     )
 
 

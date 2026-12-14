@@ -81,6 +81,7 @@ _SETUP = f"{_BASE}/setup"
 _ROW = f"{_BASE}/row"
 _DELAYS_RESET = f"{_BASE}/delays/reset"
 _DETECT_EVERY = f"{_BASE}/detect-every"
+_DETECT_PAUSED = f"{_BASE}/detect-paused"
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
 _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop() again.
@@ -96,6 +97,7 @@ _WRONG_SIZE = "frame/size"
 _NOT_JSON = "body/json"
 _NOT_MULTIPART = "body/multipart"
 _NOT_SECONDS = "seconds/number"
+_NOT_PAUSED = "paused/boolean"
 _NO_DETECTOR = "detector/none"
 _DRIFT = "drift"
 _PAST_TOLERANCE = "alignment error past the drift tolerance"
@@ -274,6 +276,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._put_camera_delay(self.live.camera_delays)
         elif path == _DETECT_EVERY:
             self._put_detect_every()
+        elif path == _DETECT_PAUSED:
+            self._put_detect_paused()
         else:
             self._write(self._put)
 
@@ -737,6 +741,22 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
+    def _put_detect_paused(self) -> None:
+        """Pause the detector, or set it running again, as the body says."""
+        self._unread = _body_length(self.headers)
+        try:
+            try:
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                self._need_length()
+                if not self.live.loop.pause_detector(_paused_in(b"".join(self._body()))):
+                    raise Refused(409, _NO_DETECTOR)
+                self._no_content()
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
     def _put_camera_delay(self, delays: CameraDelays) -> None:
         """Store the camera delay in the body with the running setup. The README's Camera
         calibration section owns what it takes."""
@@ -934,6 +954,7 @@ def _detector(detector: DetectorState) -> dict[str, Any]:
         named["model"] = detector.model
     if detector.every_s is not None:
         named["every_s"] = detector.every_s
+        named["paused"] = detector.paused
     return named
 
 
@@ -1128,6 +1149,21 @@ def _seconds_in(body: bytes) -> float:
     if not (isinstance(seconds, float) and math.isfinite(seconds) and seconds > 0):
         raise Refused(422, _NOT_SECONDS)
     return seconds
+
+
+def _paused_in(body: bytes) -> bool:
+    """The boolean in ``body``, the JSON object ``{"paused": <boolean>}``. Refused with 422 and
+    the rule it breaks."""
+    try:
+        sent = json.loads(body)
+    except (ValueError, RecursionError):
+        raise Refused(422, _NOT_JSON) from None
+    if not isinstance(sent, dict):
+        raise Refused(422, _NOT_JSON)
+    paused = sent.get("paused")
+    if not isinstance(paused, bool):
+        raise Refused(422, _NOT_PAUSED)
+    return paused
 
 
 def _frame_of(body: bytes, resolution: tuple[int, int] | None) -> Image.Image:
