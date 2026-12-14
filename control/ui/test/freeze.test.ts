@@ -164,7 +164,7 @@ async function clicked(shell: TcApp, at: { x: number; y: number }): Promise<void
 /** What the editing view's right-click menu is offering. */
 function items(shell: TcApp): string[] {
   const menu = inside(shell, "tc-menu") as LitElement;
-  return [...menu.renderRoot.querySelectorAll("li button span")].map((one) =>
+  return [...menu.renderRoot.querySelectorAll("sl-menu-item span")].map((one) =>
     one.textContent!.trim(),
   );
 }

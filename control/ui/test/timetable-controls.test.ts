@@ -94,11 +94,11 @@ async function offered(controls: TcTimetableControls): Promise<[string, boolean]
 
 /** The menu opened from its button, and its rows. */
 async function rows(controls: TcTimetableControls): Promise<HTMLButtonElement[]> {
-  if (part(controls, "tc-menu menu") === null) part(controls, ".menu")!.click();
+  if (part(controls, "tc-menu sl-menu") === null) part(controls, ".menu")!.click();
   await controls.updateComplete;
   const menu = part<TcMenu>(controls, "tc-menu")!;
   await menu.updateComplete;
-  return [...menu.renderRoot.querySelectorAll("button")];
+  return [...menu.renderRoot.querySelectorAll<HTMLButtonElement>("sl-menu-item")];
 }
 
 /** One row of the menu pressed, and the store's answers to what that reads
@@ -279,10 +279,10 @@ describe("the menu", () => {
       const [view, fresh, load, rename, , repeat] = await rows(controls);
       for (const shut of [fresh!, load!, repeat!]) {
         expect(shut.getAttribute("aria-description")).toBe("track power is on");
-        expect(shut.closest("sl-tooltip")!.getAttribute("content")).toBe("track power is on");
+        expect(shut.querySelector("sl-tooltip")!.getAttribute("content")).toBe("track power is on");
       }
-      expect(view!.closest("sl-tooltip")).toBeNull();
-      expect(rename!.closest("sl-tooltip")).toBeNull();
+      expect(view!.querySelector("sl-tooltip")).toBeNull();
+      expect(rename!.querySelector("sl-tooltip")).toBeNull();
     });
 
     it(`publishes nothing for a press on New, Load or Repeat while power reads ${power}`, async () => {
@@ -307,7 +307,7 @@ describe("the menu", () => {
   it("closes when a row is chosen", async () => {
     const { shell, controls } = await standing();
     await chosen(shell, "New");
-    expect(part(controls, "tc-menu menu")).toBeNull();
+    expect(part(controls, "tc-menu sl-menu")).toBeNull();
   });
 });
 

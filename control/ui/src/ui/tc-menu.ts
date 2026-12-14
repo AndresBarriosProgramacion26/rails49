@@ -14,6 +14,8 @@
 
 import { LitElement, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import "@shoelace-style/shoelace/dist/components/menu/menu.js";
+import "@shoelace-style/shoelace/dist/components/menu-item/menu-item.js";
 import "@shoelace-style/shoelace/dist/components/tooltip/tooltip.js";
 
 import { dismissal } from "./dismissal.js";
@@ -45,9 +47,9 @@ export class TcMenu extends LitElement {
     if (at === null || this.items.length === 0) return nothing;
     return html`
       ${dismissal(() => this.dismiss())}
-      <menu style=${`left: ${at.x}px; top: ${at.y}px`}>
+      <sl-menu style=${`left: ${at.x}px; top: ${at.y}px`}>
         ${this.items.map((item) => this.row(item))}
-      </menu>
+      </sl-menu>
     `;
   }
 
@@ -57,28 +59,22 @@ export class TcMenu extends LitElement {
   private row(item: MenuItem) {
     const why = item.disabled ? (item.reason ?? "") : "";
     if (why !== "") {
-      // `aria-disabled`, not `disabled`: the button takes the focus and the
-      // hover, and its tooltip opens.
+      // The tooltip sits inside the item: the menu's items are its own
+      // children, and a disabled item still takes the hover that opens it.
       return html`
-        <li>
-          <sl-tooltip content=${why} hoist>
-            <button aria-disabled="true" aria-description=${why}>
-              <span>${item.label}</span>
-            </button>
-          </sl-tooltip>
-        </li>
+        <sl-menu-item disabled aria-description=${why}>
+          <sl-tooltip content=${why} hoist><span>${item.label}</span></sl-tooltip>
+        </sl-menu-item>
       `;
     }
     return html`
-      <li>
-        <button
-          ?disabled=${item.disabled ?? false}
-          @click=${() => this.choose(item.action)}
-        >
-          <span>${item.label}</span>
-          ${item.key === undefined ? nothing : html`<kbd>${item.key}</kbd>`}
-        </button>
-      </li>
+      <sl-menu-item
+        ?disabled=${item.disabled ?? false}
+        @click=${() => this.choose(item.action)}
+      >
+        <span>${item.label}</span>
+        ${item.key === undefined ? nothing : html`<kbd slot="suffix">${item.key}</kbd>`}
+      </sl-menu-item>
     `;
   }
 

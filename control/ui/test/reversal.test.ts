@@ -73,9 +73,9 @@ async function clicked(shell: TcApp, at: Point): Promise<{ native: boolean }> {
 /** What the run view's menu is offering, and whether each row can be chosen. */
 function offered(shell: TcApp): { label: string; greyed: boolean }[] {
   const menu = running(shell).renderRoot.querySelector("tc-menu")!;
-  return [...menu.renderRoot.querySelectorAll("li button")].map((row) => ({
+  return [...menu.renderRoot.querySelectorAll("sl-menu-item")].map((row) => ({
     label: row.querySelector("span")!.textContent!.trim(),
-    greyed: (row as HTMLButtonElement).disabled,
+    greyed: row.disabled,
   }));
 }
 

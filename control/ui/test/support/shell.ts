@@ -604,10 +604,10 @@ export function surface(shell: TcApp): SVGSVGElement {
 /** The item chosen from the run view's menu, the way a pointer chooses one. */
 export async function chose(shell: TcApp, label: string): Promise<void> {
   const menu = running(shell).renderRoot.querySelector("tc-menu")!;
-  const row = [...menu.renderRoot.querySelectorAll("li button")].find(
+  const row = [...menu.renderRoot.querySelectorAll("sl-menu-item")].find(
     (one) => one.querySelector("span")!.textContent!.trim() === label,
   )!;
-  (row as HTMLButtonElement).click();
+  row.click();
   await settled(shell);
 }
 

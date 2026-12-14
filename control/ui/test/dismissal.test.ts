@@ -99,7 +99,7 @@ async function rightClicked(
 /** What the run view's menu is offering. */
 function offered(shell: TcApp): string[] {
   const menu = running(shell).renderRoot.querySelector("tc-menu")!;
-  return [...menu.renderRoot.querySelectorAll("li button")].map((row) =>
+  return [...menu.renderRoot.querySelectorAll("sl-menu-item")].map((row) =>
     row.querySelector("span")!.textContent!.trim(),
   );
 }

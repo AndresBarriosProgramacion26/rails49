@@ -52,7 +52,7 @@ async function drawn(
   menu.items = offered;
   document.body.append(menu);
   await menu.updateComplete;
-  return [...menu.renderRoot.querySelectorAll<HTMLButtonElement>("li button")];
+  return [...menu.renderRoot.querySelectorAll<HTMLButtonElement>("sl-menu-item")];
 }
 
 describe("what the menu offers", () => {
@@ -136,7 +136,7 @@ describe("nothing under the pointer", () => {
     menu.items = editorMenu(at());
     document.body.append(menu);
     await menu.updateComplete;
-    expect(menu.renderRoot.querySelector("menu")).toBeNull();
+    expect(menu.renderRoot.querySelector("sl-menu")).toBeNull();
   });
 
   it("says so of what was clicked", () => {
@@ -174,10 +174,9 @@ describe("an item that does not apply just now", () => {
     let chose = 0;
     menu.addEventListener("menu-action", () => (chose += 1));
 
-    expect(shut!.disabled).toBe(false);
-    expect(shut!.getAttribute("aria-disabled")).toBe("true");
+    expect(shut!.disabled).toBe(true);
     expect(shut!.getAttribute("aria-description")).toBe("track power is on");
-    expect(shut!.closest("sl-tooltip")!.getAttribute("content")).toBe("track power is on");
+    expect(shut!.querySelector("sl-tooltip")!.getAttribute("content")).toBe("track power is on");
     shut!.click();
     expect(chose).toBe(0);
   });
@@ -186,7 +185,7 @@ describe("an item that does not apply just now", () => {
     const [open] = await drawn({ x: 10, y: 10 }, [
       { label: "New", action: "new", reason: "track power is on" },
     ]);
-    expect(open!.closest("sl-tooltip")).toBeNull();
-    expect(open!.hasAttribute("aria-disabled")).toBe(false);
+    expect(open!.querySelector("sl-tooltip")).toBeNull();
+    expect(open!.disabled).toBe(false);
   });
 });
