@@ -16,8 +16,9 @@
  *   with no timetable loaded. New, Load and Repeat are disabled while track
  *   power is on, and say so as the rail does for a view that does not open:
  *   the scheduler takes them only with power `off`.
- * - **Record** shows the row's `record`, not the last press. It is disabled
- *   with no timetable loaded.
+ * - **Record** is a switch that shows the row's `record`, not the last
+ *   press: a flip sends the gesture and puts the switch back until the row
+ *   changes. It is disabled with no timetable loaded.
  * - **Stop or Start** reads Stop while the loaded timetable's phase is
  *   `running`, and Start in `starting` and in `stopped`. It follows the row,
  *   not the last press, and is not drawn with no timetable loaded.
@@ -29,6 +30,10 @@
  * @fires timetable-wanted - `CustomEvent<Frame>`: the gesture to publish.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
+import "@shoelace-style/shoelace/dist/components/switch/switch.js";
+import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -73,24 +78,25 @@ export class TcTimetableControls extends LitElement {
     const timetable = this.timetable;
     const record = timetable?.record ?? false;
     return html`
-      <button
+      <sl-icon-button
         class="menu"
-        aria-label="Timetable menu"
-        aria-haspopup="menu"
+        name="three-dots"
+        label="Timetable menu"
         ?disabled=${!this.live}
         @click=${this.open}
-      >
-        ⋯
-      </button>
-      <button
+      ></sl-icon-button>
+      <sl-switch
         class="record"
-        role="switch"
-        aria-checked=${record ? "true" : "false"}
+        size="small"
+        .checked=${record}
         ?disabled=${timetable === null}
-        @click=${() => this.wanted(timetableRecordWanted(!record))}
+        @sl-change=${(event: Event) => {
+          (event.target as SlSwitch).checked = record;
+          this.wanted(timetableRecordWanted(!record));
+        }}
       >
-        <i></i>Record
-      </button>
+        Record
+      </sl-switch>
       ${timetable === null ? nothing : this.stopOrStart(timetable)}
       <tc-menu
         .at=${this.menu}
@@ -119,9 +125,9 @@ export class TcTimetableControls extends LitElement {
   private stopOrStart(timetable: Timetable) {
     const running = timetable.phase === "running";
     const frame = running ? timetableStopWanted() : timetableStartWanted();
-    return html`<button class="stop-start" @click=${() => this.wanted(frame)}>
+    return html`<sl-button class="stop-start" size="small" @click=${() => this.wanted(frame)}>
       ${running ? "Stop" : "Start"}
-    </button>`;
+    </sl-button>`;
   }
 
   /** The menu's rows. Each row's action is the dialog it opens. */

@@ -13,6 +13,7 @@
  * person does and reads what the page published and what it asked the store.
  */
 
+import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LookTextDialog } from "@rails49/look";
 
@@ -685,7 +686,7 @@ describe("Stop and Start", () => {
 
   /** The labels of the controls' buttons that read Stop or Start. */
   function labels(controls: TcTimetableControls): string[] {
-    return [...controls.renderRoot.querySelectorAll("button")]
+    return [...controls.renderRoot.querySelectorAll("sl-button")]
       .map((button) => button.textContent!.trim())
       .filter((label) => label === "Stop" || label === "Start");
   }
@@ -738,18 +739,30 @@ describe("Stop and Start", () => {
   });
 });
 
+/** The Record switch. */
+function recordSwitch(controls: TcTimetableControls): SlSwitch {
+  return part<SlSwitch>(controls, "sl-switch.record")!;
+}
+
+/** The Record switch flipped, as a person flips it. */
+function flipped(controls: TcTimetableControls): void {
+  const one = recordSwitch(controls);
+  one.checked = !one.checked;
+  one.dispatchEvent(new CustomEvent("sl-change"));
+}
+
 describe("the Record switch", () => {
   it("shows the row's record", async () => {
     const { shell, controls } = await standing(row({ record: false }));
-    expect(part(controls, ".record")!.getAttribute("aria-checked")).toBe("false");
+    expect(recordSwitch(controls).checked).toBe(false);
 
     await said(shell, TIMETABLE, row({ record: true }));
-    expect(part(controls, ".record")!.getAttribute("aria-checked")).toBe("true");
+    expect(recordSwitch(controls).checked).toBe(true);
   });
 
   it("publishes timetable_record_wanted with record true where the row reads off", async () => {
     const { controls } = await standing(row({ record: false }));
-    part(controls, ".record")!.click();
+    flipped(controls);
     expect(written()).toEqual([
       { topic: "tc49/schedule/timetable_record_wanted", payload: { record: true } },
     ]);
@@ -757,7 +770,7 @@ describe("the Record switch", () => {
 
   it("publishes timetable_record_wanted with record false where the row reads on", async () => {
     const { controls } = await standing(row({ record: true }));
-    part(controls, ".record")!.click();
+    flipped(controls);
     expect(written()).toEqual([
       { topic: "tc49/schedule/timetable_record_wanted", payload: { record: false } },
     ]);
@@ -766,20 +779,20 @@ describe("the Record switch", () => {
   /** What the switch shows is the row's answer, not the press. */
   it("stays as the row reads until the row changes", async () => {
     const { shell, controls } = await standing(row({ record: false }));
-    part(controls, ".record")!.click();
+    flipped(controls);
     await settled(shell);
-    expect(part(controls, ".record")!.getAttribute("aria-checked")).toBe("false");
+    expect(recordSwitch(controls).checked).toBe(false);
   });
 
   /** A running timetable repeats and never ends, so Record stays open. */
   it("is disabled only with no timetable loaded", async () => {
     const { shell, controls } = await standing(null);
-    expect(part(controls, ".record")!.disabled).toBe(true);
+    expect(recordSwitch(controls).disabled).toBe(true);
 
     await said(shell, TIMETABLE, row({ phase: "starting" }));
-    expect(part(controls, ".record")!.disabled).toBe(false);
+    expect(recordSwitch(controls).disabled).toBe(false);
 
     await said(shell, TIMETABLE, row({ phase: "running" }));
-    expect(part(controls, ".record")!.disabled).toBe(false);
+    expect(recordSwitch(controls).disabled).toBe(false);
   });
 });

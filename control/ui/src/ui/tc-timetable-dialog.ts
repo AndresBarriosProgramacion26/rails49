@@ -220,9 +220,9 @@ export class TcTimetableDialog extends LitElement {
                   ${names.map(
                     (name) => html`
                       <li>
-                        <button class="pick" @click=${() => this.pick(asked, name)}>
+                        <sl-button class="pick" @click=${() => this.pick(asked, name)}>
                           ${name}
-                        </button>
+                        </sl-button>
                       </li>
                     `,
                   )}
