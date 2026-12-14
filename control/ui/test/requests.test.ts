@@ -23,6 +23,7 @@ import type { TcApp } from "../src/ui/tc-app.js";
 import type { RequestReorder, TcRequests } from "../src/ui/tc-requests.js";
 import { columnHeading } from "../src/ui/shared.styles.js";
 import { requestsStyles } from "../src/ui/tc-requests.styles.js";
+import { nameOf } from "./support/named.js";
 import { running, settled } from "./support/shell.js";
 import { brokering, joined, said, unbrokered, written } from "./support/session.js";
 
@@ -288,8 +289,9 @@ describe("tc-requests", () => {
     it("is on an underway row and not on a waiting one", async () => {
       const element = await arrivable(true, true);
       expect(arrivals(element)).toEqual(["e1"]);
-      const button = element.renderRoot.querySelector<HTMLButtonElement>(".arrived")!;
-      expect(button.textContent!.trim()).toBe("arrived");
+      const button = element.renderRoot.querySelector<HTMLElement>(".arrived")!;
+      expect(button.querySelector('[aria-hidden="true"]')!.textContent).toBe("arrived");
+      expect(nameOf(button)).toBe("Train has arrived");
     });
 
     it("is on no row without arrivable or without live", async () => {

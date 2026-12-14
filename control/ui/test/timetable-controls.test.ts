@@ -28,6 +28,7 @@ import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcMenu } from "../src/ui/tc-menu.js";
 import type { TcTimetableControls } from "../src/ui/tc-timetable-controls.js";
 import type { TcTimetableDialog } from "../src/ui/tc-timetable-dialog.js";
+import { named } from "./support/named.js";
 import { mounted, running, serving, settled, type Answers } from "./support/shell.js";
 import {
   brokering,
@@ -238,6 +239,12 @@ describe("what the model says", () => {
 });
 
 describe("the menu", () => {
+  it("is opened by a button named Timetable menu that says it opens a menu", async () => {
+    const { controls } = await standing();
+    const button = named(controls.renderRoot, "Timetable menu")!;
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+  });
+
   it("offers View, New, Load, Rename, Delete and Repeat", async () => {
     const { controls } = await standing();
     expect(await offered(controls)).toEqual([

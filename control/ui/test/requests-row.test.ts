@@ -14,6 +14,7 @@ import type { TrainColour } from "../src/colour.generated.js";
 import type { RequestRow } from "../src/model/requests.js";
 import type { Entry, ListRow } from "../src/model/timetable.js";
 import { cells, note, type RowActions } from "../src/ui/requests-row.js";
+import { nameOf } from "./support/named.js";
 
 const LIVE: RowActions = { live: true, arrivable: false, arrived: () => {}, cancel: () => {} };
 
@@ -140,10 +141,10 @@ describe("a row's cells", () => {
 });
 
 describe("a row's action", () => {
-  /** Each button's class and words: its text, or an icon button's label. */
+  /** Each button's class and the name a screen reader reads for it. */
   function buttons(element: HTMLElement): string[][] {
     return [...element.querySelectorAll<HTMLElement>(".action sl-button, .action sl-icon-button")].map(
-      (button) => [button.className, button.getAttribute("label") ?? button.textContent!.trim()],
+      (button) => [button.className, nameOf(button)],
     );
   }
 
@@ -161,7 +162,7 @@ describe("a row's action", () => {
   it("is arrived, then cancel, on an underway row where the list is arrivable", () => {
     const arrivable = { ...LIVE, arrivable: true };
     expect(buttons(drawn({ request: EXPRESS }, arrivable))).toEqual([
-      ["arrived", "arrived"],
+      ["arrived", "Train has arrived"],
       ["cancel", "Cancel request"],
     ]);
     expect(buttons(drawn({ request: GOODS }, arrivable))).toEqual([["cancel", "Cancel request"]]);

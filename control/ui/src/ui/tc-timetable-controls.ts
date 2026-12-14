@@ -82,6 +82,7 @@ export class TcTimetableControls extends LitElement {
         class="menu"
         name="three-dots"
         label="Timetable menu"
+        aria-haspopup="menu"
         ?disabled=${!this.live}
         @click=${this.open}
       ></sl-icon-button>

@@ -30,6 +30,7 @@
 
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
+import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js";
 import { html, nothing, type TemplateResult } from "lit";
 
 import type { TrainColour } from "../colour.generated.js";
@@ -111,7 +112,8 @@ function buttons(
           @pointerdown=${stop}
           @click=${() => arrived(id)}
         >
-          arrived
+          <span aria-hidden="true">arrived</span>
+          <sl-visually-hidden>Train has arrived</sl-visually-hidden>
         </sl-button>`
       : nothing}
     <sl-icon-button
