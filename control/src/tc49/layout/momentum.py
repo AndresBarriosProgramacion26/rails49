@@ -23,7 +23,7 @@ from bus.clock import Clock
 
 from tc49.lib import roster as rosters
 from tc49.lib.payload import Tuning
-from tc49.lib.roster import FORWARD, LOCOMOTIVE, Roster
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, Colour, Roster, Train
 from tc49.lib.settings import kmh, mm_per_s
 from tc49.lib.speed_curve import ASSUMED_TOP_KMH, SpeedCurve, assumed, fraction_for
 
@@ -78,16 +78,24 @@ def from_clear(train: float, ran: float, cleared: float) -> float:
     return train + ran - cleared
 
 
+_NO_CARS = Train(colour=Colour.ORANGE)
+
+
+def made_up(roster: Roster, train: str) -> Train:
+    """The train as the roster makes it up, a train of no cars where the
+    roster does not name it."""
+    return roster.trains.get(train, _NO_CARS)
+
+
 def addressed(roster: Roster, train: str) -> tuple[tuple[str, str], ...]:
     """Each car of the train that can be told a speed, as its address and
     the way round it is coupled, in the train's own order.
 
     `()` for a train the roster does not name and for one whose cars carry
     no address. A car of any kind with an address counts (ADR-0045)."""
-    made_up = roster.trains.get(train)
     return tuple(
         (coupled.car.addr, coupled.orientation)
-        for coupled in (made_up.cars if made_up is not None else ())
+        for coupled in made_up(roster, train).cars
         if coupled.car.addr is not None
     )
 
@@ -471,10 +479,9 @@ class Momentum:
         It may lie above the train's maximum speed. A train with no
         locomotive has the default percentage of the default maximum
         speed."""
-        made_up = self._roster().trains.get(train)
         cars = [
             coupled.car
-            for coupled in (made_up.cars if made_up is not None else ())
+            for coupled in made_up(self._roster(), train).cars
             if coupled.car.kind == LOCOMOTIVE
         ]
         maximum = min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH)
@@ -682,10 +689,9 @@ class Momentum:
         its cars whose kind is locomotive and that have an address, and
         `ASSUMED_TOP_KMH` for a train with no such car. An addressed car of
         another kind is written a speed and does not count here."""
-        made_up = self._roster().trains.get(train)
         tops = [
             self._curve(addr, curves).top
-            for addr in (made_up.locomotives if made_up is not None else ())
+            for addr in made_up(self._roster(), train).locomotives
         ]
         if not tops:
             return ASSUMED_TOP_KMH
@@ -697,12 +703,11 @@ class Momentum:
         only a curve that has `measured`, so every motor turns. None where no
         curve has one (#1563). An addressed car of another kind does not
         count, as in `_top`."""
-        made_up = self._roster().trains.get(train)
         scale = self._scale()
         return max(
             (
                 kmh(curve.points[0][1], scale)
-                for addr in (made_up.locomotives if made_up is not None else ())
+                for addr in made_up(self._roster(), train).locomotives
                 if (curve := curves.get(addr)) is not None
                 and curve.measured is not None
             ),
