@@ -1563,8 +1563,8 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 * **It shows the service's judgement.** No drift banner, recorder, alignment readout, model or DPT
   notices: the service's drift state arrives with each answer and its alignment places the overlay
   ([#409]). A service's `open()` failure is shown, in its own words.
-* **The service bar** is, left to right, the Details switch, the Detector switch with its
-  **every … s** field, and the **Reset delays** button (#1861). They are `sl-switch`, `sl-input`
+* **The service bar** is, left to right, the Details switch, the Classifier switch, the Detector
+  switch with its **every … s** field, and the **Reset delays** button (#1861, #1871). They are `sl-switch`, `sl-input`
   and `sl-button`.
 * **Detector, the detector interval and Reset delays** (rails49/occupancy-service#188, #1855).
   The **Detector** switch and its field are absent unless `detector` is `ok` with `every_s`.
@@ -1577,6 +1577,11 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
   refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
   status, until the next write, and a refused interval puts the one in use back in the field. The
   field stays editable while the detector is paused.
+* **Classifier** (#1871). The **Classifier** switch, between Details and Detector, is absent unless
+  `classifier` carries a `paused` boolean. It is on while `classifier.paused` is false, and a change
+  sends `PUT /live/classify-paused` with the other state; a refused change puts the switch back to
+  the state in use, and shows the refusal as the Detector switch does. It shows whether or not the
+  service runs a detector.
 * **Details** ([#332]): the first switch of the service bar, on while the panel shows. It is closed
   each time the view opens.
   While it is open, `rr-service-details` sits below the viewer with the last answer's
@@ -1761,7 +1766,7 @@ a field, a method or a header of it.
 | `readEtag(response)` | The `ETag` an answer carries, or `null` |
 | `SAVE_STALE`, `SAVE_REFUSED`, `saveRefusalRule(response)` | 412 and 422, and the rule a refusal states in its `error` |
 | `postAlign(base, frame)`, `ALIGN_DRIFT`, `alignRefusal(response)` | `POST <base>/align`, and a refusal's `error` and `reason` ([#410]) |
-| `resetDelays(base?)`, `putDetectEvery(seconds, base?)`, `putDetectPaused(paused, base?)` | `POST <base>/delays/reset`, `PUT <base>/detect-every` with `{"seconds": …}` and `PUT <base>/detect-paused` with `{"paused": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
+| `resetDelays(base?)`, `putDetectEvery(seconds, base?)`, `putDetectPaused(paused, base?)`, `putClassifyPaused(paused, base?)` | `POST <base>/delays/reset`, `PUT <base>/detect-every` with `{"seconds": …}`, `PUT <base>/detect-paused` and `PUT <base>/classify-paused` with `{"paused": …}`. A refusal's `error` is read with `saveRefusalRule` (rails49/occupancy-service#188) |
 | `findService(base?)` | The service check: the manifest `Response` where this origin serves a service, else `null` |
 | `readLatest(response)` | One answer: `{ payload, frame, details }`, with `frame` `null` for an answer with only the `json` part. Throws `LiveError` |
 | `parsePayload(data)` | The JSON part validated field by field |
@@ -1769,7 +1774,7 @@ a field, a method or a header of it.
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
 | `LiveDetector` | `detector`: `ok`, with `dpt`, `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. A `dpt` or an `every_s` that is not a number above 0, or an `every_s` without a boolean `paused`, drops `detector` (rails49/occupancy-service#188, [#1858]) |
-| `LiveClassifier` | `classifier`: its `dpt` where the service sent one. Nothing else of it is read. A `dpt` that is not a number above 0 drops `classifier` ([#1858]) |
+| `LiveClassifier` | `classifier`: its `dpt` and its `paused` where the service sent them. Nothing else of it is read. A `dpt` that is not a number above 0, or a `paused` that is not a boolean, drops `classifier` ([#1858], #1871) |
 | `readTargetDpts(base?)`, `TargetDpts` | One `latest`: the `dpt` of an `ok` detector and of the classifier, each where sent. A read that fails is logged and gives neither ([#1858]) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong

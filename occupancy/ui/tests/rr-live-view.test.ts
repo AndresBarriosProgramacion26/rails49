@@ -676,6 +676,74 @@ describe('rr-live-view', () => {
         expect(toggle(el, 'Detector')!.checked).toBe(true);
       });
 
+      it('shows the Classifier switch between Details and Detector, on while the classifier runs', async () => {
+        const source = fakeService([{ src: 'blob:one', details: { ...detector(10), classifier: { paused: false } } }]);
+        const el = await mount(source);
+        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
+
+        const classifierSwitch = toggle(el, 'Classifier')!;
+        expect(classifierSwitch.checked).toBe(true);
+        expect(classifierSwitch.previousElementSibling).toBe(toggle(el, 'Details'));
+        expect(classifierSwitch.nextElementSibling).toBe(toggle(el, 'Detector'));
+
+        source.say({ src: 'blob:two', details: { ...detector(10), classifier: { paused: true } } });
+        await waitFor(el, () => toggle(el, 'Classifier')!.checked === false);
+        expect(toggle(el, 'Classifier')!.checked).toBe(false);
+      });
+
+      it('shows no Classifier switch where the service sends no classifier with a paused boolean', async () => {
+        for (const details of [undefined, detector(10), { classifier: {} }, { classifier: { dpt: 16 } }]) {
+          const source = fakeService([{ src: 'blob:one', ...(details ? { details } : {}) }]);
+          const el = await mount(source);
+          await waitFor(el, () => source.asked > 1);
+
+          expect(toggle(el, 'Classifier'), JSON.stringify(details)).to.be.undefined;
+        }
+      });
+
+      it('shows the Classifier switch where the service runs no detector', async () => {
+        const source = fakeService([{ src: 'blob:one', details: { classifier: { paused: false } } }]);
+        const el = await mount(source);
+        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
+
+        expect(toggle(el, 'Detector')).to.be.undefined;
+      });
+
+      it('sends a pause for a running classifier, and a resume for a paused one', async () => {
+        for (const [paused, sent] of [
+          [false, true],
+          [true, false],
+        ]) {
+          written = [];
+          const source = fakeService([{ src: 'blob:one', details: { classifier: { paused } } }]);
+          const el = await mount(source);
+          await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
+
+          toggle(el, 'Classifier')!.click();
+          await waitFor(el, () => written.length > 0);
+
+          expect(written).toHaveLength(1);
+          expect(written[0].url).toBe('/live/classify-paused');
+          expect(written[0].init.method).toBe('PUT');
+          expect(JSON.parse(written[0].init.body as string)).toEqual({ paused: sent });
+        }
+      });
+
+      it("shows the service's reason for a refused classifier pause, and puts the switch back", async () => {
+        answer = () => jsonAnswer({ error: 'paused/boolean' }, 422);
+        const source = fakeService([{ src: 'blob:one', details: { classifier: { paused: false } } }]);
+        const el = await mount(source);
+        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
+
+        toggle(el, 'Classifier')!.click();
+        await waitFor(el, () => notices(el).some(n => n.includes('paused/boolean')));
+        const turns = source.asked;
+        await waitFor(el, () => source.asked > turns + 2);
+
+        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('pause the classifier');
+        expect(toggle(el, 'Classifier')!.checked).toBe(true);
+      });
+
       it('shows a write the network failed as a refusal', async () => {
         answer = () => {
           throw new TypeError('Failed to fetch');

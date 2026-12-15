@@ -153,9 +153,13 @@ export type LiveDetector =
   | { readonly state: 'ok'; readonly dpt?: number; readonly every_s?: number; readonly paused?: boolean }
   | { readonly state: 'failed' };
 
-/** `classifier`: `dpt`, the DPT its model was trained at, where the service sends it. */
+/**
+ * `classifier`: `dpt`, the DPT its model was trained at, and `paused`, whether
+ * it is paused, where the service sends them.
+ */
 export interface LiveClassifier {
   readonly dpt?: number;
+  readonly paused?: boolean;
 }
 
 /** One message a profile last published for a sensor. `time` is the service's clock. */
@@ -538,6 +542,19 @@ export function putDetectPaused(paused: boolean, base: string = LIVE_BASE): Prom
   });
 }
 
+/**
+ * `PUT <base>/classify-paused`: the classifier is paused, or runs again, until
+ * the service restarts. A 204 is success. The body is a string, so the request
+ * carries a `Content-Length`.
+ */
+export function putClassifyPaused(paused: boolean, base: string = LIVE_BASE): Promise<Response> {
+  return fetch(`${base}/classify-paused`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paused }),
+  });
+}
+
 /** The `error` an align refuses with when the fit failed or is past the drift tolerance. */
 export const ALIGN_DRIFT = 'drift';
 
@@ -821,9 +838,14 @@ function parseDetector(value: unknown): LiveDetector | undefined {
     : undefined;
 }
 
-/** Only `dpt` is read. */
+/** Only `dpt` and `paused` are read. */
 function parseClassifier(value: unknown): LiveClassifier | undefined {
-  return isRecord(value) ? parseDpt(value) : undefined;
+  if (!isRecord(value)) return undefined;
+  const dpt = parseDpt(value);
+  if (dpt === undefined) return undefined;
+  const { paused } = value;
+  if (paused === undefined) return dpt;
+  return typeof paused === 'boolean' ? { ...dpt, paused } : undefined;
 }
 
 /** `{ dpt }` where `value.dpt` is a number above 0, `{}` where it is absent, and `undefined` otherwise. */

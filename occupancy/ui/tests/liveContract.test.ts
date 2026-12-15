@@ -347,7 +347,7 @@ describe('the optional fields (#332)', () => {
       },
     },
     detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', dpt: 16, every_s: 10, paused: true },
-    classifier: { engine: 'openvino', device: 'GPU', version: '0.1.0', dpt: 14.5 },
+    classifier: { engine: 'openvino', device: 'GPU', version: '0.1.0', dpt: 14.5, paused: true },
   };
 
   const PATCHES = [
@@ -366,7 +366,7 @@ describe('the optional fields (#332)', () => {
     expect(details.drift).toEqual(DETAILED.drift);
     expect(details.delays).toEqual(DETAILED.delays);
     expect(details.detector).toEqual({ state: 'ok', dpt: 16, every_s: 10, paused: true });
-    expect(details.classifier).toEqual({ dpt: 14.5 });
+    expect(details.classifier).toEqual({ dpt: 14.5, paused: true });
     expect(details.last_messages!.get('Soccupied01')).toEqual(
       new Map([
         ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
@@ -469,6 +469,8 @@ describe('the optional fields (#332)', () => {
       ['detector', { ...DETAILED.detector, dpt: '16' }],
       ['classifier', { ...DETAILED.classifier, dpt: -16 }],
       ['classifier', { ...DETAILED.classifier, dpt: null }],
+      ['classifier', { ...DETAILED.classifier, paused: 'yes' }],
+      ['classifier', { ...DETAILED.classifier, paused: null }],
       ['classifier', []],
     ];
     for (const [field, value] of wrong) {

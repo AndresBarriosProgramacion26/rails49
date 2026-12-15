@@ -13,7 +13,14 @@ import type { FrameSource, LiveSources, ResultSource, ServiceDetails, SourceLayo
 import type { SensorState } from './occupancy.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
-import { errorText, putDetectEvery, putDetectPaused, resetDelays, saveRefusalRule } from './liveContract.js';
+import {
+  errorText,
+  putClassifyPaused,
+  putDetectEvery,
+  putDetectPaused,
+  resetDelays,
+  saveRefusalRule,
+} from './liveContract.js';
 import './rr-viewer.js';
 import './rr-stats-bar.js';
 import './rr-service-details.js';
@@ -33,7 +40,8 @@ const DEFAULT_RESOLUTION: Frame = { width: 1920, height: 1080 };
  * The Details switch opens `rr-service-details` below the viewer, and while it
  * is open the viewer draws the layout's tracks and calibration points (#409)
  * and the service is asked for patches (#332). The **Detector** switch, which
- * pauses the detector or sets it running (#1855), the detector interval field
+ * pauses the detector or sets it running (#1855), the **Classifier** switch,
+ * which does the same for the classifier (#1871), the detector interval field
  * and **Reset delays** write to the service, and a refused or failed write is
  * shown as a refusal (rails49/occupancy-service#188).
  *
@@ -216,6 +224,23 @@ export class RRLiveView extends LitElement {
     return detector?.state === 'ok' && detector.paused === true;
   }
 
+  /**
+   * Whether the service last said its classifier is paused, or `null` where it
+   * sent no `classifier` with a `paused` boolean.
+   */
+  private get _classifierPaused(): boolean | null {
+    return this._details?.classifier?.paused ?? null;
+  }
+
+  /** Classifier: pause the classifier, or set it scoring again. */
+  private _toggleClassifier() {
+    const paused = !this._classifierPaused;
+    void this._write(
+      () => putClassifyPaused(paused),
+      paused ? 'pause the classifier' : 'set the classifier running'
+    );
+  }
+
   /** Detector: pause the detector while it runs, or set it running again. */
   private _toggleDetector() {
     const paused = !this._paused;
@@ -273,7 +298,8 @@ export class RRLiveView extends LitElement {
   }
 
   /**
-   * The service bar, left to right: the Details switch, the Detector switch
+   * The service bar, left to right: the Details switch, the Classifier switch
+   * where the service sends `classifier` with `paused`, the Detector switch
    * and the detector's interval where the service runs a detector and sends
    * `every_s`, then Reset delays.
    *
@@ -282,10 +308,16 @@ export class RRLiveView extends LitElement {
    */
   private _renderServiceBar() {
     const everyS = this._everyS;
+    const classifierPaused = this._classifierPaused;
     return html`<div class="details-bar">
       <sl-switch size="small" .checked=${live(this._detailsOpen)} @sl-change=${this._toggleDetails}>
         Details
       </sl-switch>
+      ${classifierPaused === null
+        ? ''
+        : html`<sl-switch size="small" .checked=${live(!classifierPaused)} @sl-change=${this._toggleClassifier}>
+            Classifier
+          </sl-switch>`}
       ${everyS === null
         ? ''
         : html`<sl-switch size="small" .checked=${live(!this._paused)} @sl-change=${this._toggleDetector}>
