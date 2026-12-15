@@ -73,6 +73,7 @@ _OUTSIDE_THE_FRAME = "outside the frame"
 _NO_MODEL = "no model"
 _DRIFT = "drift"
 _POWER_OFF = "track power off"
+_CLASSIFIER_PAUSED = "classifier paused"
 # The classifier's reasons for ``unknown`` that the detector may answer. Every other one stands.
 _DETECTOR_MAY_ANSWER = (_NO_TRACK, _NO_MODEL)
 
@@ -186,7 +187,8 @@ class L1Stats:
     None with no result in the window, and ``cut_ms``, ``classify_ms`` and ``sensors`` also when
     no result in it was scored. A sensor outside the frame is not scored. ``l0`` holds the
     detector's, and ``detector`` whether it loaded. Both are None with no detector.
-    ``classifier`` is where the model the settings name runs, None until it loads, and
+    ``classifier`` is where the model the settings name runs, None until it loads,
+    ``classifier_paused`` whether the classifier is paused, and
     ``classifier_dpt`` the target DPT of the scorer's patch shape, None with no scorer. ``delays``
     holds the service delays of the period, None before its first scored result.
     """
@@ -206,6 +208,7 @@ class L1Stats:
     classifier: Choice | None = None
     classifier_dpt: float | None = None
     delays: Delays | None = None
+    classifier_paused: bool = False
 
 
 @dataclass(frozen=True)
@@ -472,7 +475,9 @@ class L1Loop:
     or ``no frames``. The loop's lock is not held while a frame is scored: a lock of the scorer's
     own keeps it to one frame at a time, the loop's or a row's.
 
-    While ``pause(True)`` stands, the scorer, the detector and the drift check get no frame.
+    While ``pause(True)`` stands, the scorer, the detector and the drift check get no frame. While
+    ``set_classifier_paused(True)`` stands, the scorer gets none, and the detector and the drift
+    check keep theirs. The two are separate: scoring runs only when neither is set.
     """
 
     def __init__(
@@ -508,7 +513,11 @@ class L1Loop:
         self._paused = False
         # From a pause until the first result after it, L1 reads ``track power off``.
         self._power_off_shown = False
+        self._classifier_paused = False
+        # From a classifier pause until the first result after it, L1 reads ``classifier paused``.
+        self._classifier_shown = False
         self._frames = _Unpaused(source, lambda: self._paused)
+        self._scoring_frames = _Unpaused(source, lambda: self._paused or self._classifier_paused)
         self._drift = (
             None
             if settings.drift_tolerance_g is None
@@ -562,7 +571,7 @@ class L1Loop:
         self._threads = [
             threading.Thread(
                 target=each_new_frame,
-                args=(self._frames, self._stopping, self._handle, 0.0),
+                args=(self._scoring_frames, self._stopping, self._handle, 0.0),
                 name="l1",
                 daemon=True,
             ),
@@ -608,7 +617,27 @@ class L1Loop:
                 self._scored, self._power_off_shown, self._taken = None, True, None
             else:
                 self._scored_at = time.monotonic()
+                # A reason that no result will clear while the other pause holds.
+                self._power_off_shown &= not self._classifier_paused
             self._advance()
+
+    def set_classifier_paused(self, paused: bool) -> None:
+        """Pause the classifier or set it running again. A pause scores no frame from the next
+        one and drops the result in hand; the detector and the drift check go on. Resuming counts
+        ``scoring stalled`` from then. From a pause until the first result after it, a sensor is
+        ``unknown`` with the reason ``classifier paused``. Each switch starts a new period of
+        service delays as ``reset_delays`` does; the state in use sent again changes nothing."""
+        with self._lock:
+            if paused == self._classifier_paused:
+                return
+            self._classifier_paused = paused
+            if paused:
+                self._scored, self._classifier_shown, self._taken = None, True, None
+            else:
+                self._scored_at = time.monotonic()
+                self._classifier_shown &= not self._paused
+            self._advance()
+        self.reset_delays()
 
     def reset_delays(self) -> None:
         """Start a new period of service delays. The first result after it waits from its own
@@ -783,6 +812,7 @@ class L1Loop:
                 classifier=self._classifier_choice,
                 classifier_dpt=None if self._scorer is None else self._scorer.shape.dpt,
                 delays=self._period.delays(),
+                classifier_paused=self._classifier_paused,
             )
 
     def _forget(self, now: float) -> None:
@@ -891,10 +921,10 @@ class L1Loop:
         if scored is not None:
             now = time.monotonic()
             with self._lock:
-                if self._paused:
+                if self._paused or self._classifier_paused:
                     return  # Scored as the pause came.
                 self._scored, self._scored_at = scored, now
-                self._power_off_shown = False
+                self._power_off_shown = self._classifier_shown = False
                 self._results.add(now)
                 self._advance()
                 ready = datetime.now(UTC)
@@ -1017,6 +1047,10 @@ class L1Loop:
             self._power_off_shown and now - self._scored_at <= self._settings.stalled_after
         ):
             live_reason = _POWER_OFF
+        elif self._classifier_paused or (
+            self._classifier_shown and now - self._scored_at <= self._settings.stalled_after
+        ):
+            live_reason = _CLASSIFIER_PAUSED
         elif now - max(self._camera_ok_since, self._scored_at) > self._settings.stalled_after:
             live_reason = _SCORING_STALLED
         elif scored is None:

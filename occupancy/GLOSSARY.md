@@ -238,8 +238,8 @@ A place where a model's output and the labels disagree. The detector's are a mis
 A process that takes one archive and one camera, runs the models where the frames are, and publishes L1, and L0 when the detector is installed.
 
 **Paused**:
-The state of an occupancy service's detector that is loaded and makes no runs, so the service has no L0. Set from the live view while the service runs.
-_Avoid_: detector off (that is a service with no detector), disabled, stopped
+The state of an occupancy service's detector that is loaded and makes no runs, so the service has no L0. The classifier can be paused too: it scores no frame, so each sensor is unknown until the first result after it runs again. Each is set from the live view while the service runs, and apart from track power.
+_Avoid_: detector off or classifier off (that is a service with none), disabled, stopped
 
 **Live contract**:
 The rules in [service/LIVE.md](service/LIVE.md).

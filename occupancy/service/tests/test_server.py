@@ -1904,7 +1904,71 @@ def test_the_classifier_names_its_version_and_dpt_once_the_model_has_loaded(
         "device": "CPU",
         "version": version("rails49-classifier"),
         "dpt": json.loads(classifier_model.with_suffix(".json").read_text())["dpt"],
+        "paused": False,
     }
+
+
+def test_a_put_classify_paused_pauses_and_resumes_the_classifier(
+    tmp_path: Path, classifier_model: Path
+) -> None:
+    archive = folder_archive(tmp_path)
+    source = FakeSource()
+    named = {"Host": "layout.example:8000", "Origin": "http://layout.example:8000"}
+    with running(L1Loop(L1Settings(archive, engine="onnxruntime"), source)) as loop:
+        server = LiveServer(ServerSettings(port=0), loop)
+        server.start()
+        try:
+            frame = source.show()
+            wait_for(lambda: loop.latest().frame == frame)
+            service = Live(server, loop, source, FakeScorer({}))
+            paused = service.put("/live/classify-paused", {"paused": True}, **named)
+            while_paused = read_latest(service).fields
+            assert check(service.base) == []
+            again = service.put("/live/classify-paused", {"paused": True}, **named)
+            resumed = service.put("/live/classify-paused", {"paused": False}, **named)
+            right_after = read_latest(service).fields
+        finally:
+            server.stop()
+
+    assert paused == again == resumed == (204, None)
+    assert while_paused["classifier"]["paused"] is True
+    assert while_paused["l1"]["s1"] == {"state": "unknown", "reason": "classifier paused"}
+    assert right_after["classifier"]["paused"] is False
+    assert right_after["l1"]["s1"] == {"state": "unknown", "reason": "classifier paused"}
+
+
+def test_a_put_classify_paused_refuses_a_foreign_origin_then_a_body_of_no_known_length(
+    tmp_path: Path,
+) -> None:
+    named = {"Host": "layout.example:8000"}
+    with live(folder_archive(tmp_path)) as service:
+        foreign = sent_unsized(service, "/live/classify-paused", Origin="http://elsewhere.example")
+        foreign_json = service.put(
+            "/live/classify-paused", b"not json", **named, Origin="http://elsewhere.example"
+        )
+        unsized = sent_unsized(service, "/live/classify-paused")
+
+    assert foreign.startswith(b"HTTP/1.1 403 ")
+    assert foreign_json[0] == 403
+    assert unsized.startswith(b"HTTP/1.1 411 ")
+
+
+@pytest.mark.parametrize(
+    ("body", "answer"),
+    [
+        (b"not json", (422, {"error": "body/json"})),
+        ([True], (422, {"error": "body/json"})),
+        ({}, (422, {"error": "paused/boolean"})),
+        ({"paused": 1}, (422, {"error": "paused/boolean"})),
+        ({"paused": None}, (422, {"error": "paused/boolean"})),
+        ({"paused": True}, (204, None)),
+    ],
+)
+def test_a_put_classify_paused_takes_a_boolean(
+    tmp_path: Path, body: Any, answer: tuple[int, Any]
+) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        assert service.put("/live/classify-paused", body) == answer
 
 
 def test_with_no_model_loaded_there_is_no_classifier_version(tmp_path: Path) -> None:

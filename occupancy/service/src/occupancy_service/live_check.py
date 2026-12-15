@@ -644,7 +644,9 @@ def _is_by_profile(value: Any) -> bool:
 _OPTIONAL: dict[str, Callable[[Any, set[str]], bool]] = {
     "l0": lambda value, _: _is_l0(value),
     "detector": lambda value, _: _is_detector(value),
-    "classifier": lambda value, _: _is_classifier(value),
+    "classifier": lambda value, _: (
+        _is_classifier(value) and isinstance(value.get("paused", False), bool)
+    ),
     "processor": lambda value, _: _is_processor(value),
     "scores": lambda value, sensors: _by_sensor(value, sensors, lambda v: _is_number(v, high=1)),
     "threshold": lambda value, _: _is_number(value, high=1),

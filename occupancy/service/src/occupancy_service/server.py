@@ -82,6 +82,7 @@ _ROW = f"{_BASE}/row"
 _DELAYS_RESET = f"{_BASE}/delays/reset"
 _DETECT_EVERY = f"{_BASE}/detect-every"
 _DETECT_PAUSED = f"{_BASE}/detect-paused"
+_CLASSIFY_PAUSED = f"{_BASE}/classify-paused"
 _AFTER_POLL = 0.01  # Seconds between looks for one, as often as the loop looks for a new frame.
 _EVENTS_BUFFER = 1 << 16  # Bytes the system holds for an ``events`` client that is not reading.
 _EVENTS_WAKE = 0.1  # Seconds an ``events`` stream waits before it looks at stop() again.
@@ -278,6 +279,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._put_detect_every()
         elif path == _DETECT_PAUSED:
             self._put_detect_paused()
+        elif path == _CLASSIFY_PAUSED:
+            self._put_classify_paused()
         else:
             self._write(self._put)
 
@@ -757,6 +760,21 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True  # The client has gone, or is not reading.
 
+    def _put_classify_paused(self) -> None:
+        """Pause the classifier, or set it running again, as the body says."""
+        self._unread = _body_length(self.headers)
+        try:
+            try:
+                if not _own_page(self.headers.get("Origin"), self.headers.get("Host")):
+                    raise Refused(403)
+                self._need_length()
+                self.live.loop.set_classifier_paused(_paused_in(b"".join(self._body())))
+                self._no_content()
+            except Refused as refused:
+                self._refuse(refused.status, refused.rule)
+        except OSError:
+            self.close_connection = True  # The client has gone, or is not reading.
+
     def _put_camera_delay(self, delays: CameraDelays) -> None:
         """Store the camera delay in the body with the running setup. The README's Camera
         calibration section owns what it takes."""
@@ -938,6 +956,7 @@ def _fields(result: L1Result, stats: L1Stats, frame: Frame | None, run_id: str) 
             "engine": stats.classifier.engine,
             "device": stats.classifier.device,
             "version": classifier_version(),
+            "paused": stats.classifier_paused,
         }
         if stats.classifier_dpt is not None:
             fields["classifier"]["dpt"] = stats.classifier_dpt

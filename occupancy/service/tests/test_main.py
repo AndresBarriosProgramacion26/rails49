@@ -223,6 +223,7 @@ def test_latest_names_the_engine_and_device_of_the_flags(
         "device": "CPU",
         "version": version("rails49-classifier"),
         "dpt": json.loads(classifier_model.with_suffix(".json").read_text())["dpt"],
+        "paused": False,
     }
     assert "the classifier runs on openvino CPU" in service.stderr.read_text()
 

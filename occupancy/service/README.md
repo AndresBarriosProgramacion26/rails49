@@ -103,6 +103,7 @@ At or above the model's threshold a sensor is `occupied`, and below it `clear`. 
 | `no track` | The sensor is farther than the limit from every track. |
 | `no frames` | The camera is `lost`, which takes about 1 s without a frame. Nothing is served from before the loss. |
 | `track power off` | Scoring is [paused](#track-power), or has resumed and no result has come yet. |
+| `classifier paused` | The classifier is [paused](LIVE.md#put-baseclassify-paused), or has resumed and no result has come yet. Track power off comes first. |
 | `scoring stalled` | The camera is fine, and for about 1 s no result has come. |
 | `wrong frame size` | The frame does not match `camera.resolution`. |
 | `outside the frame` | The sensor's patch, where the alignment puts it, does not lie wholly inside the frame. The patch is the model's, `across_g` × `along_g` gauges at the reference image's DPT, along the track. The sensor is not scored, and has no score and no patch. |
@@ -155,6 +156,8 @@ The own-vocabulary [profile](#profile-files) publishes each L0 on `occupancy/<ar
 With `--power-topic`, `occupancy_service.power` follows control's track power on a connection of its own to the broker, and pauses the `L1Loop` while the newest message there reads `off`. Control publishes it retained, as `{"power": "on" | "draining" | "off", ...}`, on `tc49/layout/state/power`. `on`, `draining`, a message that cannot be read and a lost connection all resume it, so a fault never leaves scoring paused.
 
 While paused, no frame is decoded, scored, given to the detector or checked for drift. `ffmpeg` keeps running and the models stay loaded, so the first result after a resume comes with the next frame. `latest` has no frame part, and until that first result a sensor reads `track power off`, unless a reason above it in [L1](#l1)'s table applies. The profiles keep repeating, so control's timer per sensor gets its reports.
+
+A [paused classifier](LIVE.md#put-baseclassify-paused) is a separate flag. Scoring runs only when neither it nor track power is set, and track power coming back does not set the classifier running. The detector and the drift check keep running while only the classifier is paused.
 
 ## Drift
 
@@ -214,6 +217,7 @@ The alignment error is in pixels of the reference image and DPT is in `camera.re
 | `POST /live/reference` | [A new reference image](LIVE.md#a-new-reference-image) in place of the old one. The body is parsed with Python's `email` package. |
 | `PUT /live/detect-every` | [Sets the detector's interval](LIVE.md#put-basedetect-every) in place of `detect_every` until the service stops. |
 | `PUT /live/detect-paused` | [Pauses the detector](LIVE.md#put-basedetect-paused), or sets it running again, until the service stops. |
+| `PUT /live/classify-paused` | [Pauses the classifier](LIVE.md#put-baseclassify-paused), or sets it running again, until the service stops. |
 | `POST /live/flip` | `{"delay_ms": <number>}`, the camera's delay for one flip of a screen in front of it. It is for [camera calibration](#camera-calibration), and not part of LIVE.md. |
 | `PUT /live/camera-delay` | Stores the camera's delay over a run of flips, for [camera calibration](#camera-calibration). Not part of LIVE.md. |
 | `GET /live/setup` | The [stored camera delay and bench result](#stored-results) of the running setup. Not part of LIVE.md. |

@@ -26,6 +26,7 @@ Nothing here is a safety interlock.
 | `POST <base>/delays/reset` | no | [Starts a new period](#post-basedelaysreset) of service delays |
 | `PUT <base>/detect-every` | no | [Sets the detector's interval](#put-basedetect-every) while the service runs |
 | `PUT <base>/detect-paused` | no | [Pauses the detector](#put-basedetect-paused), or sets it running again, while the service runs |
+| `PUT <base>/classify-paused` | no | [Pauses the classifier](#put-baseclassify-paused), or sets it running again, while the service runs |
 
 MQTT is not in the contract. The [README](README.md#mqtt) documents the profiles.
 
@@ -82,7 +83,7 @@ Everything except `l0`, `detector`, `classifier`, `processor`, `drift`, `last_me
 | :--- | :--- | :--- |
 | `l0` | object | The newest L0, however old. `l0_age_ms` in [`timings`](#timings) says how old. See [L0](#l0). |
 | `detector` | object | Whether the detector loaded: `{ "state": "ok", "engine": <string>, "device": <string> }`, or `{ "state": "failed", "reason": <non-empty string> }`. `engine` and `device` are what the detector runs on, each a non-empty string. An `ok` detector may also have `model`, a non-empty string: the file name of its model, and `dpt`, a number above 0: the DPT its model was trained at. It may also have `every_s`, a number above 0: the seconds the detector waits after each run, and with it `paused`, a boolean: whether the detector is [paused](#put-basedetect-paused). Present only on a service set up to run one. |
-| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. It may also have `dpt`, a number above 0: the DPT the classifier's model was trained at. Absent while no model has loaded. |
+| `classifier` | object | What the classifier runs on: `{ "engine": <string>, "device": <string> }`, both non-empty, and `version`, the non-empty version of the classifier package. It may also have `dpt`, a number above 0: the DPT the classifier's model was trained at, and `paused`, a boolean: whether the classifier is [paused](#put-baseclassify-paused). Absent while no model has loaded. |
 | `processor` | object | The machine the service runs on: `{ "cpu": <string>, "gpu": <string> }`, the model names of its CPU and GPU, each non-empty. `gpu` is absent where there is none. Neither holds a host name. |
 | `scores` | object | Sensor id to P(occupied), from 0 to 1. |
 | `threshold` | number from 0 to 1 | The number a score is compared with. |
@@ -120,7 +121,7 @@ These figures are the classifier's path. On a service that combines L0 with its 
 
 ### Delays
 
-`delays` covers a period: from the service's start, from the last [reset](#post-basedelaysreset) or from the last [change of the detector's interval](#put-basedetect-every), or from the last [pause or resume of the detector](#put-basedetect-paused), whichever came last. It holds the service delay, as [Timings](#timings) defines it, of every frame scored in the period. It is present once a frame has been scored in the period.
+`delays` covers a period: from the service's start, from the last [reset](#post-basedelaysreset) or from the last [change of the detector's interval](#put-basedetect-every), or from the last [pause or resume of the detector](#put-basedetect-paused) or of the [classifier](#put-baseclassify-paused), whichever came last. It holds the service delay, as [Timings](#timings) defines it, of every frame scored in the period. It is present once a frame has been scored in the period.
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
@@ -568,6 +569,22 @@ The answers, with the refusals checked in this order:
 | 409 | The service runs no detector, or its detector failed to load: `{"error": "detector/none"}`. |
 
 It is not required, and [`live-check`](#conformance) does not test it.
+
+## `PUT <base>/classify-paused`
+
+Takes `{"paused": <boolean>}`. A [paused](../GLOSSARY.md#paused) classifier scores no frame: it decodes none, cuts no patches and makes no L1 update. The detector, the drift check and the camera go on. Each sensor is `unknown` with the reason `classifier paused` until the first result after the classifier runs again. A paused classifier is separate from a pause for track power: scoring runs only when neither holds, and track power coming back does not set the classifier running. Each pause and each resume starts a new period of [`delays`](#delays) as with a [reset](#post-basedelaysreset). The state in use sent again changes nothing. The state is not stored: a restart sets the classifier running. `paused` in `classifier` gives the state in use.
+
+The answers, with the refusals checked in this order:
+
+| Status | When |
+| :--- | :--- |
+| 204 | The state is in use. |
+| 403 | A foreign `Origin`, as for a [write](#every-write). No `Origin` passes. |
+| 411 | There is no `Content-Length`. |
+| 422 | The body is not a JSON object: `{"error": "body/json"}`. |
+| 422 | `paused` is absent, or not a boolean: `{"error": "paused/boolean"}`. |
+
+It is not required, and [`live-check`](#conformance) tests only the shape of `paused`.
 
 ## Saving
 
