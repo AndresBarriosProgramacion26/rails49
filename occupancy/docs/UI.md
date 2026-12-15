@@ -719,7 +719,8 @@ interval field in seconds, and the Reset delays button. The Classifier switch is
 `PUT /live/classify-paused` with the other state. The Detector switch and the field are shown only
 while the service's `detector` is `ok` with `every_s`, which the field shows. Detector is on while
 `detector.paused` is false, and a change sends `PUT /live/detect-paused` with the other state. Each
-switch shows the state the service last sent, so a refused change puts it back. Reset delays sends `POST /live/delays/reset`.
+switch shows the state the service last sent, so a refused change puts it back. Reset delays sends
+`POST /live/delays/reset`.
 The field sends `PUT /live/detect-every` on Enter or when it loses focus, unless it holds the
 interval in use; an empty or non-numeric entry sends nothing and the field shows the interval in use
 again. A refused or failed write shows a refusal notice, in the danger colours, with the service's

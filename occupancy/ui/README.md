@@ -1564,8 +1564,8 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
   notices: the service's drift state arrives with each answer and its alignment places the overlay
   ([#409]). A service's `open()` failure is shown, in its own words.
 * **The service bar** is, left to right, the Details switch, the Classifier switch, the Detector
-  switch with its **every … s** field, and the **Reset delays** button (#1861, #1871). They are `sl-switch`, `sl-input`
-  and `sl-button`.
+  switch with its **every … s** field, and the **Reset delays** button (#1861, #1871). They are
+  `sl-switch`, `sl-input` and `sl-button`.
 * **Detector, the detector interval and Reset delays** (rails49/occupancy-service#188, #1855).
   The **Detector** switch and its field are absent unless `detector` is `ok` with `every_s`.
   Detector is on while the last answer's `detector.paused` is false, and a change sends
