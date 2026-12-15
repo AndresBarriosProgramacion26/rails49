@@ -14,6 +14,8 @@
  * sensor states, L0 boxes and a frame rate on a device, and every optional
  * field of `LIVE.md` with real PNG patches for the Details panel (#332).
  * `POST /live/align` answers the frame unchanged (#410).
+ * `PUT /live/classify-paused` makes every sensor read `unknown` with the reason
+ * `classifier paused` until it is set running again (#1871).
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
@@ -202,6 +204,8 @@ const CAR_LENGTH = 90;
 
 /** Frames are numbered from one, so a restart is visibly a different id. */
 let frameNumber = 0;
+/** `PUT /live/classify-paused`: while set, every sensor reads `unknown`. Not stored. */
+let classifierPaused = false;
 /** Where the car's centre is, which advances with each frame. */
 let carX = 0;
 
@@ -309,6 +313,8 @@ function l1() {
   for (const sensor of sensors()) {
     if (NO_FRAMES) {
       states[sensor.id] = { state: 'unknown', reason: NO_FRAME_REASON };
+    } else if (classifierPaused) {
+      states[sensor.id] = { state: 'unknown', reason: 'classifier paused' };
     } else if (sensor.id === 'stub-refused') {
       states[sensor.id] = { state: 'unknown', reason: REFUSED };
     } else {
@@ -371,6 +377,7 @@ function payload(patchIds) {
       : {}),
     changes,
     timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: FPS },
+    classifier: { engine: 'stub', device: 'CPU', version: '0.0.0', paused: classifierPaused },
     ...optional,
   };
 }
@@ -685,6 +692,30 @@ async function archiveRequest(req, res, pathname) {
   res.end();
 }
 
+/** `PUT /live/classify-paused`: `{"paused": <boolean>}`, answered as `LIVE.md` says. */
+async function classifyPaused(req, res) {
+  if (req.headers['content-length'] === undefined) {
+    writeJson(res, { error: 'a body needs a Content-Length' }, 411);
+    return;
+  }
+  let sent;
+  try {
+    sent = JSON.parse(await readBody(req));
+  } catch {
+    sent = undefined;
+  }
+  if (sent === null || typeof sent !== 'object' || Array.isArray(sent)) {
+    writeJson(res, { error: 'body/json' }, 422);
+  } else if (typeof sent.paused !== 'boolean') {
+    writeJson(res, { error: 'paused/boolean' }, 422);
+  } else {
+    classifierPaused = sent.paused;
+    published = l1();
+    res.writeHead(204, { 'content-length': '0' });
+    res.end();
+  }
+}
+
 /**
  * `POST /live/align` (#410): the frame back unchanged, as the service answers
  * with nothing to measure against. The stand-in fits no alignment.
@@ -723,6 +754,16 @@ const server = createServer((req, res) => {
     case '/live/events':
       events(res);
       return;
+    case '/live/classify-paused':
+      if (req.method === 'PUT') {
+        classifyPaused(req, res).catch(err => {
+          console.error('live-stub: PUT /live/classify-paused failed', err);
+          if (!res.headersSent) writeJson(res, { error: String(err) }, 500);
+          else res.end();
+        });
+        return;
+      }
+      break;
     case '/live/align':
       if (req.method === 'POST') {
         align(req, res).catch(err => {

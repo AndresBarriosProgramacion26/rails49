@@ -103,6 +103,35 @@ describe('the built-in archive', () => {
   });
 });
 
+describe('the classifier switch', () => {
+  let stub;
+  before(async () => (stub = await start()));
+  after(() => stub.child.kill());
+
+  const put = body =>
+    fetch(`${stub.base}/classify-paused`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const classifier = async () => JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
+
+  test('pauses and resumes, and every sensor reads unknown while paused', async () => {
+    assert.equal((await classifier()).classifier.paused, false);
+    assert.equal((await put({ paused: true })).status, 204);
+    const paused = await classifier();
+    assert.equal(paused.classifier.paused, true);
+    for (const entry of Object.values(paused.l1)) {
+      assert.deepEqual(entry, { state: 'unknown', reason: 'classifier paused' });
+    }
+    assert.equal((await put({ paused: false })).status, 204);
+    assert.equal((await classifier()).classifier.paused, false);
+  });
+
+  test('refuses a body that is not a JSON object with a boolean', async () => {
+    assert.equal((await put('not json')).status, 422);
+    const answer = await put({ paused: 1 });
+    assert.equal(answer.status, 422);
+    assert.deepEqual(await answer.json(), { error: 'paused/boolean' });
+  });
+});
+
 describe('an --archive folder', () => {
   let stub;
   let folder;
