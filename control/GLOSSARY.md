@@ -482,7 +482,9 @@ The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
 to their full-power speed and more slowly above it. It coasts to a lower speed
 its throttle's lever asks. It slows down at its locomotives' deceleration
-while its throttle's brake is held, and where control drives it. A stop control makes on its own is at once, bar the
+while its throttle's brake is held, and where control drives it. In shunting
+it speeds up and slows down at shunting's two rates, the same for every train,
+and does not coast. A stop control makes on its own is at once, bar the
 braking to a centered stop's target, and so is the throttle's stop button. A
 train in a far stop slows more gently than its deceleration where the block is
 long enough. It brakes harder only to reach creep speed in a block too short
@@ -500,6 +502,14 @@ The rate of coasting, the same for every train.
 **Brake**:
 A throttle's button that slows its train at the train's deceleration while
 held.
+
+**Shunting**:
+A throttle's switch for moves at low speed. The lever tops out at the shunting
+speed and the train follows it with little momentum.
+_Avoid_: shunting mode
+
+**Shunting speed**:
+The fastest a throttle runs a train in shunting.
 
 ### Dispatch
 

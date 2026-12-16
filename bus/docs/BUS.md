@@ -355,7 +355,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
-| `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and throttle maximum, the rates in force, its full-power speed and its speed limit ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660)) |
+| `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and throttle maximum, the rates in force, its full-power speed, its speed limit, whether it shunts and the shunting speed ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660), [#1914](https://github.com/rails49/rails49/issues/1914)) |
 | `tc49/occupancy/state/block_lengths` | state | occupancy | each block's length the occupancy service measures on its archive, by block name ([#1898](https://github.com/rails49/rails49/issues/1898)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -993,7 +993,19 @@ what a drop would cost:
   coasting rate. A train braked to a stand stands as after a lever's `0`: a
   `0` writes nothing, and a lever of either sign is taken. A frame with
   `at_once` true is written at once whatever `braking` says
-  ([#1913](https://github.com/rails49/rails49/issues/1913)). On
+  ([#1913](https://github.com/rails49/rails49/issues/1913)). `shunting`: a
+  boolean, optional, `false` where absent; a value other than a boolean drops
+  the frame. Each frame states it. `true` puts the train in shunting where the
+  magnitude of the speed `layout` last wrote for it is at or below the
+  shunting speed, 30 scale km/h, or where the train is already shunting;
+  elsewhere it is ignored and the rest of the frame is acted on. `false` takes
+  the train out of shunting at any speed. While a train shunts, `speed` is
+  held to the shunting speed in magnitude, `at_once` or not; the train gains
+  speed at 30 scale km/h per second, more slowly above its full-power speed,
+  and loses speed at 45, with no coasting; and `braking` has no effect. Out of
+  shunting it goes on from the speed it has, at its own rates. A take starts
+  with shunting off, and a release ends it. Shunting works in both driving
+  modes ([#1914](https://github.com/rails49/rails49/issues/1914)). On
   the first `occupied` report from the far sensor of a granted move
   `layout` writes the train `0.0` at once, in that turn
   ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)); the far sensor
@@ -1035,7 +1047,8 @@ what a drop would cost:
   deceleration ([#1566](https://github.com/rails49/control/issues/1566),
   [#1577](https://github.com/rails49/control/issues/1577)).
 - `tc49/layout/state/speeds` — `speeds`: map of train to `{speed, maximum,
-  throttle_maximum, acceleration, deceleration, full_power_speed, limit}`, one entry for each train
+  throttle_maximum, acceleration, deceleration, full_power_speed, limit,
+  shunting, shunting_speed}`, one entry for each train
   `layout` holds a position for and no other, `{}` where it holds none.
   `speed` is the speed `layout` last wrote for the train, in scale km/h
   rounded to 0.1, signed as `throttle_wanted` signs it: positive the way the
@@ -1046,7 +1059,8 @@ what a drop would cost:
   ([#1852](https://github.com/rails49/rails49/issues/1852)).
   `acceleration` and `deceleration` are the rates in force, in scale km/h per
   second: the lowest of the train's locomotives', as `throttle_wanted` says,
-  or a throttle's tuned rates while they hold (`momentum_wanted`).
+  or a throttle's tuned rates while they hold (`momentum_wanted`), or
+  shunting's, 30 and 45, while the train shunts, tuned or not.
   `full_power_speed` is the train's full-power speed in force, in scale
   km/h: the speed up to which it gains speed at `acceleration`, worked out
   from its locomotives' as [layout/README.md](../../control/docs/layout/README.md#the-traction-write)
@@ -1067,10 +1081,14 @@ what a drop would cost:
   a train `layout` holds no block for. It is said for every train, whoever
   drives it; a train a throttle holds is not held to it
   ([#1660](https://github.com/rails49/control/issues/1660)).
+  `shunting` is a boolean, whether `layout` holds the train in shunting
+  (`throttle_wanted`), and `shunting_speed` the shunting speed, in scale km/h,
+  the same for every train
+  ([#1914](https://github.com/rails49/rails49/issues/1914)).
   Published from the constructor, so a client that joins is served a value
   ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever a value in it changes: each step of a change of speed, a stop,
-  a change of `limit` alone, a placement, a removal, a roster read again.
+  a change of `limit` or `shunting` alone, a placement, a removal, a roster read again.
   Only `layout` publishes it; the simulator does not. No consumer is obliged
   to read it ([#1565](https://github.com/rails49/control/issues/1565)).
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
@@ -2125,7 +2143,8 @@ car's own, read off the speed curve for its address
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
 a speed `layout` gives a train is reached under momentum, at the train's
 acceleration up and its deceleration down, and a lowered lever's at the
-coasting rate, or at the deceleration while the throttle's brake is held. At the far sensor of its move, the
+coasting rate, or at the deceleration while the throttle's brake is held, and
+at shunting's two rates while a throttle's train shunts. At the far sensor of its move, the
 one at the end it leaves the block by, whichever end it came in at, a train
 `layout` drives with no further move is written `0.0` at once at the arrival
 ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)). A train a throttle

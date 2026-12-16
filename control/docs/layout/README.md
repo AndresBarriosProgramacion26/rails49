@@ -401,7 +401,12 @@ speed asked: up at its acceleration, or down at the coasting rate. The step
 that writes `0.0` to a braked train sets the speed asked to 0 and ends the
 change, as a lever's `0` reached does, so the train stands until a later frame
 asks a speed. A braked train that stands is written nothing
-([#1913](https://github.com/rails49/rails49/issues/1913)). Where it
+([#1913](https://github.com/rails49/rails49/issues/1913)). A train in
+shunting (*Who drives*, below) rises at 30 scale km/h per second, more slowly
+above its own full-power speed by the rule below, and falls at 45, the same
+for every train and at every scale, tuned or not. It does not coast and no
+brake slows it ([#1914](https://github.com/rails49/rails49/issues/1914)).
+Where it
 grows it rises at the train's rate at the speed the step
 starts from: its acceleration `A`, in scale km/h per second, up to its
 **full-power speed** `K`, in scale km/h, and `A` × `K` ÷ `v` at a speed `v`
@@ -1115,6 +1120,30 @@ the speed asked once the brake is released. Each frame says it for itself, and
 one without it has no brake held. A frame with `at_once` is written without
 momentum whatever `braking` says. A reversing lever is refused, and a train
 braking for its target or waiting for a `0` is handled, as without `braking`.
+
+**`shunting` asks shunting** (GLOSSARY.md, **Shunting**,
+[#1914](https://github.com/rails49/rails49/issues/1914)). This app holds, for
+each train a throttle holds, whether it is shunting. A take starts with it off,
+and a release ends it, whoever or whatever releases the train. Each frame
+states it, one whose lever is refused included:
+
+- `true` puts the train in shunting where the magnitude of the speed last
+  written is at or below the **shunting speed**, 30 scale km/h. A train already
+  shunting stays in it. Above that speed `shunting` is ignored and the rest of
+  the frame is acted on.
+- `false`, or no `shunting`, takes the train out at any speed. It keeps the
+  speed it has, and its next step towards the frame's speed is at its own
+  rates.
+
+While the train shunts, the lever's speed is held to the shunting speed in
+magnitude, with `at_once` too, and the train follows it at shunting's two rates
+(*How soon*, above). `braking` has no effect. It works in both driving modes.
+The shunting speed and the two rates are constants beside creep speed
+(`SHUNTING_SPEED_KMH`, `SHUNTING_ACCELERATION_KMH_S`,
+`SHUNTING_DECELERATION_KMH_S`), the same for every train and at every scale,
+and no setting. Each train's entry on `tc49/layout/state/speeds` says
+`shunting` and `shunting_speed`, and its `acceleration` and `deceleration` are
+shunting's while the train shunts. A decoder's own shunting key stays off.
 
 These drop a lever, and none of them is answered:
 
