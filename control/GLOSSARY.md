@@ -462,7 +462,7 @@ _Avoid_: hand control, taken over, mode (alone), auto
 **Throttle**:
 The control a person drives one train with: a panel of the throttle view whose
 commands ride the bus as gestures that take a train, keep it held, turn its
-speed and switch its functions. A throttle holds at most one train, and at most
+speed, brake it while its brake is held and switch its functions. A throttle holds at most one train, and at most
 one throttle holds a train, which it drives at any time, granted move or not.
 Released, the train stops in manual driving mode; in automatic it keeps its
 speed until its move ends, and is driven on if it stands

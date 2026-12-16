@@ -119,8 +119,8 @@ layout at every panel width, 360–440 px
   and the signal beside both. Under them **the functions**.
 - **Right**: the train's speed, `asked <n>` and `max <n>` under it, *assumed*
   under those while the top speed is a guess, then the reverser's way, the slider filling the height left,
-  and one 64 px button under the slider, where a right thumb holding a phone
-  is.
+  and under the slider a row of two 64 px buttons, the brake and the stop or
+  reverser, where a right thumb holding a phone is.
 
 **The blocks** are three rows, each a small upper-case label and a block name
 in a monospace pill: *at* the block the train stands in, or *crossing a
@@ -315,7 +315,31 @@ measured or not.
 maximum speed and full power are set and saved there ([STOCK.md](STOCK.md)).
 The throttle shows none of them and changes none.
 
-**The button under the slider** is the reverser where the train stands and the
+**The brake**, labelled *Brake*, is the left button of the row under the slider
+(GLOSSARY.md, **Brake**, [#1916](https://github.com/rails49/rails49/issues/1916)).
+It is held, not latched:
+
+- The pointer going down on it sends one `throttle_wanted` with the slider's
+  signed value and `braking: true`. Every slider input while it is held
+  carries `braking: true`. `layout` slows the train at its deceleration
+  towards 0, whatever the slider says.
+- A hold ends as a momentary function's does (below): at `pointerup`,
+  `pointercancel` or `lostpointercapture`, as the button loses focus, as the
+  page is hidden and as the panel is removed. It also ends as the rails go
+  dead. Each hold's end sends one frame with the slider's value and
+  `braking: false`, however many of those arrive, over dead rails too. The
+  train then goes to the slider's value.
+- Space or Enter held on the focused button does the same, the key's repeat
+  ignored.
+- When the train's `speed` on `state/speeds` reaches 0 while the brake is
+  held, the slider goes to 0 and sends nothing, and a drag of it under way
+  ends. The frame that ends the hold then carries `0`, and the train stays
+  standing. A hold that ends before the view has seen that row carries the
+  slider's value, and the train starts towards it.
+- It is drawn pressed (`aria-pressed`) while it is held, and is dead wherever
+  the slider is.
+
+**The button beside it** is the reverser where the train stands and the
 slider is at 0, and the stop everywhere else. The train stands where the
 `speed` of its row on `tc49/layout/state/speeds` is 0 or it has no row
 ([#1915](https://github.com/rails49/rails49/issues/1915)):
@@ -324,7 +348,7 @@ slider is at 0, and the stop everywhere else. The train stands where the
   above 0. A train still slowing with the slider at 0 has it, and so does a
   train `layout` stopped with the slider left up, whose press sends the `0`
   that train waits for. One press puts the slider to 0
-  and publishes `0` with `at_once: true`, and leaves the reverser where it is,
+  and publishes `0` with `at_once: true`, never with `braking`, and leaves the reverser where it is,
   because it is the control a person reaches for when something is wrong and
   sliding back through every speed between is not that. `layout` writes the
   train `0.0` at once, without momentum
@@ -339,7 +363,8 @@ slider is at 0, and the stop everywhere else. The train stands where the
   which is why it is offered only here. It is Forward on every take.
 
 **The speed is one signed number for the train.** Each slider input publishes
-one `tc49/layout/throttle_wanted` `{train, speed}`: the slider's value, signed
+one `tc49/layout/throttle_wanted` `{train, speed}`, with `braking: true` while
+the brake is held: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
@@ -358,14 +383,15 @@ question ([#292](https://github.com/rails49/control/issues/292)).
 
 **The slider goes to 0, sending nothing**, when the train is released by
 anybody, when a train is taken, when the run takes the train off the layout,
-and when `state/power` reads `off`. The reverser keeps its position through
+when a train comes to a stand with its brake held, and when `state/power` reads
+`off`. The reverser keeps its position through
 all of these except a take. A train released in `automatic` mid-move keeps the
 person's speed until the move ends, `layout`'s decision and not this view's;
 the slider here is at 0 because the panel's throttle no longer drives it.
 
 A move ending moves nothing here. Where `layout` stops a held train at its far
-sensor, the slider shows the speed the person left and the button under it is
-the stop; the train stands until the throttle sends `0` (#1421). `layout`
+sensor, the slider shows the speed the person left, bar with the brake held
+(above), and the button beside the brake is the stop; the train stands until the throttle sends `0` (#1421). `layout`
 writes the train `0.0` at once on the far sensor's first `occupied` report
 ([layout/README.md](../layout/README.md#the-traction-write)).
 
@@ -455,7 +481,7 @@ to drive*, or *no broker answering — is the bus running?* with no session
 answering
 ([ADR-0041](../adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md),
 ADR-0078). The cards, *Take train* and Release publish nothing then, like
-every control on the cab, the end of a momentary function's hold apart: they are drawn dead with `aria-disabled` and stay
+every control on the cab, the end of a momentary function's hold or the brake's apart: they are drawn dead with `aria-disabled` and stay
 pressable, so the press reaches the guard that sends nothing. Reading what each train is and what it faces goes on
 working: reading is not gesturing.
 
@@ -504,8 +530,8 @@ what it holds. The picture sends `selector-wanted` and the close button
 the train of each `take-wanted` its selector sends, and closes the selector
 once `state/taken` names its throttle for that train. The selector sends
 `take-wanted` `{train, throttle}`, carried to the session's `pressTake`, and
-`release-wanted`, the train its detail, carried to `pressRelease`; the slider sends `throttle-wanted` `{train,
-speed, throttle}`, carried to `pressThrottle`, and a function button
+`release-wanted`, the train its detail, carried to `pressRelease`; the slider, the stop and the brake send `throttle-wanted` `{train,
+speed, throttle}`, the stop with `atOnce` and the brake with `braking`, carried to `pressThrottle`, and a function button
 `function-wanted` `{train, throttle, function, on}`, carried to
 `pressFunction`. Neither works anything out: every train offered, the id of the
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
@@ -650,7 +676,7 @@ then, that the maximum speed mark sits at the train's `maximum`, at the top
 where a curve row's top is below it, and is not drawn with no row, that the speed asked reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
-the new top, that the button under the slider is the stop with the
+the new top, that the button beside the brake is the stop with the
 slider above 0 or the train running, publishes 0 at once and leaves the
 reverser, and with the train standing or without a row and the slider at 0
 flips the reverser, publishes nothing and signs the next slider input the
@@ -681,7 +707,11 @@ with the rails dead every press leaves nothing on the socket at all — checked
 by pressing them, not by trusting a disabled attribute. A momentary function
 held sends one `on: false` when the pointer goes up after the rails went dead,
 when its button loses focus with the key still down, when the page is hidden
-and when the panel is removed.
+and when the panel is removed. The brake sends one frame with `braking: true`
+at a press and one with `braking: false` at each of its ends, every slider
+input between them carries `braking: true` and the stop's `0` does not, a row
+whose `speed` is 0 under the hold puts the slider to 0 and publishes nothing,
+and over dead rails a press publishes nothing and a hold ends.
 With `ResizeObserver` stood in for to report the view's size, it checks that
 at 758 px there are two selectors, a card in the second writing `take_wanted` under
 slot 1's id and the first's card for that train then faded, *held by another

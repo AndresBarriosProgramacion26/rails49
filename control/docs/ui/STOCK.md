@@ -264,7 +264,11 @@ On a locomotive only, two rows sit below the length
 [#1632](https://github.com/rails49/control/issues/1632)). **Maximum speed**,
 in km/h, stands alone on the first, one field wide. **Acceleration** and
 **Deceleration**, in km/h per second, and **Full power** share the second,
-in that order. Maximum speed, acceleration and deceleration are each empty
+in that order. A deceleration is the rate a train slows at while its brake is
+held (GLOSSARY.md, **Brake**), and the ceiling of the slowing `layout` drives.
+Under the rows the page says so: *Deceleration is the rate a train slows at
+while its brake is held, and the ceiling of the slowing control drives.*
+([#1916](https://github.com/rails49/rails49/issues/1916)). Maximum speed, acceleration and deceleration are each empty
 where the model gives none, with the default as its placeholder: 60, 30 and
 45. Emptied, the key goes from the document (`max_speed`, `acceleration`,
 `deceleration`, [store/LAYOUT.md](../store/LAYOUT.md)). A value that is not
@@ -297,7 +301,8 @@ it is dead, with the reason beside it, where the model has no scale. Under the
 graph stand, in the axis's unit, how long or how far to reach the speed
 asked and to stop. The speed follows `layout`'s rule
 ([layout/README.md](../layout/README.md), "How soon"), from the page's copy in
-`ui/src/model/momentum.ts`. Under the graph are four sliders with their
+`ui/src/model/momentum.ts`, the fall to 0 being at the deceleration, as with the
+brake held. Under the graph are four sliders with their
 numbers. *Speed asked* runs from 1 to the maximum speed in force and opens
 there; it moves no full-power speed, which stays full power % of the maximum
 speed. *Up* and *Down* run from 1 to 100 and *Full power %* from 1 to 100
@@ -381,7 +386,7 @@ heading.
 model's, with the model's length as its placeholder and waiting for power off
 like the address and the functions. On a car of a locomotive, in the model
 editor's two rows: *Maximum speed* alone on the first, then *Acceleration*,
-*Deceleration* and *Full power* on the second. Each is empty meaning the
+*Deceleration* and *Full power* on the second, with the same words under them. Each is empty meaning the
 model's, with the model's value as the placeholder, or the default where the
 model gives none, refused the same way and waiting for power off. *Speed
 graph* stands beside Maximum speed as on the model: it opens at the car's own
@@ -997,7 +1002,7 @@ saves first, naming the railroad once.
 Save in it, a model written when the view is left and not before, a model named `Ae 6/6` saved under
 `ae-6-6`, a duplicate name refused and put back, a locomotive's acceleration,
 deceleration, maximum speed and full power shown with the defaults as
-placeholders, maximum speed alone on the first row and the other three on
+placeholders and what a deceleration is under them, maximum speed alone on the first row and the other three on
 the second, on no coach, written, emptied and refused naming the field, full
 power 100 written and 0, -5 and 101 refused, the decoder switch and the
 function rows reaching the document with `mode`, a duplicate function number
