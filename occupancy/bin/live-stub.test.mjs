@@ -58,6 +58,16 @@ function serviceFiles(base, etag) {
   };
 }
 
+/** `PUT`s `body` to `path`, a string as it is and anything else as JSON, and gives the answer. */
+const put = (base, path, body) =>
+  fetch(`${base}/${path}`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+/** The JSON part of `latest`, of a frame newer than `seen` where it is given. */
+async function latest(base, seen) {
+  const query = seen === undefined ? '' : `?after=${seen.frame_id}`;
+  return JSON.parse((await (await fetch(`${base}/latest${query}`)).formData()).get('json'));
+}
+
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 /** The reason the stand-in gives for `stub-refused`, which no other reason replaces. */
@@ -225,12 +235,8 @@ describe('the detector', () => {
   before(async () => (stub = await start()));
   after(() => stub.child.kill());
 
-  const put = (path, body) =>
-    fetch(`${stub.base}/${path}`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) });
-  const latest = async () => JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
-
   test('is sent as an ok detector with its interval, running', async () => {
-    assert.deepEqual((await latest()).detector, {
+    assert.deepEqual((await latest(stub.base)).detector, {
       state: 'ok',
       engine: 'stub',
       device: 'CPU',
@@ -240,41 +246,41 @@ describe('the detector', () => {
   });
 
   test('pauses with no L0, and runs again with it', async () => {
-    assert.equal((await put('detect-paused', { paused: true })).status, 204);
-    const paused = await latest();
+    assert.equal((await put(stub.base, 'detect-paused', { paused: true })).status, 204);
+    const paused = await latest(stub.base);
     assert.equal(paused.detector.paused, true);
     assert.equal(paused.l0, undefined);
-    assert.equal((await put('detect-paused', { paused: false })).status, 204);
-    const running = await latest();
+    assert.equal((await put(stub.base, 'detect-paused', { paused: false })).status, 204);
+    const running = await latest(stub.base);
     assert.equal(running.detector.paused, false);
     assert.ok(running.l0);
   });
 
   test('takes a new interval', async () => {
-    assert.equal((await put('detect-every', { seconds: 2.5 })).status, 204);
-    assert.equal((await latest()).detector.every_s, 2.5);
+    assert.equal((await put(stub.base, 'detect-every', { seconds: 2.5 })).status, 204);
+    assert.equal((await latest(stub.base)).detector.every_s, 2.5);
   });
 
   test('refuses a body that is not a JSON object, a paused that is not a boolean and seconds not above 0', async () => {
-    const before = (await latest()).detector;
+    const before = (await latest(stub.base)).detector;
     for (const path of ['detect-paused', 'detect-every']) {
-      const answer = await put(path, '[]');
+      const answer = await put(stub.base, path, '[]');
       assert.equal(answer.status, 422);
       assert.deepEqual(await answer.json(), { error: 'body/json' });
     }
-    const paused = await put('detect-paused', { paused: 'yes' });
+    const paused = await put(stub.base, 'detect-paused', { paused: 'yes' });
     assert.equal(paused.status, 422);
     assert.deepEqual(await paused.json(), { error: 'paused/boolean' });
     for (const body of ['{"seconds": 0}', '{"seconds": "5"}', '{"seconds": 1e999}', '{}']) {
-      const answer = await put('detect-every', body);
+      const answer = await put(stub.base, 'detect-every', body);
       assert.equal(answer.status, 422, body);
       assert.deepEqual(await answer.json(), { error: 'seconds/number' });
     }
-    assert.deepEqual((await latest()).detector, before);
+    assert.deepEqual((await latest(stub.base)).detector, before);
   });
 
   test('refuses a body with no Content-Length', async () => {
-    const before = (await latest()).detector;
+    const before = (await latest(stub.base)).detector;
     for (const [path, body] of [
       ['detect-paused', { paused: !before.paused }],
       ['detect-every', { seconds: before.every_s + 1 }],
@@ -291,7 +297,7 @@ describe('the detector', () => {
       });
       assert.equal(status, 411, path);
     }
-    assert.deepEqual((await latest()).detector, before);
+    assert.deepEqual((await latest(stub.base)).detector, before);
   });
 });
 
@@ -300,28 +306,19 @@ describe('the L0', () => {
   beforeEach(async () => (stub = await start(['--fps', '20'])));
   afterEach(() => stub.child.kill());
 
-  const put = async (path, body) => {
-    const answer = await fetch(`${stub.base}/${path}`, { method: 'PUT', body: JSON.stringify(body) });
-    assert.equal(answer.status, 204);
-  };
-  /** The JSON part of `latest`, of a frame newer than `seen` where it is given. */
-  const latest = async seen => {
-    const query = seen === undefined ? '' : `?after=${seen.frame_id}`;
-    return JSON.parse((await (await fetch(`${stub.base}/latest${query}`)).formData()).get('json'));
-  };
   const sinceL0 = (json, l0) => Date.parse(json.captured_at) - Date.parse(l0.captured_at);
 
   test('stays the same within the interval, and is a newer one after it', async () => {
-    const first = await latest();
-    const second = await latest(first);
+    const first = await latest(stub.base);
+    const second = await latest(stub.base, first);
     assert.notEqual(second.frame_id, first.frame_id);
     assert.deepEqual(second.l0, first.l0);
 
-    await put('detect-every', { seconds: 0.3 });
+    assert.equal((await put(stub.base, 'detect-every', { seconds: 0.3 })).status, 204);
     let { l0 } = second;
     let json = second;
     for (let newer = 0; newer < 2; ) {
-      json = await latest(json);
+      json = await latest(stub.base, json);
       if (sinceL0(json, l0) < 300) {
         assert.deepEqual(json.l0, l0);
       } else if (json.l0.frame_id !== l0.frame_id) {
@@ -333,26 +330,26 @@ describe('the L0', () => {
   });
 
   test('comes with its age, and neither is there while the detector is paused', async () => {
-    const first = await latest();
-    const second = await latest(first);
+    const first = await latest(stub.base);
+    const second = await latest(stub.base, first);
     assert.ok(second.timings.l0_age_ms >= sinceL0(second, second.l0));
-    await put('detect-paused', { paused: true });
-    const paused = await latest();
+    assert.equal((await put(stub.base, 'detect-paused', { paused: true })).status, 204);
+    const paused = await latest(stub.base);
     assert.equal(paused.l0, undefined);
     assert.ok(paused.timings);
     assert.equal(paused.timings.l0_age_ms, undefined);
   });
 
   test('is a new one at once when the detector runs again, and not when it was running', async () => {
-    const first = await latest();
-    await put('detect-paused', { paused: true });
-    const paused = await latest(first);
-    await put('detect-paused', { paused: false });
-    const running = await latest();
+    const first = await latest(stub.base);
+    assert.equal((await put(stub.base, 'detect-paused', { paused: true })).status, 204);
+    const paused = await latest(stub.base, first);
+    assert.equal((await put(stub.base, 'detect-paused', { paused: false })).status, 204);
+    const running = await latest(stub.base);
     assert.ok(Date.parse(running.l0.captured_at) >= Date.parse(paused.captured_at));
-    const next = await latest(running);
-    await put('detect-paused', { paused: false });
-    assert.deepEqual((await latest(next)).l0, running.l0);
+    const next = await latest(stub.base, running);
+    assert.equal((await put(stub.base, 'detect-paused', { paused: false })).status, 204);
+    assert.deepEqual((await latest(stub.base, next)).l0, running.l0);
   });
 });
 
