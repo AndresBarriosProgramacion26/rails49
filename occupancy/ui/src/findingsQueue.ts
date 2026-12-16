@@ -26,6 +26,7 @@ import {
 } from './diagnostics.js';
 import type { Finding, FindingKind } from './diagnostics.js';
 import type { Predictions, ScoredPosition, ScoredPositions, ScoredTrack } from './findingsFiles.js';
+import type { EditSession } from './editSession.js';
 import { carCorners, carCovering } from './geometry.js';
 import type { Rect } from './geometry.js';
 
@@ -578,4 +579,166 @@ export function nextStillQueued(
     }
   }
   return null;
+}
+
+/** No findings file open. */
+const NO_FILES: FindingsFiles = { predictions: null, scoredPositions: null };
+
+/** Called after every change of a {@link FindingsStepper}, with whether it selected another image. */
+export type StepperListener = (selected: boolean) => void;
+
+/**
+ * Steps through the queue of one session's archive. It holds the queue, the
+ * place, the classifier findings struck for the session and the checked
+ * point the last check set.
+ *
+ * While something listens to it, it listens to the session and settles after
+ * each change: it strikes against the last queue, makes the queue again
+ * against the labels as they are now, and puts the place on the image on
+ * screen. While a drag is in progress it leaves all three alone, and the
+ * change at the drag's end settles what it left.
+ */
+export class FindingsStepper {
+  private readonly _session: EditSession;
+  private _files: FindingsFiles = NO_FILES;
+  private _row: RowFilter | null = null;
+  private _struck: ReadonlySet<string> = new Set();
+  private _queue: FindingsQueue | null = null;
+  private _place: QueuePlace | null = null;
+  /** The checked point the last check set and its image, for its reason. */
+  private _justChecked: Promise<{ filename: string; point: Point } | null> = Promise.resolve(null);
+  private readonly _listeners = new Set<StepperListener>();
+  private _unsubscribe: (() => void) | null = null;
+
+  constructor(session: EditSession) {
+    this._session = session;
+  }
+
+  /**
+   * Calls `listener` after every change. The stepper listens to the session
+   * while it has a listener. Returns a function that stops it.
+   */
+  subscribe(listener: StepperListener): () => void {
+    this._listeners.add(listener);
+    this._unsubscribe ??= this._session.subscribe(() => {
+      this._settle();
+      this._tell(false);
+    });
+    return () => {
+      this._listeners.delete(listener);
+      if (this._listeners.size > 0) return;
+      this._unsubscribe?.();
+      this._unsubscribe = null;
+    };
+  }
+
+  /** The queue, or `null` while no file is open. */
+  get queue(): FindingsQueue | null {
+    return this._queue;
+  }
+
+  /** The current finding, or `null` with none, as on an image outside the queue. */
+  get finding(): QueuedFinding | null {
+    return (this._queue && this._place && findingAt(this._queue, this._place)) ?? null;
+  }
+
+  /** The current finding counted from 1 among the queue's, 0 with none, and how many there are. */
+  get position(): { position: number; total: number } {
+    return this._queue ? queuePosition(this._queue, this._place) : { position: 0, total: 0 };
+  }
+
+  /** Whether a step by `delta` goes anywhere. */
+  canStep(delta: 1 | -1): boolean {
+    return this._queue !== null && this._place !== null && step(this._queue, this._place, delta) !== null;
+  }
+
+  /**
+   * Takes the open files and the row of the statistics table picked. Another
+   * scored-positions file than the last starts with no finding struck. Unless
+   * `refused`, as when a refusal is shown with them, open files start with no
+   * place, at the queue's first finding, selecting its image.
+   */
+  setFiles(files: FindingsFiles, row: RowFilter | null, refused = false) {
+    const before = this._files;
+    this._files = files;
+    this._row = row;
+    this._queue = null;
+    if (before.scoredPositions !== files.scoredPositions) this._struck = new Set();
+    if (!refused && (files.predictions || files.scoredPositions)) {
+      this._place = null;
+      const first = findingsQueue(
+        this._session.archive.getManifest(),
+        this._session.archive.getImages(),
+        files,
+        this._struck,
+        row
+      ).images[0];
+      if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
+    }
+    this._settle();
+    this._tell(false);
+  }
+
+  /**
+   * One finding on or back. Past an image's last finding is the next image's
+   * first, and before its first is the image before's last.
+   */
+  step(delta: 1 | -1) {
+    if (!this._queue || !this._place) return;
+    const next = step(this._queue, this._place, delta);
+    if (next) this._goTo(next);
+  }
+
+  /**
+   * The label is right: adds a checked point at the current finding's centre,
+   * which takes it out of the queue, and goes to the first finding after it
+   * still in the queue.
+   */
+  async check() {
+    const queue = this._queue;
+    const place = this._place;
+    const finding = queue && place && findingAt(queue, place);
+    if (!finding) return;
+    const filename = this._session.image!.filename;
+    const added = this._session.addCheckedPoint(findingCentre(finding));
+    this._justChecked = added.then(point => point && { filename, point });
+    await added;
+    this._settle();
+    const next = nextStillQueued(queue!, place!, this._queue!);
+    if (next) this._goTo(next);
+  }
+
+  /** Sets `reason` on the point the last check set, on its image, once that check has written it. */
+  async reason(reason: string) {
+    const checked = await this._justChecked;
+    if (!checked) return;
+    await this._session.setCheckedReason(checked.filename, checked.point, reason);
+  }
+
+  /** Strikes, makes the queue again and settles the place, outside a drag. */
+  private _settle() {
+    if (this._session.dragging) return;
+    if (!this._files.predictions && !this._files.scoredPositions) {
+      this._queue = null;
+      this._place = null;
+      return;
+    }
+    const manifest = this._session.archive.getManifest();
+    const images = this._session.archive.getImages();
+    if (this._queue) this._struck = strike(this._queue, manifest, images, this._struck);
+    this._queue = findingsQueue(manifest, images, this._files, this._struck, this._row);
+    this._place = settle(this._queue, this._session.image?.filename ?? null, this._place);
+  }
+
+  /** Puts the place at `place`, selecting its image. */
+  private _goTo(place: QueuePlace) {
+    const selected = this._session.image?.filename !== place.filename;
+    if (selected) this._session.selectImage(place.filename);
+    this._place = place;
+    this._tell(selected);
+  }
+
+  private _tell(selected: boolean) {
+    for (const listener of this._listeners) listener(selected);
+  }
 }

@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { MANIFEST_VERSION, getDPT } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection } from '../src/detection.js';
+import { EditSession } from '../src/editSession.js';
 import { carWidthPx } from '../src/geometry.js';
+import { archiveOf } from './archiveFixture.js';
 import type {
   PredictedImage,
   Predictions,
@@ -11,6 +13,7 @@ import type {
   ScoredPositions,
 } from '../src/findingsFiles.js';
 import {
+  FindingsStepper,
   findingAt,
   findingCentre,
   findingsQueue,
@@ -701,6 +704,500 @@ describe('checked points', () => {
       const hidden = queueOf(manifest([checkedImage('images/a.jpg', labels, checked)]), files);
       expect(kinds(hidden).kinds).not.toContain(finding.kind);
     }
+  });
+});
+
+describe('FindingsStepper', () => {
+  // b.jpg first with phantoms of 0.9 and 0.3, then a.jpg with 0.6 and 0.5.
+  const files: FindingsFiles = {
+    scoredPositions: null,
+    predictions: predictions([
+      predicted('images/a.jpg', [box(0, 300, 0.5), box(1000, 1300, 0.6)]),
+      predicted('images/b.jpg', [box(0, 300, 0.3), box(1000, 1300, 0.9)]),
+    ]),
+  };
+  const IMAGES = ['images/a.jpg', 'images/b.jpg', 'images/c.jpg'];
+
+  /**
+   * A stepper on a session in Review on an archive of the reference image and
+   * `images`, each labelled complete and with no car, along a track at
+   * y = 500, and what it told its listener: whether each change selected
+   * another image. The reference image is on screen.
+   */
+  async function stepperOn(images: readonly string[] = IMAGES) {
+    const layout = layoutOf();
+    const all = [layout.reference, ...images];
+    const archive = await archiveOf({
+      manifest: {
+        ...layout,
+        layout: {
+          ...layout.layout,
+          tracks: [{ nodes: [{ x: -1000, y: 500, heading: 0 }, { x: 5000, y: 500, heading: 0 }] }],
+        },
+      },
+      images: all,
+      labels: Object.fromEntries(all.map(filename => [filename, { labeled_complete: true }])),
+    });
+    const session = new EditSession(archive);
+    session.setView('review');
+    const stepper = new FindingsStepper(session);
+    const told: boolean[] = [];
+    stepper.subscribe(selected => told.push(selected));
+    return { session, stepper, told };
+  }
+
+  /** The current finding's score, and its position and the total. */
+  function where(stepper: FindingsStepper) {
+    return [stepper.finding?.score ?? null, stepper.position.position, stepper.position.total];
+  }
+
+  it("starts files at the queue's first finding, and selects its image", async () => {
+    const { session, stepper, told } = await stepperOn();
+
+    stepper.setFiles(files, null);
+
+    expect(session.image?.filename).toBe('images/b.jpg');
+    expect(where(stepper)).toEqual([0.9, 1, 4]);
+    expect(told).toContain(true);
+  });
+
+  it('steps within an image, then to the next image, and back to the last finding of the image before', async () => {
+    const { session, stepper } = await stepperOn();
+    stepper.setFiles(files, null);
+
+    stepper.step(1);
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.3, 2, 4]);
+    stepper.step(1);
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/a.jpg', 0.6, 3, 4]);
+    stepper.step(-1);
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.3, 2, 4]);
+  });
+
+  it('steps no further than the first and the last finding', async () => {
+    const { stepper } = await stepperOn();
+    stepper.setFiles(files, null);
+    expect([stepper.canStep(-1), stepper.canStep(1)]).toEqual([false, true]);
+
+    stepper.step(-1);
+    expect(where(stepper)).toEqual([0.9, 1, 4]);
+    stepper.step(1);
+    stepper.step(1);
+    stepper.step(1);
+    expect([stepper.canStep(-1), stepper.canStep(1)]).toEqual([true, false]);
+    stepper.step(1);
+    expect(where(stepper)).toEqual([0.5, 4, 4]);
+  });
+
+  it('tells its listener after a step, and whether it selected another image', async () => {
+    const { stepper, told } = await stepperOn();
+    stepper.setFiles(files, null);
+    told.length = 0;
+
+    stepper.step(1);
+    stepper.step(1);
+
+    expect(told.filter(selected => selected)).toHaveLength(1);
+    expect(told.at(-1)).toBe(true);
+    expect(told[0]).toBe(false);
+  });
+
+  it('settles on the first finding of an image chosen, and keeps the finding on the same image', async () => {
+    const { session, stepper } = await stepperOn();
+    stepper.setFiles(files, null);
+
+    session.selectImage('images/a.jpg');
+    expect(where(stepper)).toEqual([0.6, 3, 4]);
+    stepper.step(1);
+    session.selectTool('car');
+    expect(where(stepper)).toEqual([0.5, 4, 4]);
+  });
+
+  it('steps from an image outside the queue to the image at the rank it last held', async () => {
+    const { session, stepper } = await stepperOn();
+    stepper.setFiles(files, null);
+    stepper.step(1);
+    stepper.step(1);
+
+    session.selectImage('images/c.jpg');
+    expect(where(stepper)).toEqual([null, 0, 4]);
+    expect([stepper.canStep(-1), stepper.canStep(1)]).toEqual([true, true]);
+    stepper.step(1);
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/a.jpg', 0.6, 3, 4]);
+
+    session.selectImage('images/c.jpg');
+    stepper.step(-1);
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.3, 2, 4]);
+  });
+
+  describe('a check (#441)', () => {
+    const checked = (session: EditSession, filename: string) =>
+      session.archive.getImages().find(image => image.filename === filename)!.checked;
+
+    it("adds a checked point at the finding's centre, as one entry, and steps on; undo brings the finding back", async () => {
+      const { session, stepper } = await stepperOn();
+      stepper.setFiles(files, null);
+
+      await stepper.check();
+
+      expect(checked(session, 'images/b.jpg')).toEqual([{ x: 1150, y: 500 }]);
+      expect(session.history.size).toBe(1);
+      expect(stepper.queue!.hiddenByChecked).toBe(1);
+      // b.jpg, with 0.3 left, falls behind a.jpg.
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.3, 3, 3]);
+
+      await session.undo();
+
+      expect(checked(session, 'images/b.jpg')).toBe(undefined);
+      expect(stepper.position.total).toBe(4);
+    });
+
+    it('goes to the first later finding still in the queue, wherever it now is', async () => {
+      const { session, stepper } = await stepperOn();
+      // a.jpg's 0.6 and b.jpg's 0.9 are checked: b.jpg, with 0.3 left, falls behind a.jpg.
+      stepper.setFiles(files, null);
+      session.selectImage('images/a.jpg');
+      await stepper.check();
+      stepper.step(-1);
+      stepper.step(-1);
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.9, 1, 3]);
+
+      await stepper.check();
+
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.3, 2, 2]);
+    });
+
+    it('goes past a later finding its point hides too, and stays with nothing after the last', async () => {
+      const { session, stepper } = await stepperOn(['images/a.jpg', 'images/b.jpg']);
+      // A phantom on a.jpg and a stretch under it, then b.jpg's phantom.
+      stepper.setFiles(
+        {
+          predictions: predictions([
+            predicted('images/a.jpg', [box(0, 300, 0.9)]),
+            predicted('images/b.jpg', [box(0, 300, 0.5)]),
+          ]),
+          scoredPositions: scored([
+            scoredImage('images/a.jpg', [{ track: 0, positions: [at(15, 'clear', 0.8)] }]),
+          ]),
+        },
+        null
+      );
+
+      await stepper.check();
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.5, 1, 1]);
+
+      await stepper.check();
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', null, 0, 0]);
+    });
+
+    it('sets the point at the centre of each kind of finding, which hides it', async () => {
+      const { session, stepper } = await stepperOn(['images/a.jpg']);
+      session.archive.getImages().find(image => image.filename === 'images/a.jpg')!.labels = [
+        car('c1', 3000, 3300),
+        car('c2', 500, 800),
+      ];
+      stepper.setFiles(
+        {
+          predictions: predictions([predicted('images/a.jpg', [box(2000, 2400, 0.9), box(500, 680, 0.8)])]),
+          scoredPositions: scored([
+            scoredImage('images/a.jpg', [
+              { track: 0, positions: [at(100, 'clear', 0.97), at(101, 'clear', 0.9), at(102, 'clear', 0.9)] },
+            ]),
+          ]),
+        },
+        null
+      );
+      const kinds = [];
+
+      for (let i = 0; i < 4; i++) {
+        kinds.push(stepper.finding!.kind);
+        await stepper.check();
+      }
+
+      expect(kinds).toEqual(['false-occupied', 'missed', 'phantom', 'pose-off']);
+      expect(checked(session, 'images/a.jpg')).toEqual([
+        { x: 1010, y: 500 },
+        { x: 3150, y: 500 },
+        { x: 2200, y: 500 },
+        { x: 650, y: 500 },
+      ]);
+      expect(stepper.position.total).toBe(0);
+    });
+
+    it('sets the reason on the point the last check set, on its image, as its own entry', async () => {
+      const { session, stepper } = await stepperOn();
+      stepper.setFiles(files, null);
+      stepper.step(1);
+
+      const check = stepper.check();
+      const reason = stepper.reason('car end');
+      await Promise.all([check, reason]);
+
+      expect(session.image?.filename).toBe('images/a.jpg');
+      expect(checked(session, 'images/b.jpg')).toEqual([{ x: 150, y: 500, reason: 'car end' }]);
+      expect(session.history.size).toBe(2);
+    });
+
+    it('sets no reason before a check', async () => {
+      const { session, stepper } = await stepperOn();
+      stepper.setFiles(files, null);
+
+      await stepper.reason('car end');
+
+      expect(checked(session, 'images/b.jpg')).toBe(undefined);
+      expect(session.history.size).toBe(0);
+    });
+  });
+
+  describe('striking', () => {
+    // A false occupied at x 100 to 120 and a false clear under c1, at x 300 to 310.
+    const stretchFile = scored([
+      scoredImage('images/a.jpg', [
+        {
+          track: 0,
+          positions: [
+            at(10, 'clear', 0.9),
+            at(11, 'clear', 0.8),
+            at(12, 'clear', 0.7),
+            at(30, 'occupied', 0.2),
+            at(31, 'occupied', 0.1),
+          ],
+        },
+      ]),
+    ]);
+    const stretchFiles: FindingsFiles = { predictions: null, scoredPositions: stretchFile };
+    const FALSE_OCCUPIED = ['images/a.jpg', 'false-occupied', 0.9, [10, 11, 12]];
+    const FALSE_CLEAR = ['images/a.jpg', 'false-clear', 0.9, [30, 31]];
+
+    /** A stepper on a.jpg, with cars c1 at x 290 to 320 and c2 at x 2000 to 2300, and `stretchFiles` open. */
+    async function struckOn() {
+      const on = await stepperOn(['images/a.jpg']);
+      on.session.archive.getImages().find(image => image.filename === 'images/a.jpg')!.labels = [
+        car('c1', 290, 320),
+        car('c2', 2000, 2300),
+      ];
+      on.stepper.setFiles(stretchFiles, null);
+      on.session.selectTool('car');
+      return on;
+    }
+
+    /** Labels a car from x `x0` to `x1` along the track, as two clicks of the car tool. */
+    async function label(session: EditSession, x0: number, x1: number) {
+      await session.click({ x: x0, y: 500 }, 1);
+      await session.click({ x: x1, y: 500 }, 1);
+    }
+
+    it('strikes a false occupied once a car is labelled under it', async () => {
+      const { session, stepper } = await struckOn();
+      expect(stretches(stepper.queue!)).toEqual([FALSE_OCCUPIED, FALSE_CLEAR]);
+
+      await label(session, 90, 130);
+
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+    });
+
+    it('strikes a false clear once its car is moved', async () => {
+      const { session, stepper } = await struckOn();
+
+      const drag = session.beginDrag({ x: 290, y: 500 }, 1)!;
+      drag.move({ x: 295, y: 500 });
+      await drag.end();
+
+      expect(stretches(stepper.queue!)).toEqual([FALSE_OCCUPIED]);
+    });
+
+    it('strikes neither for a car labelled elsewhere', async () => {
+      const { session, stepper } = await struckOn();
+
+      await label(session, 1000, 1300);
+
+      expect(session.image?.labels).toHaveLength(3);
+      expect(stretches(stepper.queue!)).toEqual([FALSE_OCCUPIED, FALSE_CLEAR]);
+    });
+
+    it('keeps a finding struck once the car is gone again', async () => {
+      const { session, stepper } = await struckOn();
+      await label(session, 90, 130);
+
+      await session.undo();
+
+      expect(session.image?.labels).toHaveLength(2);
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+    });
+
+    it('strikes a finding a checked point hid once a car is labelled under it, so the point can go', async () => {
+      const { session, stepper } = await struckOn();
+      await session.addCheckedPoint({ x: 50, y: 330 });
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+      expect(stepper.queue!.hiddenByChecked).toBe(1);
+
+      await label(session, 90, 130);
+      await session.removeCheckedPoint({ x: 50, y: 330 });
+
+      expect(session.image?.checked).toBe(undefined);
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+      expect(stepper.queue!.hiddenByChecked).toBe(0);
+    });
+
+    it('forgets what it struck for another scored-positions file, and not for the same file again or a row', async () => {
+      const { session, stepper } = await struckOn();
+      await label(session, 90, 130);
+
+      stepper.setFiles({ ...stretchFiles }, null);
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+      stepper.setFiles(stretchFiles, { track: 0 });
+      expect(stretches(stepper.queue!)).toEqual([FALSE_CLEAR]);
+
+      stepper.setFiles({ predictions: null, scoredPositions: { ...stretchFile } }, null);
+      expect(stretches(stepper.queue!)).toEqual([FALSE_OCCUPIED, FALSE_CLEAR]);
+    });
+  });
+
+  describe('a drag in progress', () => {
+    /**
+     * A stepper on a.jpg with two false occupied stretches, at x 100 to 120
+     * scored 0.95 and x 600 to 610 scored 0.8, and a car c1 between them
+     * from x 300 to 400, whose left end is dragged over the first stretch.
+     */
+    async function dragOver() {
+      const on = await stepperOn(['images/a.jpg']);
+      on.session.archive.getImages().find(image => image.filename === 'images/a.jpg')!.labels = [
+        car('c1', 300, 400),
+      ];
+      const positions = [9, 10, 11, 12, 13, 59, 60, 61, 62].map((along, i) =>
+        at(along, 'clear', [0.1, 0.95, 0.8, 0.7, 0.2, 0.1, 0.8, 0.7, 0.1][i])
+      );
+      on.stepper.setFiles(
+        { predictions: null, scoredPositions: scored([scoredImage('images/a.jpg', [{ track: 0, positions }])]) },
+        null
+      );
+      on.session.selectTool('car');
+      expect(where(on.stepper)).toEqual([0.95, 1, 2]);
+      const drag = on.session.beginDrag({ x: 300, y: 500 }, 1)!;
+      drag.move({ x: 50, y: 500 });
+      expect(on.session.image?.labels[0].p0.x).toBe(50);
+      return { ...on, drag };
+    }
+
+    it('strikes nothing it only passed over, and keeps the queue and the place on the way', async () => {
+      const { session, stepper, drag } = await dragOver();
+      expect(where(stepper)).toEqual([0.95, 1, 2]);
+
+      drag.move({ x: 250, y: 500 });
+      await drag.end();
+
+      expect(session.image?.labels[0].p0.x).toBe(250);
+      expect(where(stepper)).toEqual([0.95, 1, 2]);
+    });
+
+    it('keeps the queue it had until the drag ends', async () => {
+      const { stepper, drag } = await dragOver();
+      const queue = stepper.queue;
+
+      drag.move({ x: 60, y: 500 });
+
+      expect(stepper.queue).toBe(queue);
+      await drag.end();
+      expect(stepper.queue).not.toBe(queue);
+    });
+
+    it('strikes nothing when it is cancelled', async () => {
+      const { session, stepper, drag } = await dragOver();
+
+      await drag.cancel();
+
+      expect(session.image?.labels[0].p0.x).toBe(300);
+      expect(where(stepper)).toEqual([0.95, 1, 2]);
+    });
+
+    it('strikes what it leaves under a car when it ends', async () => {
+      const { stepper, drag } = await dragOver();
+
+      await drag.end();
+
+      expect(where(stepper)).toEqual([0.8, 1, 1]);
+    });
+  });
+
+  describe('the files', () => {
+    it('has no queue with no file open, and none once the files close', async () => {
+      const { session, stepper } = await stepperOn();
+      expect(stepper.queue).toBe(null);
+
+      stepper.setFiles(files, null);
+      stepper.setFiles({ predictions: null, scoredPositions: null }, null);
+
+      expect(stepper.queue).toBe(null);
+      expect(where(stepper)).toEqual([null, 0, 0]);
+      expect(session.image?.filename).toBe('images/b.jpg');
+    });
+
+    it("starts other files with no place, at their queue's first finding", async () => {
+      const { session, stepper } = await stepperOn();
+      stepper.setFiles(files, null);
+      stepper.step(1);
+      stepper.step(1);
+
+      stepper.setFiles({ ...files }, null);
+
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.9, 1, 4]);
+    });
+
+    it('keeps the place for files that come with a refusal', async () => {
+      const { session, stepper } = await stepperOn();
+      stepper.setFiles(files, null);
+      stepper.step(1);
+      stepper.step(1);
+
+      stepper.setFiles({ ...files }, null, true);
+
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/a.jpg', 0.6, 3, 4]);
+    });
+
+    it("holds only a row's classifier findings, from the first of them", async () => {
+      const { session, stepper } = await stepperOn();
+      const both: FindingsFiles = {
+        ...files,
+        scoredPositions: scored([
+          scoredImage('images/c.jpg', [
+            { track: 0, positions: [at(0, 'clear', 0.7)] },
+            { track: 1, positions: [at(50, 'clear', 0.95)] },
+          ]),
+        ]),
+      };
+      stepper.setFiles(both, null);
+      stepper.step(1);
+      stepper.step(1);
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/b.jpg', 0.9, 3, 6]);
+
+      stepper.setFiles(both, { track: 0 });
+
+      expect([session.image?.filename, ...where(stepper)]).toEqual(['images/c.jpg', 0.7, 1, 1]);
+    });
+  });
+
+  it("goes to a replaced archive's first finding with the files kept", async () => {
+    // Another archive, with no b.jpg.
+    const { session, stepper } = await stepperOn(['images/a.jpg', 'images/c.jpg']);
+
+    stepper.setFiles(files, null);
+
+    expect([session.image?.filename, ...where(stepper)]).toEqual(['images/a.jpg', 0.6, 1, 2]);
+  });
+
+  it('settles on the changes of the session only while something listens to it', async () => {
+    const { session } = await stepperOn();
+    const stepper = new FindingsStepper(session);
+    stepper.setFiles(files, null);
+    session.selectImage('images/c.jpg');
+    expect(where(stepper)).toEqual([0.9, 1, 4]);
+
+    const stop = stepper.subscribe(() => {});
+    session.selectImage('images/a.jpg');
+    expect(where(stepper)).toEqual([0.6, 3, 4]);
+
+    stop();
+    session.selectImage('images/c.jpg');
+    expect(where(stepper)).toEqual([0.6, 3, 4]);
   });
 });
 
