@@ -33,6 +33,7 @@ import type { CvRequest } from "./cv.js";
 import { DECODER_EVENTS, Decoders, NO_DECODERS, type DecoderSnapshot } from "./decoders.js";
 import type { Drawing } from "./drawing.js";
 import { Panel, type Placed } from "./panel.js";
+import { runView, type RunView } from "./run.js";
 import { settingsOf, type LayoutSettings, type SettingsChange } from "./settings.js";
 import { RETRY_MS, type Review, type TrainDoc } from "./store.js";
 import { cabs, type Cab } from "./throttle.js";
@@ -365,6 +366,8 @@ export class Session {
   private review: Review | null = null;
   /** The loaded railroad's trains, as `documents` was last handed them. */
   private trains: Record<string, TrainDoc> = {};
+  /** The loaded railroad's drawing, as `documents` was last handed it. */
+  private drawing: Drawing | null = null;
   private live: Live | null = null;
   /** The page's one connection to the broker, `null` after it has gone. It
    *  belongs to the page and not to a railroad: one broker runs one railroad
@@ -448,6 +451,7 @@ export class Session {
     trains: Record<string, TrainDoc>,
   ): void {
     this.trains = trains;
+    this.drawing = drawing;
     const name = drawing?.drawing ?? null;
     const layout = review?.layout ?? null;
     const explain = review?.explain ?? null;
@@ -1013,6 +1017,19 @@ export class Session {
   get refused(): ReadonlyMap<string, string> {
     if (this.session === null) return new Map();
     return this.panel?.refused() ?? new Map();
+  }
+
+  /** What the run view draws (`model/run.ts`): worked out afresh on each
+   *  read, a new object every time. */
+  get run(): RunView {
+    return runView({
+      panel: this.panel,
+      drawing: this.drawing,
+      joined: this.status.joined,
+      built: this.status.built,
+      stock: this.owned,
+      widgets: this.widgetRows,
+    });
   }
 
   /** A train's roster row picked up again: its refusal goes, the person

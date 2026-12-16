@@ -94,6 +94,10 @@ src/
     session.ts   the page's one broker connection: the railroad the row
                  names, the panel model and the decoders it feeds, the
                  presses, the OFF drain
+    run.ts       the run view's picture as one value: the overlay, the
+                 roster rows, the request rows, the timetable and the lines
+                 taken off, empty where no railroad is joined or it is not
+                 built
     throttle.ts  what the throttle draws for each train there is to drive
     curve.ts     a locomotive's speed curve row read, and a train's top
                  speed in km/h from its addresses' rows
