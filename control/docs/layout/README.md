@@ -295,9 +295,15 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   move out leaves by. With no move out of Y the far sensor's report changes
   no limit, the arrival stops the train (*Arrival*), and a speed given back
   to a train standing for that sensor is Y's limit.
-- **The limit**, in scale km/h. Short of Y's far sensor: Y's passing speed
-  where the signal at Y's far end shows `caution` or `clear`, and Y's
-  stopping speed, 30 where Y gives none, where it shows `stop`. An end
+- **The limit**, in scale km/h. Short of Y's far sensor: Y's passing speed,
+  whatever the signal at Y's far end shows. Where that signal shows `stop`,
+  Y's stopping speed, 30 where Y gives none, takes its place for a train this
+  app started from standstill in Y, until its front comes into another
+  block, and for a train with no count in Y (*A stop at the far sensor*
+  below): one standing where it was placed or where its last move ended, a
+  move out of that block included, and one whose entry sensor gave no report
+  in order ([#1885](https://github.com/rails49/rails49/issues/1885)). A train
+  that enters Y is not held to Y's stopping speed. An end
   `tc49/dispatch/state/aspects` does not name reads `stop`, which covers an end
   with no signal and the time before the first value. A block that gives no
   passing speed sets no limit, and the limit is the train's maximum speed.
@@ -315,9 +321,10 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   it. At the far sensor's first `occupied` report in order where a further
   move carries the train on. At each
   `state/aspects` that changes the limit of a train running short of its far
-  sensor: where the far signal has left `stop` the train goes to the passing
-  speed from the speed it has, and where it has gone to `stop`, to the
-  stopping speed.
+  sensor, or takes its far signal to or from `stop`: where the far signal has
+  left `stop` the train goes to its limit from the speed it has, and where it
+  has gone to `stop` it starts a far stop from where the count puts it
+  (below).
 - A speed is reached under momentum (*How soon*). A train that stands is
   started by a move and never by an aspect, and a train braking for the
   target of a centered stop is written nothing until a move onward is acted
@@ -431,10 +438,12 @@ far stop, and to the target of a centered stop (below). It is a constant in
 the code (`FINAL_BRAKING_KMH_S`), the same at every scale, and is no setting.
 
 **A stop at the far sensor**
-([#1662](https://github.com/rails49/control/issues/1662); GLOSSARY.md,
-**Creep speed**). A train this app drives to a stop at a far sensor slows to
-creep speed a few centimetres before the sensor, so the sensor's report delay
-adds only a few millimetres to where it rests.
+([#1662](https://github.com/rails49/control/issues/1662),
+[#1885](https://github.com/rails49/rails49/issues/1885); GLOSSARY.md,
+**Creep speed**, **Creep point**, **Far stop**). A train this app drives to a
+stop at a far sensor slows at one rate from its entry sensor's report to
+creep speed at the creep point, a few centimetres before the sensor, so the
+sensor's report delay adds only a few millimetres to where it rests.
 
 - **Where the train is in the block.** From the entry sensor's first
   `occupied` report in order since the move was acted on, this app counts how
@@ -450,16 +459,24 @@ adds only a few millimetres to where it rests.
   short of the far sensor of the block its move enters while that sensor's
   signal shows `stop`. A train whose route goes on — its `move` says `last`
   false — takes it in every block, whatever the block's stop position
-  ([#1681](https://github.com/rails49/control/issues/1681)). With `C` the **creep speed**, 10 km/h, and the **creep
-  point** 30 mm on the track before the far sensor (the block's length less
-  30 mm past the entry sensor): the train runs at the stopping speed from the
-  entry report. At each step, where the distance it needs to slow from the
-  speed last written to `C` at its deceleration, (`v`² − `C`²) ÷ (2 ×
-  deceleration) with speeds in mm/s, reaches the distance left to the creep
-  point less one step's run, it is asked `C`.
-- It slows at its deceleration. Where that would miss the creep point, it
-  slows at the rate that just reaches `C` there, (`v`² − `C`²) ÷ (2 × the
-  distance left), never above the final braking rate. A train past the creep
+  ([#1681](https://github.com/rails49/control/issues/1681)). With `C` the
+  **creep speed**, 10 km/h, and the **creep point** 30 mm and 5 % of the
+  block's length on the track before the far sensor (`creep_point`): from the
+  entry report the train slows at one rate from the speed `v` it has to `C`
+  at the creep point. The rate is (`v`² − `C`²) ÷ (2 × the distance left to
+  the creep point), with speeds in mm/s: the lowest that reaches `C` there.
+  A train at or below `C` at the report speeds up toward its limit, and
+  slows at one rate from there once it runs at it. Where the far signal goes to `stop` with the train already in
+  the block, the rate is worked out from where the count puts it then.
+- A train faster than its limit at the entry report is brought down to the
+  limit at its deceleration, and slows at one rate from there.
+- **A block too short.** Where the rate is above the train's deceleration,
+  the train runs at its limit, and at each step where the distance it needs
+  to slow from the speed last written to `C` at its deceleration, (`v`² −
+  `C`²) ÷ (2 × deceleration), reaches the distance left to the creep point
+  less one step's run, it is asked `C`. It slows at its deceleration. Where
+  that would miss the creep point, it slows at the rate that just reaches
+  `C` there, never above the final braking rate. A train past the creep
   point and above `C` slows at the final braking rate.
 - At `C` it runs on to the far sensor, and is written `0.0` at the arrival.
   A train that reaches the far sensor still above `C` is written `0.0` at
@@ -467,17 +484,19 @@ adds only a few millimetres to where it rests.
 - The creep never raises a speed: a train asked less than `C` keeps that
   speed to the far sensor.
 - The far signal leaving `stop`, and a move onward acted on, end the far stop:
-  the train goes to the passing speed from the speed it has. A train a
-  throttle holds is written nothing.
+  the train speeds up from the speed it has to its limit. A train a throttle
+  holds is written nothing.
 
-In N with a deceleration of 15 km/h per second, a stopping speed of 30 and no
-report delay, a train in a 1000 mm block starts to slow at about 924 mm and
-reaches 10 km/h by 970 mm. A report delay of 0.5 s, the train entering at
-80 km/h, moves both 69 mm sooner. Entered at 80 km/h, a 200 mm block slows it
-at about 32 km/h per second, and a 100 mm block at 45, the arrival stopping it
-from the speed it then has. Creep speed and creep point are constants in the code,
-`CREEP_SPEED_KMH` and `CREEP_DISTANCE_MM`, beside the final braking rate,
-`FINAL_BRAKING_KMH_S`; none of the three is a setting or on a topic.
+In N with a deceleration of 15 km/h per second and no report delay, a train
+that enters a 1000 mm block at 30 km/h slows at 0.755 km/h per second to
+10 km/h at the creep point, 920 mm past the entry sensor. A report delay of
+0.5 s at 30 km/h adds 26 mm to the count, so the rate is worked out over
+26 mm less. Entered at 80 km/h, a 200 mm block, its creep point 160 mm past
+the entry sensor, slows it at about 34 km/h per second, and a 100 mm block
+at 45, the arrival stopping it from the speed it then has. Creep speed, the
+two parts of the creep point and the final braking rate are constants in the
+code, `CREEP_SPEED_KMH`, `CREEP_DISTANCE_MM`, `CREEP_PART` and
+`FINAL_BRAKING_KMH_S`; none of them is a setting or on a topic.
 
 **A centered stop**
 ([#1663](https://github.com/rails49/control/issues/1663),
@@ -494,9 +513,9 @@ block or longer, a train the roster does not name, and a block whose stop
 position is `far` take the far stop. Past that choice nothing in a centered
 stop reads the roster's train length.
 
-- **Until the whole train is in** the train runs as in a far stop: at the
-  stopping speed from the entry report, with no target, and it creeps to the
-  far sensor where it gets that far.
+- **Until the whole train is in** the train runs as in a far stop, slowing
+  toward creep speed from the entry report, with no target, and it creeps to
+  the far sensor where it gets that far.
 - **The measured length.** The count at the first report of the entry
   sensor's `clear` that stands with the head in is the train's measured
   length, L̂. The count is not reset. A `clear` that does not stand, an
@@ -526,10 +545,9 @@ stop reads the roster's train length.
   train is in, that is the arrival, as in a `far` block.
 - A train a throttle holds is written nothing: the person stops it.
 
-In N with a deceleration of 15 km/h per second, a stopping speed of 30 and no
-report delay, a 200 mm train in a 1000 mm block whose entry sensor reads
-`clear` with the count at 200 mm has its target at 600 mm, needs 52 mm to
-stop, is asked 0 at about 548 mm and rests near 600 mm. Where the count is at
+In N with a deceleration of 15 km/h per second and no report delay, a
+200 mm train at 30 km/h in a 1000 mm block whose entry sensor reads `clear`
+with the count at 200 mm has its target at 600 mm, needs 52 mm to stop, is asked 0 at about 548 mm and rests near 600 mm. Where the count is at
 300 mm at that `clear`, the target is 650 mm, whatever the roster says. A
 report delay of 0.5 s at 30 km/h moves the target back by 26 mm. The arrival
 of such a move is the whole train in (*Arrival* below).

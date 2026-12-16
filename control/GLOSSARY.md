@@ -17,15 +17,17 @@ A section of track without turnouts where a train can park. It has two ends,
 _Avoid_: section, segment, track
 
 **Passing speed**:
-The fastest a train runs in a block whose far signal shows `caution` or
-`clear`, given per block. It holds from the entry sensor until the train's
-front reaches the far sensor. A block that gives none sets no limit.
+The fastest a train runs in a block, whatever its far signal shows, given per
+block. It holds from the entry sensor until the train's front reaches the far
+sensor. A block that gives none sets no limit.
 _Avoid_: through speed, line speed
 
 **Stopping speed**:
-The fastest a train runs in a block whose far signal shows `stop`, given per
-block, and 30 km/h where the block gives none. It holds from the entry sensor
-until the train stands.
+The fastest a train runs that starts from standstill in a block whose far
+signal shows `stop`, given per block, and 30 km/h where the block gives none.
+It holds until the train's front comes into another block, and not where the
+far signal shows another aspect. A train that enters such a block is not
+held to it.
 _Avoid_: approach speed, caution speed
 
 **Stop position**:
@@ -43,14 +45,14 @@ centimetres before it, up to its arrival there.
 _Avoid_: crawl speed, shunting speed
 
 **Creep point**:
-The point a few centimetres before a far sensor by which a train stopping at
-that sensor has slowed to creep speed.
+The point before a far sensor by which a train stopping at that sensor has
+slowed to creep speed: 30 mm and 5% of the block's length before it.
 _Avoid_: slow point
 
 **Far stop**:
 A stop with the train's front just past the block's far sensor: the train
-slows to creep speed by the creep point and is written `0.0` at its arrival
-at the sensor.
+slows at one rate from the entry sensor's report to creep speed at the creep
+point, and is written `0.0` at its arrival at the sensor.
 _Avoid_: signal stop
 
 **Centered stop**:
@@ -471,9 +473,11 @@ The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
 to their full-power speed and more slowly above it, and slows down at their
 deceleration. A stop control makes on its own is at once, bar the braking to
-a centered stop's target, and so is the throttle's stop button. A train
-brakes harder than its deceleration only to reach creep speed in time or to
-stop at the block's centre. Decoders run with none of their own.
+a centered stop's target, and so is the throttle's stop button. A train in a
+far stop slows more gently than its deceleration where the block is long
+enough. It brakes harder only to reach creep speed in a block too short for
+its deceleration, or to stop at the block's centre. Decoders run with none
+of their own.
 _Avoid_: inertia, ramp
 
 ### Dispatch
