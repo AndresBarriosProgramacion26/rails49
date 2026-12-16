@@ -307,12 +307,13 @@ export class EditSession {
 
   /**
    * Marks `sent`, from {@link prepareSave}, as the manifest the service holds.
-   * Where its id is not the one saved before, {@link newArchive} turns true.
+   * Where its id is not the one saved before, {@link newArchive} turns true
+   * and the listeners are told.
    */
   layoutSaved(sent: SavedLayout) {
     const minted = this._saved !== null && sent.id !== this._saved.id;
     this._saved = sent;
-    if (!minted || this._newArchive) return;
+    if (!minted) return;
     this._newArchive = true;
     this._changed();
   }

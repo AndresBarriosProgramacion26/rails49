@@ -2299,6 +2299,23 @@ describe('EditSession', () => {
       expect(await savedId(s)).not.toBe(first);
     });
 
+    it('tells the listeners of each save that made an id, and of no other', async () => {
+      const s = await session();
+      let told = 0;
+      s.subscribe(() => told++);
+      const save = () => s.layoutSaved(s.prepareSave());
+
+      for (const scale of ['HO', 'O'] as const) {
+        await s.editLayout({ scale });
+        told = 0;
+        save();
+        expect(told).toBe(1);
+      }
+      told = 0;
+      save();
+      expect(told).toBe(0);
+    });
+
     it('keeps the id a save that failed minted, for the next save', async () => {
       const s = await session();
       await s.editLayout({ scale: 'HO' });

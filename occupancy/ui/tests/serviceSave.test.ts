@@ -464,6 +464,23 @@ describe('the id (#460)', () => {
     expect(session.newArchive).toBe(true);
   });
 
+  it('starts no autosave when a second save makes another one', async () => {
+    const service = serve();
+    const { session, save } = await opened(service);
+    await session.editLayout({ scale: 'HO' });
+    await save.saveNow();
+    await session.editLayout({ scale: 'O' });
+    await save.saveNow();
+    const first = servedManifest(service).id;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await session.editLayout({ scale: 'G' });
+    await save.saveNow();
+
+    expect(servedManifest(service).id).not.toBe(first);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('stays after a sensor edit', async () => {
     const service = serve();
     const { session, save } = await opened(service);

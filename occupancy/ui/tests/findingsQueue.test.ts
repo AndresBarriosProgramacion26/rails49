@@ -1071,6 +1071,26 @@ describe('FindingsStepper', () => {
     expect([session.image?.filename, ...where(stepper)]).toEqual(['images/a.jpg', 0.6, 1, 2]);
   });
 
+  it('follows each new id a save gives the archive', async () => {
+    const { session, stepper } = await stepperOn();
+    /** A save after a layout edit, which gives the archive a new id. */
+    const save = async (scale: ManifestData['layout']['scale']) => {
+      await session.editLayout({ scale });
+      const sent = session.prepareSave();
+      session.layoutSaved(sent);
+      return sent.id;
+    };
+    const first = await save('HO');
+    const ofFirst = predictions(files.predictions!.images.map(entry => ({ ...entry, archive: first })));
+    stepper.setFiles({ predictions: ofFirst, scoredPositions: null }, null);
+    expect(stepper.queue!.predictionsElsewhere).toBe(0);
+
+    await save('O');
+
+    expect(stepper.queue!.predictionsElsewhere).toBe(2);
+    expect(stepper.position.total).toBe(0);
+  });
+
   it('settles on the changes of the session only while something listens to it', async () => {
     const { session } = await stepperOn();
     const stepper = new FindingsStepper(session);
