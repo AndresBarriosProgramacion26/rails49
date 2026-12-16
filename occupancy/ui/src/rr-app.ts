@@ -13,7 +13,7 @@ import '@rails49/look/look.css';
 import { lookTheme, type LookViewDetail } from '@rails49/look';
 import { missingLayoutMetadata } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
-import { revealTarget, type HistoryEntry } from './history.js';
+import { revealTarget, revealView, type HistoryEntry } from './history.js';
 import { ServiceFiles, postReference } from './serviceArchive.js';
 import { ServiceSave, type SaveOutcome } from './serviceSave.js';
 import {
@@ -650,7 +650,7 @@ export class RRApp extends LitElement {
     }
   };
 
-  /** Undo and redo, which select the image they change. See `EditSession.undo`. */
+  /** Undo and redo, which select the view and the image they change. See `EditSession.undo`. */
   private async _undo() {
     await this._session?.undo();
   }
@@ -662,7 +662,9 @@ export class RRApp extends LitElement {
   /**
    * Starts editing `archive`, dropping the previous session and its history,
    * and saving it through `_files` in place of the archive before, unless the
-   * page is about to reload. `corpus` is for a corpus archive (#463).
+   * page is about to reload. `corpus` is for a corpus archive (#463). Outside
+   * Live the page follows the session's view, which an undo or a redo can
+   * move (#1905).
    */
   private _open(
     archive: R49Archive,
@@ -680,7 +682,10 @@ export class RRApp extends LitElement {
       this._files && !this._reloading
         ? new ServiceSave(session, this._files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
         : null;
-    session.subscribe(() => this.requestUpdate());
+    session.subscribe(() => {
+      if (this._viewMode !== 'live') this._viewMode = session.view;
+      this.requestUpdate();
+    });
   }
 
   /**
@@ -917,8 +922,9 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * An edit's phrase, qualified with the image when it is not the one on
-   * screen — "delete car — img_3.jpg".
+   * An edit's phrase, qualified with the view when the step lands in another
+   * one, and with the image when it is not the one on screen — "delete car —
+   * img_3.jpg", "delete car — Label, img_3.jpg", "make block — Setup" (#1905).
    *
    * The disabled state says the stack has a bottom; this says *where* the next
    * undo will land. Without it "nothing happened" and "it happened on an image
@@ -928,11 +934,15 @@ export class RRApp extends LitElement {
    * a duplicate of.
    */
   private _qualified(verb: string, label: string | null, entry: HistoryEntry | null): string {
-    if (!label) return verb;
+    const session = this._session;
+    if (!label || !session) return verb;
+    const view = revealView(entry, session.view);
     const image = revealTarget(entry);
-    return image && image !== this._session?.image?.filename
-      ? `${verb} ${label} — ${image}`
-      : `${verb} ${label}`;
+    const where = [
+      view === session.view ? null : VIEW_MODES.find(({ mode }) => mode === view)!.label,
+      image && image !== session.image?.filename ? image : null,
+    ].filter(part => part !== null);
+    return where.length ? `${verb} ${label} — ${where.join(', ')}` : `${verb} ${label}`;
   }
 
   /**

@@ -218,6 +218,121 @@ describe('History', () => {
     expect(command(el, 'edit-undo').label).toBe('Undo rename layout');
   });
 
+  describe('a step that lands in another view (#1905)', () => {
+    const current = (el: RRApp) => el.renderRoot.querySelector<LookView>('look-view[current]')!.label;
+    const tools = (el: RRApp) => [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
+    const editor = (el: RRApp) => el.renderRoot.querySelector('rr-editor-view')!;
+
+    /** An app whose newest step is the block c3, made in Setup as one layout entry. */
+    async function mountWithBlock(view: ViewMode) {
+      const el = await mount(archive, 'setup');
+      const history = (el as any)._session.history as EditHistory;
+      await history.record('make block', { kind: 'layout' }, () => {
+        archive.setSensors(
+          [
+            { id: 'c3.A', x: 300, y: 200 },
+            { id: 'c3.B', x: 900, y: 200 },
+          ],
+          [{ name: 'c3' }]
+        );
+      });
+      await switchTo(el, view);
+      return el;
+    }
+
+    it('moves to Label on the car\'s image for an undo and a redo in Setup of a car edit made in Label', async () => {
+      const { el } = await mountWithEdit();
+      await switchTo(el, 'setup');
+
+      press(command(el, 'edit-undo'));
+      await settle(el);
+
+      expect(current(el)).toBe('Label');
+      expect(tools(el)).toEqual(['tool-car']);
+      expect(editor(el).session!.image!.filename).toBe('images/img2.jpg');
+      expect(archive.getImages()[1].labels).toEqual([]);
+
+      await switchTo(el, 'setup');
+      press(command(el, 'edit-redo'));
+      await settle(el);
+
+      expect(current(el)).toBe('Label');
+      expect(tools(el)).toEqual(['tool-car']);
+      expect(editor(el).session!.image!.filename).toBe('images/img2.jpg');
+      expect(editor(el).shadowRoot!.querySelector('rr-viewer')!.highlight!.cars).toEqual(['car-a']);
+    });
+
+    for (const view of ['label', 'review'] as const) {
+      it(`moves from ${view} to Setup for an undo and a redo of a block made in Setup`, async () => {
+        const el = await mountWithBlock(view);
+
+        press(command(el, 'edit-undo'));
+        await settle(el);
+
+        expect(current(el)).toBe('Setup');
+        expect(tools(el)).toContain('tool-block');
+        expect(archive.getBlocks()).toEqual([]);
+
+        await switchTo(el, view);
+        press(command(el, 'edit-redo'));
+        await settle(el);
+
+        expect(current(el)).toBe('Setup');
+        expect(archive.getBlocks()).toEqual([{ name: 'c3' }]);
+      });
+    }
+
+    it('moves to Label on a corpus archive, which offers no Live (#463)', async () => {
+      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+      (el as any)._corpusOpen = 'corpus/a.r49';
+      (el as any)._open(archive, { corpus: true });
+      await settle(el);
+      await (el as any)._session.history.record('place car', { kind: 'image', filename: 'images/img2.jpg' }, () => {
+        archive.getImages()[1].labels = [
+          { id: 'car-a', class: 'stock', provenance: 'human', p0: { x: 10, y: 10 }, p1: { x: 200, y: 10 } },
+        ];
+      });
+      el.requestUpdate();
+      await settle(el);
+
+      press(command(el, 'edit-undo'));
+      await settle(el);
+
+      expect(current(el)).toBe('Label');
+      expect([...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label)).toEqual(['Setup', 'Label']);
+    });
+
+    it('stays in Live while the session changes, since undo is off there', async () => {
+      const el = await mount();
+      await onBox(el);
+      await switchTo(el, 'live');
+
+      (el as any)._session.selectTool('zone');
+      await settle(el);
+
+      expect(current(el)).toBe('Live');
+    });
+
+    it('names the view, and the image when it is not the one on screen', async () => {
+      const { el } = await mountWithEdit();
+      await switchTo(el, 'setup');
+      expect(command(el, 'edit-undo').label).toBe('Undo place car — Label, images/img2.jpg');
+
+      const history = (el as any)._session.history as EditHistory;
+      await history.record('label complete', { kind: 'image', filename: 'frame1.jpg' }, () => {
+        archive.getImages()[0].labeled_complete = true;
+      });
+      el.requestUpdate();
+      await settle(el);
+      expect(command(el, 'edit-undo').label).toBe('Undo label complete — Label');
+    });
+
+    it('names Setup for a block step in Label', async () => {
+      const el = await mountWithBlock('label');
+      expect(command(el, 'edit-undo').label).toBe('Undo make block — Setup');
+    });
+  });
+
   it('undoes on Undo, and moves the edit to Redo', async () => {
     const { el, history } = await mountWithEdit();
 
