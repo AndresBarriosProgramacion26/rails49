@@ -311,14 +311,19 @@ export const drivingStyles = css`
   }
 
   /* asked <n>, the slider's value, and max <n>, the speed limit, side by
-     side under the train's speed. */
+     side under the train's speed. Where they do not fit, max wraps. The
+     height is two lines either way, so the track stays where it is as
+     asked gains a digit. */
   .under {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    align-content: flex-start;
     column-gap: 8px;
+    min-height: 34px;
     margin-top: -6px;
     font-size: 12px;
+    line-height: 17px;
     font-variant-numeric: tabular-nums;
     color: var(--hint);
   }

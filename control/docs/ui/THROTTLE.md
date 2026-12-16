@@ -156,7 +156,9 @@ train with no row there. Directly under it, in small type side by side, are
 `asked <n>`, the speed asked, which is the slider's value, and `max <n>`, the
 train's speed limit (GLOSSARY.md, **Speed limit**), the `limit` of its row
 rounded to a whole km/h
-([#1915](https://github.com/rails49/rails49/issues/1915)). While the train's
+([#1915](https://github.com/rails49/rails49/issues/1915)). Where the two do not
+fit side by side, `max` goes under `asked`; the height is two lines either way,
+so the track does not move as the slider's value changes. While the train's
 speed is above the limit it is drawn in amber, the colour the UI gives a
 disputed block and an overdue train. The slider standing above the limit does
 not change the colour. A train with no row has no `max` and its speed is never

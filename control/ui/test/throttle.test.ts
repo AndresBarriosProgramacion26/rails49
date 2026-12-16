@@ -992,6 +992,11 @@ describe("the speeds", () => {
     }
   });
 
+  it("keeps two lines for the speed asked and the limit, so the track stays where it is", () => {
+    expect(rule(".under")).toMatch(/line-height:\s*17px/);
+    expect(rule(".under")).toMatch(/min-height:\s*34px/);
+  });
+
   it("reads a negative speed without a sign", async () => {
     const shell = await driving();
     await held(shell);
