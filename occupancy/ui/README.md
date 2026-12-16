@@ -380,11 +380,10 @@ opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 The rail's first group is the four views — Live, Setup, Label and Review — each one click away and
 the current one marked ([#87], [#458]). Review is there only where the service serves a findings
 file, and Live only while the box's own archive is open ([#463]). The page opens in Live once it
-finds a service, and is on Setup until then; where Live is not offered it opens in Setup
-([#1873]). A `look-view` event switches, and
-hands Setup, Label or Review to the session (`EditSession.setView`). Live shows the views alone;
-Setup, Label and Review show `rr-editor-view` and add these command groups (`docs/UI.md` § The four
-views):
+finds a service, and is on Setup until then; a view picked before then stays, and where Live is not
+offered it opens in Setup ([#1873]). A `look-view` event switches, and hands Setup, Label or Review
+to the session (`EditSession.setView`). Live shows the views alone; Setup, Label and Review show
+`rr-editor-view` and add these command groups (`docs/UI.md` § The four views):
 
 | Group | Commands | |
 |---|---|---|

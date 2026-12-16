@@ -61,8 +61,8 @@ pnpm --filter @occupancy/ui build     # the page it serves
 node bin/live-stub.mjs                # port 8080, bound on every interface
 ```
 
-Then open `http://<this machine's IP>:8080/` on the phone or tablet and press Live. Plain HTTP is
-enough: the page uses no camera here, so it needs no secure context. Flags worth knowing:
+Then open `http://<this machine's IP>:8080/` on the phone or tablet; the page opens in Live. Plain
+HTTP is enough: the page uses no camera here, so it needs no secure context. Flags worth knowing:
 `--port`, `--fps`, `--no-frames` (the service saying it has no frame: the last picture should stay
 under "No picture from the camera", every sensor should read `unknown` with the reason, and Details
 should keep the camera line, read `lost`), `--churn` (drops the event-stream clients every 20 s, as the real service does
