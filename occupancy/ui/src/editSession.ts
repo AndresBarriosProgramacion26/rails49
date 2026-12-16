@@ -666,21 +666,53 @@ export class EditSession {
    * sensor is gone, the ends no longer lie on one track, or the name is
    * refused (`blockNameRefusal`).
    */
-  async makeBlock(ends: readonly [BlockEnd, BlockEnd], text: string) {
-    const own = ends.map(end => end.sensor);
-    if (own.some(id => id !== null && !this.sensor(id))) return;
+  async makeBlock(ends: readonly [BlockEnd, BlockEnd], name: string) {
+    if (ends.some(end => end.sensor !== null && !this.sensor(end.sensor))) return;
     if (typeof blockLength(this.archive.getManifest(), ends[0].at, ends[1].at) === 'string') return;
+    await this._nameBlock('make block', ends, name);
+  }
+
+  /**
+   * Renames block `name` and both its sensors to `to`, as one entry. Writes
+   * nothing where the block is gone or the name is refused.
+   */
+  async renameBlock(name: string, to: string) {
+    if (!this.archive.getBlocks().some(block => block.name === name)) return;
+    const ends = blockSensorIds(name).map(id => {
+      const sensor = this.sensor(id)!;
+      return { at: { x: sensor.x, y: sensor.y }, sensor: id };
+    });
+    await this._nameBlock('rename block', [ends[0], ends[1]], to);
+  }
+
+  /** Takes block `name` off the archive's list, as one entry. Its sensors stay. */
+  async removeBlock(name: string) {
+    const blocks = this.archive.getBlocks();
+    if (!blocks.some(block => block.name === name)) return;
+    await this._record('remove block', { kind: 'layout' }, () => {
+      this._writeLayout({ blocks: blocks.filter(block => block.name !== name) });
+    });
+  }
+
+  /** The block whose sensor `id` is, or null. */
+  blockOf(id: string): string | null {
+    return this.archive.getBlocks().find(block => blockSensorIds(block.name).includes(id))?.name ?? null;
+  }
+
+  /** Writes `ends` as the sensors of block `text` (`makeBlock`), as one entry `label`, unless the name is refused. */
+  private async _nameBlock(label: string, ends: readonly [BlockEnd, BlockEnd], text: string) {
+    const own = ends.map(end => end.sensor);
     const taken = this._sensors().map(sensor => sensor.id).filter(id => !own.includes(id));
     if (blockNameRefusal(text, taken) !== null) return;
     const name = blockName(text);
     const ids = blockSensorIds(name);
     const renamed = this._sensors().map(sensor => {
-      const end = ends.findIndex(e => e.sensor === sensor.id);
+      const end = own.indexOf(sensor.id);
       return end < 0 ? sensor : { ...sensor, id: ids[end] };
     });
     const made = ends.flatMap((end, i) => (end.sensor === null ? [{ id: ids[i], x: end.at.x, y: end.at.y }] : []));
     const blocks = [...this.archive.getBlocks().filter(block => block.name !== name), { name }];
-    await this._record('make block', { kind: 'layout' }, () => {
+    await this._record(label, { kind: 'layout' }, () => {
       this._writeLayout({ sensors: [...renamed, ...made], blocks });
     });
   }

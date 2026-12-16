@@ -485,7 +485,8 @@ never auto-generated.
 
 ### `rr-block-dialog`
 
-Asks for a block's name ([#1897]), as `rr-sensor-dialog` asks for a sensor's id. Opened with
+Asks for a block's name ([#1897]), as `rr-sensor-dialog` asks for a sensor's id, to make a block
+or to rename one. Opened with
 `show(name, { taken })`: `name` is the one offered, or null for a blank field, and `taken` is every
 sensor id in the layout but the block's own ends. A refusal from `blockNameRefusal` shows under the
 field as the person types, and Save and Enter do nothing until it is fixed.
@@ -1263,9 +1264,10 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Right-click** ([#29]). `rr-pointer-contextmenu` goes to `session.rightClick`, which ends a live
   chain or names the object a menu acts on; a click of the line a track chain traces, other than its
   last, is named and the chain goes on ([#303]). The editor opens `rr-context-menu` at the cursor with
-  that subject's rows — **delete** for a reference point, **edit and delete** for a sensor,
-  **delete and reclassify** for a car, **Delete click** and **Delete line** on a track's click, and on the rest of a track **Make straight** or **Make free** for the gap under the pointer and **Delete line** — and a chosen row calls `delete`, `deleteLine`, `markGap`, `reclassifyCar` or opens the
-  name dialog. Empty image opens nothing.
+  that subject's rows — **delete** for a reference point, **edit and delete** for a sensor, and on a
+  block's sensor **Rename block** and **Remove block** as well ([#1897]),
+  **delete and reclassify** for a car, **Delete click** and **Delete line** on a track's click, and on the rest of a track **Make straight** or **Make free** for the gap under the pointer and **Delete line** — and a chosen row calls `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `removeBlock` or opens
+  the name dialog or `rr-block-dialog`. Empty image opens nothing.
   * **Reclassify is a submenu generated from the vocabulary in `@rails49/r49`'s data file** ([#35]), through
     `vocabulary.ts`. A new car is the taxonomy's root and refinement is an occasional act, not a
     mode, which is what a submenu says and a persistent picker would not. The **root is never
@@ -1398,6 +1400,7 @@ it gets the objects the entry changed.
 | `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks and the block tool's first end, and `endChain` drops that end too |
 | `blockStart` | The block tool's first end, until its second click, or null ([#1897]) |
 | `makeBlock(ends, name)` | The answer to the block dialog: the block from the two `BlockEnd`s the block tool asked the name of, as one entry, `make block`. An end that is a sensor is renamed, and any other end gets a new sensor, `<name>.A` first and `<name>.B` second; the block joins the archive's list. Writes nothing where an end's sensor is gone, the ends no longer lie on one track, or `blockNameRefusal` refuses the name |
+| `renameBlock(name, to)`, `removeBlock(name)`, `blockOf(id)` | Renames a block and both its sensors, as one entry, `rename block`, with the same name rule; takes a block off the list and leaves its sensors, `remove block`; and the block a sensor is an end of, or null. Any write that leaves a listed block without both its sensors takes the block off the list: deleting one of its sensors, or giving one another id ([#1897]) |
 | `ruler` | The ruler's `RulerView` ([#415], [#416]): its `marks`, the `legs` between them as the points each runs through, `heightMm`, `heightRefusal`, and `totalMm` or null. What each holds: `SPEC.md` § The ruler. Each read measures every leg again |
 | `markCount` | How many marks the ruler holds, without measuring them |
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The height field, Backspace and Escape (`SPEC.md` § The ruler). The last two act only while the ruler is the tool. None is recorded |

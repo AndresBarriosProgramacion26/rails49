@@ -984,6 +984,33 @@ describe('rr-editor-view', () => {
       expect(sensors()).to.deep.equal([]);
     });
 
+    it("offers Rename block and Remove block on a block's sensor, and nothing more on another", async () => {
+      const el = await mountWithTool('block');
+      const show = stubBlockDialog(el);
+      archive.setSensors([
+        { id: 'c3.A', x: 20, y: 100 },
+        { id: 'c3.B', x: 80, y: 100 },
+        { id: 'other', x: 50, y: 200 },
+      ], [{ name: 'c3' }]);
+
+      await rightClickAt(el, { x: 50, y: 200 });
+      expect(menuItems(el)).to.deep.equal(['edit', 'delete']);
+      await choose(el, 'edit');
+
+      await rightClickAt(el, { x: 20, y: 100 });
+      expect(menuItems(el)).to.deep.equal(['edit', 'delete', 'rename-block', 'remove-block']);
+      await choose(el, 'rename-block');
+      expect(show).toHaveBeenCalledWith('c3', { taken: ['other'] });
+      await commitName(el, 'c4');
+      expect(sensors().map(sensor => sensor.id)).to.deep.equal(['c4.A', 'c4.B', 'other']);
+      expect(archive.getBlocks()).to.deep.equal([{ name: 'c4' }]);
+
+      await rightClickAt(el, { x: 80, y: 100 });
+      await choose(el, 'remove-block');
+      expect(archive.getBlocks()).to.deep.equal([]);
+      expect(sensors()).to.have.length(3);
+    });
+
     it('drops the first end on Escape', async () => {
       const el = await mountWithTool('block');
       await clickAt(el, { x: 20, y: 100 });

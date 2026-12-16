@@ -5196,4 +5196,115 @@ describe('EditSession block tool (#1897)', () => {
       expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
     });
   });
+
+  describe('editing a block', () => {
+    /** A session with block c3 from (300, 200) to (900, 200), and a sensor `other` on the row at y = 400. */
+    async function withBlock(): Promise<EditSession> {
+      const s = await blockTool();
+      s.archive.setSensors([{ id: 'other', x: 500, y: 400 }]);
+      await block(s, { x: 300, y: 200 }, { x: 900, y: 200 }, 'c3');
+      return s;
+    }
+
+    it('names the block a sensor is an end of', async () => {
+      const s = await withBlock();
+      expect(s.blockOf('c3.A')).toBe('c3');
+      expect(s.blockOf('c3.B')).toBe('c3');
+      expect(s.blockOf('other')).toBeNull();
+    });
+
+    it('renames both sensors when the block is renamed, as one entry that undo takes back', async () => {
+      const s = await withBlock();
+      const size = s.history.size;
+
+      await s.renameBlock('c3', 'c4');
+
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c4.A', 'c4.B']);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c4' }]);
+      expect(s.history.size).toBe(size + 1);
+      expect(s.history.undoLabel).toBe('rename block');
+
+      await s.undo();
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c3.A', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+    });
+
+    it('renames a block that has lost its length', async () => {
+      const s = await withBlock();
+      s.archive.getManifest().layout.tracks = [];
+      await s.renameBlock('c3', 'c4');
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c4' }]);
+    });
+
+    it('renames nothing for a name the rule refuses', async () => {
+      const s = await withBlock();
+      s.archive.setSensors([...sensors(s), { id: 'c4.A', x: 700, y: 400 }]);
+      const size = s.history.size;
+
+      for (const name of ['', 'c/4', 'c4']) await s.renameBlock('c3', name);
+
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+      expect(s.history.size).toBe(size);
+    });
+
+    it('removes the block and leaves the other sensor when one of its sensors is deleted', async () => {
+      const s = await withBlock();
+
+      await s.delete({ kind: 'sensor', id: 'c3.A' });
+
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([]);
+
+      await s.undo();
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c3.A', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+    });
+
+    it('leaves both sensors when the block is removed from the list', async () => {
+      const s = await withBlock();
+
+      await s.removeBlock('c3');
+
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c3.A', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([]);
+      expect(s.history.undoLabel).toBe('remove block');
+    });
+
+    it('removes the block when one of its sensors gets another id, and keeps it for a new sensor name', async () => {
+      const s = await withBlock();
+
+      await s.editSensor('c3.A', { id: 'c3.A', name: 'Yard' });
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+
+      await s.editSensor('c3.A', { id: 'west', name: null });
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'west', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([]);
+    });
+
+    it('takes a sensor of another block away from it, and that block leaves the list', async () => {
+      const s = await withBlock();
+      await block(s, { x: 900, y: 200 }, { x: 1500, y: 200 }, 'c4');
+
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['other', 'c3.A', 'c4.A', 'c4.B']);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c4' }]);
+    });
+
+    it('keeps one entry for a block made again from its own two sensors under its own name', async () => {
+      const s = await withBlock();
+      await block(s, { x: 300, y: 200 }, { x: 900, y: 200 }, 'c3');
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+    });
+
+    it('keeps two sensors placed with the sensor tool two sensors, and no block, whatever their ids', async () => {
+      const s = await session({ tool: 'sensor' });
+      await clicks(s, { x: 300, y: 200 }, { x: 900, y: 200 });
+      const [a, b] = sensors(s).map(sensor => sensor.id);
+
+      await s.editSensor(a, { id: 'c3.A', name: null });
+      await s.editSensor(b, { id: 'c3.B', name: null });
+
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['c3.A', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([]);
+    });
+  });
 });

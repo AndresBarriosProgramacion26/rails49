@@ -66,6 +66,7 @@ import type {
 import type { CalibrationCommitDetail, RRCalibrationDialog } from './rr-calibration-dialog.js';
 import type { SensorCommitDetail, RRSensorDialog } from './rr-sensor-dialog.js';
 import type { BlockCommitDetail, RRBlockDialog } from './rr-block-dialog.js';
+import { blockSensorIds } from './block.js';
 import type { BlockEnd } from './block.js';
 import type {
   ContextMenuItem,
@@ -112,6 +113,16 @@ const CALIBRATION_ITEMS: readonly ContextMenuItem[] = [
 const SENSOR_ITEMS: readonly ContextMenuItem[] = [
   { id: 'edit', label: 'Edit sensor…' },
   { id: 'delete', label: 'Delete sensor' },
+];
+
+/** What the block dialog is open on: the ends of a block to make, or the name of a block to rename. */
+type PendingBlock = { readonly ends: readonly [BlockEnd, BlockEnd] } | { readonly rename: string };
+
+/** The verbs a sensor of a block adds (#1897): removing the block leaves both its sensors. */
+const BLOCK_SENSOR_ITEMS: readonly ContextMenuItem[] = [
+  ...SENSOR_ITEMS,
+  { id: 'rename-block', label: 'Rename block…' },
+  { id: 'remove-block', label: 'Remove block' },
 ];
 
 /**
@@ -201,13 +212,13 @@ function carItems(): ContextMenuItem[] {
   return items;
 }
 
-/** The rows a menu offers for its subject. */
-function itemsFor(subject: MenuSubject): readonly ContextMenuItem[] {
+/** The rows a menu offers for its subject; `block` is the block a sensor subject is an end of, or null. */
+function itemsFor(subject: MenuSubject, block: string | null): readonly ContextMenuItem[] {
   switch (subject.kind) {
     case 'calibration':
       return CALIBRATION_ITEMS;
     case 'sensor':
-      return SENSOR_ITEMS;
+      return block === null ? SENSOR_ITEMS : BLOCK_SENSOR_ITEMS;
     case 'car':
       return carItems();
     case 'track': {
@@ -456,8 +467,8 @@ export class RREditorView extends LitElement {
   private _pendingCalibration: PendingCalibration | null = null;
   /** The sensor the dialog is open on, by `id`, or null when none is. */
   private _pendingSensor: { readonly id: string } | null = null;
-  /** The ends of the block the block dialog asks the name of, or null when it is closed. */
-  private _pendingBlock: readonly [BlockEnd, BlockEnd] | null = null;
+  /** What the block dialog is open on, or null when it is closed. */
+  private _pendingBlock: PendingBlock | null = null;
   /** The press in flight, or null between gestures. At most one at a time. */
   private _gesture: LiveGesture | null = null;
   /** What the context menu is open on, or null when it is closed. */
@@ -1462,15 +1473,25 @@ export class RREditorView extends LitElement {
       case 'edit-sensor':
         await this._openSensorDialog(result.id);
         return;
-      case 'name-block': {
-        const own = result.ends.map(end => end.sensor);
-        this._pendingBlock = result.ends;
-        await this._blockDialog.show(result.name, {
-          taken: this.session!.archive.getSensors().map(sensor => sensor.id).filter(id => !own.includes(id)),
-        });
+      case 'name-block':
+        await this._openBlockDialog({ ends: result.ends }, result.name, result.ends.map(end => end.sensor));
         return;
-      }
     }
+  }
+
+  /**
+   * Opens the block dialog on `pending`, offering `name`. Every sensor id but
+   * the block's own ends, `own`, goes with it: the dialog refuses a name whose
+   * sensor ids another sensor holds.
+   */
+  private async _openBlockDialog(
+    pending: PendingBlock,
+    name: string | null,
+    own: readonly (string | null)[]
+  ) {
+    const sensors = this.session?.archive.getSensors() ?? [];
+    this._pendingBlock = pending;
+    await this._blockDialog.show(name, { taken: sensors.map(sensor => sensor.id).filter(id => !own.includes(id)) });
   }
 
   /**
@@ -1529,7 +1550,7 @@ export class RREditorView extends LitElement {
     // The menu is placed on the glass, in the frame the right-click was reported in.
     await this._contextMenu.show(
       { x: e.detail.originalEvent.clientX, y: e.detail.originalEvent.clientY },
-      itemsFor(subject)
+      itemsFor(subject, subject.kind === 'sensor' ? this.session.blockOf(subject.id) : null)
     );
   }
 
@@ -1569,6 +1590,16 @@ export class RREditorView extends LitElement {
       case 'edit':
         if (subject.kind === 'sensor') await this._openSensorDialog(subject.id);
         return;
+      case 'rename-block': {
+        const block = subject.kind === 'sensor' ? this.session.blockOf(subject.id) : null;
+        if (block !== null) await this._openBlockDialog({ rename: block }, block, blockSensorIds(block));
+        return;
+      }
+      case 'remove-block': {
+        const block = subject.kind === 'sensor' ? this.session.blockOf(subject.id) : null;
+        if (block !== null) await this.session.removeBlock(block);
+        return;
+      }
       case 'no-reason':
         if (subject.kind === 'checked') await this._setReason(subject.px, null);
         return;
@@ -1628,11 +1659,13 @@ export class RREditorView extends LitElement {
     await this.session?.editSensor(pending.id, e.detail);
   }
 
-  /** The name came back: make the block. */
+  /** The name came back: make the block, or rename it. */
   private async _onBlockCommit(e: CustomEvent<BlockCommitDetail>) {
-    const ends = this._pendingBlock;
+    const pending = this._pendingBlock;
     this._pendingBlock = null;
-    if (ends) await this.session?.makeBlock(ends, e.detail.name);
+    if (!pending) return;
+    if ('ends' in pending) await this.session?.makeBlock(pending.ends, e.detail.name);
+    else await this.session?.renameBlock(pending.rename, e.detail.name);
   }
 
   /**
