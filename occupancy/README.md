@@ -67,12 +67,12 @@ HTTP is enough: the page uses no camera here, so it needs no secure context. Fla
 under "No picture from the camera", every sensor should read `unknown` with the reason, and Details
 should keep the camera line, read `lost`), `--churn` (drops the event-stream clients every 20 s, as the real service does
 after a save, so the page re-reads the manifest), `--power-off` (track power off for the whole run:
-the picture keeps moving with no boxes, and every sensor reads `unknown` with the reason
-`track power off`) and `--archive <dir>` (below).
+the picture keeps moving with no boxes, and every sensor but Refused reads `unknown` with the
+reason `track power off`) and `--archive <dir>` (below).
 
 Besides `PUT /live/classify-paused`, the stand-in takes `PUT /live/detect-paused` and
 `PUT /live/detect-every` as `LIVE.md` gives them. They set the `paused` and `every_s` that its
-`detector` reports until it stops, and a paused detector sends no `l0`.
+`detector` reports until the stand-in stops, and a paused detector sends no `l0`.
 
 ### Checking the archive on a service
 
@@ -101,7 +101,7 @@ writes it into the folder. With `--no-frames` the button is disabled, because th
 frame.
 
 The occupancy service's conformance check passes against the stand-in, with frames on and off, and
-with track power on and off:
+with track power on and off. The service's `tests/test_live_stub.py` runs it so in the gate. By hand:
 
 ```sh
 uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy/service live-check http://localhost:8080/live
