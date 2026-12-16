@@ -922,14 +922,16 @@ function nullableString(data: Record<string, unknown>, field: string): string | 
 
 function parseSensorState(id: string, entry: unknown): LiveSensorState {
   if (!isRecord(entry)) throw new LiveError(`sensor \`${id}\` is not an object`);
+  if (entry.state !== 'occupied' && 'confidence' in entry) {
+    throw new LiveError(`sensor \`${id}\` is ${JSON.stringify(entry.state)} with a confidence`);
+  }
   switch (entry.state) {
     case 'occupied':
-      if (!finite(entry.confidence)) {
-        throw new LiveError(`sensor \`${id}\` is occupied with no confidence`);
+      if (fraction(entry.confidence) === undefined) {
+        throw new LiveError(`sensor \`${id}\` is occupied with no confidence from 0 to 1`);
       }
-      return { state: 'occupied', confidence: entry.confidence };
+      return { state: 'occupied', confidence: entry.confidence as number };
     case 'clear':
-      // Any `confidence` is dropped: `clear` carries none (`SPEC.md` § Confidence).
       return { state: 'clear' };
     case 'unknown':
       if (typeof entry.reason !== 'string' || entry.reason === '') {
