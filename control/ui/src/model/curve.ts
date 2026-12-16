@@ -18,7 +18,8 @@
  * the top, the estimate or the count changes (#1481, #1537). A row `curves`
  * cleared, an empty payload, is no row (`curveCleared`).
  *
- * No DOM: the panel holds the tops and the throttle reads them through here.
+ * No DOM: `model/decoders.ts` holds the tops and the throttle reads them
+ * through here.
  */
 
 import type { Scale } from "./settings.js";

@@ -926,15 +926,17 @@ origin.
 `ui/src/ui/tc-decoder.ts` is a locomotive's decoder section in the car editor,
 a component of its own because it is the one part of this view that reads a
 document: `readDecoder` in `ui/src/model/store.ts`, `GET /decoders/<addr>`.
-The view hands it the car's address and maximum speed, the curve row's top
-(`RunStatus.tops`), highest speed measured (`RunStatus.measured`), count of
-measurements (`RunStatus.counts`) and estimated top speed
-(`RunStatus.estimated`) for it, the address's setup row
-(`RunStatus.setups`), the makes (`RunStatus.makes`), whether any action is
-running (`RunStatus.settingUp`), the last answer to a CV request
-(`RunStatus.cvAnswer`) and the settings row's scale, as the app hands them to
-the view. It reads the record again when a figure of the curve row changes
-or the setup row turns `done`, and shows the store's words where it cannot.
+The view hands it the car's address and maximum speed, the settings row's
+scale, and the decoder's status at the address: the app hands the view
+`RunStatus.decoders`, and the view hands the section what its `of(addr)`
+answers. `ui/src/model/decoders.ts` keeps that status from the bus, whether
+or not the drawing is valid: the curve row's top, highest speed measured,
+count of measurements and estimated top speed, the setup row, the makes,
+whether any action is running, the last answer to a CV request of this page,
+and a count of the times `curves` may have written the record, which goes up
+when a figure of the curve row changes or the setup row says `done`. The
+section reads the record again when that count changes, and shows the
+store's words where it cannot read it.
 It hands the record and the curve row's figures to
 `ui/src/ui/tc-decoder-setup.ts`, which shows the Setup and Top speed parts
 and sends a press up as a `decoder-wanted` event, which the app hands to
@@ -948,7 +950,7 @@ speed stands and words everything the two parts show. `decoderWanted` in
 because it is, with `ui/src/ui/tc-decoder-setup.ts`, one of the two parts of
 this view whose presses are published on the bus. The decoder section hands
 it the car's address, the last answer to a CV request of this page
-(`RunStatus.cvAnswer`) and the make in the decoder's record, by which it
+(`DecoderStatus.cvAnswer`) and the make in the decoder's record, by which it
 refuses a write the make lists under `never`. It sends a request up as a
 `cv-wanted` event, which the app hands to `Session.pressCv`, and it counts a
 request with no answer within 15 s as failed. `ui/src/model/cv.ts` checks the

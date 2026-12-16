@@ -4,9 +4,9 @@
  * and its make, the press that sets it up, its top speed numbers and verdict,
  * and the press that adjusts its top speed.
  *
- * It reads no document and no bus: `tc-decoder` hands it the record, and the
- * stock view the curve row's highest speed measured and estimate, the setup
- * row and the makes. A press goes up as a `decoder-wanted` event, which the
+ * It reads no document and no bus: `tc-decoder` hands it the record, and
+ * from the decoder's status the curve row's highest speed measured and
+ * estimate, the setup row and the makes. A press goes up as a `decoder-wanted` event, which the
  * app hands to `Session.pressDecoder`.
  */
 
@@ -90,7 +90,7 @@ export class TcDecoderSetup extends LitElement {
   /** The makes row's list. */
   @property({ attribute: false }) makes: readonly ListedMake[] | null = null;
 
-  /** Whether any decoder's action runs (`RunStatus.settingUp`). */
+  /** Whether any decoder's action runs (`DecoderStatus.busy`). */
   @property({ attribute: false }) busy = false;
 
   /** The `make` chosen for the next setup, `""` for Recognise it. It stays

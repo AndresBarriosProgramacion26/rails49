@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { Decoders } from "../src/model/decoders.js";
 import type { Wire } from "../src/model/drawing.js";
 import { Panel } from "../src/model/panel.js";
 import { settingsOf, type Scale } from "../src/model/settings.js";
@@ -67,11 +68,13 @@ function standing(model: Panel): void {
 const HERE = "th-here";
 const ELSEWHERE = "th-elsewhere";
 
-/** What the model answers, put together the way the session does. */
+/** What the model and the decoders answer, put together the way the session
+ *  does. */
 function drive(
   model: Panel,
   stock: Record<string, TrainDoc> = {},
   scale: Scale | null = null,
+  decoders = new Decoders(),
 ) {
   const placed = model.placed();
   return cabs({
@@ -83,8 +86,8 @@ function drive(
     ahead: model.ahead(),
     speeds: model.speeds(),
     stock,
-    tops: model.tops(),
-    measured: model.measured(),
+    tops: decoders.tops(),
+    measured: decoders.measured(),
     scale,
   });
 }
@@ -429,6 +432,13 @@ describe("the train's top speed", () => {
   const N = settingsOf({ scale: "N" }).scale;
   const stock = { t1: trainDoc(400, { addresses: ["12", "47"] }) };
 
+  /** Decoders fed the curve rows `rows`. */
+  function curves(...rows: Record<string, unknown>[]): Decoders {
+    const decoders = new Decoders();
+    for (const row of rows) decoders.apply({ event: "curve", ...row });
+    return decoders;
+  }
+
   it("is the assumed 250 km/h before any curve row", () => {
     const model = panel();
     standing(model);
@@ -438,30 +448,29 @@ describe("the train's top speed", () => {
   it("is a curve row's top for one of its addresses", () => {
     const model = panel();
     standing(model);
-    feed(model, { event: "curve", addr: "47", top: TOP_120 });
-    expect(drive(model, stock, N)[0]!.top).toBe(120);
+    const decoders = curves({ addr: "47", top: TOP_120 });
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(120);
   });
 
   it("is left by a row for another address", () => {
     const model = panel();
     standing(model);
-    feed(model, { event: "curve", addr: "48", top: TOP_120 });
-    expect(drive(model, stock, N)[0]!.top).toBe(250);
+    const decoders = curves({ addr: "48", top: TOP_120 });
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(250);
   });
 
   it("is a row that cannot be read dropped, the one held standing", () => {
     const model = panel();
     standing(model);
-    feed(model, { event: "curve", addr: "47", top: TOP_120 }, { event: "curve", addr: "47" });
-    expect(drive(model, stock, N)[0]!.top).toBe(120);
+    const decoders = curves({ addr: "47", top: TOP_120 }, { addr: "47" });
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(120);
   });
 
   it("is 250 again once its address's row is cleared", () => {
     const model = panel();
     standing(model);
-    feed(model, { event: "curve", addr: "47", top: TOP_120 });
-    feed(model, { event: "curve", addr: "47", cleared: true });
-    expect(drive(model, stock, N)[0]!.top).toBe(250);
+    const decoders = curves({ addr: "47", top: TOP_120 }, { addr: "47", cleared: true });
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(250);
   });
 
   /** `curves` publishes a row for every addressed locomotive, and its top is
@@ -469,34 +478,35 @@ describe("the train's top speed", () => {
   it("is the train's throttle maximum under a curve row whose top is above it", () => {
     const model = panel();
     standing(model);
-    feed(
-      model,
-      { event: "curve", addr: "47", top: 434.0277777777777, measured: 119.325, measurements: 16 },
-      {
-        event: "speeds",
-        speeds: {
-          t1: {
-            speed: 0,
-            maximum: 100,
-            throttle_maximum: 120,
-            acceleration: 16,
-            deceleration: 13,
-            full_power_speed: 60,
-            limit: 30,
-          },
+    feed(model, {
+      event: "speeds",
+      speeds: {
+        t1: {
+          speed: 0,
+          maximum: 100,
+          throttle_maximum: 120,
+          acceleration: 16,
+          deceleration: 13,
+          full_power_speed: 60,
+          limit: 30,
         },
       },
-    );
-    expect(drive(model, stock, N)[0]!.top).toBe(120);
+    });
+    const decoders = curves({
+      addr: "47",
+      top: 434.0277777777777,
+      measured: 119.325,
+      measurements: 16,
+    });
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(120);
   });
 
-  it("is 250 again once the panel is reset", () => {
+  it("is 250 again once the decoders are reset", () => {
     const model = panel();
     standing(model);
-    feed(model, { event: "curve", addr: "47", top: TOP_120 });
-    model.reset();
-    standing(model);
-    expect(drive(model, stock, N)[0]!.top).toBe(250);
+    const decoders = curves({ addr: "47", top: TOP_120 });
+    decoders.reset();
+    expect(drive(model, stock, N, decoders)[0]!.top).toBe(250);
   });
 });
 

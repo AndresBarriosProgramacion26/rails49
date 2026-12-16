@@ -27,6 +27,7 @@ import {
   type Client,
   type Landing,
 } from "../src/model/session.js";
+import { NO_DECODERS } from "../src/model/decoders.js";
 import type { Drawing, Wire } from "../src/model/drawing.js";
 import { Panel, STUCK_MS } from "../src/model/panel.js";
 import type { Review } from "../src/model/store.js";
@@ -803,82 +804,6 @@ describe("the layout's settings", () => {
     expect(stood.session.status.settings).toEqual({ ...READ, scale: "H0" });
   });
 
-  /** The curve rows' top speeds, compared entry by entry as the settings
-   *  are (#1481). */
-  it("takes tops that differ as a change, and the same entries as none", () => {
-    const CURVE = "tc49/curves/state/curve/460";
-    const stood = joined();
-    expect(stood.session.status.tops).toEqual(new Map());
-
-    stood.broker.says(CURVE, { addr: "460", top: 208.33 });
-    const heard = stood.session.status;
-    expect(heard.tops).toEqual(new Map([["460", 208.33]]));
-
-    stood.broker.says(CURVE, { addr: "460", top: 208.33 });
-    expect(stood.session.status).toBe(heard);
-
-    stood.broker.says(CURVE, { addr: "460", top: 190 });
-    expect(stood.session.status).not.toBe(heard);
-    expect(stood.session.status.tops).toEqual(new Map([["460", 190]]));
-  });
-
-  /** A pass at a fraction below the highest measured leaves the top as it
-   *  was and raises the count (#1481). */
-  it("takes a row's count of measurements that differs as a change", () => {
-    const CURVE = "tc49/curves/state/curve/460";
-    const stood = joined();
-    expect(stood.session.status.counts).toEqual(new Map());
-
-    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
-    const heard = stood.session.status;
-    expect(heard.counts).toEqual(new Map([["460", 34]]));
-
-    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
-    expect(stood.session.status).toBe(heard);
-
-    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 35 });
-    expect(stood.session.status).not.toBe(heard);
-    expect(stood.session.status.counts).toEqual(new Map([["460", 35]]));
-  });
-
-  /** A faster pass raises the highest speed measured and may leave the top
-   *  where the assumed top speed holds it (#1534, #1537). */
-  it("takes a row's highest speed measured that differs as a change", () => {
-    const CURVE = "tc49/curves/state/curve/460";
-    const stood = joined();
-    expect(stood.session.status.measured).toEqual(new Map());
-
-    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 104.2, measurements: 2 });
-    const heard = stood.session.status;
-    expect(heard.measured).toEqual(new Map([["460", 104.2]]));
-
-    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 104.2, measurements: 2 });
-    expect(stood.session.status).toBe(heard);
-
-    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 150, measurements: 2 });
-    expect(stood.session.status).not.toBe(heard);
-    expect(stood.session.status.measured).toEqual(new Map([["460", 150]]));
-  });
-
-  /** `curves` clears its rows at a rebuild with empty payloads (#1478). */
-  it("has no top, no highest speed measured and no count for an address whose row is cleared", () => {
-    const CURVE = "tc49/curves/state/curve/460";
-    const stood = joined();
-    stood.broker.says(CURVE, { addr: "460", top: 208.33, measured: 100, measurements: 34 });
-    stood.broker.says("tc49/curves/state/curve/461", {
-      addr: "461",
-      top: 190,
-      measured: 80,
-      measurements: 2,
-    });
-
-    stood.broker.saysRaw(CURVE, "");
-
-    expect(stood.session.status.tops).toEqual(new Map([["461", 190]]));
-    expect(stood.session.status.measured).toEqual(new Map([["461", 80]]));
-    expect(stood.session.status.counts).toEqual(new Map([["461", 2]]));
-  });
-
   it("has none again after a reconnect, until the row comes again", () => {
     const stood = joined();
     stood.broker.says(STATE_SETTINGS, ROW);
@@ -1607,14 +1532,9 @@ describe("a drawing reviewed again under the same name", () => {
   });
 });
 
-/**
- * A CV request (#1614): published as the stock view's CV section made it, and
- * its answer handed on as `status.cvAnswer` where its `id` is one this page
- * sent.
- */
+/** A CV request (#1614): published as the stock view's CV section made
+ *  it. */
 describe("a CV request", () => {
-  const CV_ANSWERED = "tc49/layout/cv_answered";
-
   it("is published as it was pressed", () => {
     const stood = joined();
     stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
@@ -1635,14 +1555,57 @@ describe("a CV request", () => {
       "value",
     ]);
   });
+});
 
-  it("has its answer handed on in a new status", () => {
+/**
+ * The decoders (#1777): what `curves` says of each, and the answer to a CV
+ * request of this page, handed on in `status.decoders`, and a decoder press
+ * published as `decoder_wanted`.
+ */
+describe("the decoders", () => {
+  const CURVE = "tc49/curves/state/curve/460";
+
+  it("show a curve row with no panel model", () => {
+    const stood = standing();
+    stood.answering = false;
+    stood.broker.retains(RAILROAD, { name: "toy", at: 5, built: false });
+    stood.broker.opens();
+    stood.session.documents(stored("toy"), CLEAN, STOCK);
+
+    stood.broker.says(CURVE, { addr: "460", top: 434 });
+
+    expect(stood.session.panel).toBeNull();
+    expect(stood.session.status.decoders.of("460").top).toBe(434);
+  });
+
+  it("say nothing while no railroad is joined", () => {
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 434 });
+
+    stood.broker.says(RAILROAD, { name: "" });
+
+    expect(stood.session.status.decoders).toBe(NO_DECODERS);
+    expect(QUIET.decoders).toBe(NO_DECODERS);
+  });
+
+  it("forget a curve row when the broker comes back without it", () => {
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 434 });
+    stood.broker.closes();
+    stood.broker.retained.delete(CURVE);
+
+    stood.broker.opens();
+
+    expect(stood.session.status.decoders.of("460").top).toBeNull();
+  });
+
+  it("hand on the answer to a CV request of this page in a new status", () => {
     const stood = joined();
     stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
     const status = stood.session.status;
-    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
+    stood.broker.says("tc49/layout/cv_answered", { id: "k3x9-1", cv: 8, value: 151 });
     expect(stood.session.status).not.toBe(status);
-    expect(stood.session.status.cvAnswer).toEqual({
+    expect(stood.session.status.decoders.of("460").cvAnswer).toEqual({
       id: "k3x9-1",
       cv: 8,
       value: 151,
@@ -1650,82 +1613,7 @@ describe("a CV request", () => {
     });
   });
 
-  it("leaves status as it was for another page's answer, one not read and one said again", () => {
-    const stood = joined();
-    stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
-    let status = stood.session.status;
-    stood.broker.says(CV_ANSWERED, { id: "other-1", cv: 8, value: 151 });
-    expect(stood.session.status).toBe(status);
-    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8 });
-    expect(stood.session.status).toBe(status);
-
-    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
-    status = stood.session.status;
-    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
-    expect(stood.session.status).toBe(status);
-  });
-});
-
-/**
- * Decoder setup (rails49/.github#116): the curve row's estimate, the setup
- * rows and the makes row handed on in `status`, and a press published as
- * `decoder_wanted`.
- */
-describe("decoder setup", () => {
-  const CURVE = "tc49/curves/state/curve/460";
-  const SETUP = "tc49/curves/state/setup/";
-  const MAKES = "tc49/curves/state/makes";
-
-  it("takes an estimate that differs as a change, and the same as none", () => {
-    const stood = joined();
-    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 142 });
-    const heard = stood.session.status;
-    expect(heard.estimated).toEqual(new Map([["460", 142]]));
-
-    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 142 });
-    expect(stood.session.status).toBe(heard);
-
-    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 150 });
-    expect(stood.session.status).not.toBe(heard);
-    expect(stood.session.status.estimated).toEqual(new Map([["460", 150]]));
-  });
-
-  it("hands on each address's setup row, and whether any says running", () => {
-    const stood = joined();
-    stood.broker.says(`${SETUP}460`, { addr: "460", action: "setup", state: "running" });
-    expect(stood.session.status.setups.get("460")).toEqual({
-      addr: "460",
-      action: "setup",
-      state: "running",
-      detail: null,
-    });
-    expect(stood.session.status.settingUp).toBe(true);
-
-    stood.broker.says(`${SETUP}460`, { addr: "460", action: "setup", state: "done" });
-    expect(stood.session.status.settingUp).toBe(false);
-
-    stood.broker.says(`${SETUP}461`, { addr: "461", action: "adjust", state: "running" });
-    expect(stood.session.status.settingUp).toBe(true);
-
-    stood.broker.saysRaw(`${SETUP}461`, "");
-    expect(stood.session.status.setups.has("461")).toBe(false);
-    expect(stood.session.status.settingUp).toBe(false);
-  });
-
-  it("hands on the makes row's list, and keeps status for a row that does not read", () => {
-    const stood = joined();
-    const makes = [{ make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8 }] }];
-    stood.broker.says(MAKES, { makes });
-    const heard = stood.session.status;
-    expect(heard.makes).toEqual([
-      { make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8, value: null }] },
-    ]);
-
-    stood.broker.says(MAKES, { makes: {} });
-    expect(stood.session.status).toBe(heard);
-  });
-
-  it("publishes a press as decoder_wanted, the make only where given", () => {
+  it("publish a press as decoder_wanted, the make only where given", () => {
     const stood = joined();
     stood.session.pressDecoder("460", "setup", "nmra");
     stood.session.pressDecoder("460", "adjust");
@@ -1736,12 +1624,5 @@ describe("decoder setup", () => {
       },
       { topic: "tc49/curves/decoder_wanted", payload: { addr: "460", action: "adjust" } },
     ]);
-  });
-
-  it("says nothing of a decoder before it has said anything", () => {
-    expect(QUIET.estimated).toEqual(new Map());
-    expect(QUIET.setups).toEqual(new Map());
-    expect(QUIET.makes).toBeNull();
-    expect(QUIET.settingUp).toBe(false);
   });
 });

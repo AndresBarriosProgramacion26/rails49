@@ -26,8 +26,13 @@ import {
 } from "./decoder-setup.js";
 import { Ordering, type TraceEvent } from "./trace.js";
 
-/** The rows `curves` publishes that it reads. */
-const ROWS: ReadonlySet<string> = new Set(["curve", "setup", "makes"]);
+/** The events `Decoders` takes. */
+export const DECODER_EVENTS: ReadonlySet<string> = new Set([
+  "curve",
+  "setup",
+  "makes",
+  "cv_answered",
+]);
 
 /** One address's decoder status. */
 export interface DecoderStatus {
@@ -139,7 +144,7 @@ export class Decoders {
       this.settle();
       return;
     }
-    if (!ROWS.has(event.event) || !this.ordering.accepts(event)) return;
+    if (!DECODER_EVENTS.has(event.event) || !this.ordering.accepts(event)) return;
     if (event.event === "curve") this.curve(event);
     else if (event.event === "setup") this.setup(event);
     else this.listedMakes = listedMakes(event) ?? this.listedMakes;

@@ -4,7 +4,7 @@
  *
  * It sends a request up as a `cv-wanted` event, which the app hands to
  * `Session.pressCv`, and takes the answer the view hands down
- * (`RunStatus.cvAnswer`) where its `id` is the one it waits for. A request
+ * (`DecoderStatus.cvAnswer`) where its `id` is the one it waits for. A request
  * with no answer within `ANSWER_LIMIT_MS` has failed. It is, with the
  * decoder setup (`tc-decoder-setup`), one of the two parts of the stock view
  * whose presses are published on the bus.
@@ -51,7 +51,7 @@ export class TcCv extends LitElement {
   /** The car's address. */
   @property({ attribute: false }) addr = "";
 
-  /** The last answer to a CV request of this page (`RunStatus.cvAnswer`). */
+  /** The last answer to a CV request of this page (`DecoderStatus.cvAnswer`). */
   @property({ attribute: false }) answer: CvAnswer | null = null;
 
   /** The make of the car's decoder as the makes row lists it, `null` where

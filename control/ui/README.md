@@ -92,7 +92,8 @@ src/
     divider.ts   the edit view's two dividers and the stock view's: the size
                  each was dragged to, held to its limits, kept in the browser
     session.ts   the page's one broker connection: the railroad the row
-                 names, the panel model it feeds, the presses, the OFF drain
+                 names, the panel model and the decoders it feeds, the
+                 presses, the OFF drain
     throttle.ts  what the throttle draws for each train there is to drive
     curve.ts     a locomotive's speed curve row read, and a train's top
                  speed in km/h from its addresses' rows

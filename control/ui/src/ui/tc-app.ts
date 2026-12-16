@@ -415,14 +415,7 @@ export class TcApp extends LitElement {
         .placed=${this.status.placed}
         .power=${this.status.power}
         .loaded=${this.status.railroad}
-        .tops=${this.status.tops}
-        .measured=${this.status.measured}
-        .counts=${this.status.counts}
-        .estimated=${this.status.estimated}
-        .setups=${this.status.setups}
-        .makes=${this.status.makes}
-        .settingUp=${this.status.settingUp}
-        .cvAnswer=${this.status.cvAnswer}
+        .decoders=${this.status.decoders}
         .scale=${this.status.settings?.scale ?? null}
         @cv-wanted=${(event: CustomEvent<CvRequest>) => this.session?.pressCv(event.detail)}
         @decoder-wanted=${(event: CustomEvent<DecoderWanted>) =>

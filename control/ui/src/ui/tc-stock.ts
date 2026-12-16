@@ -86,8 +86,7 @@ import {
   type TrainRow,
 } from "../model/stock.js";
 import { ratioOf } from "../model/curve.js";
-import type { CvAnswer } from "../model/cv.js";
-import type { ListedMake, SetupRow } from "../model/decoder-setup.js";
+import { NO_DECODERS, type DecoderSnapshot } from "../model/decoders.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
 import type { Scale } from "../model/settings.js";
@@ -221,39 +220,9 @@ export class TcStock extends LitElement {
    *  edits that wait for power off are held while it lasts (#804). */
   @property({ attribute: false }) loaded: string | null = null;
 
-  /** Each address's top speed in mm/s, as the curve rows say
-   *  (`RunStatus.tops`): a locomotive's decoder section shows its own. */
-  @property({ attribute: false }) tops: ReadonlyMap<string, number> = new Map();
-
-  /** Each address's highest speed measured in mm/s, as the curve rows say
-   *  (`RunStatus.measured`): a locomotive's decoder section says how far it
-   *  is measured from its own. */
-  @property({ attribute: false }) measured: ReadonlyMap<string, number> = new Map();
-
-  /** Each address's count of measurements, as the curve rows say
-   *  (`RunStatus.counts`): a locomotive's decoder section reads its record
-   *  again when its own changes. */
-  @property({ attribute: false }) counts: ReadonlyMap<string, number> = new Map();
-
-  /** Each address's estimated top speed in mm/s, as the curve rows say
-   *  (`RunStatus.estimated`): a locomotive's decoder section judges its
-   *  decoder by its own. */
-  @property({ attribute: false }) estimated: ReadonlyMap<string, number> = new Map();
-
-  /** Each address's setup row (`RunStatus.setups`): a locomotive's decoder
-   *  section shows its own. */
-  @property({ attribute: false }) setups: ReadonlyMap<string, SetupRow> = new Map();
-
-  /** The decoder makes as the makes row lists them (`RunStatus.makes`). */
-  @property({ attribute: false }) makes: readonly ListedMake[] | null = null;
-
-  /** Whether any setup row says `running` (`RunStatus.settingUp`): the
-   *  decoder buttons are disabled while it is. */
-  @property({ attribute: false }) settingUp = false;
-
-  /** The last answer to a CV request this page sent (`RunStatus.cvAnswer`),
-   *  which a locomotive's CV section takes where it is its own. */
-  @property({ attribute: false }) cvAnswer: CvAnswer | null = null;
+  /** What `curves` says of each decoder (`RunStatus.decoders`): a
+   *  locomotive's decoder section shows its own. */
+  @property({ attribute: false }) decoders: DecoderSnapshot = NO_DECODERS;
 
   /** The installation's scale, as the settings row says it, `null` while it
    *  has not been said: the decoder section shows a top speed in km/h at it. */
@@ -1527,16 +1496,9 @@ export class TcStock extends LitElement {
                 <h3>Decoder</h3>
                 <tc-decoder
                   .addr=${car.addr}
-                  .top=${this.tops.get(car.addr) ?? null}
-                  .measured=${this.measured.get(car.addr) ?? null}
-                  .count=${this.counts.get(car.addr) ?? null}
+                  .status=${this.decoders.of(car.addr)}
                   .scale=${this.scale}
-                  .estimated=${this.estimated.get(car.addr) ?? null}
                   .maxSpeed=${car.motion.max_speed ?? car.modelMotion.max_speed}
-                  .setup=${this.setups.get(car.addr) ?? null}
-                  .makes=${this.makes}
-                  .busy=${this.settingUp}
-                  .cvAnswer=${this.cvAnswer}
                 ></tc-decoder>
               </section>`
             : nothing
