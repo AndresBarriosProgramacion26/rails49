@@ -8,6 +8,8 @@
  * would prove only that `FormData` round-trips through itself.
  */
 
+import fs from 'fs';
+import path from 'path';
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { jpeg } from './jpegFixture.js';
 
@@ -108,6 +110,67 @@ export function multipartAnswer(
   parts.push(text(`\r\n--${BOUNDARY}--\r\n`));
 
   return new Response(concat(parts), { headers: { 'content-type': MULTIPART_TYPE } });
+}
+
+/** The live contract's answers, which the occupancy service's tests read too. */
+const CONFORMANCE = path.resolve(__dirname, '../../service/conformance/live');
+
+const readConformance = (name: string): unknown =>
+  JSON.parse(fs.readFileSync(path.join(CONFORMANCE, name), 'utf8')) as unknown;
+
+/** A JSON part, as `latest.json` holds one. */
+export type LatestJson = Record<string, unknown>;
+
+/** A broken answer of `latest.json`: a conforming one with `fields` in place of its own and `removed` left out. */
+export interface BrokenLatest {
+  readonly answer: string;
+  readonly fields?: LatestJson;
+  readonly removed?: readonly string[];
+  readonly rule: string;
+}
+
+/** `conformance/live/latest.json`. */
+export const LATEST = readConformance('latest.json') as {
+  readonly conforming: readonly { readonly name: string; readonly answer: LatestJson }[];
+  readonly broken: readonly BrokenLatest[];
+};
+
+/** `conformance/live/events.json`. */
+export const EVENTS = readConformance('events.json') as {
+  readonly conforming: readonly { readonly name: string; readonly events: readonly unknown[] }[];
+  readonly broken: readonly { readonly events: readonly unknown[]; readonly rule: string }[];
+};
+
+/** The JSON part of the conforming answer `name` of `latest.json`, a copy of its own. */
+export function conforming(name: string): LatestJson {
+  const found = LATEST.conforming.find(answer => answer.name === name);
+  if (found === undefined) throw new Error(`latest.json has no conforming answer "${name}"`);
+  return structuredClone(found.answer);
+}
+
+/** The JSON part of a broken answer of `latest.json`. */
+export function brokenJson(entry: BrokenLatest): LatestJson {
+  const json = { ...conforming(entry.answer), ...entry.fields };
+  for (const field of entry.removed ?? []) delete json[field];
+  return json;
+}
+
+/** The bytes of the patch part `name`. Never decoded here. */
+export const patchBytes = (name: string) => text(`patch ${name}`);
+
+/**
+ * A `latest` answer with `json` in its `json` part, and the parts of the
+ * conforming answer `name`: a frame where its `frame_id` is not null, and a
+ * part of {@link patchBytes} for each name its `patches` holds.
+ */
+export function latestAnswer(name: string, json: unknown = conforming(name)): Response {
+  const answer = conforming(name);
+  const patches = Object.values((answer.patches ?? {}) as Record<string, string>);
+  return multipartAnswer(
+    json,
+    answer.frame_id === null ? null : FRAME_BYTES,
+    patches.map(part => ({ name: part, bytes: patchBytes(part) }))
+  );
 }
 
 /**

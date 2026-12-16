@@ -13,60 +13,39 @@ import {
   readLatest,
   saveRefusalRule,
 } from '../src/liveContract.js';
-import type { LivePayload } from '../src/liveContract.js';
+import type { LiveAnswer } from '../src/liveContract.js';
 import {
+  EVENTS,
+  LATEST,
+  brokenJson,
+  conforming,
   errorAnswer,
   htmlAnswer,
   jsonAnswer,
+  latestAnswer,
   MULTIPART_TYPE,
   multipartAnswer,
+  patchBytes,
   useNodeFileGlobals,
 } from './liveFixture.js';
 
 // The wire, read in one place (#331). The bodies are real multipart bodies
 // built byte by byte in `liveFixture.ts`, so `response.formData()` — the
 // browser parser this reader leans on, and the one the human step checks on an
-// iPhone — is what runs here.
+// iPhone — is what runs here. The answers are the occupancy service's
+// `conformance/live/`, which `live_check`'s tests read too.
 
 const fileGlobals = useNodeFileGlobals();
 beforeAll(() => fileGlobals.install());
 afterAll(() => fileGlobals.restore());
 
-const DETECTION = {
-  centre: { x: 100, y: 200 },
-  length: 180,
-  width: 42,
-  angle: 0.5,
-  class: 'stock',
-  confidence: 0.84,
-};
-
-const FULL: LivePayload = {
-  version: 1,
-  frame_id: 'f-7',
-  captured_at: '2026-11-05T10:00:01.500Z',
-  l1: {
-    Soccupied01: { state: 'occupied', confidence: 0.77 },
-    Sclear00001: { state: 'clear' },
-    Sunknown001: { state: 'unknown', reason: 'the classifier found no track here' },
-  },
-  l0: {
-    frame_id: 'f-5',
-    captured_at: '2026-11-05T10:00:01.100Z',
-    detections: [DETECTION],
-  },
-};
-
+const EVERY = 'every optional field';
 /** The fields `LIVE.md` requires, and nothing else. */
-const BARE: LivePayload = { version: 1, frame_id: 'f-1', captured_at: '2026-11-05T10:00:00Z', l1: {} };
-
-/** The json part with no frame, as `LIVE.md`'s example has it. */
-const NO_FRAME: LivePayload = {
-  version: 1,
-  frame_id: null,
-  captured_at: null,
-  l1: { Sunknown001: { state: 'unknown', reason: 'no frames' } },
-};
+const BARE = conforming('no optional field');
+/** The json part with no frame. */
+const NO_FRAME = conforming('no frame');
+/** Every optional field. */
+const DETAILED = conforming(EVERY);
 
 describe('the live contract, as URLs', () => {
   it('asks the page\'s own origin, under one constant base', () => {
@@ -184,44 +163,27 @@ describe('findService', () => {
   });
 });
 
+
 describe('readLatest', () => {
   it('reads a full answer: the json part, and the frame part', async () => {
-    const { payload, frame } = await readLatest(multipartAnswer(FULL));
+    const { payload, frame } = await readLatest(latestAnswer(EVERY));
 
-    expect(payload.frame_id).toBe('f-7');
-    expect(payload.l1.Soccupied01).toEqual({ state: 'occupied', confidence: 0.77 });
-    expect(payload.l1.Sclear00001).toEqual({ state: 'clear' });
-    expect(payload.l1.Sunknown001).toEqual({
-      state: 'unknown',
-      reason: 'the classifier found no track here',
-    });
-    expect(payload.l0!.detections).toEqual([DETECTION]);
+    expect(payload.frame_id).toBe('f-41');
+    expect(payload.l1['C3.A']).toEqual({ state: 'occupied', confidence: 0.93 });
+    expect(payload.l1['say "hi"']).toEqual({ state: 'clear' });
+    expect(payload.l0).toEqual(DETAILED.l0);
     expect(frame).to.not.be.null;
     expect(frame!.size).toBeGreaterThan(0);
   });
 
   it('reads an answer with only the json part as no frame', async () => {
     // Which is how the service says it has none. Each sensor carries its reason.
-    const { payload, frame } = await readLatest(multipartAnswer(NO_FRAME, null));
+    const { payload, frame } = await readLatest(latestAnswer('no frame'));
 
     expect(frame).to.be.null;
     expect(payload.frame_id).to.be.null;
     expect(payload.captured_at).to.be.null;
-    expect(payload.l1.Sunknown001).toEqual({ state: 'unknown', reason: 'no frames' });
-  });
-
-  it('refuses a frame with no `frame_id`, and a `frame_id` with no frame', async () => {
-    await expect(readLatest(multipartAnswer({ ...FULL, frame_id: null }))).rejects.toThrow(
-      /a frame came with no `frame_id`/
-    );
-    await expect(readLatest(multipartAnswer({ ...NO_FRAME, frame_id: 'f-1' }, null))).rejects.toThrow(
-      /no frame names a `frame_id`/
-    );
-  });
-
-  it('refuses an answer with no frame where a sensor is not unknown', async () => {
-    const answer = multipartAnswer({ ...NO_FRAME, l1: { S1: { state: 'clear' } } }, null);
-    await expect(readLatest(answer)).rejects.toThrow(/not `unknown`/);
+    expect(payload.l1['C3.A']).toEqual({ state: 'unknown', reason: 'no frames' });
   });
 
   it('refuses a plain JSON answer, which is not the multipart form', async () => {
@@ -243,62 +205,59 @@ describe('readLatest', () => {
     });
     await expect(readLatest(broken)).rejects.toThrow(LiveError);
     await expect(readLatest(multipartAnswer('{ not json'))).rejects.toThrow(LiveError);
+    await expect(readLatest(multipartAnswer([]))).rejects.toThrow(/not an object/);
+  });
+});
+
+describe('the answers of the live contract\'s files', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  for (const { name } of LATEST.conforming) {
+    it(`reads "${name}", and leaves no field out`, async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await readLatest(latestAnswer(name));
+      expect(warned).not.toHaveBeenCalled();
+    });
+  }
+
+  LATEST.broken.forEach((entry, index) => {
+    it(`refuses broken answer ${index}, ${entry.rule}, or leaves out each field it changes`, async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      let read: LiveAnswer;
+      try {
+        read = await readLatest(latestAnswer(entry.answer, brokenJson(entry)));
+      } catch (err) {
+        expect(err).toBeInstanceOf(LiveError);
+        return;
+      }
+      for (const field of [...Object.keys(entry.fields ?? {}), ...(entry.removed ?? [])]) {
+        expect(field in read.payload || field in read.details, field).toBe(false);
+      }
+    });
   });
 
-  it('refuses a version it does not read', async () => {
-    // A service that moved on is a service whose fields this reader would
-    // misread, and a sensor state built from a field that changed meaning is
-    // worse than `unknown`.
-    await expect(readLatest(multipartAnswer({ ...FULL, version: 2 }))).rejects.toThrow(/version 2/);
-    await expect(readLatest(multipartAnswer({ frame_id: 'x' }))).rejects.toThrow(/version/);
+  // The page reads no event, but each event is an L1 entry with its id in
+  // `sensor`, and breaks the `l1/` rules as an entry of `latest` does.
+  const asL1 = (events: readonly unknown[]) =>
+    Object.fromEntries(events.map(event => {
+      const { sensor, ...entry } = event as { sensor: string };
+      return [sensor, entry];
+    }));
+
+  it('reads the L1 entry of each conforming event', () => {
+    for (const { events } of EVENTS.conforming) expect(() => parsePayload({ ...BARE, l1: asL1(events) })).not.toThrow();
+  });
+
+  it('refuses each event that breaks an `l1/` rule', () => {
+    for (const { events, rule } of EVENTS.broken.filter(entry => entry.rule.startsWith('l1/'))) {
+      expect(() => parsePayload({ ...BARE, l1: asL1(events) }), rule).toThrow(LiveError);
+    }
   });
 });
 
 describe('parsePayload', () => {
-  it('refuses a field of the wrong type rather than passing it on', async () => {
-    // This is the network, and a field of the wrong type reaches a sensor
-    // marker or a box drawn on the photograph. `unknown` with a reason beats a
-    // box at NaN.
-    const cases: [unknown, RegExp][] = [
-      [[], /not an object/],
-      [{ ...BARE, frame_id: 7 }, /`frame_id` is neither a string nor null/],
-      [{ ...BARE, captured_at: undefined }, /`captured_at` is neither a string nor null/],
-      [{ ...BARE, l1: undefined }, /`l1` is not an object/],
-      [{ ...BARE, l1: [] }, /`l1` is not an object/],
-      [{ ...BARE, l1: { S1: { state: 'busy' } } }, /reads "busy"/],
-      [{ ...BARE, l1: { S1: { state: 'occupied' } } }, /no confidence/],
-      [{ ...BARE, l1: { S1: { state: 'unknown' } } }, /no reason/],
-      [{ ...BARE, l1: { S1: { state: 'unknown', reason: '' } } }, /no reason/],
-      [{ ...BARE, l0: { frame_id: 'a', captured_at: 'b', detections: {} } }, /not a list/],
-      [
-        { ...BARE, l0: { frame_id: 'a', captured_at: 'b', detections: [{ ...DETECTION, length: 'x' }] } },
-        /`length` is not a number/,
-      ],
-      [
-        { ...BARE, l0: { frame_id: 'a', captured_at: 'b', detections: [{ ...DETECTION, centre: {} }] } },
-        /has no centre/,
-      ],
-    ];
-    for (const [data, pattern] of cases) {
-      expect(() => parsePayload(data), JSON.stringify(data)).toThrow(pattern);
-    }
-  });
-
-  it('takes an answer with only the required fields, and ignores keys it does not know', async () => {
-    // `l0` lands in occupancy-service#8, so a service may be running that never
-    // sends it. `LIVE.md`: a reader ignores keys it does not know.
-    expect(parsePayload({ ...BARE, scores: { S1: 0.2 } })).toEqual(BARE);
-  });
-
-  it('takes `l0` with no detections, as `LIVE.md`\'s example sends it', async () => {
-    const l0 = { frame_id: 'f-5', captured_at: '2026-11-05T10:00:01.100Z' };
-    expect(parsePayload({ ...BARE, l0 }).l0).toEqual(l0);
-  });
-
-  it('accepts `clear` with nothing attached, and attaches nothing', async () => {
-    // SPEC § Confidence: `clear` is the absence of evidence.
-    const payload = parsePayload({ ...BARE, l1: { S1: { state: 'clear', confidence: 1 } } });
-    expect(payload.l1.S1).toEqual({ state: 'clear' });
+  it('drops every key but the required fields and `l0`', () => {
+    expect(parsePayload(conforming('keys a reader does not know'))).toEqual(BARE);
   });
 });
 
@@ -308,74 +267,32 @@ describe('the optional fields (#332)', () => {
   /** Bytes standing in for a patch image. Never decoded here. */
   const bytes = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n]);
 
-  /** Every optional field, as `LIVE.md`'s example sends them. */
-  const DETAILED = {
-    ...FULL,
-    scores: { Soccupied01: 0.77, Sclear00001: 0.02 },
-    threshold: 0.5,
-    patches: { Soccupied01: 'patch-0', Sclear00001: 'patch-1' },
-    changes: { Soccupied01: 4, Sclear00001: 0 },
-    timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: 14.5 },
-    camera: { state: 'ok', rate_fps: 15, frame_age_ms: 20 },
-    drift: {
-      px: 2.1,
-      alignment: [1.0003, -0.0012, 1.8, 0.0009, 1.0002, -0.6, 0, 0, 1],
-      error_px: 0.4,
-      tolerance_px: 4.875,
-      past: false,
-    },
-    last_messages: {
-      Soccupied01: {
-        occupancy: { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' },
-        text: { message: 'ON', time: '2026-11-05T10:15:30.141Z' },
-      },
-    },
-    delays: {
-      since: '2026-11-05T09:58:12.500Z',
-      count: 1716,
-      max_ms: 212,
-      median_ms: 45,
-      mean_ms: 47.5,
-      slowest: [
-        { at: '2026-11-05T10:03:41.882Z', service_delay_ms: 212, capture_ms: 150, decode_ms: 12, cut_ms: 1.5, classify_ms: 48.5, sensors: 2, detector: true, drift: false },
-        { at: '2026-11-05T10:11:07.310Z', service_delay_ms: 96, capture_ms: 40, decode_ms: 11, cut_ms: 1.25, classify_ms: 43.75, sensors: 2, detector: false, drift: true },
-      ],
-      by_load: {
-        neither: { count: 1452, max_ms: 88, median_ms: 44 },
-        detector: { count: 171, max_ms: 212, median_ms: 61 },
-        drift: { count: 95, max_ms: 96, median_ms: 52 },
-      },
-    },
-    detector: { state: 'ok', engine: 'openvino', device: 'CPU', model: 'detector.onnx', dpt: 16, every_s: 10, paused: true },
-    classifier: { engine: 'openvino', device: 'GPU', version: '0.1.0', dpt: 14.5, paused: true },
-  };
-
   const PATCHES = [
     { name: 'patch-0', bytes: bytes(0) },
     { name: 'patch-1', bytes: bytes(1) },
   ];
 
-  it('reads each field, and each sensor\'s patch from the part `patches` names', async () => {
-    const { details } = await readLatest(multipartAnswer(DETAILED, undefined, PATCHES));
+  const sent = DETAILED as Record<string, Record<string, unknown>>;
 
-    expect(details.scores).toEqual(new Map([['Soccupied01', 0.77], ['Sclear00001', 0.02]]));
-    expect(details.threshold).toBe(0.5);
-    expect(details.changes).toEqual(new Map([['Soccupied01', 4], ['Sclear00001', 0]]));
+  it('reads each field, and each sensor\'s patch from the part `patches` names', async () => {
+    const { details } = await readLatest(latestAnswer(EVERY));
+
+    expect(details.scores).toEqual(new Map(Object.entries(sent.scores)));
+    expect(details.threshold).toBe(DETAILED.threshold);
+    expect(details.changes).toEqual(new Map(Object.entries(sent.changes)));
     expect(details.timings).toEqual(DETAILED.timings);
-    expect(details.camera).toEqual(DETAILED.camera);
+    expect(details.camera).toEqual({ state: 'ok', rate_fps: 15, frame_age_ms: 20 });
     expect(details.drift).toEqual(DETAILED.drift);
     expect(details.delays).toEqual(DETAILED.delays);
-    expect(details.detector).toEqual({ state: 'ok', every_s: 10, paused: true });
-    expect(details.classifier).toEqual({ paused: true });
-    expect(details.last_messages!.get('Soccupied01')).toEqual(
-      new Map([
-        ['occupancy', { message: { state: 'occupied' }, time: '2026-11-05T10:15:30.140Z' }],
-        ['text', { message: 'ON', time: '2026-11-05T10:15:30.141Z' }],
-      ])
+    expect(details.detector).toEqual({ state: 'ok', every_s: 2.5, paused: false });
+    expect(details.classifier).toEqual({ paused: false });
+    expect(details.last_messages!.get('C3.A')).toEqual(
+      new Map(Object.entries(sent.last_messages['C3.A'] as Record<string, unknown>))
     );
-    const patch = details.patches!.get('Sclear00001')!;
-    expect(new Uint8Array(await patch.arrayBuffer())).toEqual(bytes(1));
-    expect(details.patches!.size).toBe(2);
+    expect(new TextDecoder().decode(await details.patches!.get('C3.A')!.arrayBuffer())).toEqual(
+      new TextDecoder().decode(patchBytes('patch-0'))
+    );
+    expect(details.patches!.size).toBe(1);
   });
 
   it('gives a sensor whose id holds a `"` its own patch', async () => {
@@ -388,122 +305,49 @@ describe('the optional fields (#332)', () => {
   });
 
   it('gives no patch to a sensor with no entry, or to an entry naming a missing part', async () => {
-    const partial = { ...BARE, patches: { Soccupied01: 'patch-0', Sclear00001: 'patch-9' } };
+    const partial = { ...BARE, patches: { 'C3.A': 'patch-0', 'say "hi"': 'patch-9' } };
     const { details } = await readLatest(multipartAnswer(partial, undefined, PATCHES.slice(0, 1)));
 
-    expect([...details.patches!.keys()]).toEqual(['Soccupied01']);
+    expect([...details.patches!.keys()]).toEqual(['C3.A']);
   });
 
-  it('reads an answer with no optional fields as none, and logs nothing', async () => {
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { details } = await readLatest(multipartAnswer(BARE));
-
+  it('reads an answer with no optional fields as none', async () => {
+    const { details } = await readLatest(latestAnswer('no optional field'));
     expect(details).toEqual({});
-    expect(warned).not.toHaveBeenCalled();
   });
 
-  it('reads a detector\'s timings beside the classifier\'s', async () => {
-    const timings = { detect_ms: 80, l0_rate_fps: 3, l0_age_ms: 250, rate_fps: 15 };
-    const { details } = await readLatest(multipartAnswer({ ...BARE, timings }));
-    expect(details.timings).toEqual(timings);
-  });
-
-  it('reads drift that could not be measured, with its reason', async () => {
-    const { details } = await readLatest(multipartAnswer({ ...BARE, drift: { unmeasured: 'no reference' } }));
-    expect(details.drift).toEqual({ unmeasured: 'no reference' });
-  });
-
-  it('reads a failed fit, with its reason', async () => {
-    const failed = { failed: 'too few usable blocks', tolerance_px: 4.875, past: true };
-    const { details } = await readLatest(multipartAnswer({ ...BARE, drift: failed }));
-    expect(details.drift).toEqual(failed);
-  });
-
-  it('counts a field of the wrong shape as absent, logs it, and keeps L1 and the frame', async () => {
-    const ALIGNED = DETAILED.drift;
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const wrong: [string, unknown][] = [
-      ['scores', { Soccupied01: 1.5 }],
-      ['threshold', '0.5'],
-      ['patches', { Soccupied01: 7 }],
-      ['changes', { Soccupied01: 1.5 }],
-      ['timings', { decode_ms: -1 }],
-      ['camera', { state: 'sleeping' }],
-      ['drift', { px: 2 }],
-      ['drift', { unmeasured: '' }],
-      // `past` disagrees with the numbers: `LIVE.md`'s `optional/drift`.
-      ['drift', { ...ALIGNED, error_px: 5, past: false }],
-      ['drift', { ...ALIGNED, error_px: 4.875, past: true }],
-      // An alignment is nine finite numbers, the last 1.
-      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, 0, 0, 0] }],
-      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, 0, 0, 0, 2] }],
-      ['drift', { ...ALIGNED, alignment: [1, 0, 0, 0, 1, '0', 0, 0, 1] }],
-      // A failed fit is past, and carries no alignment.
-      ['drift', { failed: 'too few usable blocks', tolerance_px: 4.875, past: false }],
-      ['drift', { failed: 'too few usable blocks', tolerance_px: 4.875, past: true, px: 2 }],
-      ['drift', { failed: '', tolerance_px: 4.875, past: true }],
-      ['last_messages', { Soccupied01: { occupancy: { message: 7, time: 'now' } } }],
-      ['last_messages', { Soccupied01: [] }],
-      ['delays', { ...DETAILED.delays, since: 'this morning' }],
-      ['delays', { ...DETAILED.delays, count: 1.5 }],
-      ['delays', { ...DETAILED.delays, max_ms: -1 }],
-      ['delays', { ...DETAILED.delays, median_ms: '45' }],
-      ['delays', { ...DETAILED.delays, mean_ms: undefined }],
-      ['delays', { ...DETAILED.delays, slowest: undefined }],
-      ['delays', { ...DETAILED.delays, slowest: {} }],
-      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], at: 'then' }] }],
-      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], cut_ms: -1 }] }],
-      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], sensors: 2.5 }] }],
-      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], detector: 1 }] }],
-      ['delays', { ...DETAILED.delays, slowest: [{ ...DETAILED.delays.slowest[0], drift: undefined }] }],
-      ['delays', { ...DETAILED.delays, by_load: undefined }],
-      ['delays', { ...DETAILED.delays, by_load: [] }],
-      ['delays', { ...DETAILED.delays, by_load: { neither: { count: 1, max_ms: 5 } } }],
-      ['delays', { ...DETAILED.delays, by_load: { drift: { count: -1, max_ms: 5, median_ms: 5 } } }],
-      ['detector', { ...DETAILED.detector, every_s: 0 }],
-      ['detector', { ...DETAILED.detector, every_s: '10' }],
-      ['detector', { ...DETAILED.detector, paused: undefined }],
-      ['detector', { ...DETAILED.detector, paused: 'yes' }],
-      ['detector', { state: 'loading' }],
-      ['classifier', { ...DETAILED.classifier, paused: 'yes' }],
-      ['classifier', { ...DETAILED.classifier, paused: null }],
-      ['classifier', []],
-    ];
-    for (const [field, value] of wrong) {
-      warned.mockClear();
-      const { payload, frame, details } = await readLatest(
-        multipartAnswer({ ...FULL, [field]: value }, undefined, PATCHES)
-      );
-
-      expect(details, field).toEqual({});
-      expect(warned, field).toHaveBeenCalledOnce();
-      expect(String(warned.mock.calls[0][0]), field).toContain(field);
-      expect(payload.l1.Soccupied01).toEqual({ state: 'occupied', confidence: 0.77 });
-      expect(frame).to.not.be.null;
+  it('reads each form of drift', async () => {
+    for (const name of ['drift not measured', 'drift at its tolerance', 'drift past its tolerance', 'a failed fit']) {
+      const { details } = await readLatest(latestAnswer(name));
+      expect(details.drift, name).toEqual(conforming(name).drift);
     }
   });
 
-  it('reads the rows of `by_load` that were sent, and none it does not know', async () => {
-    const by_load = { detector: { count: 3, max_ms: 120, median_ms: 70 }, both: { count: 1, max_ms: 1, median_ms: 1 } };
-    const { details } = await readLatest(multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, by_load } }));
-    expect(details.delays!.by_load).toEqual({ detector: { count: 3, max_ms: 120, median_ms: 70 } });
+  it('counts a field of the wrong shape as absent, logs it, and keeps L1 and the frame', async () => {
+    const entry = LATEST.broken.find(broken => broken.rule === 'optional/scores')!;
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { payload, frame, details } = await readLatest(latestAnswer(entry.answer, brokenJson(entry)));
+
+    expect(details.scores).toBeUndefined();
+    expect(details.threshold).toBe(DETAILED.threshold);
+    expect(warned).toHaveBeenCalledOnce();
+    expect(String(warned.mock.calls[0][0])).toContain('scores');
+    expect(payload.l1['C3.A']).toEqual({ state: 'occupied', confidence: 0.93 });
+    expect(frame).to.not.be.null;
+  });
+
+  it('reads the rows of `by_load` that were sent, and an empty `slowest`', async () => {
+    const name = 'delays with no slowest frame and two rows';
+    const { details } = await readLatest(latestAnswer(name));
+    expect(details.delays!.slowest).toEqual([]);
+    expect(Object.keys(details.delays!.by_load)).toEqual(['neither', 'detector']);
   });
 
   it('reads a detector with no `every_s`, and one that failed', async () => {
-    const ok = { state: 'ok', engine: 'openvino', device: 'CPU' };
-    const failed = { state: 'failed', reason: 'no model file' };
-    expect((await readLatest(multipartAnswer({ ...BARE, detector: ok }))).details.detector).toEqual({ state: 'ok' });
-    expect((await readLatest(multipartAnswer({ ...BARE, detector: failed }))).details.detector).toEqual({
-      state: 'failed',
-    });
-  });
-
-  it('reads an empty `slowest`', async () => {
-    const { details } = await readLatest(
-      multipartAnswer({ ...BARE, delays: { ...DETAILED.delays, slowest: [], by_load: {} } })
-    );
-    expect(details.delays!.slowest).toEqual([]);
-    expect(details.delays!.by_load).toEqual({});
+    const ok = await readLatest(latestAnswer('a detector with no interval'));
+    const failed = await readLatest(latestAnswer('an l0 with no detections, and a detector that failed'));
+    expect(ok.details.detector).toEqual({ state: 'ok' });
+    expect(failed.details.detector).toEqual({ state: 'failed' });
   });
 
   it('asks for patches only when told to', () => {
