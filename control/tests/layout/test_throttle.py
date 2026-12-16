@@ -943,6 +943,28 @@ def test_a_changed_leading_end_writes_nothing_with_the_lever_at_zero() -> None:
     assert speeds(written) == [("3", -FIRST_STEP)]
 
 
+@pytest.mark.parametrize("facing", CHANGED)
+def test_a_changed_leading_end_keeps_a_lever_raised_under_the_brake_waiting_for_zero(
+    facing: dict[str, str],
+) -> None:
+    """The train stands with its brake held and its lever at 40 as the row
+    comes. The brake released at 40 does not start it the other way
+    (#1913)."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 40, braking=True)
+    assert speeds(written) == []
+
+    rear_led(bus, facing)
+    turns(bus, "single", 40, braking=False)
+    runs(bus, app, clock, 3.0)
+    assert {speed for _addr, speed in speeds(written)} == {0.0}
+    written.clear()
+
+    turns(bus, "single", 0)
+    turns(bus, "single", 40)
+    assert speeds(written) == [("3", -FIRST_STEP)]
+
+
 def test_a_facing_moved_on_with_the_leading_end_unchanged_writes_nothing() -> None:
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)

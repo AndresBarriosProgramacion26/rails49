@@ -264,6 +264,10 @@ class Momentum:
         # Each train's speed under momentum: a train with no entry stands at
         # 0 and is asked 0, and a train with no addressed car has none.
         self._held: dict[str, _Held] = {}
+        # The speed asked of each train that stands with its throttle's brake
+        # held, where the lever was raised (`lever`). It has no entry in
+        # `_held`: no step of it is due until the brake is released.
+        self._raised: dict[str, float] = {}
         # The speed curve `curves` last said for each address, read when a
         # speed is asked of a train that stands.
         self._curves: dict[str, SpeedCurve] = {}
@@ -318,6 +322,7 @@ class Momentum:
         (`_Held.curves`). A change that writes `0.0` on its way to the other
         direction keeps them. So a row takes effect on a train at its next
         start from standstill, never while it runs."""
+        self._raised.pop(train, None)
         wheels = addressed(self._roster(), train)
         if not wheels:
             return
@@ -348,7 +353,8 @@ class Momentum:
         towards 0 and never gains speed, and `speed` is held as the speed
         asked. A lever without it releases the brake, and the train goes on
         to `speed` from the speed it has. A train that stands is written
-        nothing and stays asked 0.
+        nothing: it is asked `speed` (`asked`), and stands (`running`) until
+        the brake is released.
 
         A train in shunting does not coast, and `braking` has no effect on
         it: it slows to a lower speed at shunting's deceleration (`shunt`,
@@ -357,6 +363,10 @@ class Momentum:
             self.ask(train, speed)
             return
         if braking and speed != 0.0 and train not in self._held:
+            wheels = addressed(self._roster(), train)
+            if wheels:
+                curves = self._curves_of(None, wheels)
+                self._raised[train] = self._hold(train, speed, curves)
             return
         self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=braking)
 
@@ -378,7 +388,9 @@ class Momentum:
 
     def release_brake(self, train: str) -> None:
         """The end of a throttle's brake on the train, at a release: the
-        train goes on to the speed asked of it (`lever`)."""
+        train goes on to the speed asked of it (`lever`), and one that stands
+        is asked 0."""
+        self._raised.pop(train, None)
         held = self._held.get(train)
         if held is not None:
             self._held[train] = replace(held, brake=False)
@@ -391,6 +403,7 @@ class Momentum:
         speed under way ends, a braking included. It is held as the sign a
         reversing lever is refused against. A train with no addressed car
         has nothing to write and gets no entry."""
+        self._raised.pop(train, None)
         wheels = addressed(self._roster(), train)
         if not wheels:
             return
@@ -472,6 +485,7 @@ class Momentum:
         braking."""
         braking = self.braking(train) is not None
         self._held.pop(train, None)
+        self._raised.pop(train, None)
         self._count(train)
         self._heading.pop(train, None)
         self._zero(train)
@@ -483,6 +497,7 @@ class Momentum:
         `0.0` not being a stop the person asked for (ADR-0084, ADR-0088,
         decision 2)."""
         self._held.pop(train, None)
+        self._raised.pop(train, None)
         self._count(train)
         self._zero(train)
 
@@ -504,6 +519,7 @@ class Momentum:
         ]
         stopped = list(self._held)
         self._held.clear()
+        self._raised.clear()
         for train in stopped:
             self._count(train)
         self._heading.clear()
@@ -622,9 +638,11 @@ class Momentum:
 
     def asked(self, train: str) -> float:
         """The speed the train is to reach, 0 with none held: one slowing to
-        a lever's `0` is asked 0 and still `running`."""
+        a lever's `0` is asked 0 and still `running`. One that stands with its
+        throttle's brake held is asked its lever's speed and is not
+        `running` (`lever`)."""
         held = self._held.get(train)
-        return held.asked if held is not None else 0.0
+        return held.asked if held is not None else self._raised.get(train, 0.0)
 
     def under_way(self, train: str) -> bool:
         """Whether a speed is held for the train."""

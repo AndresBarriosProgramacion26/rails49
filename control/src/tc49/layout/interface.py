@@ -2593,7 +2593,9 @@ class LayoutInterface:
         0, whatever speed the frame asks, and gains none. Each frame says it
         for itself, so one without it releases the brake, and the train goes
         on to the frame's speed. A train braked to a stand stands as one whose
-        lever's `0` is reached.
+        lever's `0` is reached. A lever raised as the train stands under its
+        brake is the speed asked, and does not count as having driven the
+        train (`_driven`).
 
         **A frame with `at_once` is written without momentum** (#1851): the
         throttle's stop button. Its `0` is this app's own stop (`_stop`),

@@ -417,6 +417,24 @@ def test_a_train_released_standing_mid_move_gets_its_limit() -> None:
     assert speeds(written)[-2:] == [("8", 0.12), ("4", -0.12)]
 
 
+def test_a_train_released_standing_under_its_brake_gets_its_limit() -> None:
+    """Its lever was raised to 10 km/h with the brake held, which moved
+    nothing: it is taken up as any standing train is (ADR-0083, #1913)."""
+    bus, app, clock = live()
+    energised(bus)
+    stand(bus, "topped", "up_w")
+    faces(bus, topped="up_w.A-to-B")
+    takes(bus, "topped")
+    written = commanded(bus)
+    granted(bus, "topped")
+    turns(bus, "topped", 10, braking=True)
+
+    gives(bus, "topped")
+    runs(bus, app, clock, 15.0)
+
+    assert speeds(written)[-2:] == [("8", 0.12), ("4", -0.12)]
+
+
 def released_running(
     silent: bool = False,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:

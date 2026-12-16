@@ -400,8 +400,9 @@ whatever the lever asks. Released, the train goes from the speed it has to the
 speed asked: up at its acceleration, or down at the coasting rate. The step
 that writes `0.0` to a braked train sets the speed asked to 0 and ends the
 change, as a lever's `0` reached does, so the train stands until a later frame
-asks a speed. A braked train that stands is written nothing
-([#1913](https://github.com/rails49/rails49/issues/1913)). A train in
+asks a speed. A braked train that stands is written nothing. A lever raised
+then is the speed asked of it, and the train starts towards it once the brake
+is released ([#1913](https://github.com/rails49/rails49/issues/1913)). A train in
 shunting (*Who drives*, below) rises at 30 scale km/h per second, more slowly
 above its own full-power speed by the rule below, and falls at 45, the same
 for every train and at every scale, tuned or not. It does not coast and no

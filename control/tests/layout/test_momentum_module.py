@@ -9,11 +9,12 @@ half that.
 """
 
 import math
+from collections.abc import Callable
 from itertools import pairwise
 
 import pytest
 
-from tc49.layout.momentum import STEP_S, Ahead, Rates
+from tc49.layout.momentum import STEP_S, Ahead, Momentum, Rates
 from tc49.lib.payload import Tuning
 from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
@@ -729,6 +730,44 @@ def test_a_held_brake_writes_nothing_to_a_train_that_stands(asked: float) -> Non
 
     assert rig.kmh() == []
     assert not rig.momentum.running(TRAIN)
+
+
+def test_a_lever_raised_under_the_brake_of_a_standing_train_is_the_speed_asked() -> (
+    None
+):
+    """The train stands, with no step due, until the brake is released
+    (#1913)."""
+    rig = Rig()
+
+    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.runs(2.0)
+    assert rig.momentum.asked(TRAIN) == 40.0
+    assert rig.kmh() == []
+    assert rig.momentum.due() is None
+    assert not rig.momentum.running(TRAIN)
+
+    rig.momentum.lever(TRAIN, 40.0)
+    rig.runs(0.1)
+    assert rig.kmh() == [0.5, 1.5]
+
+
+ENDS: dict[str, Callable[[Momentum], object]] = {
+    "the lever at 0": lambda momentum: momentum.lever(TRAIN, 0.0, braking=True),
+    "a stop": lambda momentum: momentum.stop(TRAIN),
+    "a refused lever": lambda momentum: momentum.refuse(TRAIN),
+    "the railroad at rest": lambda momentum: momentum.rest([]),
+    "a release": lambda momentum: momentum.release_brake(TRAIN),
+}
+
+
+@pytest.mark.parametrize("end", ENDS)
+def test_a_speed_asked_under_the_brake_of_a_standing_train_ends(end: str) -> None:
+    rig = Rig()
+    rig.momentum.lever(TRAIN, 40.0, braking=True)
+
+    ENDS[end](rig.momentum)
+
+    assert rig.momentum.asked(TRAIN) == 0.0
 
 
 def test_a_lever_raised_while_the_brake_is_held_raises_nothing() -> None:
