@@ -17,8 +17,8 @@
  * to name different ones.
  *
  * Every view reads it and none holds it. The app holds the one session, sends
- * every press here, and hands the views what this answers: the run view the
- * panel model it paints from, the throttle its cabs, the band and the stock
+ * every press here, and hands the views what this answers: the run view its
+ * picture (`run`, model/run.ts), the throttle its cabs, the band and the stock
  * view the run's status (ADR-0038, ui/THROTTLE.md).
  *
  * No DOM, as nothing under `model/` has (docs/ARCHITECTURE.md). The page's
@@ -292,7 +292,9 @@ export function minted(): string {
 
 export class Session {
   /** The panel model the bus feeds, `null` while the loaded railroad has no
-   *  layout to build one from (model/panel.ts). The run view paints from it. */
+   *  layout to build one from (model/panel.ts). The run view's picture is
+   *  built from it, and the run view asks it what a drag or a menu applies
+   *  to. */
   panel: Panel | null = null;
 
   /** What `curves` says of each decoder, fed whether or not a panel model is

@@ -16,14 +16,16 @@
  * the editor draws on, so the viewport, the wires, the symbols and the labels
  * are written once and this view has zoom, pan and fit for free
  * ([#168](https://github.com/rails49/control/issues/168)). What this holds is
- * what only the run view has: the overlay it hands the canvas, the machine
- * that says what a drag means (model/drag.ts), the right-click menu, the
- * roster pane, the list of the timetable and the requests in it, and the
- * two gaps that size the pane and the lists in it.
+ * what only the run view has: the machine that says what a drag means
+ * (model/drag.ts), the right-click menu, the roster pane, the list of the
+ * timetable and the requests in it, and the two gaps that size the pane and
+ * the lists in it.
  *
- * Everything shown is the panel model's answer (model/panel.ts). It computes
- * nothing: occupancy, aspects, markers, the lit route, arrival ends and
- * whether a train is busy all arrive as data.
+ * Everything shown is the session's answer, the run view's picture as one
+ * value (`Session.run`, model/run.ts): the overlay it hands the canvas, the
+ * rows of the pane and its lists, and whether they are live. It computes
+ * nothing. What a drag, a menu or a reported point's mark applies to it asks
+ * of the panel model (model/panel.ts).
  *
  * While the loaded railroad reads `built: false` its saved drawing is
  * invalid and the apps built nothing from it, so there is no run to paint:
@@ -51,19 +53,11 @@ import {
 import type { Drawing } from "../model/drawing.js";
 import type { Point } from "../model/geometry.js";
 import { axisOf, keep, kept, sizeAt, UPRIGHT, type Arrangement, type Gap } from "../model/pane.js";
-import {
-  colours,
-  locomotives,
-  roster,
-  takenOff,
-  type Overlay,
-  type Panel,
-  type RosterRow,
-} from "../model/panel.js";
-import { pointsOffered, positionsBySymbol, stuckBySymbol } from "../model/scene.js";
+import type { Panel } from "../model/panel.js";
+import { NO_RUN, type RunView } from "../model/run.js";
+import { pointsOffered } from "../model/scene.js";
 import type { Session } from "../model/session.js";
 import { UNREVIEWED, type Review } from "../model/store.js";
-import { starts } from "../model/timetable.js";
 import { widgetPress, widgetTopic } from "../model/widgets.js";
 import {
   arrival,
@@ -129,6 +123,8 @@ export class TcPanel extends LitElement {
    *  is about, `null` for none. */
   @state() private menu: Clicked | null = null;
 
+  /** The picture this update draws, as the session answered it. */
+  private picture: RunView = NO_RUN;
   /** The panel model last painted, so a new one — another railroad, or the
    *  one loaded deriving again — is fitted to once and takes down a drag and
    *  a menu that were about the last. */
@@ -136,7 +132,7 @@ export class TcPanel extends LitElement {
   /** The railroad the session was joined to when this last painted, `null`
    *  for none: a session that goes, or names another railroad, leaves a drag
    *  or a menu about a train on the one that went. */
-  private joined: string | null = null;
+  private railroad: string | null = null;
   /** Whether the canvas wants fitting once it has drawn: a railroad arrives
    *  here when the row the layout interface writes names another one, and
    *  there is nowhere else the viewport should be looking. */
@@ -173,22 +169,24 @@ export class TcPanel extends LitElement {
    * dismiss and springing back the next time that train stands there.
    */
   override willUpdate(): void {
+    this.picture = this.session?.run ?? NO_RUN;
     const panel = this.panel;
-    const status = this.session?.status;
-    const joined = status?.joined ? status.railroad : null;
-    if (panel !== this.shown || joined !== this.joined) {
+    // `status.railroad` names a railroad only while one is joined: it is
+    // `null` or `""` otherwise.
+    const railroad = this.session?.status.railroad || null;
+    if (panel !== this.shown || railroad !== this.railroad) {
       this.drag.cancel();
       this.menu = null;
     }
     if (panel !== this.shown && panel !== null) this.fitting = true;
-    if (this.unbuilt !== this.grey) {
+    if (this.picture.unbuilt !== this.grey) {
       this.drag.cancel();
       this.menu = null;
       this.fitting = true;
     }
     this.shown = panel;
-    this.joined = joined;
-    this.grey = this.unbuilt;
+    this.railroad = railroad;
+    this.grey = this.picture.unbuilt;
     const at = this.menu;
     if (at !== null && (panel === null || !panel.shows(at.train, at.block))) this.menu = null;
   }
@@ -203,24 +201,15 @@ export class TcPanel extends LitElement {
     return this.session?.status.linked ?? false;
   }
 
-  /** Whether the session is joined to the railroad the broker names. */
-  private get inSession(): boolean {
-    return this.session?.status.joined ?? false;
-  }
-
-  /** Whether the loaded railroad reads `built: false`: nothing runs on its
-   *  drawing, which is drawn grey with nothing on it. */
-  private get unbuilt(): boolean {
-    return this.session?.status.built === false;
-  }
-
   // --- scheduling by drag ---------------------------------------------------
 
   /** Whether a drag means anything: only a joined session has anywhere to
    *  gesture at, and only there does a train look like something to pick up.
    *  A railroad the apps did not build has nothing to gesture at. */
   private get scheduling(): boolean {
-    return this.linked && !this.unbuilt && this.drawing !== null && this.panel !== null;
+    return (
+      this.linked && !this.picture.unbuilt && this.drawing !== null && this.panel !== null
+    );
   }
 
   /** What is on screen for a gesture to be about, `null` where nothing is.
@@ -473,19 +462,15 @@ export class TcPanel extends LitElement {
 
   override render() {
     const drawing = this.drawing;
-    // The trains a rebuild took off, one line each, for as long as the
-    // dispatcher lists them (#709): only while there is something to say.
-    const live = this.overlay;
-    const grey = this.unbuilt;
-    const off = this.inSession && !grey ? takenOff(this.panel?.unfit() ?? []) : [];
-    const trainColours = colours(this.session?.owned ?? {});
+    const picture = this.picture;
+    const grey = picture.unbuilt;
     return html`
       <aside>
         <tc-roster
-          .trains=${this.roster}
-          .colours=${trainColours}
-          .live=${this.inSession && !grey}
-          .startColumn=${this.panel?.startColumn ?? false}
+          .trains=${picture.roster}
+          .colours=${picture.colours}
+          .live=${picture.live}
+          .startColumn=${picture.startColumn}
           @roster-picked=${this.picked}
           @roster-dropped=${this.dropped}
         ></tc-roster>
@@ -495,12 +480,12 @@ export class TcPanel extends LitElement {
           @look-gap-move=${(event: CustomEvent<LookGapMoveDetail>) => this.moved("lists", event)}
         ></look-gap>
         <tc-requests
-          .requests=${this.inSession && !grey ? (this.panel?.requestList() ?? []) : []}
-          .timetable=${this.inSession && !grey ? (this.panel?.timetable ?? null) : null}
-          .blocks=${this.panel?.blockNames ?? []}
-          .colours=${trainColours}
-          ?live=${this.inSession && !grey}
-          ?arrivable=${this.panel?.withoutSensors ?? false}
+          .requests=${picture.requests}
+          .timetable=${picture.timetable}
+          .blocks=${picture.blocks}
+          .colours=${picture.colours}
+          ?live=${picture.live}
+          ?arrivable=${picture.arrivable}
           @request-cancelled=${this.cancelled}
           @request-arrived=${this.arrived}
           @request-reordered=${this.reordered}
@@ -508,10 +493,10 @@ export class TcPanel extends LitElement {
         >
           <tc-timetable-controls
             slot="controls"
-            .timetable=${this.inSession && !grey ? (this.panel?.timetable ?? null) : null}
+            .timetable=${picture.timetable}
             .railroad=${this.session?.status.railroad ?? ""}
             .power=${this.session?.status.power ?? null}
-            ?live=${this.inSession && !grey}
+            ?live=${picture.live}
             @timetable-wanted=${this.wanted}
           ></tc-timetable-controls>
         </tc-requests>
@@ -522,13 +507,13 @@ export class TcPanel extends LitElement {
         @look-gap-move=${(event: CustomEvent<LookGapMoveDetail>) => this.moved("pane", event)}
       ></look-gap>
 
-      ${off.length === 0
+      ${picture.takenOff.length === 0
         ? nothing
         : html`<header>
-            ${off.map((line) => html`<span class="unfit">${line}</span>`)}
+            ${picture.takenOff.map((line) => html`<span class="unfit">${line}</span>`)}
           </header>`}
       <main>
-        ${drawing === null || (live === null && !grey)
+        ${drawing === null || (picture.overlay === null && !grey)
           ? nothing
           : html`
               <tc-canvas
@@ -536,7 +521,7 @@ export class TcPanel extends LitElement {
                 class=${grey ? "unbuilt" : this.scheduling ? "scheduling" : ""}
                 .drawing=${drawing}
                 .review=${this.review}
-                .live=${live}
+                .live=${picture.overlay}
                 .machine=${this.machine}
                 @canvas-menu=${this.offer}
               ></tc-canvas>
@@ -552,18 +537,6 @@ export class TcPanel extends LitElement {
         }}
       ></tc-menu>
     `;
-  }
-
-  /** What the roster pane draws: every train the railroad owns, marked with
-   *  where the run has it (`model/panel.ts`). Two sources because they are two
-   *  things — the store says what stock there is, the bus says where it stands
-   *  (ADR-0010) — and the pane is handed the answer rather than either. */
-  private get roster(): RosterRow[] {
-    const session = this.session;
-    if (session === null) return [];
-    const standing = session.standing;
-    const cells = starts(this.panel?.timetable ?? null, standing);
-    return roster(session.owned, standing, session.refused, cells, this.panel?.taken());
   }
 
   override updated(): void {
@@ -592,43 +565,13 @@ export class TcPanel extends LitElement {
   private awaitMark(): void {
     if (this.marking !== null) clearTimeout(this.marking);
     this.marking = null;
-    const due = this.unbuilt ? null : (this.panel?.markDue() ?? null);
+    const due = this.picture.unbuilt ? null : (this.panel?.markDue() ?? null);
     if (due !== null) {
       this.marking = setTimeout(() => {
         this.marking = null;
         this.requestUpdate();
       }, due);
     }
-  }
-
-  /**
-   * What the run has painted over the drawing, for the canvas to draw (#168).
-   *
-   * Every entry is the panel model's own answer, worked out afresh on each
-   * render because each is the last frame's. Point positions, and the throws
-   * a click on a point would ask for, are what the model cannot answer alone:
-   * they are commanded by address, and the drawing is what turns an address
-   * back into a symbol (ADR-0022, ADR-0068, ui/PANEL.md).
-   */
-  private get overlay(): Overlay | null {
-    const model = this.panel;
-    if (model === null || this.drawing === null || this.unbuilt) return null;
-    const lit = model.lit();
-    const commanded = model.positionsByAddress();
-    const blocks = model.blocks();
-    return {
-      blocks,
-      lit,
-      aspects: model.aspects(),
-      detected: model.detected(),
-      positions: positionsBySymbol(this.drawing, commanded),
-      stuck: stuckBySymbol(this.drawing, model.stuck()),
-      offered: pointsOffered(this.drawing, lit.legs, commanded),
-      markers: model.markers(),
-      widgets: this.session?.widgetRows ?? new Map(),
-      locomotives: locomotives(this.session?.owned ?? {}, blocks),
-      colours: colours(this.session?.owned ?? {}),
-    };
   }
 
   // --- the viewport, which is the canvas's ----------------------------------

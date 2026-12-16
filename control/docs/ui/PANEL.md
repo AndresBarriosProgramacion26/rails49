@@ -26,8 +26,9 @@ the same canvas the editor draws on, one of two modes of one component
 [#168](https://github.com/rails49/control/issues/168)). Everything below is
 what run mode adds over the drawing both modes paint: the state colours, the
 labels, the arrows and dots, the aspects, the markers and the drag's shade.
-It arrives as one overlay object worked out in `model/panel.ts`, so the
-component still computes nothing.
+It arrives as one overlay object in the run view's picture, which the
+session builds from the panel model (`model/run.ts`), so the component still
+computes nothing.
 
 **So the run view has zoom, pan and fit**, on the same keys and the same rail
 buttons as the editor — `+`, `−`, `0`. It had none of the three while it drew
@@ -1348,10 +1349,13 @@ is `model/session.ts`, held by the app
 ([#756](https://github.com/rails49/control/issues/756)): the page's one
 connection, the railroad the row names, the rows held until the documents
 land, the panel model it feeds, power and the driving mode, and every frame
-the page sends. `tc-panel` reads the model
-off it, hands the canvas an overlay, hands `tc-roster` the railroad's roster
-marked with where the run has each train, and gives the session the gestures
-it composes. Where a drag from the pane landed is asked of the canvas, which is
+the page sends. It answers the run view's picture as one value (`run`,
+`model/run.ts`): the overlay, the railroad's roster marked with where the run
+has each train, the request rows, the timetable and the lines taken off, empty
+and not live where no railroad is joined or it is not built. `tc-panel` reads
+the value off it, hands the canvas its overlay and `tc-roster` its roster, and
+gives the session the gestures it composes, asking the panel model what a drag
+or a menu applies to. Where a drag from the pane landed is asked of the canvas, which is
 what turns a client pixel into a point on the drawing.
 
 **The component gets a suite where only mounting it can see the answer.** Each
@@ -1365,7 +1369,9 @@ shown in the band rather than swallowed, and a menu coming down when the train
 leaves the block or the session goes. The session's own rules — the power and
 driving presses, the rows held for the documents, and that a frame changing
 nothing the app shows leaves `status` and `cabs` the same objects — are driven
-against the broker double with no DOM in `session.test.ts`. The last of the
+against the broker double with no DOM in `session.test.ts`, and the run
+view's picture, what it holds and where it is empty, in `run-view.test.ts`.
+The last of the
 menu's is
 the shape both bugs
 [#124](https://github.com/rails49/control/issues/124) found in Chrome took,

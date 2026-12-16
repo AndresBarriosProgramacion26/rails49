@@ -92,12 +92,11 @@ src/
     divider.ts   the edit view's two dividers and the stock view's: the size
                  each was dragged to, held to its limits, kept in the browser
     session.ts   the page's one broker connection: the railroad the row
-                 names, the panel model and the decoders it feeds, the
-                 presses, the OFF drain
+                 names, the panel model and the decoders it feeds, the run
+                 view's picture, the presses, the OFF drain
     run.ts       the run view's picture as one value: the overlay, the
                  roster rows, the request rows, the timetable and the lines
-                 taken off, empty where no railroad is joined or it is not
-                 built
+                 taken off
     throttle.ts  what the throttle draws for each train there is to drive
     curve.ts     a locomotive's speed curve row read, and a train's top
                  speed in km/h from its addresses' rows
@@ -169,9 +168,10 @@ src/
                    is loaded, New and Copy loaded as…, and the way into backup
     tc-backup.ts   the backup dialog: whether the store is kept anywhere,
                    the press that keeps it now, and the backups to come back to
-    tc-panel.ts    the run view: the overlay it hands the canvas to paint,
-                   the drag, the right-click menu, and the pane, with the
-                   sizes its two gaps set (look's look-gap, rails49/look#62)
+    tc-panel.ts    the run view: the session's picture drawn on the canvas
+                   and in the pane, the drag, the right-click menu, and the
+                   sizes the pane's two gaps set (look's look-gap,
+                   rails49/look#62)
     tc-roster.ts   the roster pane: every train the railroad owns, on the
                    layout or off it, a row to drag out of and back to
     tc-requests.ts the list in the run view's pane: the loaded timetable's
