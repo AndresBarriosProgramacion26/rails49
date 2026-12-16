@@ -60,8 +60,8 @@ import { sensorId, sensorIdRefusal } from './sensorId.js';
 import type { SensorFields } from './sensorId.js';
 import { ZoneChain, withPointAt, writeZone, zoneAt, zonePointAt, zoneTool, zones } from './zoneChain.js';
 import type { ZonePointHit } from './zoneChain.js';
-import { BLOCK_REFUSALS, blockName, blockNameRefusal, blockSensorIds, pairName } from './block.js';
-import type { BlockEnd } from './block.js';
+import { BLOCK_REFUSALS, blockName, blockNameRefusal, blockSensorIds, blockViews, pairName } from './block.js';
+import type { BlockEnd, BlockView } from './block.js';
 
 export type { ChainView, ClickResult } from './chain.js';
 export type { SensorFields } from './sensorId.js';
@@ -642,6 +642,11 @@ export class EditSession {
     const length = blockLength(manifest, start.at, end.at);
     if (typeof length === 'string') return { kind: 'notice', message: BLOCK_REFUSALS[length] };
     return { kind: 'name-block', ends: [start, end], name: pairName(start.sensor, end.sensor) };
+  }
+
+  /** Each block of the archive's list as Setup draws it (`blockViews`). Each read measures every block again. */
+  get blocks(): readonly BlockView[] {
+    return blockViews(this.archive.getManifest(), this._sensors(), this.archive.getBlocks());
   }
 
   /** The block tool's first end, until its second click, or null. */

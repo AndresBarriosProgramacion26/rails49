@@ -58,6 +58,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   ├── trackMarker.ts      ← module: a track's centerline and its two rails
 │   │   ├── rulerMarker.ts      ← module: the ruler's marks, legs and total
 │   │   ├── zoneMarker.ts       ← module: an exclusion zone's polygon and points
+│   │   ├── blockMarker.ts      ← module: a block's band and label
 │   │   └── checkedMarker.ts    ← module: a checked point's tick (#441)
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
@@ -547,6 +548,8 @@ coordinates.
 | `zones` | `readonly ExclusionZone[]` | The layout's exclusion zones ([#1889]), each a closed polygon with a dark wash, drawn under the tracks. Per layout, so the same on every image. Empty in the live view |
 | `pendingZone` | `readonly Point[] \| null` | The points of the zone being drawn, blue, with a dot at each. The editor leaves that zone out of `zones` |
 | `zonePoints` | `boolean` | Whether zones show a dot at each point. The editor sets it while the zone tool is chosen |
+| `blocks` | `readonly BlockDrawing[]` | The blocks Setup draws ([#1897]), each a band over its track with its label, red and dashed where it has no length. Empty in Label, Review and the live view |
+| `pendingBlock` | `Point \| null` | The block tool's first end, a dot |
 | `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks }`, ids for the first two, **indices** for the third and pixels for the fourth. Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
 | `zoom` | `Rect \| null` | The region of the **authored frame** on screen ([#44]). `null` is fit — the absence of a zoom, which is exactly what this element drew before the property existed. View state the editor owns; never in the manifest and never in the history. `null` in the live view |
 | `zoomPreview` | `Rect \| null` | The rect being dragged out — zoom's counterpart to `pendingCar`. Drawn in the overlay with a screen-constant stroke, never as an HTML box on the glass |
@@ -922,6 +925,18 @@ A track's SVG ([#284], [#317]). The exports must be used together.
 | `TrackCues` | `{ tracing, preview, hover }` | Whether a line is traced, `TrackChain.preview`'s `TrackPreview`, and `trackHover`'s `TrackHover` |
 | `trackMarkerStyles` | `CSSResult` | The green ink, blue for the line being traced or changed, red for a refused preview |
 
+### `blockMarker.ts`
+
+A block's SVG ([#1897]). The exports must be used together.
+
+| Export | Type | Description |
+|---|---|---|
+| `renderBlock(block, size, frame)` | `(BlockDrawing, BlockSymbolSize, FrameSize) => SVGTemplateResult` | A band three strokes wide through the block's points, dashed where marked, and its label beside the middle point (`placeLabel`) |
+| `renderPendingBlock(at, size)` | `(Point, BlockSymbolSize) => SVGTemplateResult` | A dot at the block tool's first end |
+| `BlockDrawing` | `{ points, label, marked }` | The points the block runs through, its label, and whether it has no length |
+| `BlockSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
+| `blockMarkerStyles` | `CSSResult` | The orange ink, red where marked |
+
 ### `rulerMarker.ts`
 
 The ruler's SVG ([#415]). The exports must be used together.
@@ -972,7 +987,7 @@ FORMAT.md § Node), and so is `wrapAngle`.
 | `squareAt(clicks, i)` | Whether click `i` ends a straight gap, and is drawn as a square |
 | `nearestOnTrack(tracks, at, maxPx)`, `SNAP_TRACK_WIDTHS` | `@rails49/r49`'s nearest point on any track, when it lies within `maxPx`, or null; and the reach sensors, car ends and ruler marks snap within, 1.5 track widths |
 | `pointsAlong(nodes, a, b)` | Points along the line from place `a` to place `b`, ends included, to draw a ruler leg through ([#416]) |
-| `wayAlong(nodes, a, b, closedPx)` | The points a ruler leg runs through along the line from place `a` to place `b`. On a line whose ends lie within `closedPx` of each other, the shorter way round as drawn ([#416]) |
+| `wayAlong(nodes, a, b, closedPx)` | The points a ruler leg or a block runs through along the line from place `a` to place `b`. On a line whose ends lie within `closedPx` of each other, the shorter way round as drawn ([#416]) |
 
 ### `trackFit.ts`
 
@@ -1034,6 +1049,8 @@ The block tool's rules ([#1897]). A block is a name in the archive's list; its s
 | `pairName(a, b)` | `x` for the sensor ids `x.A` then `x.B`, else null: the name the dialog offers |
 | `blockName(text)`, `blockNameRefusal(text, taken)` | The name a typed string means, trimmed; and why it cannot name a block, or null. A character a sensor id refuses is refused, and so is a name whose sensor ids are in `taken` |
 | `BLOCK_REFUSALS` | Why the tool refuses a block, by `blockLength`'s reason: `not-calibrated` or `not-on-one-track` |
+| `blockViews(manifest, sensors, blocks)`, `BlockView` | Each block as Setup draws it: its `name`, `lengthMm` from `blockLength` or null, the `reason` there is none or null, and the `points` it runs through, along its track the way `distanceAlong` measures (`wayAlong`), or straight from `A` to `B` with no length |
+| `blockLabel(view)` | `c3: 412 mm`, or `c3: no length, not on one track` |
 
 ### `carMarker.ts`
 
@@ -1406,6 +1423,7 @@ it gets the objects the entry changed.
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The height field, Backspace and Escape (`SPEC.md` § The ruler). The last two act only while the ruler is the tool. None is recorded |
 | `tracks` | The layout's tracks ([#284]) |
 | `zones` | The layout's exclusion zones ([#1889]) |
+| `blocks` | Each block of the archive's list as Setup draws it, a `BlockView` (`blockViews`): its name, the points it runs through, and its length in mm or the reason it has none ([#1897]). Each read measures every block again |
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |

@@ -32,6 +32,7 @@ import { zoneHint } from './zoneChain.js';
 import type { TrackCues } from './trackMarker.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import type { RulerDrawing } from './rulerMarker.js';
+import type { BlockDrawing } from './blockMarker.js';
 import {
   FINDING_COLOR,
   findingAt,
@@ -66,7 +67,7 @@ import type {
 import type { CalibrationCommitDetail, RRCalibrationDialog } from './rr-calibration-dialog.js';
 import type { SensorCommitDetail, RRSensorDialog } from './rr-sensor-dialog.js';
 import type { BlockCommitDetail, RRBlockDialog } from './rr-block-dialog.js';
-import { blockSensorIds } from './block.js';
+import { blockLabel, blockSensorIds } from './block.js';
 import type { BlockEnd } from './block.js';
 import type {
   ContextMenuItem,
@@ -1803,6 +1804,11 @@ export class RREditorView extends LitElement {
     return html`<div class="zone-hint">${zoneHint(session.chain?.tool === 'zone')}</div>`;
   }
 
+  /** Each block as the viewer draws it: along its track with its label, and marked where it has no length. */
+  private _blocks(): BlockDrawing[] {
+    return this.session!.blocks.map(block => ({ points: block.points, label: blockLabel(block), marked: block.reason !== null }));
+  }
+
   /** The ruler's marks, its legs and the label of its total, or null under another tool. */
   private _ruler(ruler: RulerView | null): RulerDrawing | null {
     if (!ruler) return null;
@@ -1906,6 +1912,8 @@ export class RREditorView extends LitElement {
                 .zones=${this._zones()}
                 .pendingZone=${this._pendingZone()}
                 .zonePoints=${this.session.tool === 'zone'}
+                .blocks=${view === 'setup' ? this._blocks() : []}
+                .pendingBlock=${this.session.blockStart}
                 .highlight=${this._highlight && this._resolveHighlight(this._highlight)}
                 .zoom=${this._zoom}
                 .zoomPreview=${this._zoomPreview}

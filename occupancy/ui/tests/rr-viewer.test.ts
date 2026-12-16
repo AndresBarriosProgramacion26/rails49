@@ -808,6 +808,29 @@ describe('rr-viewer', () => {
       });
     });
 
+    describe('blocks (#1897)', () => {
+      const track = { nodes: [{ x: 0, y: 100, heading: 0 }, { x: 900, y: 100, heading: 0 }] };
+      const block = { points: [{ x: 100, y: 100 }, { x: 500, y: 100 }], label: 'c3: 40 mm', marked: false };
+
+      it('draws each block over the tracks, with its label', async () => {
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer .blocks=${[block]} .tracks=${[track]} .dpt=${90} .resolution=${resolution}></rr-viewer>
+        `);
+        const drawn = el.shadowRoot!.querySelector('.block')!;
+        expect(drawn.querySelector('polyline')!.getAttribute('points')).to.equal('100,100 500,100');
+        expect(drawn.querySelector('text')!.textContent).to.equal('c3: 40 mm');
+        const line = el.shadowRoot!.querySelector('.track')!;
+        expect(line.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).to.not.equal(0);
+      });
+
+      it("draws the block tool's first end", async () => {
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer .pendingBlock=${{ x: 100, y: 100 }} .resolution=${resolution}></rr-viewer>
+        `);
+        expect(el.shadowRoot!.querySelector('.block-pending circle')!.getAttribute('cx')).to.equal('100');
+      });
+    });
+
     describe('the rubber band', () => {
       it('draws nothing while no chain is live', async () => {
         const el = await fixture<RrViewer>(html`

@@ -5307,4 +5307,84 @@ describe('EditSession block tool (#1897)', () => {
       expect(s.archive.getBlocks()).toEqual([]);
     });
   });
+
+  describe('what Setup draws of a block', () => {
+    /** Radius of {@link QUARTER}, in image pixels: 80 mm at 10 px per mm. */
+    const R = 800;
+    /** A quarter circle from (100, 100) heading east to (900, 900) heading south, centred on (100, 900). */
+    const QUARTER: Track = {
+      nodes: [
+        { x: 100, y: 100, heading: 0 },
+        { x: 900, y: 900, heading: Math.PI / 2 },
+      ],
+    };
+
+    /** A session with the block tool on `track` alone. */
+    async function on(track: Track): Promise<EditSession> {
+      const s = await session({ tool: 'block', rows: false });
+      s.archive.getManifest().layout.tracks = [structuredClone(track)];
+      return s;
+    }
+
+    it('draws a block along its track, with its length in mm', async () => {
+      const s = await on(QUARTER);
+      await block(s, { x: 100, y: 100 }, { x: 900, y: 900 }, 'c3');
+
+      const [drawn] = s.blocks;
+      // A quarter of 2π · 80 mm is 125.7 mm.
+      expect(drawn).toMatchObject({ name: 'c3', lengthMm: 126, reason: null });
+      expect(drawn.points.length).toBeGreaterThan(10);
+      expect(drawn.points[0]).toEqual({ x: expect.closeTo(100, 0), y: expect.closeTo(100, 0) });
+      expect(drawn.points.at(-1)).toEqual({ x: expect.closeTo(900, 0), y: expect.closeTo(900, 0) });
+      for (const p of drawn.points) expect(Math.abs(Math.hypot(p.x - 100, p.y - 900) - R)).toBeLessThan(1);
+    });
+
+    it("gives the length the ruler totals for the same two points at the reference height", async () => {
+      const s = await on(QUARTER);
+      await block(s, { x: 230, y: 115 }, { x: 870, y: 700 }, 'c3');
+
+      s.selectTool('ruler');
+      for (const id of ['c3.A', 'c3.B']) await s.click(s.sensor(id)!, SCALE);
+
+      expect(s.ruler.totalMm).not.toBeNull();
+      expect(s.blocks[0].lengthMm).toBe(s.ruler.totalMm);
+    });
+
+    it('runs the shorter way round on a closed track', async () => {
+      /** The point at `deg` degrees clockwise from the top of a circle of radius R centred on (1000, 1000). */
+      const at = (deg: number) => {
+        const a = (deg * Math.PI) / 180;
+        return { x: 1000 + R * Math.sin(a), y: 1000 - R * Math.cos(a) };
+      };
+      const s = await on({ nodes: [0, 90, 180, 270, 360].map(deg => ({ ...at(deg), heading: (deg * Math.PI) / 180 })) });
+      await block(s, at(330), at(30), 'c3');
+
+      const [drawn] = s.blocks;
+      // 60° of 80 mm radius is 83.8 mm; the long way is 418.9 mm.
+      expect(drawn.lengthMm).toBe(84);
+      expect(Math.min(...drawn.points.map(p => p.y))).toBeLessThan(201);
+      expect(Math.max(...drawn.points.map(p => p.y))).toBeLessThan(700);
+    });
+
+    it('marks a block whose track was deleted with the reason, drawn straight between its sensors', async () => {
+      const s = await on(QUARTER);
+      await block(s, { x: 100, y: 100 }, { x: 900, y: 900 }, 'c3');
+
+      await s.delete({ kind: 'track', line: 0, px: { x: 100, y: 100 } });
+
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+      expect(s.blocks).toEqual([
+        { name: 'c3', points: [{ x: 100, y: 100 }, { x: 900, y: 900 }], lengthMm: null, reason: 'not-on-one-track' },
+      ]);
+    });
+
+    it('marks a block in an archive whose calibration was removed', async () => {
+      const s = await on(QUARTER);
+      await block(s, { x: 100, y: 100 }, { x: 900, y: 900 }, 'c3');
+
+      await s.delete({ kind: 'calibration', index: 1, px: { x: 100, y: 0 } });
+
+      expect(s.blocks[0]).toMatchObject({ lengthMm: null, reason: 'not-calibrated' });
+    });
+  });
 });

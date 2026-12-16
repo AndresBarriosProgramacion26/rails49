@@ -1,5 +1,8 @@
-import type { BlockLengthReason, Point } from '@rails49/r49';
+import { blockLength, getDPT, nearestOnTrack } from '@rails49/r49';
+import type { Block, BlockLengthReason, ManifestData, Point, Sensor } from '@rails49/r49';
+import { trackWidthPx } from './geometry.js';
 import { sensorId, sensorIdRefusal } from './sensorId.js';
+import { SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
 
 /**
  * Blocks in Setup (#1897): a block is a name in the archive's list, and its
@@ -52,4 +55,49 @@ export function blockNameRefusal(text: string, taken: readonly string[]): string
   if (refusal !== null) return refusal;
   const id = blockSensorIds(name).find(id => taken.includes(id));
   return id === undefined ? null : `Another sensor in this layout already has the id ${id}.`;
+}
+
+/** What Setup draws of a block. */
+export interface BlockView {
+  readonly name: string;
+  /** The points it is drawn through, from end `A` to end `B`: along its track, or straight with no length. */
+  readonly points: readonly Point[];
+  /** Its length in whole mm at the reference height, `blockLength`, or null when there is none. */
+  readonly lengthMm: number | null;
+  /** Why it has no length, or null when it has one. */
+  readonly reason: BlockLengthReason | null;
+}
+
+/**
+ * Each of `blocks` as Setup draws it, its sensors among `sensors`. A block
+ * runs along its track the way `distanceAlong` measures it: the shorter way
+ * round on a closed track.
+ */
+export function blockViews(manifest: ManifestData, sensors: readonly Sensor[], blocks: readonly Block[]): BlockView[] {
+  const tracks = manifest.layout.tracks ?? [];
+  return blocks.map(({ name }) => {
+    const [a, b] = blockSensorIds(name).map(id => sensors.find(sensor => sensor.id === id)!);
+    const length = blockLength(manifest, a, b);
+    if (typeof length === 'string') return { name, points: [point(a), point(b)], lengthMm: null, reason: length };
+    const onA = nearestOnTrack(tracks, a)!;
+    const onB = nearestOnTrack(tracks, b)!;
+    const closedPx = SNAP_TRACK_WIDTHS * trackWidthPx(getDPT(manifest)!);
+    const points = wayAlong(tracks[onA.track].nodes, onA.along, onB.along, closedPx);
+    return { name, points, lengthMm: length, reason: null };
+  });
+}
+
+function point(p: Point): Point {
+  return { x: p.x, y: p.y };
+}
+
+/** Why a block drawn in Setup has no length, by `blockLength`'s reason. */
+const NO_LENGTH: Readonly<Record<BlockLengthReason, string>> = {
+  'not-calibrated': 'no calibration',
+  'not-on-one-track': 'not on one track',
+};
+
+/** A block's label in Setup: its name and its length, or why it has none. */
+export function blockLabel(block: BlockView): string {
+  return block.reason === null ? `${block.name}: ${block.lengthMm} mm` : `${block.name}: no length, ${NO_LENGTH[block.reason]}`;
 }

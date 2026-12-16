@@ -19,6 +19,8 @@ import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
 import { renderCheckedPoint, checkedMarkerStyles } from './checkedMarker.js';
 import type { RulerDrawing } from './rulerMarker.js';
 import { renderPendingZone, renderZone, zoneMarkerStyles } from './zoneMarker.js';
+import { blockMarkerStyles, renderBlock, renderPendingBlock } from './blockMarker.js';
+import type { BlockDrawing, BlockSymbolSize } from './blockMarker.js';
 import type { ZoneSymbolSize } from './zoneMarker.js';
 import type { Track } from './track.js';
 import {
@@ -335,7 +337,7 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  *
  * **Properties:** `src`, `calibrationPoints`, `sensors`,
  * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
- * `zones`, `pendingZone`, `zonePoints`, `checkedPoints`, `highlight`, `zoom`,
+ * `zones`, `pendingZone`, `zonePoints`, `blocks`, `pendingBlock`, `checkedPoints`, `highlight`, `zoom`,
  * `zoomPreview`, `dpt`, `resolution`.
  *
  * @fires rr-pointer-down - Pointer pressed. Detail: {@link ViewerPointerDetail}
@@ -361,6 +363,7 @@ export class RrViewer extends LitElement {
     trackMarkerStyles,
     rulerMarkerStyles,
     zoneMarkerStyles,
+    blockMarkerStyles,
     checkedMarkerStyles,
     // Last, and shared by the calibration, sensor and car markers: the glow is
     // an annotation on whichever symbol a reveal points at, not a symbol of its
@@ -508,6 +511,10 @@ export class RrViewer extends LitElement {
   @property({ attribute: false }) pendingZone: readonly Point[] | null = null;
   /** Whether zones show a dot at each point. The editor sets it while the zone tool is chosen. */
   @property({ attribute: false }) zonePoints = false;
+  /** The blocks Setup draws (#1897), each along its track with its label. Empty elsewhere. */
+  @property({ attribute: false }) blocks: readonly BlockDrawing[] = [];
+  /** The block tool's first end, or `null`. View state, like `pendingCar`. */
+  @property({ attribute: false }) pendingBlock: Point | null = null;
   /**
    * The layout's DPT, or `null` when calibration does not resolve one.
    *
@@ -919,6 +926,15 @@ export class RrViewer extends LitElement {
     };
   }
 
+  /** The screen-constant stroke, end dot and label a block is drawn with. */
+  private blockSize(): BlockSymbolSize {
+    return {
+      strokePx: this.symbolSize * TRACK_STROKE_RATIO,
+      dotPx: this.symbolSize * CAR_HANDLE_SIZE_RATIO,
+      labelPx: this.symbolSize * LABEL_SIZE_RATIO,
+    };
+  }
+
   /** The screen-constant stroke and point dot a zone is drawn with. */
   private zoneSize(): ZoneSymbolSize {
     return { strokePx: this.symbolSize * TRACK_STROKE_RATIO, dotPx: this.symbolSize * CAR_HANDLE_SIZE_RATIO };
@@ -1020,6 +1036,10 @@ export class RrViewer extends LitElement {
             ${this.pendingTrack ? renderPendingTrack(this.pendingTrack, trackSize, this.trackCues?.tracing) : ''}
             ${this.trackCues ? renderTrackCues(this.trackCues, trackSize) : ''}
             ${this.stretch ? renderStretch(this.stretch, trackSize) : ''}
+
+            <!-- Blocks over the tracks they run along. -->
+            ${this.blocks.map(b => renderBlock(b, this.blockSize(), this.resolution))}
+            ${this.pendingBlock ? renderPendingBlock(this.pendingBlock, this.blockSize()) : ''}
 
             <!-- Cars first: their width rectangles are the only area fills here,
                  so drawing them underneath keeps a crosshair or a sensor placed

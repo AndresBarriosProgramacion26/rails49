@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blockName, blockNameRefusal, blockSensorIds, pairName } from '../src/block.js';
+import { blockLabel, blockName, blockNameRefusal, blockSensorIds, pairName } from '../src/block.js';
 
 describe('blockSensorIds', () => {
   it('names end A and end B after the block', () => {
@@ -44,5 +44,18 @@ describe('blockNameRefusal', () => {
   it('names the sensor id another sensor already has', () => {
     expect(blockNameRefusal('c3', ['c3.A'])).toBe('Another sensor in this layout already has the id c3.A.');
     expect(blockNameRefusal(' c3 ', ['c3.B'])).toBe('Another sensor in this layout already has the id c3.B.');
+  });
+});
+
+describe('blockLabel', () => {
+  const points = [{ x: 0, y: 0 }];
+
+  it('gives the name and the length in mm', () => {
+    expect(blockLabel({ name: 'c3', points, lengthMm: 412, reason: null })).toBe('c3: 412 mm');
+  });
+
+  it('gives the name and why there is no length', () => {
+    expect(blockLabel({ name: 'c3', points, lengthMm: null, reason: 'not-on-one-track' })).toBe('c3: no length, not on one track');
+    expect(blockLabel({ name: 'c3', points, lengthMm: null, reason: 'not-calibrated' })).toBe('c3: no length, no calibration');
   });
 });

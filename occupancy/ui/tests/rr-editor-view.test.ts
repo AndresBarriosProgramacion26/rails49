@@ -1011,6 +1011,29 @@ describe('rr-editor-view', () => {
       expect(sensors()).to.have.length(3);
     });
 
+    it('hands the viewer each block with its name and length, and the first end, in Setup alone', async () => {
+      const el = await mountWithTool('block');
+      stubBlockDialog(el);
+      const viewer = () => el.shadowRoot!.querySelector('rr-viewer')!;
+
+      await clickAt(el, { x: 20, y: 100 });
+      expect(viewer().pendingBlock).to.deep.equal({ x: 20, y: 100 });
+      await clickAt(el, { x: 80, y: 100 });
+      await commitName(el, 'c3');
+
+      expect(viewer().pendingBlock).toBeNull();
+      expect(viewer().blocks).to.deep.equal([{ points: el.session!.blocks[0].points, label: 'c3: 6 mm', marked: false }]);
+
+      archive.getManifest().layout.tracks = [];
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(viewer().blocks).toMatchObject([{ label: 'c3: no length, not on one track', marked: true }]);
+
+      el.session!.setView('label');
+      await el.updateComplete;
+      expect(viewer().blocks).to.deep.equal([]);
+    });
+
     it('drops the first end on Escape', async () => {
       const el = await mountWithTool('block');
       await clickAt(el, { x: 20, y: 100 });
