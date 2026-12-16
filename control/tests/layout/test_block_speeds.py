@@ -411,6 +411,49 @@ def test_entering_at_or_just_above_the_stopping_speed_it_slows_at_one_rate(
     assert written[reached:] == [10.0]
 
 
+def test_entering_at_a_passing_speed_below_the_stopping_speed_it_slows_from_it() -> (
+    None
+):
+    """`a` and `b` give a passing speed of 20 and `b` no stopping speed, 30.
+    At 20 km/h the train is held to the lower of the two, 20: it never goes
+    above 20, and slows from the entry report at one rate, half a step in the
+    turn of the report and then the same each step, to creep speed (#1919)."""
+    rig = Rig(a={"passing_speed": 20}, b={"passing_speed": 20})
+    rig.shows(a="clear")
+    rig.moves("b")
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == 20.0
+    rig.reads("a.B")
+    rig.reads("b.A")
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    assert max(written) < 20.0
+    falling = [before - after for before, after in pairwise([20.0, *written])]
+    reached = written.index(10.0)
+    assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
+    assert falling[1:reached] == pytest.approx([falling[1]] * (reached - 1), abs=0.001)
+    assert written[reached:] == [10.0]
+
+
+def test_entering_below_a_passing_speed_below_the_stopping_speed_it_rises_to_it() -> (
+    None
+):
+    """`b` gives a passing speed of 20 and no stopping speed, 30. At 11.5
+    km/h, 1.1 s into its start, the train goes on up to 20, not 30, and
+    slows from there at one rate to creep speed (#1919)."""
+    rig = started_toward_80(1.1, b={"passing_speed": 20})
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    top = written.index(20.0)
+    assert written[: top + 1] == [12.5 + n for n in range(8)] + [20.0]
+    assert max(written) == 20.0
+    falling = [before - after for before, after in pairwise(written[top:])][1:-1]
+    assert falling == pytest.approx([falling[0]] * len(falling), abs=0.001)
+    assert written[-1] == 10.0
+
+
 def test_entering_at_or_below_creep_speed_it_is_held_to_the_stopping_speed() -> None:
     """0.8 s into its start the train runs at 8.5 km/h, below creep speed.
     `b.B` reads `stop`: from the entry report its limit is the 25 km/h of

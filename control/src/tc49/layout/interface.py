@@ -270,10 +270,10 @@ In block Y, from Y's entry sensor's first `occupied` report in order
 since the move into Y was acted on, or from that level having stood, until
 Y's far sensor's first `occupied` report in order, the front is short of the
 far sensor, and the limit is Y's passing speed whatever the signal at Y's
-far end shows. Where it shows `stop`, Y's stopping speed
-(`STOPPING_SPEED_KMH` where Y gives none) takes its place for a train this
-app started from standstill in Y, for one whose front came into Y at or
-below that stopping speed or that ran at or below it when the signal went
+far end shows. Where it shows `stop`, the lower of it and Y's stopping
+speed (`STOPPING_SPEED_KMH` where Y gives none) is the limit for a train
+this app started from standstill in Y, for one whose front came into Y at
+or below that lower speed or that ran at or below it when the signal went
 to `stop`, for one with no count in Y and for one whose move ends in a
 centered stop in Y (#1885, #1919). Y's
 far end is the end the train leaves Y by. A block that gives no passing speed sets no limit. Past the far
@@ -2093,11 +2093,11 @@ class LayoutInterface:
 
         Short of the far sensor of the block its front is in (`_short_of`):
         that block's passing speed, whatever the signal at that sensor shows.
-        Where it shows `stop`, the block's stopping speed in place of it,
-        `STOPPING_SPEED_KMH` where the block gives none, for a train this app
+        Where it shows `stop`, the lower of it and the block's stopping
+        speed (`_stopping_speed`), for a train this app
         started from standstill short of that sensor or whose front came
         into the block, or that ran when the signal went to `stop`, at or
-        below that stopping speed (`_slow`, #1885, #1919),
+        below that speed (`_slow`, #1885, #1919),
         for one with no count in the block (`_Crossing.ran_at_entry`): the
         block it stands in, a move out of it included, and one whose entry
         sensor gave no report in order. And for one whose move ends in a
@@ -2109,7 +2109,8 @@ class LayoutInterface:
         speed, and the train's maximum speed where that block gives none
         (#1884). A train this app holds no crossing for stands in its block
         with no signal ahead showing `caution` or `clear`: that block's
-        stopping speed (#1660). A train held in no block: its maximum speed.
+        stopping speed, as above (#1660). A train held in no block: its
+        maximum speed.
         Every limit is held to the train's maximum speed (`Momentum.rates`,
         #1564), and a speed asked to its top speed (`Momentum.ask`)."""
         maximum = self._momentum.rates(train).maximum
@@ -2134,7 +2135,7 @@ class LayoutInterface:
         else:
             return maximum
         if aspect == Aspect.STOP and stopping:
-            limit = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
+            limit = self._stopping_speed(block)
         else:
             limit = self._layout.passing_speed.get(block, maximum)
         return min(limit, maximum)
@@ -2168,16 +2169,23 @@ class LayoutInterface:
         """The train's front come into a block at its entry sensor's first
         report, or its far signal gone to `stop` with the front in the block
         (`_on_aspects`): held to the block's stopping speed under `stop`
-        where it runs at or below that speed, `STOPPING_SPEED_KMH` where the
-        block gives none, and not otherwise (`_slow`, `_limit`, #1885,
-        #1919)."""
+        (`_stopping_speed`) where it runs at or below that speed, and not
+        otherwise (`_slow`, `_limit`, #1885, #1919)."""
         far = self._short_of(train)
         if far is not None and abs(self._momentum.speed(train)) <= (
-            self._layout.stopping_speed.get(block_of(far), STOPPING_SPEED_KMH)
+            self._stopping_speed(block_of(far))
         ):
             self._slow[train] = far
         else:
             self._slow.pop(train, None)
+
+    def _stopping_speed(self, block: str) -> float:
+        """The fastest a train held to `block`'s stopping speed runs there:
+        that stopping speed, `STOPPING_SPEED_KMH` where the block gives none,
+        or the block's passing speed where it gives one that is lower
+        (`_limit`, `_came_in`, #1919)."""
+        stopping = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
+        return min(stopping, self._layout.passing_speed.get(block, stopping))
 
     def _stopping(self, train: str) -> tuple[str, _Crossing] | None:
         """The crossing this app drives the train to a stop in: its move
