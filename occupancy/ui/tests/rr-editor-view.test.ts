@@ -534,7 +534,7 @@ describe('rr-editor-view', () => {
    * A calibrated editor with `tool` live, as the rail would choose it. The car
    * and sensor tools get {@link layRows} to land on.
    */
-  async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler') {
+  async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler' | 'zone') {
     calibrate();
     if (tool === 'sensor' || tool === 'car') layRows();
     const el = await mount(tool === 'car' ? 'label' : 'setup');
@@ -1489,6 +1489,69 @@ describe('rr-editor-view', () => {
       el.session!.selectTool('sensor');
       await el.updateComplete;
       expect(el.shadowRoot!.querySelector('.ruler-bar')).to.not.exist;
+    });
+  });
+
+  describe('exclusion zones (#1889)', () => {
+    // An earlier test in this file leaves a context menu open, and an open menu
+    // swallows Escape.
+    beforeEach(fixtureCleanup);
+
+    const viewer = (el: RREditorView) => el.shadowRoot!.querySelector('rr-viewer')!;
+    const ZONE = { points: [{ x: 10, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 60 }] };
+
+    for (const view of ['setup', 'label', 'review'] as const) {
+      it(`gives the viewer the layout's zones in ${view}`, async () => {
+        archive.getManifest().layout.exclusion_zones = [structuredClone(ZONE)];
+        const el = await mount(view);
+        expect(viewer(el).zones).to.deep.equal([ZONE]);
+        expect(viewer(el).zonePoints).to.equal(false);
+      });
+    }
+
+    it('draws the zone being drawn from its points, out of the stored zones, until Escape closes it', async () => {
+      const el = await mountWithTool('zone');
+      for (const p of ZONE.points) await clickAt(el, p);
+
+      expect(viewer(el).pendingZone).to.deep.equal(ZONE.points);
+      expect(viewer(el).zones).to.deep.equal([]);
+      expect(el.session!.zones).to.deep.equal([ZONE]);
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+      await el.updateComplete;
+      expect(viewer(el).pendingZone).to.equal(null);
+      expect(viewer(el).zones).to.deep.equal([ZONE]);
+    });
+
+    it("draws the zones' points under the zone tool alone", async () => {
+      const el = await mountWithTool('zone');
+      expect(viewer(el).zonePoints).to.equal(true);
+      el.session!.selectTool('ruler');
+      await el.updateComplete;
+      expect(viewer(el).zonePoints).to.equal(false);
+    });
+
+    it('offers Delete zone on a right-click in a zone, which deletes it', async () => {
+      archive.getManifest().layout.exclusion_zones = [structuredClone(ZONE)];
+      const el = await mountWithTool('zone');
+      await rightClickAt(el, { x: 50, y: 30 });
+      expect(menuItems(el)).to.deep.equal(['delete']);
+      expect(menuOf(el).shadowRoot!.querySelector('sl-menu-item[data-id="delete"]')!.textContent!.trim()).to.equal(
+        'Delete zone'
+      );
+      await choose(el, 'delete');
+      expect(el.session!.zones).to.deep.equal([]);
+    });
+
+    it('says how to draw a zone under the zone tool alone', async () => {
+      const el = await mountWithTool('zone');
+      const hint = () => el.shadowRoot!.querySelector('.zone-hint')?.textContent?.trim();
+      expect(hint()).to.match(/^Click to start a zone/);
+      await clickAt(el, { x: 10, y: 10 });
+      expect(hint()).to.match(/^Click each point of the zone/);
+      el.session!.selectTool('sensor');
+      await el.updateComplete;
+      expect(hint()).to.equal(undefined);
     });
   });
 

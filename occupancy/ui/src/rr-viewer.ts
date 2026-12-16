@@ -18,6 +18,8 @@ import type { Stretch, TrackCues, TrackSymbolSize } from './trackMarker.js';
 import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
 import { renderCheckedPoint, checkedMarkerStyles } from './checkedMarker.js';
 import type { RulerDrawing } from './rulerMarker.js';
+import { renderPendingZone, renderZone, zoneMarkerStyles } from './zoneMarker.js';
+import type { ZoneSymbolSize } from './zoneMarker.js';
 import type { Track } from './track.js';
 import {
   coupledEnds,
@@ -31,7 +33,7 @@ import type { FrameSize, Rect, Size } from './geometry.js';
 import { highlightStyles } from './highlight.js';
 import { matteTokens } from './matte.js';
 import { isKnownClass } from './vocabulary.js';
-import type { ReferencePoint, CarLabel, Point, Sensor } from '@rails49/r49';
+import type { ReferencePoint, CarLabel, ExclusionZone, Point, Sensor } from '@rails49/r49';
 import type { Detection } from './detection.js';
 import type { SensorState } from './occupancy.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
@@ -333,7 +335,8 @@ export interface ViewerDoubleClickDetail extends Omit<ViewerPointerDetail, 'orig
  *
  * **Properties:** `src`, `calibrationPoints`, `sensors`,
  * `sensorNames`, `sensorStates`, `detections`, `cars`, `pendingCar`, `ruler`,
- * `checkedPoints`, `highlight`, `zoom`, `zoomPreview`, `dpt`, `resolution`.
+ * `zones`, `pendingZone`, `zonePoints`, `checkedPoints`, `highlight`, `zoom`,
+ * `zoomPreview`, `dpt`, `resolution`.
  *
  * @fires rr-pointer-down - Pointer pressed. Detail: {@link ViewerPointerDetail}
  * @fires rr-pointer-move - Pointer moved. Detail: {@link ViewerPointerDetail}
@@ -357,6 +360,7 @@ export class RrViewer extends LitElement {
     carMarkerStyles,
     trackMarkerStyles,
     rulerMarkerStyles,
+    zoneMarkerStyles,
     checkedMarkerStyles,
     // Last, and shared by the calibration, sensor and car markers: the glow is
     // an annotation on whichever symbol a reveal points at, not a symbol of its
@@ -492,6 +496,18 @@ export class RrViewer extends LitElement {
    * another tool. View state, like `pendingCar`.
    */
   @property({ attribute: false }) ruler: RulerDrawing | null = null;
+  /**
+   * The layout's exclusion zones (#1889). Per layout, so the same on every
+   * image. Display only. Empty in the live view.
+   */
+  @property({ attribute: false }) zones: readonly ExclusionZone[] = [];
+  /**
+   * The points of the zone being drawn, or `null`. View state, like
+   * `pendingTrack`. The editor leaves that zone out of `zones`.
+   */
+  @property({ attribute: false }) pendingZone: readonly Point[] | null = null;
+  /** Whether zones show a dot at each point. The editor sets it while the zone tool is chosen. */
+  @property({ attribute: false }) zonePoints = false;
   /**
    * The layout's DPT, or `null` when calibration does not resolve one.
    *
@@ -907,6 +923,10 @@ export class RrViewer extends LitElement {
    * The sizes a track is drawn at: the DPT its rails are spaced by, and
    * screen-constant strokes and click dots.
    */
+  private zoneSize(): ZoneSymbolSize {
+    return { strokePx: this.symbolSize * TRACK_STROKE_RATIO, dotPx: this.symbolSize * CAR_HANDLE_SIZE_RATIO };
+  }
+
   private trackSize(): TrackSymbolSize {
     return {
       dpt: this.dpt,
@@ -990,7 +1010,11 @@ export class RrViewer extends LitElement {
           @wheel=${this.onWheel}
         >
           <g class="frame" transform="scale(${fit.sx}, ${fit.sy})">
-            <!-- Track under everything: cars stand on it. -->
+            <!-- Exclusion zones under everything: a track runs through them. -->
+            ${this.zones.map(z => renderZone(z.points, this.zoneSize(), this.zonePoints))}
+            ${this.pendingZone ? renderPendingZone(this.pendingZone, this.zoneSize()) : ''}
+
+            <!-- Track under everything else: cars stand on it. -->
             ${this.tracks.map(t => renderTrack(t, trackSize, this.highlight?.trackClicks ?? []))}
             ${this.pendingTrack ? renderPendingTrack(this.pendingTrack, trackSize, this.trackCues?.tracing) : ''}
             ${this.trackCues ? renderTrackCues(this.trackCues, trackSize) : ''}

@@ -780,6 +780,34 @@ describe('rr-viewer', () => {
       });
     });
 
+    describe('exclusion zones (#1889)', () => {
+      const zone = { points: [{ x: 100, y: 50 }, { x: 500, y: 50 }, { x: 500, y: 300 }, { x: 100, y: 300 }] };
+      const track = { nodes: [{ x: 0, y: 100, heading: 0 }, { x: 900, y: 100, heading: 0 }] };
+
+      it('draws each zone as a closed polygon under the tracks, with no points unless asked', async () => {
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer .zones=${[zone]} .tracks=${[track]} .dpt=${90} .resolution=${resolution}></rr-viewer>
+        `);
+        const polygon = el.shadowRoot!.querySelector('.zone polygon')!;
+        expect(polygon.getAttribute('points')).to.equal('100,50 500,50 500,300 100,300');
+        const drawn = el.shadowRoot!.querySelector('.track')!;
+        expect(polygon.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).to.not.equal(0);
+        expect(el.shadowRoot!.querySelector('.zone .point')).to.not.exist;
+
+        el.zonePoints = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('.zone .point')).to.have.length(4);
+      });
+
+      it('draws the zone being drawn with its points', async () => {
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer .pendingZone=${zone.points.slice(0, 2)} .resolution=${resolution}></rr-viewer>
+        `);
+        expect(el.shadowRoot!.querySelector('.zone-pending polygon')!.getAttribute('points')).to.equal('100,50 500,50');
+        expect(el.shadowRoot!.querySelectorAll('.zone-pending .point')).to.have.length(2);
+      });
+    });
+
     describe('the rubber band', () => {
       it('draws nothing while no chain is live', async () => {
         const el = await fixture<RrViewer>(html`

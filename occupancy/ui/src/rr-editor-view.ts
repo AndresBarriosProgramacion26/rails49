@@ -28,6 +28,7 @@ import type { FrameSize, Rect, Size } from './geometry.js';
 import type { PendingCar } from './carMarker.js';
 import type { Track } from './track.js';
 import { trackHint } from './trackHint.js';
+import { zoneHint } from './zoneChain.js';
 import type { TrackCues } from './trackMarker.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import type { RulerDrawing } from './rulerMarker.js';
@@ -588,6 +589,7 @@ export class RREditorView extends LitElement {
     }
 
     .track-hint,
+    .zone-hint,
     .ruler-bar,
     .read-only,
     .new-archive {
@@ -647,6 +649,7 @@ export class RREditorView extends LitElement {
     @media (max-height: ${TURN_HEIGHT_PX}px) {
       .frame-warning,
       .track-hint,
+      .zone-hint,
       .ruler-bar,
       .complete-bar {
         padding: 0.3rem 1rem;
@@ -1725,6 +1728,26 @@ export class RREditorView extends LitElement {
     return html`<div class="track-hint">${trackHint(trace, refusal)}</div>`;
   }
 
+  /** The zone being drawn, or null when no zone chain is live. */
+  private _pendingZone(): readonly Point[] | null {
+    const chain = this.session?.chain;
+    return chain?.tool === 'zone' ? chain.points : null;
+  }
+
+  /** The stored exclusion zones, less the one being drawn. */
+  private _zones() {
+    const chain = this.session?.chain;
+    const zone = chain?.tool === 'zone' ? chain.zone : null;
+    return this.session!.zones.filter((_, i) => i !== zone);
+  }
+
+  /** What to do next with the zone tool, while it is the tool (`zoneHint`). */
+  private _renderZoneHint() {
+    const session = this.session!;
+    if (session.tool !== 'zone') return '';
+    return html`<div class="zone-hint">${zoneHint(session.chain?.tool === 'zone')}</div>`;
+  }
+
   /** The ruler's marks, its legs and the label of its total, or null under another tool. */
   private _ruler(ruler: RulerView | null): RulerDrawing | null {
     if (!ruler) return null;
@@ -1802,6 +1825,8 @@ export class RREditorView extends LitElement {
 
             ${this._renderTrackHint(trackCues)}
 
+            ${this._renderZoneHint()}
+
             ${this._renderRulerBar(ruler)}
 
             <div class="viewer-wrap">
@@ -1823,6 +1848,9 @@ export class RREditorView extends LitElement {
                 .trackDetail=${this.session.tool === 'track'}
                 .trackCues=${trackCues}
                 .ruler=${this._ruler(ruler)}
+                .zones=${this._zones()}
+                .pendingZone=${this._pendingZone()}
+                .zonePoints=${this.session.tool === 'zone'}
                 .highlight=${this._highlight && this._resolveHighlight(this._highlight)}
                 .zoom=${this._zoom}
                 .zoomPreview=${this._zoomPreview}
