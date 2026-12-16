@@ -1293,6 +1293,39 @@ describe("a train's photo in its block", () => {
     ]);
     expect(shown("west").photo).toBe(photoUrl("BR 218"));
   });
+
+  /** #1153: a ring in the symbol's own group, on the block the overlay
+   *  marks and no other. */
+  it("rings a block with a sensor not reporting", async () => {
+    await running({
+      ...LIVE,
+      blocks: new Map<string, BlockView>([
+        ["west", { state: "free" }],
+        ["east", { state: "free", unknownSensor: true }],
+      ]),
+    });
+    const ringed = [...canvas.renderRoot.querySelectorAll(".unknown-sensor")].map((mark) =>
+      mark.closest("g.symbol")!.getAttribute("data-symbol"),
+    );
+    expect(ringed).toEqual(["east"]);
+  });
+
+  /** #1192: `no arrival` under the block naming a train overdue, and under
+   *  no other. */
+  it("says no arrival under the block of a train overdue", async () => {
+    await running({
+      ...LIVE,
+      blocks: new Map<string, BlockView>([
+        ["west", { state: "occupied", train: "goods", named: "goods", overdue: true }],
+        ["east", { state: "free" }],
+      ]),
+    });
+    const notes = [...canvas.renderRoot.querySelectorAll("text.note.overdue")].map((note) => [
+      note.getAttribute("x"),
+      note.textContent!.trim(),
+    ]);
+    expect(notes).toEqual([["3", "no arrival"]]);
+  });
 });
 
 /** A long press with a finger or a pen opens the menu a right-click opens
