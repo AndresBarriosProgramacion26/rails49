@@ -328,14 +328,15 @@ function l1() {
   const box = car();
   const states = {};
   for (const sensor of sensors()) {
-    if (NO_FRAMES) {
+    // A sensor's own reason comes first, as the service's does.
+    if (sensor.id === 'stub-refused') {
+      states[sensor.id] = { state: 'unknown', reason: REFUSED };
+    } else if (NO_FRAMES) {
       states[sensor.id] = { state: 'unknown', reason: NO_FRAME_REASON };
     } else if (POWER_OFF) {
       states[sensor.id] = { state: 'unknown', reason: 'track power off' };
     } else if (classifierPaused) {
       states[sensor.id] = { state: 'unknown', reason: 'classifier paused' };
-    } else if (sensor.id === 'stub-refused') {
-      states[sensor.id] = { state: 'unknown', reason: REFUSED };
     } else {
       const covered = Math.abs(sensor.x - box.centre.x) < box.length / 2;
       states[sensor.id] = covered

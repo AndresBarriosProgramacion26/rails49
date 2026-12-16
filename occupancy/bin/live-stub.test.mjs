@@ -59,6 +59,16 @@ function serviceFiles(base, etag) {
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+/** The reason the stand-in gives for `stub-refused`, which no other reason replaces. */
+const REFUSED = 'this stand-in never answers this sensor';
+
+/** Every sensor of `l1` `unknown` with `reason`, but `stub-refused` with its own. */
+function assertUnknown(l1, reason) {
+  for (const [id, entry] of Object.entries(l1)) {
+    assert.deepEqual(entry, { state: 'unknown', reason: id === 'stub-refused' ? REFUSED : reason }, id);
+  }
+}
+
 describe('the built-in archive', () => {
   let stub;
   before(async () => (stub = await start()));
@@ -119,14 +129,12 @@ describe('the classifier switch', () => {
     fetch(`${stub.base}/classify-paused`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) });
   const classifier = async () => JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
 
-  test('pauses and resumes, and every sensor reads unknown while paused', async () => {
+  test('pauses and resumes, and each sensor reads unknown while paused, one with its own reason', async () => {
     assert.equal((await classifier()).classifier.paused, false);
     assert.equal((await put({ paused: true })).status, 204);
     const paused = await classifier();
     assert.equal(paused.classifier.paused, true);
-    for (const entry of Object.values(paused.l1)) {
-      assert.deepEqual(entry, { state: 'unknown', reason: 'classifier paused' });
-    }
+    assertUnknown(paused.l1, 'classifier paused');
     assert.equal((await put({ paused: false })).status, 204);
     assert.equal((await classifier()).classifier.paused, false);
   });
@@ -144,9 +152,7 @@ describe('the classifier switch', () => {
       assert.equal(json.patches, undefined);
       assert.equal(json.timings, undefined);
       assert.equal(form.get('patch-0'), null);
-      for (const entry of Object.values(json.l1)) {
-        assert.deepEqual(entry, { state: 'unknown', reason: 'classifier paused' });
-      }
+      assertUnknown(json.l1, 'classifier paused');
       seen = json.frame_id;
       ids.push(seen);
     }
@@ -167,7 +173,7 @@ describe('--power-off', () => {
   before(async () => (stub = await start(['--power-off'])));
   after(() => stub.child.kill());
 
-  test('serves each new frame unscored, with every sensor unknown for track power off', async () => {
+  test('serves each new frame unscored, with each sensor unknown for track power off but one with its own reason', async () => {
     let seen = null;
     const ids = [];
     for (let i = 0; i < 2; i++) {
@@ -181,9 +187,7 @@ describe('--power-off', () => {
       assert.equal(form.get('patch-0'), null);
       assert.equal(json.l0, undefined);
       assert.deepEqual(Object.keys(json.l1), ['stub-west', 'stub-middle', 'stub-east', 'stub-refused']);
-      for (const entry of Object.values(json.l1)) {
-        assert.deepEqual(entry, { state: 'unknown', reason: 'track power off' });
-      }
+      assertUnknown(json.l1, 'track power off');
       seen = json.frame_id;
       ids.push(seen);
     }
@@ -196,13 +200,11 @@ describe('--power-off', () => {
     for (const paused of [true, false]) {
       assert.equal((await put(paused)).status, 204);
       const json = JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
-      for (const entry of Object.values(json.l1)) {
-        assert.deepEqual(entry, { state: 'unknown', reason: 'track power off' });
-      }
+      assertUnknown(json.l1, 'track power off');
     }
   });
 
-  test('sends each sensor as unknown for track power off on events', async () => {
+  test('sends each sensor as unknown for track power off on events, but one with its own reason', async () => {
     const controller = new AbortController();
     const answer = await fetch(`${stub.base}/events`, { signal: controller.signal });
     const reader = answer.body.getReader();
@@ -210,7 +212,9 @@ describe('--power-off', () => {
     while ((text.match(/^data: /gm) ?? []).length < 4) text += new TextDecoder().decode((await reader.read()).value);
     controller.abort();
     const events = text.match(/^data: .*$/gm).map(line => JSON.parse(line.slice('data: '.length)));
-    for (const event of events) assert.equal(event.reason, 'track power off');
+    for (const event of events) {
+      assert.equal(event.reason, event.sensor === 'stub-refused' ? REFUSED : 'track power off');
+    }
   });
 });
 
