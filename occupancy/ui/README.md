@@ -1963,7 +1963,7 @@ Saves one session's archive to the occupancy service it was opened from ([#333],
 
 | Export | Description |
 |---|---|
-| `ServiceSave` | `new ServiceSave(session, files, listener, settingsOpen)`. `saveNow()` saves where there is something to save, and resolves when the save is done; `leave()` saves, and resolves to whether the archive may be left; `stop()` ends saving and clears the autosave |
+| `ServiceSave` | `new ServiceSave(session, files, listener, settingsOpen)`. `saveNow()` saves where there is something to save, and resolves when the save is done, or at once while a save runs; `leave()` saves, and resolves to whether the archive may be left; `stop()` ends saving and clears the autosave |
 | `SaveOutcome` | What `listener` is called with: `{ kind: 'saved' }`, `{ kind: 'stale', creating }` on a 412, `{ kind: 'refused', message }` or `{ kind: 'failed', error }` |
 | `AUTOSAVE_MS` | 10 s: how long after the last edit it saves |
 

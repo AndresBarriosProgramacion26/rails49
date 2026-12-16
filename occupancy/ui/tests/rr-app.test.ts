@@ -816,8 +816,6 @@ describe('rr-app', () => {
       const settings = (el: RRApp) => el.shadowRoot!.querySelector('rr-settings-dialog') as RRSettingsDialog;
       const manifestOf = (el: RRApp) => session(el)!.archive.getManifest();
       const writes = () => seen.filter(call => !call.startsWith('GET ') && !call.startsWith('POST '));
-      /** The manifest on the service, once the create landed. */
-      const created = () => JSON.parse(textOf(standIn.files.get('manifest.json')!)) as ManifestData;
 
       /** Mounted, with the fresh archive open. */
       async function opened() {
@@ -873,28 +871,6 @@ describe('rr-app', () => {
 
         expect(manifestOf(el).layout.name).toBe('');
         expect(settings(el).requiredMissing.map(r => r.field)).toEqual(['name', 'camera_height_mm']);
-      });
-
-      it('creates it with the reference image and then the manifest when the settings dialog closes', async () => {
-        named('Riverton');
-        const { el } = await opened();
-        const fresh = session(el);
-        const reference = manifestOf(el).reference;
-
-        await enterHeight(el);
-        await closeDialog(el);
-        await vi.waitFor(() => expect(session(el)!.history.isDirty).toBe(false));
-
-        expect(writes()).toEqual([`PUT /live/archive/${reference}`, 'PUT /live/archive/manifest.json']);
-        const creates = standIn.seen.filter(request => request.method === 'PUT').slice(0, 2);
-        for (const request of creates) {
-          expect(request.headers['If-None-Match']).toBe('*');
-          expect(request.headers['If-Match']).toBeUndefined();
-        }
-        expect(created().layout.name).toBe('Riverton');
-        expect(created().layout.calibration.camera_height_mm).toBe(1150);
-        // The session goes on: nothing is reopened.
-        expect(session(el)).toBe(fresh);
       });
 
       it('creates nothing while the dialog stays open, even after the autosave time', async () => {

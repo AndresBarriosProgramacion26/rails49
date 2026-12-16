@@ -334,8 +334,8 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   comes back as `stale`. `ServiceSave` saves nothing after it, and `rr-app` says the archive was
   changed on another page and reloads after a few seconds, losing what it had not saved and raising
   no leave prompt (#381). Any other refusal is reported and nothing else: the archive stays dirty
-  and stays bound to the service, and the page merges nothing. 422 quotes the rule in the answer's `error`, any other status is named, and a
-  network failure is the ordinary `Save failed` toast.
+  and stays bound to the service, and the page merges nothing. 422 quotes the rule in the answer's
+  `error`, any other status is named, and a network failure is the ordinary `Save failed` toast.
 * **No `ETag` means read-only**: a service that cannot write its archive. The
   page turns editing off and says this service does not accept changes (#381), so nothing is saved.
 * **A save is not instant.** The history position is taken when the save starts and *that* position
@@ -356,7 +356,8 @@ when the settings dialog closes. Before it opens another archive, brings the cop
 An edit is a change of the history's position, so an undo or a redo counts and a selection or a
 tool change does not. Each save is the service route above, with `If-Match`; a trigger while a save
 runs makes it run once more when it ends. The service reloads on each save, so an edit reaches the
-live view and MQTT within seconds, a half-finished one included. While an edit has not reached the service, `beforeunload` still asks.
+live view and MQTT within seconds, a half-finished one included. While an edit has not reached the
+service, `beforeunload` still asks.
 
 ## An image is read when it is needed, and a read can fail (#333)
 
