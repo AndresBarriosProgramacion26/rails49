@@ -158,10 +158,11 @@ what the archive holds (#256).
 
 ## The four views (#458)
 
-The rail has four views, in this order: Setup, Label, Review and Live. The page opens on Setup. A
-person who wants only occupancy reports uses Setup and Live and never sees a car tool. Review is
-in the rail only where the service serves a findings file, and Live only while the box's own
-archive is open (§ Review lists the box's copy of the corpus).
+The rail has four views, in this order: Live, Setup, Label and Review. A person who wants only
+occupancy reports uses Live and Setup and never sees a car tool. Review is in the rail only where
+the service serves a findings file, and Live only while the box's own archive is open (§ Review
+lists the box's copy of the corpus). The page is on Setup until the service check answers, and
+opens in Live once it finds a service; where Live is not offered it stays on Setup.
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |

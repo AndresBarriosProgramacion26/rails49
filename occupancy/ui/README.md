@@ -205,6 +205,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#465]: https://github.com/rails49/occupancy/issues/465
 > [#1857]: https://github.com/rails49/rails49/issues/1857
 > [#1858]: https://github.com/rails49/rails49/issues/1858
+> [#1873]: https://github.com/rails49/rails49/issues/1873
 
 ## State and data flow
 
@@ -376,9 +377,11 @@ Feedback is a Shoelace `sl-alert` toast (`_notify`), not `alert()`.
 draw it; the app styles none of it, and `look-check` in `bin/test.sh` holds it to that. `look-gear`
 opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
-The rail's first group is the four views — Setup, Label, Review and Live — each one click away and
+The rail's first group is the four views — Live, Setup, Label and Review — each one click away and
 the current one marked ([#87], [#458]). Review is there only where the service serves a findings
-file, and Live only while the box's own archive is open ([#463]). The page opens on Setup. A `look-view` event switches, and
+file, and Live only while the box's own archive is open ([#463]). The page opens in Live once it
+finds a service, and is on Setup until then; where Live is not offered it opens in Setup
+([#1873]). A `look-view` event switches, and
 hands Setup, Label or Review to the session (`EditSession.setView`). Live shows the views alone;
 Setup, Label and Review show `rr-editor-view` and add these command groups (`docs/UI.md` § The four
 views):
