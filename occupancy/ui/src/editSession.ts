@@ -330,9 +330,10 @@ export class EditSession {
   }
 
   /**
-   * Calls `listener` with each toast the track tool asks for: why a click or
-   * an edit was refused, or what to do instead of a click that did nothing
-   * (#324). Returns a function that stops it.
+   * Calls `listener` with each toast the session asks for: why a click or an
+   * edit was refused, what to do instead of a click that did nothing (#324),
+   * or a block an edit took off the list (`blockLeftNotice`, #1930). Returns
+   * a function that stops it.
    */
   subscribeNotices(listener: (message: string) => void): () => void {
     this._noticeListeners.add(listener);
