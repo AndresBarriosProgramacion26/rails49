@@ -504,6 +504,7 @@ describe("Ordering", () => {
     expect([...STATE_NAMES].sort()).toEqual([
       "allocation",
       "aspects",
+      "block_lengths",
       "broken",
       "clock",
       "curve",

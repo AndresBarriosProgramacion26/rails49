@@ -322,7 +322,8 @@ carries the mark is an ACL decision, made when the row lands.
 
 **Writer** is the component the name already states for everything a
 component emits. On a request row it is `any`: one responder, any number of
-writers (rule 1), and `any (browser)` is the mark above.
+writers (rule 1), and `any (browser)` is the mark above. The occupancy service
+writes `tc49/layout/state/block_lengths`, which `layout` reads.
 
 A row ending in `<name>` is a **pattern**: one topic per widget on the loaded
 drawing, the widget's name as the last level. `ui` declares these rows. A
@@ -355,6 +356,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and throttle maximum, the rates in force, its full-power speed and its speed limit ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660)) |
+| `tc49/layout/state/block_lengths` | state | occupancy service | each block's length the occupancy service measures on its archive, by block name ([#1898](https://github.com/rails49/rails49/issues/1898)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
@@ -1060,6 +1062,20 @@ what a drop would cost:
   a change of `limit` alone, a placement, a removal, a roster read again.
   Only `layout` publishes it; the simulator does not. No consumer is obliged
   to read it ([#1565](https://github.com/rails49/control/issues/1565)).
+- `tc49/layout/state/block_lengths` — `lengths`: map of block name to its
+  length, a whole number of mm, one entry for each block the occupancy
+  service's archive lists that has a length, `{}` with no archive. The length
+  is measured along the block's track between its two sensors, `<block>.A`
+  and `<block>.B`. A block whose sensors are on different tracks, or on an
+  archive with no calibration, has no length and no entry. Two sensors named
+  as a block's that the archive does not list as a block get none. The
+  occupancy service publishes it through its `control` profile
+  ([occupancy's service README](../../occupancy/service/README.md#block-lengths)),
+  with `at` its own wall time in seconds: on each connect, and when an archive
+  it opens changes the lengths. Opening another archive replaces it. It stays
+  on the broker when the service stops
+  ([#1898](https://github.com/rails49/rails49/issues/1898)). For example:
+  `{"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}`.
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
   or `automatic`, the same closed set `state/driving` below carries; any
   other value is dropped. Accepted at any power

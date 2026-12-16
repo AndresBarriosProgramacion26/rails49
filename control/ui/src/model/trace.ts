@@ -541,6 +541,7 @@ export const STATE_NAMES: ReadonlySet<string> = new Set([
   "overdue",
   "set",
   "speeds",
+  "block_lengths",
   "exhausted",
   "facing",
   "timetable",

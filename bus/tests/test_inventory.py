@@ -63,6 +63,7 @@ UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
 SET = "tc49/layout/state/set"
 SPEEDS = "tc49/layout/state/speeds"
+BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 DRIVING_WANTED = "tc49/layout/driving_wanted"
 DRIVING = "tc49/layout/state/driving"
@@ -253,6 +254,14 @@ def test_the_transits_whose_points_are_set_are_state_no_page_writes() -> None:
     assert is_state_topic(SET)
     assert TOPICS[SET].fields == (AT, "transits")
     assert SET not in INBOUND
+
+
+def test_each_blocks_measured_length_is_state_no_page_writes() -> None:
+    """The occupancy service states each block's length it measures, and a
+    page only reads it (#1898)."""
+    assert is_state_topic(BLOCK_LENGTHS)
+    assert TOPICS[BLOCK_LENGTHS].fields == (AT, "lengths")
+    assert BLOCK_LENGTHS not in INBOUND
 
 
 def test_each_trains_speed_now_is_state_no_page_writes() -> None:
