@@ -77,23 +77,17 @@ def held_by(said: list[tuple[str, Payload]]) -> list[dict[str, str]]:
 FIRST_STEP = 0.002
 """What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
 at full."""
-RELEASED = 0.08
-"""What a train released at 20 km/h runs at: 20 km/h over the 250 km/h
-assumed at full."""
 
 
-def held_to_its_arrival(written: list[tuple[str, Payload]]) -> None:
+def held_to_its_arrival(written: list[tuple[str, Payload]], steps: int = 4) -> None:
     """From the 20 km/h it was released at, below the 30 km/h stopping speed
-    of `dn_e`, whose far signal shows `stop`, the train goes up a step at a
-    time toward that speed from the entry sensor of `dn_e` (#1919), until
-    the far sensor's `occupied` has stood, and the arrival writes `0.0`."""
-    said = speeds(written)
-    assert said[-1] == ("3", 0.0)
-    rising = [speed for _addr, speed in said[:-1]]
-    assert rising
-    assert rising == sorted(rising)
-    assert len(rising) == len(set(rising))
-    assert RELEASED < rising[0] < rising[-1] <= 0.12
+    of `dn_e`, whose far signal shows `stop`, the train goes up toward that
+    speed from the entry sensor of `dn_e` (#1919), 1 km/h a step after a
+    first half one: 20.5, 21.5, 22.5 and 23.5 km/h. The far sensor's
+    `occupied`, read in the turn of the entry report, has stood `steps`
+    steps on, and the arrival writes `0.0`."""
+    rising = [("3", speed) for speed in (0.082, 0.086, 0.09, 0.094)]
+    assert speeds(written) == [*rising[:steps], ("3", 0.0)]
 
 
 def live(
@@ -470,6 +464,9 @@ def test_a_train_released_running_in_automatic_changes_speed_only_in_its_far_sto
 def test_a_train_released_running_by_silence_changes_speed_only_in_its_far_stop() -> (
     None
 ):
+    """The steps on the run clock from the release by silence sum to the
+    confirm time in three steps, where those from a release by `null` sum
+    short of it."""
     bus, app, clock, written = released_running(silent=True)
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -478,7 +475,7 @@ def test_a_train_released_running_by_silence_changes_speed_only_in_its_far_stop(
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 2.5)
 
-    held_to_its_arrival(written)
+    held_to_its_arrival(written, steps=3)
 
 
 def test_a_cut_after_a_release_resumes_at_the_limit() -> None:
@@ -530,6 +527,11 @@ def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
 
 
 def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
+    """Released standing, the train is given its limit, 30 km/h, and comes
+    into `dn_e` at it, the stopping speed of `dn_e`. It slows at one rate
+    to creep speed at the creep point, 920 mm in: (52.083² − 17.361²) ÷
+    (2 × 920) = 1.311 mm/s², 0.755 km/h per second, 0.0755 km/h a step
+    after a first half one, until the arrival writes `0.0`."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -539,14 +541,20 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
     granted(bus, "single")
     gives(bus, "single")
     runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1:] == [("3", 0.12)]
+    written.clear()
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 3.5)
 
-    said = speeds(written)
-    assert said[-1] == ("3", 0.0)
-    assert 0.04 < said[-2][1] < 0.12
+    assert speeds(written) == [
+        ("3", 0.119849),
+        ("3", 0.119547),
+        ("3", 0.119245),
+        ("3", 0.118943),
+        ("3", 0.0),
+    ]
 
 
 def test_a_release_in_automatic_with_no_move_outstanding_writes_zero() -> None:
