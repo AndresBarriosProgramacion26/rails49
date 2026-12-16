@@ -1818,8 +1818,8 @@ describe('rr-app', () => {
             frame_id: `f-${++frames}`,
             captured_at: '2026-11-09T10:00:01.500Z',
             l1: {},
-            detector: { state: 'ok', every_s: 10, paused: false },
-            classifier: { paused: false },
+            detector: { state: 'ok', engine: 'openvino', device: 'CPU', every_s: 10, paused: false },
+            classifier: { engine: 'openvino', device: 'GPU', paused: false },
           });
         }) as unknown as typeof fetch;
       }
@@ -1933,7 +1933,7 @@ describe('rr-app', () => {
       });
 
       it('shows nothing for it while the service reports no delays', async () => {
-        serveLatest({ classifier: { paused: false } });
+        serveLatest({ classifier: { engine: 'openvino', device: 'GPU', paused: false } });
         const { el } = await mounted('live');
         // The Classifier switch shows once an answer has landed.
         const rail = () => el.renderRoot.querySelector('rr-live-rail')?.shadowRoot;
