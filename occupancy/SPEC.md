@@ -340,11 +340,22 @@ The editor has undo and redo ([ADR 0012](docs/adr/0012-undo-is-scoped-snapshots.
 * The stack is bounded by bytes. Eviction removes the oldest entries only. Redo is linear: a new edit discards what was undone.
 * The history is never persisted or written into the `.r49`. New and Open replace it. Save records a marker, which gives a dirty flag. A dirty archive asks before New and Open, and a `beforeunload` guard asks before closing or reloading the tab ([issue #49](https://github.com/rails49/occupancy/issues/49)).
 
+### Blocks
+
+A [block](GLOSSARY.md#occupancy) in an archive is a name in the list of blocks in `sensors.json`, and its two sensors `<name>.A` and `<name>.B` on one track ([r49 FORMAT § Block](https://github.com/rails49/r49/blob/main/FORMAT.md), [spec #1895](https://github.com/rails49/rails49/issues/1895)). The occupancy service publishes each listed block's length for rails49/control.
+
+* The block tool comes after the sensor tool in Setup. Its first click is end `A` and its second end `B`. Each lands on an existing sensor, or on the nearest track within `SNAP_TRACK_WIDTHS` track widths, as a sensor does.
+* It then asks for the block's name, as the sensor dialog asks for a sensor's id. Two existing sensors named `x.A` and `x.B`, clicked in that order, offer `x`. The name is refused blank, with a character a sensor id refuses, or where another sensor holds `<name>.A` or `<name>.B`.
+* It makes or renames the two sensors to `<name>.A` and `<name>.B` and adds the block to the list, as one undo entry.
+* It refuses, with the reason shown, an archive with no calibration and two ends that do not lie on one track. Then nothing changes. A block longer than half of a closed track is made with two sensors and a length typed in control.
+* Renaming a block renames both sensors. Deleting one of its sensors, or giving it another id, takes the block off the list and leaves the other sensor. Removing a block from the list leaves both sensors. Two sensors placed with the sensor tool stay two sensors and no block, whatever their ids.
+* Setup draws each block along its track with its name and its length in whole mm at the reference height: `@rails49/r49`'s `blockLength`, the distance along the track between the two sensors, the shorter way round on a closed track. It is the ruler's total for the same two points at that height. A block whose length cannot be computed any more, because its track was deleted or retraced or the calibration was removed, is drawn straight between its sensors and marked with the reason.
+
 ### The ruler
 
-The [ruler](GLOSSARY.md#measuring) measures a length on the layout in whole millimetres ([spec #414](https://github.com/rails49/occupancy/issues/414)). rails49/control needs a block's length and its stopping distances, and the person copies them there by hand.
+The [ruler](GLOSSARY.md#measuring) measures a length on the layout in whole millimetres ([spec #414](https://github.com/rails49/occupancy/issues/414)). rails49/control needs stopping distances, and the length of a block the block tool cannot make, and the person copies them there by hand.
 
-* It is a fifth editor tool, gated by DPT like the labeling tools, with the same reason.
+* It is an editor tool, gated by DPT like the labeling tools, with the same reason.
 * Each click places a [mark](GLOSSARY.md#measuring) ([#416](https://github.com/rails49/occupancy/issues/416)). A click within the grab radius of a sensor lands on the sensor's position projected onto the nearest track within `SNAP_TRACK_WIDTHS` track widths, or on the sensor itself where no track is that near. A click near no sensor but within `SNAP_TRACK_WIDTHS` track widths of a track lands on the track's nearest point, the reach sensors and car ends use. Any other click, and every click with Alt held, places the mark where it is clicked.
 * Neighbouring marks are joined by a [leg](GLOSSARY.md#measuring). When both marks landed on the same track, the leg runs along that track between them and is drawn along its curve. Its length is the arc length of the stored segments between the two places, `@rails49/r49`'s `distanceAlong` (r49 FORMAT § The distance along a track), and a mark's place on the track is the package's `nearestOnTrack`. Every other leg is straight. On an open track the leg runs along the stored order, in either direction. A track whose two ends lie within `SNAP_TRACK_WIDTHS` track widths of each other is a closed oval, and on it the leg runs the shorter way round, across where the trace starts and ends if that is shorter ([#416](https://github.com/rails49/occupancy/issues/416#issuecomment-7338185267)). A mark partway round measures the long way.
 * The measurement is made at one height, typed in a field beside the ruler. It starts at the reference height when an archive opens and keeps the last value typed until the archive closes. A height at or above the camera height is refused beside the field.

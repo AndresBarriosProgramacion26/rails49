@@ -171,6 +171,38 @@ draws each zone as a closed polygon with a dark wash under the tracks, a dot at 
 the zone tool, and the zone being drawn in blue. Setup, Label and Review all draw the zones; the
 editor shows `zoneHint`'s sentence above the image while the zone tool is selected.
 
+The **block tool** (#1897) makes a [block](../GLOSSARY.md#occupancy): the two sensors `<name>.A`
+and `<name>.B` on one track, and the name in the archive's list of blocks (r49 FORMAT § Block). It
+comes after the sensor tool in Setup and in no other view, and not on a corpus archive. Its first
+click holds end `A` (`EditSession.blockStart`) and writes nothing; right-click, Escape or another
+tool drops it, and a second click within the grab radius of it does nothing. Each click lands on
+the sensor under the pointer, or on the nearest track within `SNAP_TRACK_WIDTHS` track widths, as a
+sensor is placed; anywhere else it notifies `NO_TRACK`. The second click judges the two ends with
+`@rails49/r49`'s `blockLength`: where there is no length, a notice gives `BLOCK_REFUSALS`' reason,
+not calibrated or not on one track, and nothing is written. In an archive with no calibration the
+first click is refused the same way. Otherwise the click returns `name-block`, and `rr-editor-view`
+opens `rr-block-dialog`. It offers `x` when the two ends are the sensors `x.A` and `x.B`, in that
+order, and judges the name by `blockNameRefusal`: no blank, none of the characters a sensor id
+refuses, and no name whose sensor ids another sensor holds. `makeBlock` judges the ends and the name
+again and writes, as one `layout` entry `make block`, the end that is a sensor renamed or a new
+sensor at the end, `.A` for the first click and `.B` for the second, and the block on the list.
+
+A layout entry holds the sensors and the blocks, so one undo takes a block back. Any write that
+leaves a listed block without both its sensors takes the block off the list (`_writeLayout`):
+deleting one of its sensors leaves the other, and giving one another id in the sensor dialog leaves
+both. A block made from a sensor of another block takes that block off the list. The menu on a
+block's sensor adds Rename block, which opens `rr-block-dialog` on the block's name and renames both
+sensors and the entry as one entry `rename block`, and Remove block, which takes it off the list
+and leaves both sensors, `remove block`. Two sensors placed with the sensor tool stay two sensors,
+whatever their ids.
+
+`EditSession.blocks` measures each listed block with `blockLength`, in whole mm at the reference
+height, the number the ruler totals for the same two points at that height. `blockViews` draws a
+block along its track through `wayAlong`, the shorter way round on a closed track, and a block with
+no length straight from `A` to `B`. `rr-editor-view` hands the viewer the blocks in Setup alone,
+each with `blockLabel`'s label, `c3: 412 mm` or `c3: no length, not on one track`, and the first
+end; `blockMarker.ts` draws a band over the track, orange, or red and dashed with no length.
+
 The picker takes **several files in one pick** (#262), and the pick — not the file — is the unit:
 `addPickedFiles` prepares and judges each file in filename order, hands what survives to
 `EditSession.addImages` as **one** history entry, and returns one notice naming everything it
@@ -192,7 +224,7 @@ offered it stays on Setup.
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |
-| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler, zone | the rail's Reference group, with New Reference Image (#461) |
+| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, block, ruler, zone | the rail's Reference group, with New Reference Image (#461) |
 | Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control; no capture on a corpus archive |
 | Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the list of the box's copy of the corpus beside the editor |
 | Live | the camera's frames | none | the rail's Live group, with the Details, Classifier and Detector switches, the detector interval and Reset delays (#1878); § Frames and results come from sources |
@@ -207,8 +239,8 @@ the reference image and `selectImage` does nothing; leaving Setup shows again th
 before. The session hit-tests only what the view edits: in Setup the reference points, the
 sensors and, under the zone tool, the exclusion zones, in Label and Review the cars. A sensor, a
 reference point or a zone is still drawn in Label, but a click, a drag or a right-click does not
-reach it. Setup draws the reference image with its zones, tracks, sensors, reference points and
-ruler, and no cars, couplings or pending car: the editor gives the viewer no cars there. A gated
+reach it. Setup draws the reference image with its zones, tracks, blocks, sensors, reference points
+and ruler, and no cars, couplings or pending car: the editor gives the viewer no cars there. A gated
 tool drops back to the view's first tool, so in Label without DPT the car tool stays chosen,
 disabled, and a click does nothing.
 
@@ -504,8 +536,9 @@ field, and writes them through the history like any other edit.
   through an **undo**, which no disabled button can stop.
 * The **sensor** tool is gated with the car tool, one step beyond `SPEC.md` § Labeling Workflow — a
   sensor point needs no DPT to draw, but #31 asked for both. The **track** tool is gated because the
-  rule's constants are in gauges, and the **ruler** because a length in mm needs DPT (#415). `needsDpt` is per tool in
-  `tools.ts` if that is revisited.
+  rule's constants are in gauges, and the **ruler** because a length in mm needs DPT (#415). The
+  **block** tool is not gated: in an archive with no DPT its click is refused with the reason
+  (#1897). `needsDpt` is per tool in `tools.ts` if that is revisited.
 * Sensors are **per layout**, carry **no provenance** (no model can propose where a human wants an
   answer), and their snowflake ids live in a namespace never compared with label ids. A sensor is
   placed unnamed: `name` is optional passthrough, never auto-generated, and the UI shows the `id`

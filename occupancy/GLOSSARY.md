@@ -196,6 +196,9 @@ _Avoid_: gap (a gap is a track's), segment, path, route (a route is `control`'s)
 **Sensor**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
+**Block**:
+`control`'s word, owned by its [GLOSSARY.md](../control/GLOSSARY.md). In an archive, the two sensors `<name>.A` and `<name>.B` on one track that the block tool listed. See [SPEC § Blocks](SPEC.md#blocks).
+
 **Detector**:
 `detector`'s word, owned by its [GLOSSARY.md](../detector/GLOSSARY.md).
 
