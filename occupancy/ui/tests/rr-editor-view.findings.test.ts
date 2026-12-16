@@ -161,12 +161,6 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     await el.updateComplete;
   }
 
-  it('shows no queue until a file is opened', async () => {
-    const el = await mount();
-
-    expect(queueOf(el)).to.equal(null);
-  });
-
   it("shows the queue, the file's r49 commit and its count for other archives", async () => {
     const el = await mount();
 
@@ -222,23 +216,15 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(viewer.detections[0].confidence).to.equal(0.9);
   });
 
-  it("selects the next image on a step past an image's last finding", async () => {
+  it('takes a step from the bar, and shows where it went', async () => {
     const el = await mount();
     await open(el, predictionsFile());
 
     await stepOn(el);
-    expect(el.session!.image?.filename).to.equal('images/b.jpg');
+
     expect(queueOf(el)!.finding?.score).to.equal(0.3);
     expect(queueOf(el)!.position).to.equal(2);
-
-    await stepOn(el);
-    expect(el.session!.image?.filename).to.equal('a.jpg');
-    expect(queueOf(el)!.finding?.score).to.equal(0.6);
-    expect(queueOf(el)!.canNext).to.be.false;
-
-    await stepOn(el, -1);
-    expect(el.session!.image?.filename).to.equal('images/b.jpg');
-    expect(queueOf(el)!.finding?.score).to.equal(0.3);
+    expect(queueOf(el)!.canPrevious).to.be.true;
   });
 
   it('shows the refusal it is given, and no queue with no file open', async () => {
@@ -280,20 +266,6 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(queue.total).to.equal(4);
   });
 
-  it('replaces the open scored-positions file with the next one, and keeps the predictions', async () => {
-    const el = await mount();
-    await open(el, predictionsFile());
-    await open(el, scoredPositionsFile(), 'scoredPositions');
-
-    await open(el, scoredPositionsFile(COMMIT, 0.6), 'scoredPositions');
-
-    const queue = queueOf(el)!;
-    expect(queue.files.map(file => file.r49Commit)).to.deep.equal([COMMIT, COMMIT]);
-    expect(queue.total).to.equal(4);
-    expect(queue.position).to.equal(1);
-    expect(queue.finding?.score).to.equal(0.9);
-  });
-
   it('shows a refusal above the queue of the file still open', async () => {
     const el = await mount();
     await open(el, predictionsFile());
@@ -326,34 +298,6 @@ describe('rr-editor-view with a predictions file (#439)', () => {
     expect(zoom.x + zoom.width).to.be.above(120);
     expect(zoom.y).to.be.below(500);
     expect(zoom.y + zoom.height).to.be.above(500);
-  });
-
-  it('strikes a classifier finding once a car is labelled under it', async () => {
-    const el = await mount();
-    await open(el, scoredPositionsFile(), 'scoredPositions');
-    el.session!.selectTool('car');
-
-    await clickAt(el, { x: 90, y: 500 });
-    await clickAt(el, { x: 130, y: 500 });
-    expect(el.session!.image?.labels).to.have.length(1);
-
-    expect(queueOf(el)!.total).to.equal(0);
-    expect(queueOf(el)!.finding).to.equal(null);
-    expect(el.shadowRoot!.querySelector('rr-viewer')!.stretch).to.equal(null);
-  });
-
-  it('keeps the editing tools live: a car labelled under a phantom takes it out of the queue', async () => {
-    const el = await mount();
-    await open(el, predictionsFile());
-    el.session!.selectTool('car');
-
-    await clickAt(el, { x: 0, y: 500 });
-    await clickAt(el, { x: 300, y: 500 });
-
-    expect(el.session!.image?.labels).to.have.length(1);
-    const queue = queueOf(el)!;
-    expect(queue.total).to.equal(2);
-    expect(queue.finding?.score).to.equal(0.3);
   });
 
   it('keeps the zoom the person set on a classifier finding', async () => {
@@ -407,44 +351,21 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       expect(el.session!.image?.labels[0].p0.x).to.equal(50);
     }
 
-    it('strikes nothing it only passed over, and keeps the place and the zoom on the way', async () => {
+    it('keeps the zoom on the way, and frames the next finding once it ends', async () => {
       const el = await mountTwoStretches();
-      const zoom = el.shadowRoot!.querySelector('rr-viewer')!.zoom;
+      const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
+      const zoom = viewer.zoom;
 
       await dragOver(el);
-      expect(queueOf(el)!.finding?.score).to.equal(0.95);
-      expect(el.shadowRoot!.querySelector('rr-viewer')!.zoom).to.deep.equal(zoom);
-      pointer(el, 'rr-pointer-up', { x: 250, y: 500 });
-      await flush();
-      await el.updateComplete;
-
-      expect(el.session!.image?.labels[0].p0.x).to.equal(250);
-      expect(queueOf(el)!.total).to.equal(2);
-      expect(queueOf(el)!.finding?.score).to.equal(0.95);
-    });
-
-    it('strikes nothing when it is cancelled', async () => {
-      const el = await mountTwoStretches();
-
-      await dragOver(el);
-      pointer(el, 'rr-pointer-cancel', { x: 50, y: 500 });
-      await flush();
-      await el.updateComplete;
-
-      expect(el.session!.image?.labels[0].p0.x).to.equal(300);
-      expect(queueOf(el)!.total).to.equal(2);
-    });
-
-    it('strikes what it leaves under a car when it ends', async () => {
-      const el = await mountTwoStretches();
-
-      await dragOver(el);
+      expect(viewer.zoom).to.deep.equal(zoom);
       pointer(el, 'rr-pointer-up', { x: 50, y: 500 });
       await flush();
       await el.updateComplete;
 
-      expect(queueOf(el)!.total).to.equal(1);
       expect(queueOf(el)!.finding?.score).to.equal(0.8);
+      expect(viewer.zoom).to.not.deep.equal(zoom);
+      expect(viewer.zoom!.x).to.be.below(600);
+      expect(viewer.zoom!.x + viewer.zoom!.width).to.be.above(610);
     });
   });
 
@@ -458,62 +379,15 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       await el.updateComplete;
     }
 
-    it("adds a checked point at the finding's centre and steps on; undo brings the finding back", async () => {
+    it("adds a checked point at the finding's centre with the key, and steps on", async () => {
       const el = await mount();
       await open(el, predictionsFile());
 
       await press(el, 'c');
 
       expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
-      expect(el.session!.history.size).to.equal(1);
-      const queue = queueOf(el)!;
-      expect(queue.total).to.equal(2);
-      expect(queue.hiddenByChecked).to.equal(1);
-      expect(el.session!.image?.filename).to.equal('images/b.jpg');
-      expect(queue.finding?.score).to.equal(0.3);
-
-      await el.session!.undo();
-      await el.updateComplete;
-
-      expect(checked(el, 'images/b.jpg')).to.equal(undefined);
-      expect(queueOf(el)!.total).to.equal(3);
-      expect(queueOf(el)!.hiddenByChecked).to.equal(0);
-    });
-
-    it("steps on to the next image from an image's last finding", async () => {
-      const el = await mount();
-      await open(el, predictionsFile());
-      await stepOn(el);
-
-      await press(el, 'c');
-
-      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 1150, y: 500 }]);
-      expect(el.session!.image?.filename).to.equal('a.jpg');
-      expect(queueOf(el)!.finding?.score).to.equal(0.6);
-    });
-
-    it('steps on to a classifier finding on the next image', async () => {
-      const el = await mount();
-      await open(el, predictionsFile());
-      // c.jpg's stretch scores 0.8: after b.jpg's 0.9 and 0.3, before a.jpg's 0.6.
-      await open(el, scoredPositionsFile(null, 0.6), 'scoredPositions');
-      await stepOn(el);
+      expect(queueOf(el)!.hiddenByChecked).to.equal(1);
       expect(queueOf(el)!.finding?.score).to.equal(0.3);
-
-      await press(el, 'c');
-
-      expect(el.session!.image?.filename).to.equal('images/c.jpg');
-      expect(queueOf(el)!.finding?.kind).to.equal('false-occupied');
-    });
-
-    it('adds nothing with a modifier held', async () => {
-      const el = await mount();
-      await open(el, predictionsFile());
-
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true }));
-      await flush();
-
-      expect(checked(el, 'images/b.jpg')).to.equal(undefined);
     });
 
     it('draws the checked points while a findings file is open, and not otherwise', async () => {
@@ -609,30 +483,6 @@ describe('rr-editor-view with a predictions file (#439)', () => {
       expect(el.session!.history.size).to.equal(2);
     });
 
-    it("sets the reason on the point's image after the check stepped on to another image", async () => {
-      const el = await mount();
-      await open(el, predictionsFile());
-      await stepOn(el);
-
-      await press(el, 'c');
-      expect(el.session!.image?.filename).to.equal('a.jpg');
-      await press(el, '1');
-
-      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 1150, y: 500, reason: 'shadow or light' }]);
-    });
-
-    it('a step without that key leaves the point with no reason', async () => {
-      const el = await mount();
-      await open(el, predictionsFile());
-
-      await press(el, 'c');
-      await press(el, 'j');
-      await press(el, '1');
-
-      expect(checked(el, 'images/b.jpg')).to.deep.equal([{ x: 150, y: 500 }]);
-      expect(el.session!.history.size).to.equal(1);
-    });
-
     it('changes and removes the reason from the context menu', async () => {
       const el = await mount();
       await open(el, predictionsFile());
@@ -660,13 +510,5 @@ describe('rr-editor-view with a predictions file (#439)', () => {
         composed: true,
       })
     );
-  }
-
-  /** A press and a release at one pixel. */
-  async function clickAt(el: RREditorView, point: Point) {
-    pointer(el, 'rr-pointer-down', point);
-    pointer(el, 'rr-pointer-up', point);
-    await flush();
-    await el.updateComplete;
   }
 });

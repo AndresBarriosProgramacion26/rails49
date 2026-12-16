@@ -33,20 +33,8 @@ import type { TrackCues } from './trackMarker.js';
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import type { RulerDrawing } from './rulerMarker.js';
 import type { BlockDrawing } from './blockMarker.js';
-import {
-  FINDING_COLOR,
-  findingAt,
-  findingCentre,
-  findingsQueue,
-  nextStillQueued,
-  queuedFindingBounds,
-  queuePosition,
-  sameFinding,
-  settle,
-  step,
-  strike,
-} from './findingsQueue.js';
-import type { FindingsFiles, FindingsQueue, QueuePlace, QueuedFinding } from './findingsQueue.js';
+import { FINDING_COLOR, FindingsStepper, queuedFindingBounds, sameFinding } from './findingsQueue.js';
+import type { FindingsFiles, QueuedFinding } from './findingsQueue.js';
 import type { FindingsFileSummary, FindingsReasonDetail, FindingsStepDetail } from './rr-findings-queue.js';
 import type { CountRow } from './statisticsTable.js';
 import { classChoices, rootClass } from './vocabulary.js';
@@ -380,8 +368,9 @@ function unreadNotice(filenames: readonly string[]): string {
  * for a corpus archive, #463), `readOnly` and `emptyMessage`, the
  * sentence shown with no archive in place of its own (#382). Takes
  * `findingsFiles` and `findingsRefusal`, and steps through the files' findings
- * (#439, #440, `findingsQueue.ts`); `findingsRow`, a row of the statistics
- * table picked, narrows them to the row's (#465). Emits `rr-notify` (`NotifyDetail`) when a
+ * with a `FindingsStepper` (#439, #440, `findingsQueue.ts`), zooming to each;
+ * `findingsRow`, a row of the statistics table picked, narrows them to the
+ * row's (#465). Emits `rr-notify` (`NotifyDetail`) when a
  * click is refused, and for `NOTICE_MS` with each notice the session sends
  * (`subscribeNotices`). Emits `rr-frame-capture` (no detail) when the camera
  * button is pressed.
@@ -509,14 +498,10 @@ export class RREditorView extends LitElement {
    * cap on how far a rect may zoom in. Zeros until the viewer has laid out.
    */
   private _viewport: Size = { width: 0, height: 0 };
-  /** Keys of the classifier findings struck in this session (`findingsQueue.ts`'s `strike`). */
-  private _struck: ReadonlySet<string> = new Set();
-  /** The queue for the open file and the archive as it is now, made on each update. */
-  private _queue: FindingsQueue | null = null;
-  /** Where the editor is in {@link _queue}. */
-  private _place: QueuePlace | null = null;
-  /** The checked point the last label-is-right set and its image, for its reason (#462). */
-  private _justChecked: Promise<{ filename: string; point: Point } | null> = Promise.resolve(null);
+  /** Steps through the findings files' queue on the session's archive, or null with no session. */
+  private _stepper: FindingsStepper | null = null;
+  /** Stops listening to the stepper. */
+  private _unsubscribeStepper: (() => void) | null = null;
   /** The finding the zoom was last set to, so it moves only when the finding does. */
   private _framed: QueuedFinding | null = null;
 
@@ -678,6 +663,8 @@ export class RREditorView extends LitElement {
 
   protected willUpdate(changedProperties: Map<string, unknown>) {
     if (changedProperties.has('session')) {
+      // A new archive starts with no finding struck and no place in its queue.
+      this._stepper = this.session && new FindingsStepper(this.session);
       this._listen();
       this._clearHighlight();
       this._frameMismatch = null;
@@ -691,118 +678,69 @@ export class RREditorView extends LitElement {
       this._reading = null;
       // Zoom rects mean nothing on the next archive.
       this._fitZoom();
-      // A new archive starts with no finding struck and no place in its queue.
-      this._struck = new Set();
-      this._queue = null;
-      this._place = null;
       this._framed = null;
       this._rulerHeightText = this.session ? String(this.session.ruler.heightMm) : '';
     }
-    if (changedProperties.has('findingsFiles')) {
-      this._findingsFilesChanged(changedProperties.get('findingsFiles') as FindingsFiles | undefined);
-    } else if (changedProperties.has('session') || changedProperties.has('findingsRow')) {
+    if (
+      changedProperties.has('session') ||
+      changedProperties.has('findingsFiles') ||
+      changedProperties.has('findingsRow')
+    ) {
       // Another archive with the files kept, as when Review opens a corpus
       // archive (#463), or another row picked (#465), goes to the queue's
       // first finding as a file just opened does.
-      this._findingsFilesChanged(this.findingsFiles);
+      const files = this.findingsFiles;
+      const refused = this.findingsRefusal !== null;
+      if (!refused && (files.predictions || files.scoredPositions)) this._framed = null;
+      this._stepper?.setFiles(files, this.findingsRow?.filter ?? null, refused);
     }
     if (!this.session?.chain) this._cursor = null;
-    this._settleQueue();
+    this._frameFinding();
   }
 
   /**
-   * A findings file was opened or refused. A new scored-positions file starts
-   * with no finding struck. An opened file goes to the queue's first finding.
+   * Zooms to the current finding when it is another one than the zoom was last
+   * set to. Not while a drag is in progress; the update after its end does.
    */
-  private _findingsFilesChanged(before: FindingsFiles | undefined) {
-    const files = this.findingsFiles;
-    this._queue = null;
-    if (before?.scoredPositions !== files.scoredPositions) this._struck = new Set();
-    if (this.findingsRefusal !== null || (!files.predictions && !files.scoredPositions)) return;
-    this._place = null;
-    this._framed = null;
-    const first =
-      this.session &&
-      findingsQueue(
-        this.session.archive.getManifest(),
-        this.session.archive.getImages(),
-        files,
-        this._struck,
-        this.findingsRow?.filter ?? null
-      ).images[0];
-    if (first) this._goTo({ filename: first.filename, finding: 0, rank: 0 });
-  }
-
-  /**
-   * Strikes the classifier findings with a label under them changed since the
-   * last queue, makes the queue against the labels as they are now, puts the
-   * place on the image on screen, and zooms to the current finding when it is
-   * another one than the zoom was last set to. Does nothing while a drag is in
-   * progress; the update after its end settles what it left.
-   */
-  private _settleQueue() {
-    if (this._gesture?.drag) return;
-    const manifest = this.session?.archive.getManifest();
-    if (!manifest || (!this.findingsFiles.predictions && !this.findingsFiles.scoredPositions)) {
-      this._queue = null;
-      this._place = null;
+  private _frameFinding() {
+    if (this.session?.dragging) return;
+    if (!this._stepper?.queue) {
       this._framed = null;
       return;
     }
-    const images = this.session!.archive.getImages();
-    if (this._queue) this._struck = strike(this._queue, manifest, images, this._struck);
-    this._queue = findingsQueue(manifest, images, this.findingsFiles, this._struck, this.findingsRow?.filter ?? null);
-    this._place = settle(this._queue, this.session?.image?.filename ?? null, this._place);
-    const finding = this._place && findingAt(this._queue, this._place);
+    const finding = this._stepper.finding;
     if (!finding || sameFinding(finding, this._framed)) return;
     this._framed = finding;
+    const manifest = this.session!.archive.getManifest();
     const dpt = getDPT(manifest);
     if (dpt !== null) {
       this._zoom = queuedFindingBounds(finding, dpt, manifest.camera.resolution);
     }
   }
 
-  /** Puts the queue at `place`, selecting its image. */
-  private _goTo(place: QueuePlace) {
-    if (this.session?.image?.filename !== place.filename) {
-      this.session?.selectImage(place.filename);
+  /** The stepper changed. A step to another image leaves the glow and the frame warning behind. */
+  private readonly _onStepperChange = (selected: boolean) => {
+    if (selected) {
       this._clearHighlight();
       this._frameMismatch = null;
     }
-    this._place = place;
     this.requestUpdate();
-  }
+  };
 
   private _onFindingsStep(e: CustomEvent<FindingsStepDetail>) {
-    if (!this._queue || !this._place) return;
-    const next = step(this._queue, this._place, e.detail.delta);
-    if (next) this._goTo(next);
+    this._stepper?.step(e.detail.delta);
   }
 
-  /**
-   * The label is right (#441): sets a checked point at the current finding's
-   * centre, which takes it out of the queue, and goes to the first finding
-   * after it that is still in the queue.
-   */
+  /** The label is right (#441): the stepper checks the current finding. */
   private async _onFindingsCheck() {
-    const queue = this._queue;
-    const place = this._place;
-    const finding = queue && place && findingAt(queue, place);
-    if (!finding || !this.session || this.readOnly) return;
-    const filename = this.session.image!.filename;
-    const added = this.session.addCheckedPoint(findingCentre(finding));
-    this._justChecked = added.then(point => point && { filename, point });
-    await added;
-    this._settleQueue();
-    const next = nextStillQueued(queue!, place!, this._queue!);
-    if (next) this._goTo(next);
+    if (this.readOnly) return;
+    await this._stepper?.check();
   }
 
   /** A reason for the point the last label-is-right set (#462). */
   private async _onFindingsReason(e: CustomEvent<FindingsReasonDetail>) {
-    const checked = await this._justChecked;
-    if (!checked || !this.session || this.readOnly) return;
-    await this.session.setCheckedReason(checked.filename, checked.point, e.detail.reason);
+    if (this.readOnly) return;
+    await this._stepper?.reason(e.detail.reason);
   }
 
   /** The refusal of the last file, and the bar for the open files. */
@@ -810,9 +748,9 @@ export class RREditorView extends LitElement {
     const refusal = this.findingsRefusal
       ? html`<div class="findings-refusal">${this.findingsRefusal}</div>`
       : '';
-    const queue = this._queue;
-    const place = this._place;
-    if (!queue) return refusal;
+    const stepper = this._stepper;
+    const queue = stepper?.queue;
+    if (!stepper || !queue) return refusal;
     const { predictions, scoredPositions } = this.findingsFiles;
     const files: FindingsFileSummary[] = [];
     if (predictions) {
@@ -823,16 +761,16 @@ export class RREditorView extends LitElement {
       const elsewhere = queue.scoredPositionsElsewhere;
       files.push({ name: 'Scored positions', r49Commit: scoredPositions.r49Commit, elsewhere });
     }
-    const finding = place && findingAt(queue, place);
-    const { position, total } = queuePosition(queue, place);
+    const finding = stepper.finding;
+    const { position, total } = stepper.position;
     return html`${refusal}<rr-findings-queue
       .finding=${finding}
       .position=${position}
       .total=${total}
       .files=${files}
       .hiddenByChecked=${queue.hiddenByChecked}
-      .canPrevious=${place !== null && step(queue, place, -1) !== null}
-      .canNext=${place !== null && step(queue, place, 1) !== null}
+      .canPrevious=${stepper.canStep(-1)}
+      .canNext=${stepper.canStep(1)}
       .canCheck=${finding !== null && !this.readOnly}
       .rowLabel=${this.findingsRow?.label ?? null}
       @rr-findings-step=${this._onFindingsStep}
@@ -846,7 +784,7 @@ export class RREditorView extends LitElement {
    * stretch, for the viewer.
    */
   private _findingInks(labels: readonly { readonly id: string }[]) {
-    const finding = this._queue && this._place && findingAt(this._queue, this._place);
+    const finding = this._stepper?.finding;
     const none = { detections: [], detectionInks: [], carInks: [], stretch: null };
     if (!finding) return none;
     const ink = FINDING_COLOR[finding.kind];
@@ -880,6 +818,8 @@ export class RREditorView extends LitElement {
     window.removeEventListener('keydown', this._onKeyDown);
     this._unsubscribe?.();
     this._unsubscribe = null;
+    this._unsubscribeStepper?.();
+    this._unsubscribeStepper = null;
     this._unsubscribeNotices?.();
     this._unsubscribeNotices = null;
     // An open drag would hold undo shut until the archive is replaced.
@@ -892,6 +832,8 @@ export class RREditorView extends LitElement {
   private _listen() {
     this._unsubscribe?.();
     this._unsubscribe = this.session?.subscribe(this._onSessionChange) ?? null;
+    this._unsubscribeStepper?.();
+    this._unsubscribeStepper = this._stepper?.subscribe(this._onStepperChange) ?? null;
     this._unsubscribeNotices?.();
     this._unsubscribeNotices = this.session?.subscribeNotices(message => this._notify(message, NOTICE_MS)) ?? null;
   }
@@ -1541,7 +1483,7 @@ export class RREditorView extends LitElement {
     const subject = this.session.rightClick(
       e.detail.point,
       e.detail.imagePxPerScreenPx,
-      this._queue !== null
+      Boolean(this._stepper?.queue)
     );
     this._menuSubject = null;
     this._contextMenu.hide();
@@ -1902,7 +1844,7 @@ export class RREditorView extends LitElement {
                 .detections=${inks.detections}
                 .detectionInks=${inks.detectionInks}
                 .stretch=${inks.stretch}
-                .checkedPoints=${this._queue ? currentImage?.checked ?? [] : []}
+                .checkedPoints=${this._stepper?.queue ? currentImage?.checked ?? [] : []}
                 .pendingCar=${this._pendingCar()}
                 .tracks=${this._tracks()}
                 .pendingTrack=${this._pendingTrack()}
