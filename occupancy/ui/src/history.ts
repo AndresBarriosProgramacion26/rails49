@@ -1,4 +1,5 @@
 import type { Block, Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, Sensor } from '@rails49/r49';
+import type { EditView } from './tools.js';
 
 /**
  * Undo/redo for the editor, as scoped snapshots of the manifest.
@@ -96,6 +97,8 @@ export interface HistoryEntry {
    * sub-image geometry to point at — a completeness toggle, a rename, a scale.
    */
   readonly highlights: readonly HistoryHighlight[];
+  /** Whether the entry changes the list of blocks: made, renamed or removed. */
+  readonly changesBlocks: boolean;
 }
 
 /**
@@ -112,6 +115,18 @@ export interface HistoryEntry {
  */
 export function revealTarget(entry: HistoryEntry | null): string | undefined {
   return entry?.target.kind === 'image' ? entry.target.filename : undefined;
+}
+
+/**
+ * The view an entry has to bring up before it lands, from `view` (#1905):
+ * Label for an image's labels from Setup, which draws no cars, and Setup for
+ * the blocks from Label or Review, which draw none. Otherwise `view`, which
+ * draws what the entry changes.
+ */
+export function revealView(entry: HistoryEntry | null, view: EditView): EditView {
+  if (entry?.target.kind === 'image' && view === 'setup') return 'label';
+  if (entry?.changesBlocks && view !== 'setup') return 'setup';
+  return view;
 }
 
 interface MutableEntry extends HistoryEntry {
@@ -165,6 +180,12 @@ export function changedObjects(
       ];
     }
   }
+}
+
+/** Whether a layout entry's two snapshots hold different lists of blocks. */
+function changedBlocks(before: string, after: string): boolean {
+  const blocks = (json: string) => JSON.stringify((JSON.parse(json) as LayoutSnapshot).blocks);
+  return blocks(before) !== blocks(after);
 }
 
 /** The pixels of the clicks one side has and the other does not, by value like {@link changedPoints}. */
@@ -552,6 +573,7 @@ export class EditHistory {
       // on the keystroke path where an undo of a fully labeled image would
       // otherwise re-parse both snapshots.
       highlights: changedObjects(target, before, after),
+      changesBlocks: target.kind === 'layout' && changedBlocks(before, after),
     });
     this._index = this._entries.length;
     this._bytes += bytes;

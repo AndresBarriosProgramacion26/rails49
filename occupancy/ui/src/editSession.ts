@@ -26,7 +26,7 @@ import {
   trackWidthPx,
 } from './geometry.js';
 import type { DragHandle, HitKind, HitScene, HitTarget, Size } from './geometry.js';
-import { EditHistory, revealTarget } from './history.js';
+import { EditHistory, revealTarget, revealView } from './history.js';
 import type { HistoryEntry, HistoryGesture, HistoryHighlight, HistoryTarget } from './history.js';
 import { TOOLS, toolsFor } from './tools.js';
 import { grab, grabRadius, pixel, NONE, NO_TRACK_NOTICE } from './chain.js';
@@ -382,11 +382,16 @@ export class EditSession {
    */
   setView(view: EditView) {
     if (view === this._view) return;
+    this._enterView(view);
+    this._changed();
+  }
+
+  /** {@link setView} without telling the listeners. */
+  private _enterView(view: EditView) {
     this._view = view;
     this._tool = this.tools[0].tool;
     this._endChainAndMarks();
     this._refusal = null;
-    this._changed();
   }
 
   /** Whether DPT resolves: the calibration gate. */
@@ -1399,13 +1404,16 @@ export class EditSession {
   }
 
   /**
-   * Selects the image `pending` is on, before `apply` lands it. An entry that
-   * lands clears the ruler's marks.
+   * Moves to a view that draws what `pending` changes, as `setView` does, and
+   * selects the image it is on, before `apply` lands it. An entry that lands
+   * clears the ruler's marks.
    */
   private async _apply(
     pending: HistoryEntry | null,
     apply: () => Promise<HistoryEntry | null>
   ): Promise<HistoryEntry | null> {
+    const view = revealView(pending, this._view);
+    if (view !== this._view) this._enterView(view);
     const target = revealTarget(pending);
     if (target) this._select(target);
     const entry = await apply();

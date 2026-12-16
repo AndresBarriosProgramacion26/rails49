@@ -2162,6 +2162,122 @@ describe('EditSession', () => {
       expect(cars(s)).toHaveLength(2);
     });
 
+    describe('moves to a view that draws the step (#1905)', () => {
+      /** A session in Setup whose newest step is a car placed in Label on `filename`. */
+      async function carMadeInLabel(filename = 'images/img2.jpg') {
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'car' });
+        s.selectImage(filename);
+        await train(s, [100, 400]);
+        const { id } = cars(s, filename)[0];
+        s.selectImage(filename === 'frame1.jpg' ? 'images/img2.jpg' : 'frame1.jpg');
+        s.setView('setup');
+        return { s, id };
+      }
+
+      it('moves from Setup to Label on the car\'s image for an undo and a redo of a car edit', async () => {
+        const { s, id } = await carMadeInLabel();
+        const heard: { view: EditView; image?: string; cars: number; reveal: Reveal | null }[] = [];
+        s.subscribe(reveal =>
+          heard.push({ view: s.view, image: s.image?.filename, cars: cars(s, 'images/img2.jpg').length, reveal })
+        );
+
+        await s.undo();
+
+        expect(heard).toEqual([
+          { view: 'label', image: 'images/img2.jpg', cars: 0, reveal: { highlights: [{ kind: 'car', id }] } },
+        ]);
+        expect(s.tool).toBe('car');
+
+        s.setView('setup');
+        heard.length = 0;
+        await s.redo();
+
+        expect(heard).toEqual([
+          { view: 'label', image: 'images/img2.jpg', cars: 1, reveal: { highlights: [{ kind: 'car', id }] } },
+        ]);
+      });
+
+      it('moves to Label for a car edit on the reference image, which Setup shows without its cars', async () => {
+        const { s } = await carMadeInLabel('frame1.jpg');
+
+        await s.undo();
+
+        expect(s.view).toBe('label');
+        expect(s.image!.filename).toBe('frame1.jpg');
+        expect(cars(s, 'frame1.jpg')).toEqual([]);
+      });
+
+      it('moves to Label, never to Review, from Setup', async () => {
+        const { s } = await carMadeInLabel();
+        s.setView('review');
+        s.setView('setup');
+
+        await s.undo();
+
+        expect(s.view).toBe('label');
+      });
+
+      /** A session in Setup with the block c3 on the row at y = 200, made with the block tool. */
+      async function withBlock(): Promise<EditSession> {
+        const s = await session({ tool: 'block' });
+        await clicks(s, { x: 300, y: 200 });
+        const asked = await s.click({ x: 900, y: 200 }, SCALE);
+        if (asked.kind !== 'name-block') throw new Error(`no name asked: ${JSON.stringify(asked)}`);
+        await s.makeBlock(asked.ends, 'c3');
+        return s;
+      }
+
+      const blockSteps: [string, (s: EditSession) => Promise<unknown>, readonly string[]][] = [
+        ['made', async () => {}, []],
+        ['renamed', s => s.renameBlock('c3', 'c4'), ['c3']],
+        ['removed', s => s.removeBlock('c3'), ['c3']],
+      ];
+
+      for (const [step, edit, undone] of blockSteps) {
+        for (const view of ['label', 'review'] as const) {
+          it(`moves from ${view} to Setup for an undo and a redo of a block ${step} in Setup`, async () => {
+            const s = await withBlock();
+            await edit(s);
+            const done = s.archive.getBlocks().map(block => block.name);
+            s.setView(view);
+            const heard: { view: EditView; blocks: string[] }[] = [];
+            s.subscribe(() => heard.push({ view: s.view, blocks: s.archive.getBlocks().map(block => block.name) }));
+
+            await s.undo();
+
+            expect(heard).toEqual([{ view: 'setup', blocks: undone }]);
+            expect(s.tool).toBe('calibration');
+
+            s.setView(view);
+            heard.length = 0;
+            await s.redo();
+
+            expect(heard).toEqual([{ view: 'setup', blocks: done }]);
+          });
+        }
+      }
+
+      it('stays in the view that draws the step: a sensor in Label, a car in Review, a track in Setup', async () => {
+        const s = await session({ images: ['frame1.jpg', 'images/img2.jpg'], tool: 'sensor' });
+        await clicks(s, { x: 300, y: 300 });
+        s.setView('label');
+        await s.undo();
+        expect(s.view).toBe('label');
+
+        s.setView('review');
+        await train(s, [100, 400]);
+        await s.undo();
+        expect(s.view).toBe('review');
+
+        s.setView('setup');
+        s.selectTool('track');
+        await clicks(s, { x: 100, y: 1000 }, { x: 400, y: 1000 });
+        s.endChain();
+        await s.undo();
+        expect(s.view).toBe('setup');
+      });
+    });
+
     it('drops a gated tool back to calibration when an undo takes DPT away', async () => {
       const s = await session({ calibrated: false });
       await s.placeReferencePoint({ x: 0, y: 0 }, { x: 0, y: 0, z: 0 });
