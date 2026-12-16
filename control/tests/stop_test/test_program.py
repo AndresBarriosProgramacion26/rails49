@@ -201,6 +201,10 @@ class Railroad:
     def step(self, seconds: float) -> None:
         """Time passing in steps of 0.1 s, as the loop makes it pass."""
         for _step in range(round(seconds / STEP_S)):
+            # Rounded to six places: `StopTest.settle` compares the unrounded
+            # reading with `stood + STAND_S`, and twenty unrounded steps can sum
+            # short of it, which puts the lever back a step late in
+            # `test_the_lever_goes_back_to_0_two_seconds_after_the_train_stands`.
             self.clock.advance(round(self.clock.now + STEP_S, 6))
             self.app.settle()
             if self.program is not None:
