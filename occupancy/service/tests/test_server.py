@@ -1998,7 +1998,6 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
         wait_until_served(service, service.source.show())
         wait_for(lambda: detector.runs and checks.reads)
         _stop_scoring(service, stop)
-        time.sleep(0.1)  # A run or a read already under way finishes.
         seen = read_latest(service).fields["frame_id"]
         delays = read_latest(service).fields.get("delays")
         runs, reads = detector.runs, checks.reads
@@ -2008,8 +2007,14 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
             answer = read_latest(service, f"?after={seen}&patches=1&times=1")
             answers.append((frame, answer))
             seen = answer.fields["frame_id"]
+        if detects:
+            wait_for(lambda: detector.runs > runs)
+            wait_for(lambda: checks.reads > reads)
+        else:
+            # A run or a read that took its frame before power went off may start after it.
             time.sleep(0.05)
-        ran = detector.runs > runs and checks.reads > reads
+            assert detector.runs <= runs + 1
+            assert checks.reads <= reads + 1
         assert check(service.base, timeout=0.5) == []
 
     for frame, answer in answers:
@@ -2021,7 +2026,6 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
         assert answer.fields["frame_id"] not in answer.fields["times"]
         assert answer.fields.get("delays") == delays
     assert len({answer.fields["frame_id"] for _, answer in answers}) == 3
-    assert ran == detects
 
 
 @pytest.mark.parametrize("stop", ["power", "classifier", "both"])
