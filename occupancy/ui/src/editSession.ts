@@ -60,7 +60,7 @@ import { sensorId, sensorIdRefusal } from './sensorId.js';
 import type { SensorFields } from './sensorId.js';
 import { ZoneChain, withPointAt, writeZone, zoneAt, zonePointAt, zoneTool, zones } from './zoneChain.js';
 import type { ZonePointHit } from './zoneChain.js';
-import { BLOCK_REFUSALS, blockName, blockNameRefusal, blockSensorIds, blockViews, pairName } from './block.js';
+import { BLOCK_REFUSALS, blockLeftNotice, blockName, blockNameRefusal, blockSensorIds, blockViews, pairName } from './block.js';
 import type { BlockEnd, BlockView } from './block.js';
 
 export type { ChainView, ClickResult } from './chain.js';
@@ -698,7 +698,7 @@ export class EditSession {
       const sensor = this.sensor(id)!;
       return { at: { x: sensor.x, y: sensor.y }, sensor: id };
     });
-    await this._nameBlock('rename block', [ends[0], ends[1]], to);
+    await this._nameBlock('rename block', [ends[0], ends[1]], to, name);
   }
 
   /** Takes block `name` off the archive's list, as one entry. Its sensors stay. */
@@ -715,8 +715,12 @@ export class EditSession {
     return this.archive.getBlocks().find(block => blockSensorIds(block.name).includes(id))?.name ?? null;
   }
 
-  /** Writes `ends` as the sensors of block `text` (`makeBlock`), as one entry `label`, unless the name is refused. */
-  private async _nameBlock(label: string, ends: readonly [BlockEnd, BlockEnd], text: string) {
+  /**
+   * Writes `ends` as the sensors of block `text` (`makeBlock`), as one entry
+   * `label`, unless the name is refused. Block `from`, the one renamed, leaves
+   * the list with no notice.
+   */
+  private async _nameBlock(label: string, ends: readonly [BlockEnd, BlockEnd], text: string, from?: string) {
     const own = ends.map(end => end.sensor);
     const taken = this._sensors().map(sensor => sensor.id).filter(id => !own.includes(id));
     if (blockNameRefusal(text, taken) !== null) return;
@@ -727,7 +731,7 @@ export class EditSession {
       return end < 0 ? sensor : { ...sensor, id: ids[end] };
     });
     const made = ends.flatMap((end, i) => (end.sensor === null ? [{ id: ids[i], x: end.at.x, y: end.at.y }] : []));
-    const blocks = [...this.archive.getBlocks().filter(block => block.name !== name), { name }];
+    const blocks = [...this.archive.getBlocks().filter(block => block.name !== name && block.name !== from), { name }];
     await this._record(label, { kind: 'layout' }, () => {
       this._writeLayout({ sensors: [...renamed, ...made], blocks });
     });
@@ -1537,7 +1541,7 @@ export class EditSession {
   /**
    * Replaces the parts of `layout`, the sensors and the blocks given, by
    * value. No zones removes the key. A block whose two sensors are not both
-   * among the sensors leaves the list.
+   * among the sensors leaves the list, and a notice names it.
    */
   private _writeLayout(changes: {
     calibrationPoints?: readonly ReferencePoint[];
@@ -1549,10 +1553,10 @@ export class EditSession {
     if (changes.sensors || changes.blocks) {
       const sensors = [...(changes.sensors ?? this._sensors())];
       const ids = new Set(sensors.map(sensor => sensor.id));
-      const blocks = (changes.blocks ?? this.archive.getBlocks()).filter(block =>
-        blockSensorIds(block.name).every(id => ids.has(id))
-      );
+      const listed = changes.blocks ?? this.archive.getBlocks();
+      const blocks = listed.filter(block => blockSensorIds(block.name).every(id => ids.has(id)));
       this.archive.setSensors(sensors, blocks);
+      for (const block of listed) if (!blocks.includes(block)) this._notify(blockLeftNotice(block.name));
     }
     if (!changes.calibrationPoints && !changes.tracks && !changes.zones) return;
     const manifest = this.archive.getManifest();

@@ -190,7 +190,11 @@ sensor at the end, `.A` for the first click and `.B` for the second, and the blo
 A layout entry holds the sensors and the blocks, so one undo takes a block back. Any write that
 leaves a listed block without both its sensors takes the block off the list (`_writeLayout`):
 deleting one of its sensors leaves the other, and giving one another id in the sensor dialog leaves
-both. A block made from a sensor of another block takes that block off the list. The menu on a
+both. A block made from a sensor of another block takes that block off the list. Each block an
+edit takes off the list this way is announced: the session sends `blockLeftNotice`'s sentence
+through `subscribeNotices`, and the page shows it as a toast, "Block c3 is off the list: it no
+longer has the sensors c3.A and c3.B." Remove block and Rename block name the block they take off
+the list and send no notice, and an undo or redo sends none. The menu on a
 block's sensor adds Rename block, which opens `rr-block-dialog` on the block's name and renames both
 sensors and the entry as one entry `rename block`, and Remove block, which takes it off the list
 and leaves both sensors, `remove block`. Two sensors placed with the sensor tool stay two sensors,

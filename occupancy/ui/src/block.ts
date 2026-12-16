@@ -30,6 +30,12 @@ export const BLOCK_REFUSALS: Readonly<Record<BlockLengthReason, string>> = {
   'not-on-one-track': 'The two ends are not on one track: a block’s length is measured along one track.',
 };
 
+/** The notice for block `name`, taken off the list by an edit that did not name it. */
+export function blockLeftNotice(name: string): string {
+  const [a, b] = blockSensorIds(name);
+  return `Block ${name} is off the list: it no longer has the sensors ${a} and ${b}.`;
+}
+
 /** The name a typed string means: the string with its ends trimmed, as a sensor id is (`sensorId.ts`). */
 export function blockName(text: string): string {
   return sensorId(text);

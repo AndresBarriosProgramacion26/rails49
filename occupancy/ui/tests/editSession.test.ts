@@ -5439,6 +5439,50 @@ describe('EditSession block tool (#1897)', () => {
       expect(s.archive.getBlocks()).toEqual([{ name: 'c4' }]);
     });
 
+    describe('a block that leaves the list (#1930)', () => {
+      const LEFT_C3 = 'Block c3 is off the list: it no longer has the sensors c3.A and c3.B.';
+
+      /** A session from {@link withBlock}, and the notices it sends from then on. */
+      async function listened(): Promise<[EditSession, string[]]> {
+        const s = await withBlock();
+        const heard: string[] = [];
+        s.subscribeNotices(message => heard.push(message));
+        return [s, heard];
+      }
+
+      it.each<[string, (s: EditSession) => Promise<void>]>([
+        ['one of its sensors gets another id', s => s.editSensor('c3.A', { id: 'west', name: null })],
+        ['one of its sensors is deleted', s => s.delete({ kind: 'sensor', id: 'c3.B' })],
+        ['one of its sensors is an end of a new block', s => block(s, { x: 900, y: 200 }, { x: 1500, y: 200 }, 'c4')],
+      ])('says so, naming the block, when %s, and one undo brings it back', async (_, edit) => {
+        const [s, heard] = await listened();
+
+        await edit(s);
+        expect(s.archive.getBlocks().map(b => b.name)).not.toContain('c3');
+        expect(heard).toEqual([LEFT_C3]);
+
+        await s.undo();
+        expect(s.archive.getBlocks().map(b => b.name)).toContain('c3');
+        await s.redo();
+        expect(heard).toEqual([LEFT_C3]);
+      });
+
+      it('says nothing for Remove block, Rename block, a new sensor name, or their undo and redo', async () => {
+        const [s, heard] = await listened();
+
+        await s.editSensor('c3.A', { id: 'c3.A', name: 'Yard' });
+        await s.renameBlock('c3', 'c4');
+        await s.undo();
+        await s.redo();
+        await s.removeBlock('c4');
+        await s.undo();
+        await s.redo();
+
+        expect(s.archive.getBlocks()).toEqual([]);
+        expect(heard).toEqual([]);
+      });
+    });
+
     it('keeps one entry for a block made again from its own two sensors under its own name', async () => {
       const s = await withBlock();
       await block(s, { x: 300, y: 200 }, { x: 900, y: 200 }, 'c3');
