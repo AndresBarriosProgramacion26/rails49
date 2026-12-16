@@ -697,13 +697,33 @@ def test_a_held_train_is_written_nothing_at_the_clear() -> None:
 # -- the far stop --------------------------------------------------------------
 
 
+def slows_at_one_rate_to_the_creep_point(rig: Rig) -> None:
+    """In a 1000 mm block the creep point is 1000 − 30 − 5 % × 1000 = 920 mm
+    past `b.A`. From 80 km/h, 138.889 mm/s, to creep speed, 10 km/h, 17.361
+    mm/s, in 920 mm is (138.889² − 17.361²) ÷ (2 × 920) = 10.320 mm/s², or
+    5.944 km/h per second: 0.5944 km/h a step of 0.1 s. The first step is a
+    half one, 117 whole ones fit in the rest of the 70 km/h, and the last
+    takes what is left above 10. 10 km/h is first written at the creep point,
+    within a step's run at 10.6 km/h, the most the train runs at in the step
+    before, 1.84 mm."""
+    kmh = rig.kmh()
+    slowing = steps([80.0, *kmh[: kmh.index(10.0) + 1]])
+    creeps = next(at for at, speed in rig.written if speed == 10.0)
+
+    assert slowing[0] == pytest.approx(0.2972, abs=0.001)
+    assert slowing[1:-1] == pytest.approx([0.5944] * 117, abs=0.001)
+    assert 0.0 < slowing[-1] <= 0.5944
+    assert covered(rig.written, creeps) == pytest.approx(920.0, abs=1.84)
+
+
 @pytest.mark.parametrize("train", [1000, 1200])
 def test_a_train_as_long_as_the_block_or_longer_creeps_to_the_far_sensor(
     train: int,
 ) -> None:
-    """Creep speed, 10 km/h, and the far sensor's `occupied`, once it has
-    stood, writes `0.0`."""
+    """It slows at one rate to creep speed, 10 km/h, at the creep point, and
+    the far sensor's `occupied`, once it has stood, writes `0.0`."""
     rig = stopping(train=train)
+    slows_at_one_rate_to_the_creep_point(rig)
     assert rig.kmh()[-1] == 10.0
     rig.written.clear()
 
@@ -715,13 +735,14 @@ def test_a_train_as_long_as_the_block_or_longer_creeps_to_the_far_sensor(
 
 def test_a_shorter_train_whose_request_goes_on_creeps_to_the_far_sensor() -> None:
     """A move with `last` false (#1681). The whole train in ends nothing:
-    the train slows to creep speed, 10 km/h, and is written no `0.0` before
-    the far sensor's `occupied` has stood."""
+    the train slows at one rate to creep speed, 10 km/h, at the creep point,
+    and is written no `0.0` before the far sensor's `occupied` has stood."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum(last=False)
     rig.enters()
     rig.whole_in()
     rig.runs(30.0)
+    slows_at_one_rate_to_the_creep_point(rig)
     assert rig.kmh()[-1] == 10.0
     assert 0.0 not in rig.kmh()
     rig.written.clear()
