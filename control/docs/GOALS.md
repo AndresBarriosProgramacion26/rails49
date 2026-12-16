@@ -26,9 +26,10 @@ A block gives three fields, one set for both directions. Its **passing speed**
 is the fastest a train runs in it, whatever the far signal shows, and a block
 that gives none sets no limit. Its **stopping speed** is the fastest a train
 runs in it where the far signal shows `stop` and the train started from
-standstill in the block, entered it at or below creep speed, has no count of
-how far it has run in it, or is on its way to a centered stop there; 30 km/h
-where the block gives none. Its **stop position** is where a train whose request
+standstill in the block, ran at or below the stopping speed as it entered or
+as the far signal went to `stop`, has no count of how far it has run in it,
+or is on its way to a centered stop there; 30 km/h where the block gives
+none. Its **stop position** is where a train whose request
 ends in it comes to rest, `far` or `centered`, `far` where the block gives none.
 
 A block also says what it is for. Its **role** — `station`, `siding` or

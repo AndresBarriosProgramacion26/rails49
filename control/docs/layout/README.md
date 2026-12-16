@@ -310,8 +310,11 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
 - **The limit**, in scale km/h. Short of Y's far sensor: Y's passing speed,
   whatever the signal at Y's far end shows. Where that signal shows `stop`,
   Y's stopping speed, 30 where Y gives none, takes its place for a train this
-  app started from standstill in Y and for one whose front came into Y at or
-  below creep speed, each until its front comes into another block, for a
+  app started from standstill in Y and for one that ran at or below Y's
+  stopping speed as its front came into Y or as that signal went to `stop`,
+  each until its front comes into another block or that signal goes to
+  `stop` with the train above it
+  ([#1919](https://github.com/rails49/rails49/issues/1919)), for a
   train with no count in Y (*A stop at the far sensor*
   below): one standing where it was placed or where its last move ended, a
   move out of that block included, and one whose entry sensor gave no report
@@ -482,10 +485,13 @@ the sensor, and runs at creep speed from there to the sensor.
   entry report the train slows at one rate from the speed `v` it has to `C`
   at the creep point. The rate is (`v`² − `C`²) ÷ (2 × the distance left to
   the creep point), with speeds in mm/s: the lowest that reaches `C` there.
-  A train at or below `C` at the report is held to the block's stopping
-  speed (*The speed limit* above): it speeds up to that, and slows at one rate
-  from there once it runs at it. Where the far signal goes to `stop` with the train already in
-  the block, the rate is worked out from where the count puts it then.
+  A train at or below the block's stopping speed at the report is held to
+  that speed (*The speed limit* above): it speeds up to it, and slows at one
+  rate from there once it runs at it
+  ([#1919](https://github.com/rails49/rails49/issues/1919)). Where the far
+  signal goes to `stop` with the train already in the block, the same holds
+  at the speed the train then has, and the rate is worked out from where the
+  count puts it then.
 - A train faster than its limit at the entry report is brought down to the
   limit at its deceleration, and slows at one rate from there.
 - **A block too short.** Where the rate is above the train's deceleration,
