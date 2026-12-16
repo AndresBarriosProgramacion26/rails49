@@ -1062,23 +1062,6 @@ what a drop would cost:
   a change of `limit` alone, a placement, a removal, a roster read again.
   Only `layout` publishes it; the simulator does not. No consumer is obliged
   to read it ([#1565](https://github.com/rails49/control/issues/1565)).
-- `tc49/occupancy/state/block_lengths` — `lengths`: map of block name to its
-  length, a whole number of mm, one entry for each block the occupancy
-  service's archive lists that has a length, `{}` with no archive. The length
-  is measured along the block's track between its two sensors, `<block>.A`
-  and `<block>.B`. A block whose sensors are on different tracks, or on an
-  archive with no calibration, has no length and no entry. Two sensors named
-  as a block's that the archive does not list as a block get none. The
-  occupancy service publishes it through its `control` profile
-  ([occupancy's service README](../../occupancy/service/README.md#block-lengths)),
-  with `at` its own wall time in seconds: on each connect, and when the
-  lengths change. After the service opens another archive, the old lengths
-  stand until the first frame scored against the new one, as the sensors'
-  readings do, and that frame's result replaces them; with no frame scored,
-  as with the camera lost, the open archive's lengths go out. It stays
-  on the broker when the service stops
-  ([#1898](https://github.com/rails49/rails49/issues/1898)). For example:
-  `{"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}`.
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
   or `automatic`, the same closed set `state/driving` below carries; any
   other value is dropped. Accepted at any power
@@ -2016,6 +1999,26 @@ payload is read defensively, and one that fails the read is dropped.
   makes for the next setup and refuses a CV write a make lists
   ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
   `tc49.lib.decoder_setup` reads it.
+
+#### `occupancy`
+
+- `tc49/occupancy/state/block_lengths` — `lengths`: map of block name to its
+  length, a whole number of mm, one entry for each block the occupancy
+  service's archive lists that has a length, `{}` with no archive. The length
+  is measured along the block's track between its two sensors, `<block>.A`
+  and `<block>.B`. A block whose sensors are on different tracks, or on an
+  archive with no calibration, has no length and no entry. Two sensors named
+  as a block's that the archive does not list as a block get none. The
+  occupancy service publishes it through its `control` profile
+  ([occupancy's service README](../../occupancy/service/README.md#block-lengths)),
+  with `at` its own wall time in seconds: on each connect, and when the
+  lengths change. After the service opens another archive, the old lengths
+  stand until the first frame scored against the new one, as the sensors'
+  readings do, and that frame's result replaces them; with no frame scored,
+  as with the camera lost, the open archive's lengths go out. It stays
+  on the broker when the service stops
+  ([#1898](https://github.com/rails49/rails49/issues/1898)). For example:
+  `{"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}`.
 
 #### `ui`
 
