@@ -50,6 +50,7 @@ class Stopping(Rig):
         stop: Literal["far", "centered"],
         train: Roster | None = None,
         target: float | None = None,
+        delayed: float = 0.0,
     ):
         super().__init__(train)
         self.run: list[float] = []
@@ -57,7 +58,7 @@ class Stopping(Rig):
         self.runs(4.0)
         assert self.kmh()[-1] == 30.0
         entry = self.momentum.ran(TRAIN)
-        self.ahead = Ahead(stop, "b.B", 1000.0, True, entry, target)
+        self.ahead = Ahead(stop, "b.B", 1000.0, True, entry, target, delayed)
         self.written.clear()
         self.after_write = self._note_run
 
@@ -80,6 +81,22 @@ def test_a_far_stop_slows_to_creep_speed_by_the_creep_point() -> None:
     assert min(kmh) == 10.0
     assert rig.run[0] == pytest.approx(924.0, abs=one_step(30.0))
     assert rig.run[kmh.index(10.0)] == pytest.approx(970.0, abs=one_step(30.0))
+
+
+def test_a_far_stop_reaches_creep_speed_earlier_by_the_run_over_the_report_delay() -> (
+    None
+):
+    """A report delay of 0.5 s at 30 km/h, 52.083 mm/s, is a run of 26.0 mm:
+    the train starts to slow at about 898 mm and reaches 10 at about 944 mm,
+    each within the run of one step at 30 km/h."""
+    rig = Stopping("far", delayed=mm_per_s(30.0, "N") * 0.5)
+
+    rig.runs(30.0)
+
+    kmh = rig.kmh()
+    assert kmh[-1] == 10.0
+    assert rig.run[0] == pytest.approx(898.0, abs=one_step(30.0))
+    assert rig.run[kmh.index(10.0)] == pytest.approx(944.0, abs=one_step(30.0))
 
 
 def test_a_steady_train_in_a_far_stop_is_due_a_look_each_step() -> None:

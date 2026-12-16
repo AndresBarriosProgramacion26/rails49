@@ -128,7 +128,10 @@ class Ahead:
     (`Momentum.ran`) at its entry sensor, as the crossing keeps it, None
     until that sensor's first `occupied` report in order. `target` is how
     far past the entry sensor the front stops in a centered stop, in mm by
-    the count (`target`, #1847), and None for any other. A stop is given
+    the count (`target`, #1847), and None for any other. `delayed` is how
+    far the train ran during the installation's report delay at the speed
+    held at the entry sensor's report, in mm on the track, which a far
+    stop's count adds (`Momentum._to_creep_point`, #1883). A stop is given
     only with an `entry`, and a centered stop only with a `target`."""
 
     stop: Literal["far", "centered"] | None
@@ -137,6 +140,7 @@ class Ahead:
     head_first: bool
     entry: float | None
     target: float | None = None
+    delayed: float = 0.0
 
     def runs_its_way(self, asked: float) -> bool:
         """Whether `asked`, a signed speed, is other than 0 and the way the
@@ -733,7 +737,8 @@ class Momentum:
         mm on the track, where it is in a far stop, and None where it is not
         (#1662). The creep point is `CREEP_DISTANCE_MM` before the far
         sensor: the block's length less that past the entry sensor, by the
-        count since the entry sensor (`Ahead.entry`, `ran`).
+        count since the entry sensor (`Ahead.entry`, `ran`) and the run during
+        the report delay (`Ahead.delayed`, #1883).
 
         A far stop is a train `ahead` says is in one, whose momentum asks a
         speed other than 0 the way the move takes it, not braking."""
@@ -748,7 +753,8 @@ class Momentum:
             or not ahead.runs_its_way(held.asked)
         ):
             return None
-        return ahead.length - CREEP_DISTANCE_MM - (self.ran(train) - ahead.entry)
+        run = self.ran(train) - ahead.entry + ahead.delayed
+        return ahead.length - CREEP_DISTANCE_MM - run
 
     def _watched(self, train: str) -> bool:
         """Whether the train is in a far stop asked a speed above creep
