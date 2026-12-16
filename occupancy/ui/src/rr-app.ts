@@ -297,10 +297,10 @@ export class RRApp extends LitElement {
 
   /**
    * Ask whether this origin serves an occupancy service and, where it does,
-   * watch it, go to Live unless a view was picked (#1873) and open the
-   * archive it serves (#331, #333).
+   * watch it and open the archive it serves (#331, #333), then go to Live
+   * unless a view was picked (#1873).
    * Where it has no archive, start a fresh one, or say that no railroad is
-   * loaded (#382).
+   * loaded (#382), and stay on Setup (#1903).
    *
    * Only a 2xx with a JSON content type, or a JSON 404 saying `archive/none`,
    * is a service. Any other answer — a static host's HTML, another 404, a
@@ -325,10 +325,10 @@ export class RRApp extends LitElement {
     }
     const service = occupancyService();
     this._service = { frames: service, results: service };
-    if (!this._viewChosen) this._viewMode = 'live';
     this._camera = serviceCamera();
     void loadFindings().then(findings => (this._findings = findings));
     await this._openBox(found);
+    if (!this._viewChosen && this._boxOpen) this._viewMode = 'live';
   }
 
   /**
@@ -808,11 +808,18 @@ export class RRApp extends LitElement {
     if (this._viewMode === 'review') void saved.then(() => this._refreshCorpus());
   }
 
-  /** The rail's views: Review only with a findings file served, Live only on the box's own archive (#463). */
+  /**
+   * Whether the box's own archive is open: the service had one, or the first
+   * save created it, and no corpus archive is open (#463, #1903).
+   */
+  private get _boxOpen(): boolean {
+    return this._files !== null && !this._files.creating && this._corpusOpen === null;
+  }
+
+  /** The rail's views: Review only with a findings file served, Live only while the box's own archive is open. */
   private get _views() {
     return VIEW_MODES.filter(
-      ({ mode }) =>
-        (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._corpusOpen === null)
+      ({ mode }) => (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._boxOpen)
     );
   }
 

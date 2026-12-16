@@ -63,10 +63,11 @@ describe('rr-app', () => {
     expect(el).to.be.instanceOf(RRApp);
   });
 
-  it("holds Live, Setup and Label in the rail's view group before any findings file is served (#448, #458, #463, #1873)", async () => {
+  // Live comes once the box's archive is open (#1903).
+  it("holds Setup and Label in the rail's view group before the service check answers (#448, #458, #463, #1903)", async () => {
     const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
     const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
-    expect(views.map(view => view.label)).toEqual(['Live', 'Setup', 'Label']);
+    expect(views.map(view => view.label)).toEqual(['Setup', 'Label']);
   });
 
   it('keeps a toast inside the app, so removing the app removes it (#376)', async () => {
@@ -428,15 +429,19 @@ describe('rr-app', () => {
 
     /**
      * Mount, let the check settle, and hand back the app and its toasts. The
-     * page opens in Live where it finds a service; `view` is the view a test
-     * starts in once the check has answered.
+     * page opens in Live where it finds the box's archive; `view` is the view a
+     * test starts in once the check has answered, kept as a view the person
+     * picked. With `view` null the page keeps the view it opened in.
      */
-    async function mounted(view = 'setup') {
+    async function mounted(view: string | null = 'setup') {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
       const notify = vi.spyOn(el as unknown as { _notify: () => void }, '_notify');
-      const app = el as unknown as { _viewMode: string; _service: unknown; _noService: boolean };
+      const app = el as unknown as { _viewMode: string; _viewChosen: boolean; _service: unknown; _noService: boolean };
       await vi.waitFor(() => expect(app._service !== null || app._noService).toBe(true));
-      app._viewMode = view;
+      if (view !== null) {
+        app._viewMode = view;
+        app._viewChosen = true;
+      }
       await new Promise(resolve => setTimeout(resolve, 0));
       await el.updateComplete;
       return { el, notify };
@@ -551,13 +556,15 @@ describe('rr-app', () => {
     it('reads the ETag before it loads the manifest', async () => {
       const etags = ['"v1"', '"v2"'];
       serve(() => jsonManifest(etags.shift() ?? '"v3"'));
-      const { el } = await mounted();
+      const { el } = await mounted(null);
 
-      expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
-        'GET /live/archive/manifest.json',
-        'GET /live/archive/manifest.json',
-        'GET /live/archive/manifest.json',
-      ]);
+      await vi.waitFor(() =>
+        expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
+          'GET /live/archive/manifest.json',
+          'GET /live/archive/manifest.json',
+          'GET /live/archive/manifest.json',
+        ])
+      );
       expect(seen.indexOf('GET /live/archive/')).toBeGreaterThan(0);
       expect(files(el)!.etag).toBe('"v1"');
     });
@@ -584,8 +591,8 @@ describe('rr-app', () => {
       });
     }
 
-    // Found, so the live view watches it; the archive did not load, and that
-    // is a failed load like any other.
+    // Found, but the archive did not load: that is a failed load like any
+    // other, and with no archive open there is no Live (#1903).
     it('toasts a manifest that will not load the way it toasts any failed load', async () => {
       let first = true;
       serve(() => {
@@ -596,15 +603,19 @@ describe('rr-app', () => {
         return new Response('{"version": 3}', { headers: { 'content-type': 'application/json' } });
       });
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      const { el, notify } = await mounted();
+      const { el, notify } = await mounted(null);
+      await vi.waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringContaining('Load failed'),
+          'danger',
+          'exclamation-octagon'
+        )
+      );
+      await el.updateComplete;
 
       expect(session(el)).to.be.null;
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('Load failed'),
-        'danger',
-        'exclamation-octagon'
-      );
-      expect((await liveSources(el))!.sources).to.not.be.null;
+      expect(currentView(el)).toBe('Setup');
+      expect(viewLabels(el)).not.toContain('Live');
     });
 
     const command = (el: RRApp, id: string) =>
@@ -612,6 +623,9 @@ describe('rr-app', () => {
     const groups = (el: RRApp) =>
       [...el.shadowRoot!.querySelectorAll('look-rail look-group')].map(g => g.getAttribute('label'));
     const editor = (el: RRApp) => el.shadowRoot!.querySelector('rr-editor-view')!;
+    const viewLabels = (el: RRApp) =>
+      [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')].map(view => view.label);
+    const currentView = (el: RRApp) => el.renderRoot.querySelector<LookView>('look-view[current]')?.label;
 
     // The page holds only the service's archive (#381), and no command opens,
     // saves or downloads an archive file.
@@ -907,12 +921,14 @@ describe('rr-app', () => {
         expect(reload).toHaveBeenCalledTimes(1);
       });
 
-      it('says no railroad is loaded, and opens no archive', async () => {
+      it('stays on Setup, says no railroad is loaded, opens no archive and offers no Live (#1903)', async () => {
         named(null);
-        const { el } = await mounted();
+        const { el } = await mounted(null);
         await new Promise(resolve => setTimeout(resolve, 20));
         await el.updateComplete;
 
+        expect(currentView(el)).toBe('Setup');
+        expect(viewLabels(el)).not.toContain('Live');
         expect(session(el)).to.be.null;
         expect(files(el)).to.be.null;
         expect(editor(el).shadowRoot!.querySelector('.placeholder')!.textContent!.trim()).toBe(
@@ -921,15 +937,41 @@ describe('rr-app', () => {
         expect(writes()).toEqual([]);
       });
 
-      it('says so, and opens no archive, when the camera sends no picture to size one from', async () => {
+      it('stays on Setup, says so, opens no archive and offers no Live when the camera sends no picture to size one from (#1903)', async () => {
         serveNone({ error: 'archive/none', railroad: 'Riverton' }, { frame: false });
-        const { el } = await mounted();
+        const { el } = await mounted(null);
         await vi.waitFor(() =>
-          expect(editor(el).shadowRoot!.querySelector('.placeholder')!.textContent!.trim()).toBe(
+          expect(editor(el)?.shadowRoot!.querySelector('.placeholder')?.textContent!.trim()).toBe(
             NO_FRAME_MESSAGE
           )
         );
+        expect(currentView(el)).toBe('Setup');
+        expect(viewLabels(el)).not.toContain('Live');
         expect(session(el)).to.be.null;
+      });
+
+      it('opens the settings dialog over Setup, and offers no Live, on the fresh archive (#1903)', async () => {
+        named('Riverton');
+        const { el } = await mounted(null);
+        await vi.waitFor(() => expect(settings(el).open).toBe(true));
+        await el.updateComplete;
+
+        expect(currentView(el)).toBe('Setup');
+        expect(viewLabels(el)).not.toContain('Live');
+        expect(editor(el).session).toBe(session(el));
+      });
+
+      it('offers Live once the first save creates the archive, and stays in the view on screen (#1903)', async () => {
+        named('Riverton');
+        const { el } = await mounted(null);
+        await enterHeight(el);
+
+        await closeDialog(el);
+
+        await vi.waitFor(() => expect(files(el)!.creating).toBe(false));
+        await el.updateComplete;
+        expect(viewLabels(el)).toEqual(['Live', 'Setup', 'Label']);
+        expect(currentView(el)).toBe('Setup');
       });
     });
 

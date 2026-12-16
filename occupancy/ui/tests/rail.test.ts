@@ -8,6 +8,8 @@ import '../src/rr-app.js';
 import { RRApp, type ViewMode } from '../src/rr-app.js';
 import type { EditHistory } from '../src/history.js';
 import { GATE_REASON } from '../src/tools.js';
+import { LIVE_BASE } from '../src/liveContract.js';
+import { ServiceFiles } from '../src/serviceArchive.js';
 
 /**
  * The rail, as `rr-app` declares it on look's elements: the views, then
@@ -77,6 +79,12 @@ async function switchTo(el: RRApp, view: ViewMode) {
   await settle(el);
 }
 
+/** The box's own archive open on the service, so the rail offers Live (#1903). */
+async function onBox(el: RRApp) {
+  (el as any)._files = new ServiceFiles(LIVE_BASE, '"v1"');
+  await settle(el);
+}
+
 const command = (el: RRApp, id: string) => el.renderRoot.querySelector<LookCommand>(`#${id}`)!;
 
 const groups = (el: RRApp) =>
@@ -93,12 +101,14 @@ function calibrate() {
 describe('the views', () => {
   it('offers four views, Live, Setup, Label and Review, so none is two clicks away (#87, #458, #1873)', async () => {
     const el = await mount(null);
+    await onBox(el);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
     expect(labels).toEqual(['Live', 'Setup', 'Label', 'Review']);
   });
 
   it('offers no Review with no findings file served (#463)', async () => {
     const el = await mount(null, 'setup', false);
+    await onBox(el);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
     expect(labels).toEqual(['Live', 'Setup', 'Label']);
   });
@@ -125,6 +135,7 @@ describe('the views', () => {
 
   it('switches to the view chosen', async () => {
     const el = await mount(null);
+    await onBox(el);
     const live = el.renderRoot.querySelector<LookView>('look-view[name="live"]')!;
 
     press(live);
@@ -145,6 +156,7 @@ describe('the views', () => {
     await switchTo(el, 'review');
     expect(groups(el)).toEqual(['History', 'Tools', 'Corpus']);
 
+    await onBox(el);
     await switchTo(el, 'live');
     expect(groups(el)).toEqual([]);
   });
