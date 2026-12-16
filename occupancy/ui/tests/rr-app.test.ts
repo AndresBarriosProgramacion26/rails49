@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
-import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
+import { MANIFEST_VERSION, R49Archive, calibrationFit, getDPT, type ManifestData } from '@rails49/r49';
 import { archiveOf as fixtureArchive } from './archiveFixture.js';
 import { jsonBytes, serveArchive, textOf, type CorpusOptions, type StandIn } from './serviceStandIn.js';
 import { CLASSIFIER_TAG, COMMIT, DETECTOR_TAG, MAIN_COMMIT, corpusOptions } from './corpusFixture.js';
@@ -26,6 +26,12 @@ import {
 import type { RRSettingsDialog } from '../src/rr-settings-dialog.js';
 import { AUTOSAVE_MS, ServiceSave } from '../src/serviceSave.js';
 import type SlIcon from '@shoelace-style/shoelace/dist/components/icon/icon.js';
+
+// `calibrationFit` as r49 has it, counted (#1911).
+vi.mock('@rails49/r49', async importOriginal => {
+  const r49 = await importOriginal<typeof import('@rails49/r49')>();
+  return { ...r49, calibrationFit: vi.fn(r49.calibrationFit) };
+});
 
 // The service check at page start never answers here, so a test that opens an
 // archive itself is the only one that opens one. The service's own tests below
@@ -1979,6 +1985,30 @@ describe('rr-app', () => {
         );
 
         expect(delay(el)).toBeUndefined();
+      });
+
+      it('follows each answer without fitting the calibration again (#1911)', async () => {
+        // 2272 px over 1435 mm in N scale => DPT 14.2. With a camera height the
+        // settings dialog's check fits the calibration too.
+        served.layout.calibration = {
+          points: [
+            { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
+            { px: { x: 2272, y: 0 }, world: { x: 1435, y: 0, z: 0 } },
+          ],
+          camera_height_mm: 1150,
+        };
+        serveLatest({ delays: DELAYS });
+        const asked = () => vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/latest')).length;
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(delay(el)).toBeDefined(), { timeout: 500 });
+        const fits = vi.mocked(calibrationFit).mock.calls.length;
+        const answered = asked();
+
+        await vi.waitFor(() => expect(asked()).toBeGreaterThan(answered + 3), { timeout: 500 });
+        await el.updateComplete;
+
+        expect(vi.mocked(calibrationFit).mock.calls.length).toBe(fits);
+        expect(readings(el)[0]).toBe('DPT 14.2');
       });
 
       it('shows nothing for it outside Live', async () => {

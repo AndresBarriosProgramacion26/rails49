@@ -5,13 +5,14 @@ import {
   MANIFEST_VERSION,
   calibrationFit,
   make_id,
+  type CalibrationFit,
   type Layout,
   type ManifestData,
 } from '@rails49/r49';
 import '@rails49/look';
 import '@rails49/look/look.css';
 import { lookTheme, type LookViewDetail } from '@rails49/look';
-import { missingLayoutMetadata } from './requiredMetadata.js';
+import { missingLayoutMetadata, type MissingRequirement } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
 import { revealTarget, revealView, type HistoryEntry } from './history.js';
 import { ServiceFiles, postReference } from './serviceArchive.js';
@@ -229,6 +230,12 @@ export class RRApp extends LitElement {
   @state() private _liveDetailsOpen = false;
   /** Why the last write from the live view's rail did not take, or `null`. Kept until the next write. */
   @state() private _liveRefusal: string | null = null;
+  /**
+   * The calibration fit and the metadata still owed of the layout last drawn,
+   * worked out again only for another layout object (#1911). Every edit
+   * replaces `manifest.layout`.
+   */
+  private _checked: { layout: Layout; fit: CalibrationFit; missing: MissingRequirement[] } | null = null;
 
   /** The service's camera, which the editor's camera button reads, or `null` before the service is found (#381). */
   private _camera: ServiceCamera | null = null;
@@ -961,7 +968,7 @@ export class RRApp extends LitElement {
       ${layout
         ? html`<look-about name=${layout.name ?? ''} detail=${layout.scale}></look-about>`
         : nothing}
-      ${manifest ? this._renderDpt(manifest) : nothing}
+      ${manifest ? this._renderDpt(this._check(manifest).fit) : nothing}
       ${this._writable ? html`<look-reading>${where}</look-reading>` : nothing}
       ${this._renderDelay()}
       <look-gear @look-press=${() => this._settingsDialog.show()}></look-gear>
@@ -990,8 +997,7 @@ export class RRApp extends LitElement {
    * over-determined. With no calibration pair that resolves a scale it says
    * "Not calibrated", and its tooltip says how to calibrate (#1857).
    */
-  private _renderDpt(manifest: ManifestData) {
-    const { dpt, residual } = calibrationFit(manifest);
+  private _renderDpt({ dpt, residual }: CalibrationFit) {
     if (dpt === null) {
       return html`<look-reading
         label="Click the image to place calibration points. Two points at the same height and different positions resolve DPT."
@@ -1000,6 +1006,18 @@ export class RRApp extends LitElement {
     }
     const fit = residual === null ? '' : `fit residual ${residual.toFixed(1)} px`;
     return html`<look-reading label=${fit}>DPT ${dpt.toFixed(1)}</look-reading>`;
+  }
+
+  /** {@link _checked} for `manifest`'s layout. */
+  private _check(manifest: ManifestData) {
+    if (this._checked?.layout !== manifest.layout) {
+      this._checked = {
+        layout: manifest.layout,
+        fit: calibrationFit(manifest),
+        missing: missingLayoutMetadata(manifest),
+      };
+    }
+    return this._checked;
   }
 
   /** The rail: the views, then the live view's controls or the editor's commands. */
@@ -1210,7 +1228,7 @@ export class RRApp extends LitElement {
       <rr-reference-dialog @rr-reference-confirm=${() => void this._takeReference()}></rr-reference-dialog>
       <rr-settings-dialog
         .layout=${layout ?? { name: '', scale: 'N', calibration: { points: [] } }}
-        .requiredMissing=${missingLayoutMetadata(manifest)}
+        .requiredMissing=${manifest ? this._check(manifest).missing : []}
         @rr-layout-change=${this._onLayoutChange}
         @rr-camera-height-change=${this._onCameraHeightChange}
         @rr-settings-close=${() => void this._serviceSave?.saveNow()}

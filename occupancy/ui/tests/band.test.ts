@@ -157,6 +157,39 @@ describe('the band', () => {
 
       expect(dpt(el).textContent!.trim()).toBe('DPT 89.7');
     });
+
+    // The band fits the calibration once for each layout (#1911): these edits
+    // each bring another.
+    it('follows a scale changed in the settings dialog', async () => {
+      calibrate([
+        [0, 0],
+        [2560, 1435],
+      ]);
+      const el = await mount();
+
+      await (el as any)._onLayoutChange(
+        new CustomEvent('rr-layout-change', { detail: { layout: { scale: 'HO' } } })
+      );
+      await el.updateComplete;
+
+      // 2560 px over 1435 mm in HO (gauge 1435/87 mm) => DPT 29.4.
+      expect(dpt(el).textContent!.trim()).toBe('DPT 29.4');
+    });
+
+    it('follows an undo and a redo of a calibration point', async () => {
+      calibrate([[0, 0]]);
+      const el = await mount();
+      await (el as any)._session.placeReferencePoint({ x: 100, y: 0 }, { x: 10, y: 0, z: 0 });
+      await el.updateComplete;
+
+      await (el as any)._undo();
+      await el.updateComplete;
+      expect(dpt(el).textContent!.trim()).toBe('Not calibrated');
+
+      await (el as any)._redo();
+      await el.updateComplete;
+      expect(dpt(el).textContent!.trim()).toBe('DPT 89.7');
+    });
   });
 
   // The band never compares DPT to the DPT a model was trained at (#1879).
