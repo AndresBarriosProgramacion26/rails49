@@ -6,7 +6,7 @@
  * one answers on a box, written out.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { releaseState, status, type Io } from "../box/status.mjs";
 
@@ -333,12 +333,18 @@ describe("a stack that is not running", () => {
 });
 
 describe("the box's release state", () => {
-  /** A box whose files are these, under /var/lib/rails49. */
-  const state = (files: Record<string, unknown>) =>
-    releaseState(async (path) => {
-      const file = files[path.replace("/var/lib/rails49/", "")];
-      return file === undefined ? null : typeof file === "string" ? file : JSON.stringify(file);
-    });
+  /** What the files under /var/lib/rails49 are, read as `releaseState` reads them. */
+  const reader = (files: Record<string, unknown>) => async (path: string) => {
+    const file = files[path.replace("/var/lib/rails49/", "")];
+    return file === undefined ? null : typeof file === "string" ? file : JSON.stringify(file);
+  };
+
+  /** The release state of a box whose files are these, `download` and
+   *  `downloaded` read. */
+  const state = async (files: Record<string, unknown>) => {
+    const { runs, latest, available, newer, check, download, downloaded } = await releaseState(reader(files));
+    return { runs, latest, available, newer, downloaded: await downloaded, check, download: await download };
+  };
 
   it("is nothing on a box that runs no release and has not checked", async () => {
     expect(await state({})).toEqual({
@@ -393,6 +399,28 @@ describe("the box's release state", () => {
     expect(await on("2026.11.0", "2026.11.1", going)).toMatchObject({ downloaded: false });
     expect(await on("2026.11.0", "2026.11.1")).toMatchObject({ downloaded: false });
     expect(await on("2026.11.0", null, { ...DONE, release: "2026.11.1" })).toMatchObject({ downloaded: false });
+  });
+
+  it("has the latest not downloaded where its download failed", async () => {
+    const failed = { ...DONE, release: "2026.11.1", downloaded: false, failure: "GitHub answered 502." };
+    expect(await on("2026.11.0", "2026.11.1", failed)).toMatchObject({ available: true, downloaded: false });
+  });
+
+  it("reads download.json once, when download or downloaded is first asked for", async () => {
+    const read = vi.fn(reader({ "check.json": { latest: "2026.11.1" }, "download.json": { ...DONE, release: "2026.11.1" } }));
+    const asked = () => read.mock.calls.filter(([path]) => path.endsWith("download.json")).length;
+    const answer = await releaseState(read);
+    expect(answer.available).toBe(true);
+    expect(asked()).toBe(0);
+    expect(await answer.downloaded).toBe(true);
+    expect(await answer.download).toMatchObject({ release: "2026.11.1" });
+    expect(asked()).toBe(1);
+  });
+
+  it("throws only where download or downloaded is asked for, where download.json is half written", async () => {
+    const answer = await releaseState(reader({ "check.json": { latest: "2026.11.1" }, "download.json": '{"release": "2026' }));
+    expect(answer.available).toBe(true);
+    await expect(answer.downloaded).rejects.toThrow(SyntaxError);
   });
 
   it("has it not downloaded where another release is, older or a newer pre-release (#126)", async () => {
@@ -759,6 +787,24 @@ describe("downloading a release", () => {
   it("does not run where box is not starting it and its container does not run, though it has not finished", async () => {
     const files = { [DOWNLOADING]: JSON.stringify(download) };
     expect((await status(NAMED, io({ files, starting: () => false }))).download).toMatchObject({ running: false });
+  });
+
+  it("is what download.json says once the containers are inspected, so a download that ends meanwhile is downloaded", async () => {
+    const files: Record<string, string> = {
+      "/var/lib/rails49/check.json": JSON.stringify({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: "2026.11.1" }),
+      [DOWNLOADING]: JSON.stringify(download),
+    };
+    const box = io();
+    const inspect = box.docker;
+    box.docker = async (args) => {
+      if (args[0] === "inspect") files[DOWNLOADING] = JSON.stringify({ ...download, finished: "2026-11-12T09:59:00.000Z", downloaded: true });
+      return inspect(args);
+    };
+    const read = box.read;
+    box.read = async (path) => files[path] ?? read(path);
+    const { update, download: downloading } = await status(NAMED, box);
+    expect(update.downloaded).toBe(true);
+    expect(downloading).toMatchObject({ finished: "2026-11-12T09:59:00.000Z", downloaded: true, running: false });
   });
 
   it("is no failure of the box's, nor is a download that failed", async () => {

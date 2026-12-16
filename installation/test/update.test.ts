@@ -965,6 +965,9 @@ describe("starting one", () => {
 
   it("is refused with no newer release, and going back with no release to go back to", async () => {
     expect(await start("update", ENV, starting({ latest: OLD }).io)).toBe("This box runs the latest release.");
+    const half = starting({ latest: OLD });
+    half.files["/var/lib/rails49/download.json"] = '{"release": "2026';
+    expect(await start("update", ENV, half.io)).toBe("This box runs the latest release.");
     expect(await start("update", ENV, starting({ latest: "2026.10.9" }).io)).toBe(
       "This box runs 2026.11.0, newer than the latest release, 2026.10.9.",
     );

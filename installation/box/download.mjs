@@ -202,8 +202,8 @@ export async function offered(read) {
   /** @type {{ finished: string | null } | null} */
   const progress = JSON.parse((await read(PROGRESS)) || "null");
   if (progress !== null && progress.finished === null) return null;
-  const { latest, available, downloaded } = await releaseState(read);
-  return available && downloaded ? latest : null;
+  const state = await releaseState(read);
+  return state.available && (await state.downloaded) ? state.latest : null;
 }
 
 /**
@@ -218,10 +218,12 @@ export async function offered(read) {
  * @returns {Promise<string | null>}
  */
 export async function wanted(read) {
-  const { latest, available, downloaded, check, download: last } = await releaseState(read);
-  if (!available) return null;
+  const state = await releaseState(read);
+  const { latest, check } = state;
+  if (!state.available) return null;
+  const last = await state.download;
   if (last === null || last.release !== latest) return latest;
-  if (downloaded) return (await read(manifestPath(latest))) === null ? latest : null;
+  if (await state.downloaded) return (await read(manifestPath(latest))) === null ? latest : null;
   if (last.finished !== null && !(check.checked && check.checked > last.finished)) return null;
   return latest;
 }

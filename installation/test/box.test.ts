@@ -257,6 +257,15 @@ describe("GET /box, the update it answers (#147)", () => {
     expect(await answers(files, true)).toEqual({ update: null, offers: "2026.11.1" });
   });
 
+  it("is null where no newer release is out, and reads no download.json, half written or not", async () => {
+    const files: Record<string, string> = {
+      "/var/lib/rails49/deploys/installation": RUNS,
+      "/var/lib/rails49/check.json": JSON.stringify({ checked: CHECKED, succeeded: CHECKED, latest: "2026.11.0" }),
+      "/var/lib/rails49/download.json": '{"release": "2026',
+    };
+    expect(await offered(async (path) => files[path] ?? null)).toBeNull();
+  });
+
   it("is null, with can_turn_off, where a file it reads is half written", async () => {
     const on = { ...box("systemd"), update: () => offered(async () => '{"action": "upd') };
     const answer = await ask(on, "GET", "/box");

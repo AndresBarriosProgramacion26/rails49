@@ -349,6 +349,10 @@ describe("the release the box downloads", () => {
     expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(OLD) }))).toBeNull();
   });
 
+  it("is none where nothing newer is out, and download.json is not read, half written or not", async () => {
+    expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(OLD), [DOWNLOADING]: '{"release": "2026' }))).toBeNull();
+  });
+
   it("is not the one it downloaded, newer or older: the downloaded release follows the check (#126)", async () => {
     const base = { [RECORD]: RECORDED, [CHECK]: at(NEW) };
     expect(await wanted(read({ ...base, [DOWNLOADING]: got({ release: STALE, downloaded: true }) }))).toBe(NEW);

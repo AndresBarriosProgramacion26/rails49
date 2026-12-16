@@ -597,11 +597,12 @@ export async function start(action, env, io) {
   /** @type {string | null} */
   let to;
   if (action === "update") {
-    const { latest, available, newer, downloaded } = await releaseState(io.read);
+    const state = await releaseState(io.read);
+    const { latest, available, newer } = state;
     if (newer) return `This box runs ${from}, newer than the latest release, ${latest}.`;
     if (!available || latest === null) return "This box runs the latest release.";
     to = latest;
-    if (!downloaded) return `Release ${to} is not downloaded yet.`;
+    if (!(await state.downloaded)) return `Release ${to} is not downloaded yet.`;
   } else {
     to = action === "back" ? await backTo(io.read) : await currentRelease(io.read);
     if (to === null) return action === "back" ? "There is no release to go back to." : NO_RELEASE;

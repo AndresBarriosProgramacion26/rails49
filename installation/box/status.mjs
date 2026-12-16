@@ -213,9 +213,13 @@ function isDownloaded(latest, download) {
  * What the box's files say of its release: `runs`, the release the box runs,
  * or null; `latest`, the latest release the last check found, or null;
  * `available`, there is a latest and the box runs none or an older one;
- * `newer`, the box runs a release newer than the latest; `downloaded`, the
- * latest is downloaded. `check` is what `CHECK` holds, `{}` where there is
- * none, and `download` what `DOWNLOADING` holds, or null.
+ * `newer`, the box runs a release newer than the latest; and `check`, what
+ * `CHECK` holds, `{}` where there is none. These are read from `RECORD` and
+ * `CHECK` when it is called.
+ *
+ * `download`, what `DOWNLOADING` holds or null, and `downloaded`, whether
+ * the latest is downloaded, are promises. `DOWNLOADING` is read once, when
+ * the first of the two is asked for, and they reject where it does not parse.
  *
  * @param {(path: string) => Promise<string | null>} read
  */
@@ -223,17 +227,23 @@ export async function releaseState(read) {
   const runs = await currentRelease(read);
   /** @type {{ checked?: string | null, succeeded?: string | null, latest?: string | null, prerelease?: boolean }} */
   const check = parse(await read(CHECK)) ?? {};
-  /** @type {import("./download.mjs").Download | null} */
-  const download = parse(await read(DOWNLOADING));
   const latest = check.latest ?? null;
+  /** @type {Promise<import("./download.mjs").Download | null> | undefined} */
+  let file;
+  /** @returns {Promise<import("./download.mjs").Download | null>} */
+  const downloading = () => (file ??= read(DOWNLOADING).then(parse));
   return {
     runs,
     latest,
     available: latest !== null && (runs === null || older(runs, latest)),
     newer: latest !== null && runs !== null && older(latest, runs),
-    downloaded: isDownloaded(latest, download),
     check,
-    download,
+    get download() {
+      return downloading();
+    },
+    get downloaded() {
+      return downloading().then((download) => isDownloaded(latest, download));
+    },
   };
 }
 
@@ -276,7 +286,8 @@ export async function status(env, io) {
   /** @type {string[]} */
   const notes = [];
 
-  const { runs: release, latest, available, newer, downloaded, check, download: downloading } = await releaseState(io.read);
+  const found = await releaseState(io.read);
+  const { runs: release, latest, available, newer, check } = found;
   const manifest = release === null ? null : parse(await io.read(manifestPath(release)));
 
   // Before the containers, so a start that ends between the two still reads
@@ -329,6 +340,9 @@ export async function status(env, io) {
     return { stack, state, commit, local_build, memory, disk };
   }));
 
+  // After the containers, so a download that ends between the two reads as
+  // downloaded.
+  const downloading = await found.download;
   const succeeded = check.succeeded ?? null;
   const could_not_check = Boolean(check.checked) && check.checked !== succeeded;
   const update = {
@@ -341,7 +355,7 @@ export async function status(env, io) {
     checked: check.checked ?? null,
     succeeded,
     could_not_check,
-    downloaded,
+    downloaded: await found.downloaded,
   };
   if (could_not_check) {
     failures.push(
