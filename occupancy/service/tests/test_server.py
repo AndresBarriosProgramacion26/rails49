@@ -1971,6 +1971,77 @@ def test_a_put_classify_paused_takes_a_boolean(
         assert service.put("/live/classify-paused", body) == answer
 
 
+def _stop_scoring(service: Live, stop: str) -> None:
+    """Track power off, a classifier pause, or both. ``pause`` is what the power gate calls."""
+    if stop in ("power", "both"):
+        service.loop.pause(True)
+    if stop in ("classifier", "both"):
+        assert service.put("/live/classify-paused", {"paused": True}) == (204, None)
+
+
+@pytest.mark.parametrize(
+    ("stop", "reason", "detects"),
+    [
+        ("power", "track power off", False),
+        ("classifier", "classifier paused", True),
+        ("both", "track power off", False),
+    ],
+)
+def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
+    tmp_path: Path, stop: str, reason: str, detects: bool
+) -> None:
+    archive = folder_archive(tmp_path)
+    (archive / "first.png").write_bytes(picture())
+    detector, checks = FakeDetector(), FakeChecks()
+    settings = {"drift_every": 0.01, "detect_every": 0.01}
+    with live(archive, l1_settings=settings, detector=detector, checks=checks) as service:
+        wait_until_served(service, service.source.show())
+        wait_for(lambda: detector.runs and checks.reads)
+        _stop_scoring(service, stop)
+        time.sleep(0.1)  # A run or a read already under way finishes.
+        seen = read_latest(service).fields["frame_id"]
+        delays = read_latest(service).fields.get("delays")
+        runs, reads = detector.runs, checks.reads
+        answers = []
+        for _ in range(3):
+            frame = service.source.show()
+            answer = read_latest(service, f"?after={seen}&patches=1&times=1")
+            answers.append((frame, answer))
+            seen = answer.fields["frame_id"]
+            time.sleep(0.05)
+        ran = detector.runs > runs and checks.reads > reads
+
+    for frame, answer in answers:
+        assert answer.parts.keys() == {"json", "frame"}
+        assert answer.parts["frame"].body == frame.jpeg
+        assert answer.fields["l1"] == {"s1": {"state": "unknown", "reason": reason}}
+        assert not answer.fields["scores"]
+        assert not answer.fields["patches"]
+        assert answer.fields["frame_id"] not in answer.fields["times"]
+        assert answer.fields.get("delays") == delays
+    assert len({answer.fields["frame_id"] for _, answer in answers}) == 3
+    assert ran == detects
+
+
+@pytest.mark.parametrize("stop", ["power", "classifier", "both"])
+def test_while_nothing_is_scored_no_camera_frame_or_one_of_the_wrong_size_has_no_frame_part(
+    tmp_path: Path, stop: str
+) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        _stop_scoring(service, stop)
+        before_any = read_latest(service)
+        service.source.show(jpeg(WIDTH * 2, HEIGHT * 2))
+        wrong_size = read_latest(service)
+        service.source.show()
+        service.source.state = "lost"
+        lost = read_latest(service)
+
+    for answer in (before_any, wrong_size, lost):
+        assert answer.parts.keys() == {"json"}
+        assert answer.fields["frame_id"] is None
+    assert lost.fields["l1"] == {"s1": {"state": "unknown", "reason": "no frames"}}
+
+
 def test_with_no_model_loaded_there_is_no_classifier_version(tmp_path: Path) -> None:
     with live(folder_archive(tmp_path)) as service:  # A scorer given: no model loads.
         wait_until_served(service, service.source.show())

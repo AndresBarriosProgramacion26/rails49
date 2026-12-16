@@ -66,7 +66,7 @@ def test_a_paused_classifier_scores_nothing_and_the_detector_and_drift_check_go_
         loop.set_classifier_paused(True)
         result = loop.latest()
         assert result.l1 == PAUSED
-        assert result.frame is None
+        assert not result.scores
         time.sleep(SETTLE)
         calls, reads, runs = scorer.calls, checks.reads, detector.runs
         for _ in range(5):
@@ -100,7 +100,7 @@ def test_after_a_pause_the_reason_stands_until_the_first_result(tmp_path: Path) 
         assert not loop.stats().classifier_paused
 
         gate.set()
-        assert _where(loop, lambda r: r.frame == frame).l1 == OCCUPIED
+        assert _where(loop, lambda r: r.frame == frame and bool(r.scores)).l1 == OCCUPIED
 
 
 def test_a_result_scored_as_the_classifier_paused_is_dropped(tmp_path: Path) -> None:
@@ -117,7 +117,7 @@ def test_a_result_scored_as_the_classifier_paused_is_dropped(tmp_path: Path) -> 
 
         result = loop.latest()
         assert result.l1 == PAUSED
-        assert result.frame is None
+        assert not result.scores
 
 
 def test_track_power_and_a_paused_classifier_are_separate_flags(tmp_path: Path) -> None:

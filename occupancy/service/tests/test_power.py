@@ -75,7 +75,7 @@ def test_while_paused_nothing_is_scored_detected_or_checked_for_drift(tmp_path: 
         loop.pause(True)
         result = loop.latest()
         assert result.l1 == POWER_OFF
-        assert result.frame is None
+        assert not result.scores
         time.sleep(SETTLE)
         counts = scorer.calls, checks.reads, detector.runs
         for _ in range(5):
@@ -105,7 +105,7 @@ def test_after_a_pause_the_reason_stands_until_the_first_result(tmp_path: Path) 
         assert loop.latest().l1 == POWER_OFF
 
         gate.set()
-        assert _where(loop, lambda r: r.frame == frame).l1 == OCCUPIED
+        assert _where(loop, lambda r: r.frame == frame and bool(r.scores)).l1 == OCCUPIED
 
 
 def test_a_scorer_that_hangs_after_a_pause_reads_scoring_stalled(tmp_path: Path) -> None:
@@ -142,7 +142,7 @@ def test_a_result_scored_as_the_pause_came_is_dropped(tmp_path: Path) -> None:
 
         result = loop.latest()
         assert result.l1 == POWER_OFF
-        assert result.frame is None
+        assert not result.scores
 
 
 def test_a_lost_camera_reads_no_frames_while_paused(tmp_path: Path) -> None:
