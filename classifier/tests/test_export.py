@@ -23,12 +23,13 @@ def write_archive(
     second_track_y: float | None = None,
     reference_labeled: bool = False,
     track_end_x: float = 400,
+    exclusion_zones: list[list[tuple[float, float]]] | None = None,
 ) -> None:
     """A version 5 archive: the reference image ``ref.jpg``, labeled complete when
     ``reference_labeled`` and with no label file otherwise, and under ``images/``
     ``done.jpg`` labeled complete, ``open.jpg`` labeled and not complete and
     ``bare.jpg`` with no label file. Every image holds one car. Each track runs
-    along x from 0 to ``track_end_x``."""
+    along x from 0 to ``track_end_x``. ``exclusion_zones`` gives each zone's points."""
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
     car = {
@@ -63,6 +64,10 @@ def write_archive(
         "camera": {"resolution": {"width": 400, "height": 200}},
         "reference": "ref.jpg",
     }
+    if exclusion_zones is not None:
+        manifest["layout"]["exclusion_zones"] = [
+            {"points": [{"x": x, "y": y} for x, y in zone]} for zone in exclusion_zones
+        ]
     done = {"labeled_complete": True, "labels": [car]}
     files = {
         "manifest.json": json.dumps(manifest).encode(),
@@ -126,6 +131,7 @@ def test_export_writes_the_index_the_counts_and_the_image_cache(tmp_path: Path):
             "outside": 0,
             "near_track": 0,
             "beside": 0,
+            "exclusion_zone": 0,
         }
     }
 
@@ -165,6 +171,33 @@ def test_a_position_outside_the_image_is_left_out_and_counted(tmp_path: Path):
     assert along == [k for k in range(23) if k != 19]
     counts = json.loads((out / "counts.json").read_text())["a"]
     assert (counts["outside"], counts["positions"]) == (4, 22)
+
+
+def test_a_position_in_an_exclusion_zone_is_left_out_and_counted_apart_from_outside(
+    tmp_path: Path,
+):
+    archive = tmp_path / "layout.r49"
+    # One zone over 3 to 5 G, the other from x 350 past the image's right edge.
+    write_archive(
+        archive,
+        track_end_x=470,
+        exclusion_zones=[
+            [(50, 80), (95, 80), (95, 120), (50, 120)],
+            [(350, 80), (480, 80), (480, 120), (350, 120)],
+        ],
+    )
+    out = tmp_path / "out"
+
+    export([archive], out, [DPT / 2])
+
+    # The zones are in the reference image and carried to images/done.jpg as is.
+    with (out / "index.csv").open() as f:
+        along = [int(r["along_g"]) for r in csv.DictReader(f)]
+    assert along == [0, 1, 2] + list(range(6, 19))
+    # 23 to 26 G are outside the image, and counted there alone.
+    counts = json.loads((out / "counts.json").read_text())["a"]
+    assert (counts["exclusion_zone"], counts["outside"], counts["band"]) == (6, 4, 1)
+    assert (counts["positions"], counts["occupied"], counts["clear"]) == (16, 13, 3)
 
 
 def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path: Path):

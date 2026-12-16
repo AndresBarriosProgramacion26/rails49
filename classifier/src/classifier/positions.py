@@ -14,7 +14,7 @@ from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
-from r49 import CarLabel, Track, point_at, segment
+from r49 import CarLabel, ExclusionZone, Point, Track, in_exclusion_zone, point_at, segment
 
 Label = Literal["occupied", "clear"]
 Region = Literal["inside", "end", "elsewhere"]
@@ -86,13 +86,20 @@ class LeftOut:
     ``NEAR_TRACK_G``."""
     beside: int = 0
     """Clear, within ``BESIDE_G`` of a car on another track."""
+    exclusion_zone: int = 0
+    """In the image and in an exclusion zone."""
 
 
 def label_positions(
-    tracks: Sequence[Track], cars: Sequence[CarLabel], dpt: float, size: tuple[int, int]
+    tracks: Sequence[Track],
+    cars: Sequence[CarLabel],
+    dpt: float,
+    size: tuple[int, int],
+    zones: Sequence[ExclusionZone] = (),
 ) -> tuple[list[Position], LeftOut]:
     """Every position along ``tracks``, one per gauge, labeled from ``cars``.
-    ``size`` is the image's width and height."""
+    ``size`` is the image's width and height. A position whose centre is in one
+    of ``zones`` is left out."""
     if not tracks:
         return [], LeftOut()
     lines = [_Line(track) for track in tracks]
@@ -120,6 +127,9 @@ def label_positions(
             x, y, heading = line.at(s)
             if not (0 <= x < size[0] and 0 <= y < size[1]):
                 left_out.outside += 1
+                continue
+            if in_exclusion_zone(zones, Point(x=x, y=y)):
+                left_out.exclusion_zone += 1
                 continue
             if np.any(np.abs(near[index] - s) <= NEAR_TRACK_ALONG_G * dpt):
                 left_out.near_track += 1

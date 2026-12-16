@@ -18,9 +18,13 @@ images on both sides of the list stops the export, which names its images.
 Writes, under the output directory:
 
 - ``index.csv``: one row per labeled position of each labeled-complete image.
-  A position is left out when it is outside the image, in the band between
-  occupied and clear, near another track, or clear within ``BESIDE_G`` of a
-  car on another track (``positions.LeftOut``).
+  A position is left out when it is outside the image, has its centre in an
+  exclusion zone, is in the band between occupied and clear, near another
+  track, or clear within ``BESIDE_G`` of a car on another track
+  (``positions.LeftOut``). The layout's exclusion zones, like its tracks, are
+  drawn on the reference image and hold in every image of the archive. A
+  position outside the image is counted as outside, whether or not it is in a
+  zone.
   ``archive`` is the manifest's ``id`` and ``image`` the image's path in the
   archive. ``track`` is the track's index in the layout's ``tracks`` and
   ``along_g`` the whole gauges along it from its first node. ``x`` and ``y``
@@ -37,7 +41,7 @@ Writes, under the output directory:
   holds no car.
 - ``counts.json``: per archive, the images with a label file, those of them not
   labeled complete, the positions written and those left out, by reason:
-  ``band``, ``outside``, ``near_track`` and ``beside``.
+  ``band``, ``outside``, ``exclusion_zone``, ``near_track`` and ``beside``.
 - ``references.json``: per archive, the SHA-256 of its reference image's bytes,
   in hex. Archives with the same hash are one pose.
 - ``r49-commit``: the rails49/r49 commit read; absent for archives given as paths.
@@ -129,12 +133,17 @@ def export(
             occupied = clear = 0
             for image in done:
                 positions, out_of_image = label_positions(
-                    manifest.layout.tracks, image.labels, dpt, size
+                    manifest.layout.tracks,
+                    image.labels,
+                    dpt,
+                    size,
+                    manifest.layout.exclusion_zones,
                 )
                 left_out.outside += out_of_image.outside
                 left_out.band += out_of_image.band
                 left_out.near_track += out_of_image.near_track
                 left_out.beside += out_of_image.beside
+                left_out.exclusion_zone += out_of_image.exclusion_zone
                 for p in positions:
                     writer.writerow(
                         [
@@ -172,6 +181,7 @@ def export(
                 "outside": left_out.outside,
                 "near_track": left_out.near_track,
                 "beside": left_out.beside,
+                "exclusion_zone": left_out.exclusion_zone,
             }
     (out / "counts.json").write_text(json.dumps(counts, indent=2) + "\n")
     references = {name: _reference_hash(name, archive) for name, archive in loaded}
