@@ -29,7 +29,7 @@ import { appendFile, mkdir, readdir, readFile, rename, rm, statfs, writeFile } f
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 
-import { isDownloaded, run as downloading } from "./download.mjs";
+import { run as downloading } from "./download.mjs";
 import {
   backTo,
   CHECK,
@@ -37,6 +37,7 @@ import {
   declared,
   DOWNLOADING,
   inspected,
+  isDownloaded,
   manifestPath,
   message,
   named,

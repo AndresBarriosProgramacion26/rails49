@@ -5,8 +5,6 @@
 // A failure is said in a sentence in `failures`, and a stack on a local build
 // in `notes` (decision 13).
 
-import { isDownloaded } from "./download.mjs";
-
 /**
  * @typedef {{
  *   docker: (args: string[]) => Promise<string>,
@@ -197,6 +195,19 @@ export function older(a, b) {
   const [x, y] = [a, b].map((release) => release.split(".").map(Number));
   const i = x.findIndex((part, j) => part !== y[j]);
   return i !== -1 && x[i] < y[i];
+}
+
+/**
+ * Whether the check's latest release is downloaded: `download`, what
+ * `DOWNLOADING` holds, names it and has downloaded it. The status's
+ * `update.downloaded`, `start("update")` and `wanted()` each ask this (#126).
+ *
+ * @param {string | null | undefined} latest
+ * @param {{ release?: string, downloaded?: boolean } | null | undefined} download
+ * @returns {boolean}
+ */
+export function isDownloaded(latest, download) {
+  return Boolean(latest) && download?.release === latest && download?.downloaded === true;
 }
 
 /**
