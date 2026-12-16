@@ -72,7 +72,9 @@ export type HistoryHighlight =
   | { readonly kind: 'sensor'; readonly id: string }
   | { readonly kind: 'calibration'; readonly px: Point }
   /** A track's click, by pixel like a calibration point: clicks have no id. */
-  | { readonly kind: 'track-click'; readonly px: Point };
+  | { readonly kind: 'track-click'; readonly px: Point }
+  /** A block, by its name in the list (#1948). */
+  | { readonly kind: 'block'; readonly name: string };
 
 /**
  * One undoable edit. Returned by {@link EditHistory.undo} and
@@ -119,12 +121,13 @@ export function revealTarget(entry: HistoryEntry | null): string | undefined {
 
 /**
  * The view an entry has to bring up before it lands, from `view` (#1905):
- * Label for an image's labels from Setup, which draws no cars, and Setup for
- * the blocks from Label or Review, which draw none. Otherwise `view`, which
- * draws what the entry changes.
+ * Label from Setup for an image's labels and for the image list, with
+ * `camera.resolution` or without (#1948), since Setup draws no cars and has no
+ * thumbnail bar; and Setup for the blocks from Label or Review, which draw
+ * none. Otherwise `view`, which draws what the entry changes.
  */
 export function revealView(entry: HistoryEntry | null, view: EditView): EditView {
-  if (entry?.target.kind === 'image' && view === 'setup') return 'label';
+  if (entry && entry.target.kind !== 'layout' && view === 'setup') return 'label';
   if (entry?.changesBlocks && view !== 'setup') return 'setup';
   return view;
 }
@@ -143,8 +146,9 @@ interface MutableEntry extends HistoryEntry {
  * snapshots give — and it is the answer that stays right when one gesture moves
  * two cars, or when a delete takes a `labeled_complete` with it.
  *
- * Identity is `id` for cars and sensors and the **whole point** for calibration
- * points, which carry no id. A moved object therefore appears twice, once at
+ * Identity is `id` for cars and sensors, the name for blocks and the **whole
+ * point** for calibration points, which carry no id. A renamed block therefore
+ * appears under both its names (#1948). A moved object therefore appears twice, once at
  * each end of the move; the consumer resolves both against the manifest as it
  * stands after the apply, and exactly one of them is there.
  *
@@ -177,9 +181,15 @@ export function changedObjects(
         ...changedClicks(b.layout.tracks ?? [], a.layout.tracks ?? []).map(
           px => ({ kind: 'track-click', px }) as const
         ),
+        ...changedIds(named(b.blocks), named(a.blocks)).map(name => ({ kind: 'block', name }) as const),
       ];
     }
   }
+}
+
+/** `blocks` under their names as ids, for {@link changedIds}. */
+function named(blocks: readonly Block[]): { readonly id: string }[] {
+  return blocks.map(({ name }) => ({ id: name }));
 }
 
 /** Whether a layout entry's two snapshots hold different lists of blocks. */

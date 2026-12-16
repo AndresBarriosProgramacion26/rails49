@@ -423,7 +423,8 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
 * **A reveal is three steps in one order** (#37), all in `EditSession.undo` and `redo`: select the
   *pending* entry's view and image, apply, then tell the listeners what changed. Undo may move the
   user; it may never change something they cannot see. `revealView` in `history.ts` names the view
-  (#1905): an image's entry from Setup, which draws no cars, goes to Label, and an entry that
+  (#1905): an image's entry from Setup, which draws no cars, goes to Label, and so does an entry on
+  the image list, since Setup has no thumbnail bar (#1948). An entry that
   changes the list of blocks (`changesBlocks`) from Label or Review, which draw no blocks, goes to
   Setup. Any other entry stays in the view on screen. The move is `setView`'s, with the view's
   first tool and the chain and the ruler's marks ended, and the listeners hear once, after the
@@ -432,13 +433,14 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
   highlight is what actually shows the user what moved**.
 * **What an entry changed is diffed from its own snapshots**, never declared by the caller —
   `changedObjects` in `history.ts`. The editor holds those candidates as the history gave them and
-  **resolves them on every render** — by `id` for a car or sensor, by pixel for a calibration point,
-  which has no id. So an undone **add** lights nothing rather than throwing, and an edit arriving
+  **resolves them on every render** — by `id` for a car or sensor, by name for a block (#1948), by
+  pixel for a calibration point, which has no id. A renamed block is a candidate under both names,
+  and the one on the list after the step is lit. So an undone **add** lights nothing rather than throwing, and an edit arriving
   while the glow is up cannot leave it on a renumbered crosshair. The glow is `highlight.ts`,
   transient by a timer, and view state: it is written nowhere and survives no image change.
 * The rail's Undo and Redo tooltips are **qualified with the view and the image** when the entry
   lands in another view or on another image ("Undo delete car — img_3.jpg", "Undo delete car —
-  Label, img_3.jpg", "Undo make block — Setup"). `rr-app` composes the phrase from `revealView` and
+  Label, img_3.jpg", "Undo add image — Label", "Undo make block — Setup"). `rr-app` composes the phrase from `revealView` and
   the session's view and image on screen.
 * **A write to the layout replaces `manifest.layout`**, and never edits it in place. `rr-app` keeps
   the calibration fit, and the metadata the layout still owes, for each layout object (#1911).
@@ -724,7 +726,7 @@ README table:
 * `checkedMarker.ts` draws a checked point (#441) as a white tick in a dark disc. White stands
   apart from the crosshair's cyan, the sensor's amber, the car's magenta, the track's green and the
   findings' colours, and no other marker draws a tick.
-* `highlight.ts` spans all three: one white glow, on the group, for whichever object a reveal
+* `highlight.ts` spans them all: one white glow, on the group, for whichever object a reveal
   points at. Its class and its styles are used together like every other pair here. White because
   each type's own ink is a requirement, so a coloured highlight would read as a fourth kind of
   object.

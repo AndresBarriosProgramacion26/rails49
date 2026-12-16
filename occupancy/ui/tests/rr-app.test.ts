@@ -197,6 +197,7 @@ describe('rr-app', () => {
         sensors: [],
         calibration: [],
         trackClicks: [],
+        blocks: [],
       });
     });
   });

@@ -3,6 +3,7 @@ import type { SVGTemplateResult, CSSResult } from 'lit';
 import type { Point } from '@rails49/r49';
 import { placeLabel } from './geometry.js';
 import type { FrameSize } from './geometry.js';
+import { HIGHLIGHT_CLASS } from './highlight.js';
 
 /**
  * Block rendering for SVG (#1897): a wide band along the track from end `A`
@@ -50,8 +51,9 @@ export const blockMarkerStyles: CSSResult = css`
   }
 `;
 
-/** What Setup draws of a block: the points it runs through, its label, and whether it is marked. */
+/** What Setup draws of a block: its name, the points it runs through, its label, and whether it is marked. */
 export interface BlockDrawing {
+  readonly name: string;
   readonly points: readonly Point[];
   readonly label: string;
   readonly marked: boolean;
@@ -65,13 +67,22 @@ export interface BlockSymbolSize {
   readonly labelPx: number;
 }
 
-/** A block's band, three strokes wide and, where marked, dashed, and its label at its middle point. */
-export function renderBlock(block: BlockDrawing, size: BlockSymbolSize, frame: FrameSize): SVGTemplateResult {
+/**
+ * A block's band, three strokes wide and, where marked, dashed, and its label
+ * at its middle point. `highlighted` is whether a reveal points at the block
+ * (#1948).
+ */
+export function renderBlock(
+  block: BlockDrawing,
+  size: BlockSymbolSize,
+  frame: FrameSize,
+  highlighted = false
+): SVGTemplateResult {
   const width = size.strokePx * 3;
   const middle = block.points[Math.floor(block.points.length / 2)];
   const placement = placeLabel(middle, block.label, size.labelPx, size.dotPx, frame);
   return svg`
-    <g class="block ${block.marked ? 'marked' : ''}">
+    <g class="block ${block.marked ? 'marked' : ''} ${highlighted ? HIGHLIGHT_CLASS : ''}">
       <polyline
         points=${block.points.map(p => `${p.x},${p.y}`).join(' ')}
         stroke-width=${width}

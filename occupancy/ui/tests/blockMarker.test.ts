@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, svg } from 'lit';
 import { blockMarkerStyles, renderBlock, renderPendingBlock } from '../src/blockMarker.js';
 import type { BlockDrawing, BlockSymbolSize } from '../src/blockMarker.js';
+import { HIGHLIGHT_CLASS } from '../src/highlight.js';
 
 /** Render a lit SVGTemplateResult into a detached <svg> and return it. */
 function renderSvg(template: ReturnType<typeof svg>): SVGElement {
@@ -16,6 +17,7 @@ const size: BlockSymbolSize = { strokePx: 2, dotPx: 12, labelPx: 40 };
 const frame = { width: 1920, height: 1080 };
 
 const block: BlockDrawing = {
+  name: 'c3',
   points: [
     { x: 100, y: 500 },
     { x: 200, y: 450 },
@@ -45,6 +47,15 @@ describe('renderBlock', () => {
     const el = renderSvg(renderBlock({ ...block, marked: true }, size, frame));
     expect(el.querySelector('g.block')!.classList.contains('marked')).toBe(true);
     expect(el.querySelector('polyline')!.getAttribute('stroke-dasharray')).toBe('12 6');
+  });
+});
+
+describe('renderBlock under a reveal (#1948)', () => {
+  it('carries the highlight class on the group of the band and the label', () => {
+    const lit = (highlighted?: boolean) =>
+      renderSvg(renderBlock(block, size, frame, highlighted)).querySelector('g.block')!.classList.contains(HIGHLIGHT_CLASS);
+    expect(lit(true)).toBe(true);
+    expect(lit()).toBe(false);
   });
 });
 

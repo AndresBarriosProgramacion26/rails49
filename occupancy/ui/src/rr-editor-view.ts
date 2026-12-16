@@ -979,11 +979,11 @@ export class RREditorView extends LitElement {
    * a stale glow beside it would name the wrong edit.
    */
   private _showHighlight(highlights: readonly HistoryHighlight[]) {
-    const { cars, sensors, calibration, trackClicks } = this._resolveHighlight(highlights);
+    const { cars, sensors, calibration, trackClicks, blocks } = this._resolveHighlight(highlights);
     this._revealZoom(highlights);
 
     this._clearHighlight();
-    if (cars.length + sensors.length + calibration.length + trackClicks.length === 0) return;
+    if (cars.length + sensors.length + calibration.length + trackClicks.length + blocks.length === 0) return;
 
     this._highlight = highlights;
     this._highlightTimer = setTimeout(() => this._clearHighlight(), HIGHLIGHT_DURATION_MS);
@@ -999,7 +999,7 @@ export class RREditorView extends LitElement {
    * because a viewport does not follow the glow around. Both drop what the
    * apply removed, and by the same rule.
    *
-   * Cars and sensors stay ids all the way to the viewer,
+   * Cars and sensors stay ids, and blocks names, all the way to the viewer,
    * so nothing about them can go stale. A calibration point has no id and the
    * viewer can only address one by index, so the pixel becomes an index **here**
    * rather than being stored as one: an edit arriving during the 1400 ms the
@@ -1011,6 +1011,7 @@ export class RREditorView extends LitElement {
     const sensors: string[] = [];
     const calibration: number[] = [];
     const trackClicks: Point[] = [];
+    const blocks: string[] = [];
     const points = this.session?.archive.getManifest().layout.calibration.points ?? [];
 
     for (const highlight of highlights) {
@@ -1029,10 +1030,13 @@ export class RREditorView extends LitElement {
         case 'track-click':
           if (this._trackClickIsAt(highlight.px)) trackClicks.push(highlight.px);
           break;
+        case 'block':
+          if (this._block(highlight.name)) blocks.push(highlight.name);
+          break;
       }
     }
 
-    return { cars, sensors, calibration, trackClicks };
+    return { cars, sensors, calibration, trackClicks, blocks };
   }
 
   /**
@@ -1046,7 +1050,7 @@ export class RREditorView extends LitElement {
    * image, which is the case zoom introduces.
    *
    * The bounds are the changed objects' **authored points** — a car's two ends,
-   * a sensor, a crosshair's pixel — and not the rectangle a car is drawn
+   * a sensor, a crosshair's pixel, the points a block runs through — and not the rectangle a car is drawn
    * inside. The rectangle is derived from DPT and is the wider claim; what the
    * reveal has to show is the geometry the entry actually moved.
    *
@@ -1065,7 +1069,7 @@ export class RREditorView extends LitElement {
    * Where the objects a reveal points at are, as points on the current image.
    *
    * Resolved the same way the glow is — by id for a car or a sensor, by pixel
-   * for a calibration point — and dropping what the apply removed, so an undone
+   * for a calibration point, by name for a block — and dropping what the apply removed, so an undone
    * *add* moves the view no more than it lights anything.
    */
   private _highlightPoints(highlights: readonly HistoryHighlight[]): Point[] {
@@ -1093,6 +1097,9 @@ export class RREditorView extends LitElement {
         case 'track-click':
           if (this._trackClickIsAt(highlight.px)) points.push(highlight.px);
           break;
+        case 'block':
+          points.push(...(this._block(highlight.name)?.points ?? []));
+          break;
       }
     }
     return points;
@@ -1101,6 +1108,11 @@ export class RREditorView extends LitElement {
   /** Whether some track has a click at `px`. */
   private _trackClickIsAt(px: Point): boolean {
     return this.session?.tracks.some(track => track.clicks?.some(click => samePoint(click, px))) ?? false;
+  }
+
+  /** The block `name` as Setup draws it, or undefined where it is not on the list. */
+  private _block(name: string) {
+    return this.session?.blocks.find(block => block.name === name);
   }
 
   /**
@@ -1748,7 +1760,12 @@ export class RREditorView extends LitElement {
 
   /** Each block as the viewer draws it: along its track with its label, and marked where it has no length. */
   private _blocks(): BlockDrawing[] {
-    return this.session!.blocks.map(block => ({ points: block.points, label: blockLabel(block), marked: block.reason !== null }));
+    return this.session!.blocks.map(block => ({
+      name: block.name,
+      points: block.points,
+      label: blockLabel(block),
+      marked: block.reason !== null,
+    }));
   }
 
   /** The ruler's marks, its legs and the label of its total, or null under another tool. */

@@ -1022,7 +1022,7 @@ describe('rr-editor-view', () => {
       await commitName(el, 'c3');
 
       expect(viewer().pendingBlock).toBeNull();
-      expect(viewer().blocks).to.deep.equal([{ points: el.session!.blocks[0].points, label: 'c3: 6 mm', marked: false }]);
+      expect(viewer().blocks).to.deep.equal([{ name: 'c3', points: el.session!.blocks[0].points, label: 'c3: 6 mm', marked: false }]);
 
       archive.getManifest().layout.tracks = [];
       el.requestUpdate();
@@ -2691,6 +2691,7 @@ describe('rr-editor-view', () => {
         sensors: [],
         calibration: [],
         trackClicks: [],
+        blocks: [],
       });
     });
 
@@ -2739,6 +2740,48 @@ describe('rr-editor-view', () => {
       await el.session!.redo();
       await el.updateComplete;
       expect(highlightOf(el)!.sensors).to.deep.equal(['c3.a']);
+    });
+
+    describe('a block (#1948)', () => {
+      /** An editor in Setup whose newest step made the block c3. */
+      async function mountWithBlock() {
+        const el = await mount();
+        await el.session!.history.record('make block', { kind: 'layout' }, () => {
+          archive.setSensors([{ id: 'c3.A', x: 20, y: 100 }, { id: 'c3.B', x: 80, y: 100 }], [{ name: 'c3' }]);
+        });
+        return el;
+      }
+
+      /** Undoes or redoes, then says what is lit: the blocks, and the sensors. */
+      async function step(el: RREditorView, act: 'undo' | 'redo') {
+        await el.session![act]();
+        await el.updateComplete;
+        const highlight = highlightOf(el);
+        return highlight && { blocks: highlight.blocks, sensors: highlight.sensors };
+      }
+
+      it('is lit by the undo of its removal, and by nothing on the redo', async () => {
+        const el = await mountWithBlock();
+        await el.session!.removeBlock('c3');
+
+        expect(await step(el, 'undo')).to.deep.equal({ blocks: ['c3'], sensors: [] });
+        expect(await step(el, 'redo')).to.be.null;
+      });
+
+      it('is lit under the name it has after the undo and the redo of a rename, with its sensors', async () => {
+        const el = await mountWithBlock();
+        await el.session!.renameBlock('c3', 'c4');
+
+        expect(await step(el, 'undo')).to.deep.equal({ blocks: ['c3'], sensors: ['c3.A', 'c3.B'] });
+        expect(await step(el, 'redo')).to.deep.equal({ blocks: ['c4'], sensors: ['c4.A', 'c4.B'] });
+      });
+
+      it('is lit by the redo that makes it, and by nothing on the undo', async () => {
+        const el = await mountWithBlock();
+
+        expect(await step(el, 'undo')).to.be.null;
+        expect(await step(el, 'redo')).to.deep.equal({ blocks: ['c3'], sensors: ['c3.A', 'c3.B'] });
+      });
     });
 
     it('lights the clicks an undo brought back, by pixel', async () => {

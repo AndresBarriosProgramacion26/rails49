@@ -294,6 +294,66 @@ describe('History', () => {
       }
     }
 
+    describe('a step on the image list (#1948)', () => {
+      const filenames = () => archive.getImages().map(image => image.filename);
+      const WITH = ['frame1.jpg', 'images/img2.jpg'];
+      const WITHOUT = ['frame1.jpg'];
+      const ADDED = 'images/img3.jpg';
+
+      const imageSteps: [string, (session: EditSession) => Promise<unknown>, string[], string[]][] = [
+        [
+          'add image',
+          session => session.addImage('img3.jpg', new Uint8Array([1]), { width: 1920, height: 1080 }),
+          WITH,
+          [...WITH, ADDED],
+        ],
+        ['delete image', session => session.deleteImage('images/img2.jpg'), WITH, WITHOUT],
+      ];
+
+      for (const [step, edit, undone, done] of imageSteps) {
+        for (const [from, to] of [['setup', 'Label'], ['label', 'Label'], ['review', 'Review']] as const) {
+          it(`leaves the page in ${to} for an undo and a redo of ${step} from ${from}`, async () => {
+            const el = await mount(archive, 'label');
+            await edit((el as any)._session);
+            await switchTo(el, from);
+            const where = from === 'setup' ? ' — Label' : '';
+            expect(command(el, 'edit-undo').label).toBe(`Undo ${step}${where}`);
+
+            press(command(el, 'edit-undo'));
+            await settle(el);
+
+            expect(current(el)).toBe(to);
+            expect(filenames()).toEqual(undone);
+
+            await switchTo(el, from);
+            expect(command(el, 'edit-redo').label).toBe(`Redo ${step}${where}`);
+            press(command(el, 'edit-redo'));
+            await settle(el);
+
+            expect(current(el)).toBe(to);
+            expect(filenames()).toEqual(done);
+          });
+        }
+      }
+
+      it('moves to Label where the step sets the resolution too', async () => {
+        const el = await mount(archive, 'setup');
+        const manifest = archive.getManifest();
+        await ((el as any)._session.history as EditHistory).record('add image', { kind: 'images' }, async () => {
+          manifest.camera.resolution = { width: 640, height: 480 };
+          await archive.addImage(ADDED, new Uint8Array([1]));
+        });
+        el.requestUpdate();
+        await settle(el);
+
+        press(command(el, 'edit-undo'));
+        await settle(el);
+
+        expect(current(el)).toBe('Label');
+        expect(archive.getManifest().camera.resolution).toEqual({ width: 1920, height: 1080 });
+      });
+    });
+
     it('changes no view for a step the view on screen draws: a sensor moved in Setup, undone in Label', async () => {
       const el = await mount(archive, 'setup');
       const history = (el as any)._session.history as EditHistory;

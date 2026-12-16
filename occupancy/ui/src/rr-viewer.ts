@@ -253,6 +253,8 @@ export interface ViewerHighlight {
   readonly calibration: readonly number[];
   /** Track clicks, by pixel. */
   readonly trackClicks: readonly Point[];
+  /** Blocks, by name (#1948). */
+  readonly blocks: readonly string[];
 }
 
 /**
@@ -1038,7 +1040,9 @@ export class RrViewer extends LitElement {
             ${this.stretch ? renderStretch(this.stretch, trackSize) : ''}
 
             <!-- Blocks over the tracks they run along. -->
-            ${this.blocks.map(b => renderBlock(b, this.blockSize(), this.resolution))}
+            ${this.blocks.map(b =>
+              renderBlock(b, this.blockSize(), this.resolution, this.highlight?.blocks.includes(b.name) ?? false)
+            )}
             ${this.pendingBlock ? renderPendingBlock(this.pendingBlock, this.blockSize()) : ''}
 
             <!-- Cars first: their width rectangles are the only area fills here,

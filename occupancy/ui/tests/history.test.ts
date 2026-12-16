@@ -460,6 +460,30 @@ describe('EditHistory highlights', () => {
     expect(history.undoEntry?.highlights).toEqual([{ kind: 'calibration', px }]);
   });
 
+  it('names each block an entry made, renamed or removed (#1948)', async () => {
+    const archive = await makeArchive();
+    const history = attached(archive);
+    const sensors = (...names: string[]) =>
+      names.flatMap(name => [{ id: `${name}.A`, x: 0, y: 0 }, { id: `${name}.B`, x: 100, y: 0 }]);
+    const blocks = () => history.undoEntry!.highlights.filter(highlight => highlight.kind === 'block');
+    archive.setSensors(sensors('c1'), [{ name: 'c1' }]);
+
+    await history.record('make block', { kind: 'layout' }, () =>
+      archive.setSensors(sensors('c1', 'c3'), [{ name: 'c1' }, { name: 'c3' }])
+    );
+    expect(blocks()).toEqual([{ kind: 'block', name: 'c3' }]);
+
+    await history.record('rename block', { kind: 'layout' }, () =>
+      archive.setSensors(sensors('c1', 'c4'), [{ name: 'c1' }, { name: 'c4' }])
+    );
+    expect(blocks()).toEqual([{ kind: 'block', name: 'c3' }, { kind: 'block', name: 'c4' }]);
+
+    await history.record('remove block', { kind: 'layout' }, () =>
+      archive.setSensors(sensors('c1', 'c4'), [{ name: 'c1' }])
+    );
+    expect(history.undoEntry!.highlights).toEqual([{ kind: 'block', name: 'c4' }]);
+  });
+
   it('offers nothing to point at for an edit with no geometry', async () => {
     // A completeness toggle, a rename, a scale change: each is
     // a real entry that reveals its image, and none of them has a sub-image

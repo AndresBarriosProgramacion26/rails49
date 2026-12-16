@@ -426,7 +426,7 @@ describe('rr-viewer', () => {
         <rr-viewer
           .sensors=${sensors}
           .sensorNames=${false}
-          .highlight=${{ cars: [], sensors: ['S2abcdefghi'], calibration: [], trackClicks: [] }}
+          .highlight=${{ cars: [], sensors: ['S2abcdefghi'], calibration: [], trackClicks: [], blocks: [] }}
           .resolution=${resolution}
         ></rr-viewer>
       `);
@@ -810,7 +810,7 @@ describe('rr-viewer', () => {
 
     describe('blocks (#1897)', () => {
       const track = { nodes: [{ x: 0, y: 100, heading: 0 }, { x: 900, y: 100, heading: 0 }] };
-      const block = { points: [{ x: 100, y: 100 }, { x: 500, y: 100 }], label: 'c3: 40 mm', marked: false };
+      const block = { name: 'c3', points: [{ x: 100, y: 100 }, { x: 500, y: 100 }], label: 'c3: 40 mm', marked: false };
 
       it('draws each block over the tracks, with its label', async () => {
         const el = await fixture<RrViewer>(html`
@@ -821,6 +821,20 @@ describe('rr-viewer', () => {
         expect(drawn.querySelector('text')!.textContent).to.equal('c3: 40 mm');
         const line = el.shadowRoot!.querySelector('.track')!;
         expect(line.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).to.not.equal(0);
+      });
+
+      it('lights the block the highlight names, and no other (#1948)', async () => {
+        const other = { ...block, name: 'c4', label: 'c4: 40 mm' };
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer
+            .blocks=${[block, other]}
+            .resolution=${resolution}
+            .highlight=${{ cars: [], sensors: [], calibration: [], trackClicks: [], blocks: ['c4'] }}
+          ></rr-viewer>
+        `);
+        expect(
+          [...el.shadowRoot!.querySelectorAll('.block')].map(drawn => drawn.classList.contains(HIGHLIGHT_CLASS))
+        ).to.deep.equal([false, true]);
       });
 
       it("draws the block tool's first end", async () => {
@@ -915,7 +929,7 @@ describe('rr-viewer', () => {
           .calibrationPoints=${points}
           .dpt=${90}
           .resolution=${resolution}
-          .highlight=${{ cars: ['C2abcdefghi'], sensors: [], calibration: [1], trackClicks: [] }}
+          .highlight=${{ cars: ['C2abcdefghi'], sensors: [], calibration: [1], trackClicks: [], blocks: [] }}
         ></rr-viewer>
       `);
 
@@ -937,7 +951,7 @@ describe('rr-viewer', () => {
         <rr-viewer
           .sensors=${sensors}
           .resolution=${resolution}
-          .highlight=${{ cars: [], sensors: ['S1abcdefghi'], calibration: [], trackClicks: [] }}
+          .highlight=${{ cars: [], sensors: ['S1abcdefghi'], calibration: [], trackClicks: [], blocks: [] }}
         ></rr-viewer>
       `);
       expect(lit(el, '.sensor')).to.deep.equal([true]);

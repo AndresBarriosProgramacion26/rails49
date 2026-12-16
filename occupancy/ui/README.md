@@ -219,6 +219,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1911]: https://github.com/rails49/rails49/issues/1911
 > [#1930]: https://github.com/rails49/rails49/issues/1930
 > [#1946]: https://github.com/rails49/rails49/issues/1946
+> [#1948]: https://github.com/rails49/rails49/issues/1948
 
 ## State and data flow
 
@@ -413,7 +414,7 @@ Undo and Redo are not a duplicate of the keys. Their **disabled state** is the o
 separating "the stack is empty" from "the undo landed on an image you are not looking at", and
 touch devices have no Cmd+Z at all. The tooltip names the edit, the view when the entry lands in
 another one, and the image when it lands on one not on screen: "Undo delete car — img_3.jpg",
-"Undo delete car — Label, img_3.jpg", "Undo make block — Setup" ([#1905]).
+"Undo delete car — Label, img_3.jpg", "Undo add image — Label", "Undo make block — Setup" ([#1905]).
 
 The tools are `tools.ts`'s `TOOLS`. The session holds the active tool; the rail reads it, whether
 DPT resolves, and the image on screen from the session, and a press calls `session.selectTool`. **While DPT is unresolved the sensor, car, track and ruler tools are disabled, and
@@ -561,7 +562,7 @@ coordinates.
 | `zonePoints` | `boolean` | Whether zones show a dot at each point. The editor sets it while the zone tool is chosen |
 | `blocks` | `readonly BlockDrawing[]` | The blocks Setup draws ([#1897]), each a band over its track with its label, red and dashed where it has no length. Empty in Label, Review and the live view |
 | `pendingBlock` | `Point \| null` | The block tool's first end, a dot |
-| `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks }`, ids for the first two, **indices** for the third and pixels for the fourth. Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
+| `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks, blocks }`, ids for the first two, **indices** for the third, pixels for the fourth and names for the fifth ([#1948]). Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
 | `zoom` | `Rect \| null` | The region of the **authored frame** on screen ([#44]). `null` is fit — the absence of a zoom, which is exactly what this element drew before the property existed. View state the editor owns; never in the manifest and never in the history. `null` in the live view |
 | `zoomPreview` | `Rect \| null` | The rect being dragged out — zoom's counterpart to `pendingCar`. Drawn in the overlay with a screen-constant stroke, never as an HTML box on the glass |
 | `dpt` | `number \| null` | The scale the **world-sized** symbols are drawn at. `null` falls them back to `symbolSize` |
@@ -942,9 +943,9 @@ A block's SVG ([#1897]). The exports must be used together.
 
 | Export | Type | Description |
 |---|---|---|
-| `renderBlock(block, size, frame)` | `(BlockDrawing, BlockSymbolSize, FrameSize) => SVGTemplateResult` | A band three strokes wide through the block's points, dashed where marked, and its label beside the middle point (`placeLabel`) |
+| `renderBlock(block, size, frame, highlighted?)` | `(BlockDrawing, BlockSymbolSize, FrameSize, boolean?) => SVGTemplateResult` | A band three strokes wide through the block's points, dashed where marked, and its label beside the middle point (`placeLabel`). The group takes `highlight.ts`'s class when a reveal points at the block |
 | `renderPendingBlock(at, size)` | `(Point, BlockSymbolSize) => SVGTemplateResult` | A dot at the block tool's first end |
-| `BlockDrawing` | `{ points, label, marked }` | The points the block runs through, its label, and whether it has no length |
+| `BlockDrawing` | `{ name, points, label, marked }` | The block's name, the points the block runs through, its label, and whether it has no length |
 | `BlockSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
 | `blockMarkerStyles` | `CSSResult` | The orange ink, red where marked |
 
@@ -1379,8 +1380,8 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
     overlay in screen coordinates.
 * **The reveal after an undo** ([#37]). After an undo or redo the session tells its listeners which
   objects the entry changed. The editor lights them for `HIGHLIGHT_DURATION_MS`, held as the history
-  gave them and **resolved on every render** — by `id` for a car or sensor, by pixel for a reference
-  point, which has no id — so an object the apply removed lights nothing, and an edit arriving while
+  gave them and **resolved on every render** — by `id` for a car or sensor, by name for a block, by
+  pixel for a reference point, which has no id — so an object the apply removed lights nothing, and an edit arriving while
   the glow is up cannot leave it on a renumbered crosshair. The glow also comes off on an image
   change, a new session, or disconnect.
 * **Labeling completeness** ([#36]). A `.complete-bar` sits directly above the thumbnail bar with an
@@ -1598,7 +1599,7 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   entry, and a delete passes `retain` so the bytes survive for undo. Any change of image ends a
   live chain.
 * **Undo and redo** ([#37]). Undo selects a view that draws the pending entry ([#1905]: Label for an
-  image's entry from Setup, Setup for a change to the blocks from Label or Review) and the image it
+  image's entry or the image list's from Setup, Setup for a change to the blocks from Label or Review) and the image it
   is on, applies it, and reports the objects it changed — `../SPEC.md` § Undo and redo: undo may move the user, it may never change
   something they cannot see. A live chain takes every undo, as above. Redo does the same and ends a
   live chain. Both are refused while a drag is open.
@@ -2092,12 +2093,12 @@ its two colours are judged the way a marker ink is. See `docs/UI.md` § The pane
 ### `highlight.ts`
 
 The transient glow a reveal puts on the object an undo or redo just changed ([#37]). A module, and
-one module for all three marker types, because it is **one signal**: "this is what moved". The class
+one module for every marker type, because it is **one signal**: "this is what moved". The class
 and the styles are **used together**, like every other marker pair.
 
 | Export | Description |
 |---|---|
-| `HIGHLIGHT_CLASS` | The class the three renderers put on their group |
+| `HIGHLIGHT_CLASS` | The class the renderers put on their group |
 | `highlightStyles` | `CSSResult`. The keyframes and the rule. **Used together with the class**, like every other marker pair — `rr-viewer` carries it last in `static styles` |
 | `HIGHLIGHT_DURATION_MS` | 1400. Shared by the fade and by the timer in `rr-editor-view` that removes the class |
 
@@ -2145,10 +2146,10 @@ exporter.
 | `EditHistory` | `attach`, `record`, `beginGesture`, `undo`, `redo`, `markSaved(position?)`; `position`/`canUndo`/`canRedo`/`undoEntry`/`redoEntry`/`undoLabel`/`redoLabel`/`isDirty`/`size`/`bytes` |
 | `HistoryTarget` | `{ kind: 'layout' }`, `{ kind: 'image', filename }`, or `{ kind: 'images' }` |
 | `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights`, and `changesBlocks` for an entry that changes the list of blocks |
-| `HistoryHighlight` | One object an entry changed: `{ kind: 'car' \| 'sensor', id }` or `{ kind: 'calibration', px }` |
+| `HistoryHighlight` | One object an entry changed: `{ kind: 'car' \| 'sensor', id }`, `{ kind: 'calibration' \| 'track-click', px }` or `{ kind: 'block', name }` |
 | `changedObjects(target, before, after)` | The diff behind `highlights`. Pure, and exported for its own tests |
 | `revealTarget(entry)` | The image an entry must bring into view before it lands, or `undefined`. `EditSession` reads it before an undo or redo. Takes `null` too, since it is asked of a *pending* entry |
-| `revealView(entry, view)` | The view an entry must bring up before it lands, from `view` ([#1905]): Label for an image's entry from Setup, Setup for an entry with `changesBlocks` from Label or Review, `view` otherwise. `EditSession` reads it before `revealTarget`, and `rr-app` for the Undo and Redo tooltips |
+| `revealView(entry, view)` | The view an entry must bring up before it lands, from `view` ([#1905]): Label for an image's entry or an `images` entry from Setup, Setup for an entry with `changesBlocks` from Label or Review, `view` otherwise. `EditSession` reads it before `revealTarget`, and `rr-app` for the Undo and Redo tooltips |
 | `HistoryGesture` | An open gesture. One method, `commit()`, returning whether an entry was recorded |
 | `DEFAULT_HISTORY_BUDGET_BYTES` | 256 MB. A UI constant — nothing outside `ui/` can read it |
 
