@@ -2423,7 +2423,9 @@ class Record:
         (#1663, #1681). Every other move ends at its far sensor."""
         made_up = self.roster.trains.get(commanded.train)
         return commanded.last and self.layout.stops_centered(
-            commanded.into, None if made_up is None else made_up.length
+            commanded.into,
+            None if made_up is None else made_up.length,
+            self.layout.blocks.get(commanded.into, 0),
         )
 
     def _begun(self, train: str, commanded: Command) -> None:

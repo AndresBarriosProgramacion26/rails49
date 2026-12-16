@@ -1027,6 +1027,33 @@ def set_transits(payload: object) -> frozenset[str] | None:
     return _all_or_none(payload, "transits", _name)
 
 
+def published_lengths(payload: object) -> dict[str, int] | None:
+    """Each block's length in mm that `state/block_lengths` names, or None
+    for a row that cannot be read, which is dropped and leaves the last value
+    standing (BUS.md).
+
+    All of it or none, as `unknown_sensors` is: one entry whose name is no
+    non-empty string or whose length is no whole number above 0 drops the
+    row. Whether the railroad has the block is not asked here (#1899).
+    """
+    if not isinstance(payload, dict):
+        return None
+    lengths = cast(dict[str, object], payload).get("lengths")
+    if not isinstance(lengths, dict):
+        return None
+    read: dict[str, int] = {}
+    for block, length in cast(dict[object, object], lengths).items():
+        if (
+            _name(block) is None
+            or not isinstance(length, int)
+            or isinstance(length, bool)
+            or length <= 0
+        ):
+            return None
+        read[cast(str, block)] = length
+    return read
+
+
 def _all_or_none(
     payload: object, key: str, read: Callable[[object], str | None]
 ) -> frozenset[str] | None:

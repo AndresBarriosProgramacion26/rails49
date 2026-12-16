@@ -526,6 +526,7 @@ from tc49.lib.payload import (
     named_train,
     observed_position,
     placement,
+    published_lengths,
     readable_id,
     reported_reason,
     reported_sensor,
@@ -576,6 +577,7 @@ ASPECTS = "tc49/dispatch/state/aspects"
 MOVING = "tc49/dispatch/state/moving"
 ALLOCATION = "tc49/dispatch/state/allocation"
 FACING = "tc49/schedule/state/facing"
+BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
 DEVICE = "tc49/layout/state/device/#"
 
 RAILROAD = "tc49/layout/state/railroad"
@@ -647,6 +649,10 @@ class _Crossing(Seen):
     is in the middle of, and nothing else about a crossing says whose it is
     (#297). `transit` is what it crosses, qualified, which is how a
     `withdraw_wanted` names the move it asks back (#1068).
+
+    `length` is the entered block's length in mm when the move was acted on
+    (`_length`): the far stop, the centered stop and the pass read it, and a
+    length published later changes it for the next crossing only (#1899).
 
     `exit` is the sensor the train leaves `origin` by, the end of it the
     transit crosses. `left` is whether the train's front has passed it: where
@@ -771,6 +777,7 @@ class _Crossing(Seen):
     far: str
     train: str
     transit: str
+    length: int
     left: bool = False
     gives_speed: bool = False
     head_first: bool = True
@@ -1086,6 +1093,9 @@ class LayoutInterface:
         # railroad has moved on from, or the supply reading dead while it is
         # live, with nothing to notice (#240).
         self._ordering = Ordering()
+        # Each block's length as `state/block_lengths` last said it, which
+        # stands in place of the drawing's (`_length`, #1899).
+        self._published: dict[str, int] = {}
         # The commands and the gestures, subscribed **before** a word is
         # published. A publish is asynchronous where a subscribe waits to be
         # acknowledged, so an app that published first would be deaf for as
@@ -1180,6 +1190,7 @@ class LayoutInterface:
         self._subscribe(SENSOR, self._on_sensor)
         self._subscribe(WANTED_FUNCTION + "/#", self._on_function_row)
         self._subscribe(CURVE + "/+", self._on_curve)
+        self._subscribe(BLOCK_LENGTHS, self._on_block_lengths)
 
     # -- live state, for the tests ------------------------------------------
 
@@ -1672,12 +1683,14 @@ class LayoutInterface:
         else:
             left = self._reads_occupied(near)
         made_up = self._roster.trains.get(commanded.train)
+        length = self._length(commanded.into)
         crossing = _Crossing(
             origin=block_of(near),
             exit=near,
             far=opposite_end(entered),
             train=commanded.train,
             transit=transit,
+            length=length,
             left=left,
             gives_speed=wheels,
             head_first=bool(head_first),
@@ -1685,7 +1698,9 @@ class LayoutInterface:
             reported=reported,
             centered=commanded.last
             and self._layout.stops_centered(
-                commanded.into, None if made_up is None else made_up.length
+                commanded.into,
+                None if made_up is None else made_up.length,
+                length,
             ),
         )
         # A stale crossing into this block keeps no earlier place: the order
@@ -2187,7 +2202,7 @@ class LayoutInterface:
         flight = self._stopping(train)
         if flight is None or train in self._taken:
             return None
-        block, crossing = flight
+        _block, crossing = flight
         if not crossing.driving or not crossing.gives_speed:
             return None
         stop: Literal["far", "centered"] | None = None
@@ -2203,7 +2218,7 @@ class LayoutInterface:
         return Ahead(
             stop,
             crossing.far,
-            self._layout.blocks[block],
+            crossing.length,
             crossing.head_first,
             crossing.ran_at_entry,
             crossing.target,
@@ -2806,6 +2821,23 @@ class LayoutInterface:
             return
         self._momentum.curve(curve)
 
+    def _on_block_lengths(self, topic: str, payload: Payload) -> None:
+        """Each block's length as the occupancy service measures it, held
+        until the next row, the whole map adopted as one. It writes nothing:
+        a crossing keeps the length it was made with (`_length`). A row that
+        cannot be read is dropped and the map held stands. Stamp-guarded as
+        every state row this app reads is (#240, #1899)."""
+        lengths = published_lengths(payload)
+        if lengths is None or not self._ordering.accepts(topic, payload):
+            return
+        self._published = lengths
+
+    def _length(self, block: str) -> int:
+        """The length of `block`, a block of the drawing, in mm: the one
+        `state/block_lengths` gives for it, and the drawing's where that row
+        does not name it (#1899)."""
+        return self._published.get(block, self._layout.blocks[block])
+
     def _function_known(self, addr: str, number: str, value: bool) -> None:
         """A row's bit held, and `state/functions` said again where it moved."""
         if self._lit.get((addr, number)) == value:
@@ -3397,7 +3429,7 @@ class LayoutInterface:
         kept: float | None = None
         if tail:
             kept = target(
-                self._layout.blocks[block],
+                crossing.length,
                 self._momentum.ran(crossing.train) - crossing.ran_at_entry,
                 mm_per_s(
                     abs(self._momentum.speed(crossing.train)), self._installation.scale
@@ -3690,7 +3722,7 @@ class LayoutInterface:
                 "block": block,
                 "entry": crossing.entry,
                 "seconds": seconds,
-                "length": self._layout.blocks[block],
+                "length": crossing.length,
                 "cars": len(self._roster.trains[train].cars),
                 "addr": addr,
                 "fraction": fraction,
