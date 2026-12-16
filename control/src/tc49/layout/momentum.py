@@ -172,8 +172,7 @@ class _Held:
     the last step was due: the turn that wrote it for the first step of a
     change, and the step before's `due` for every later one, however late
     the turn that wrote it came. The speed is changing where `speed` and
-    `asked` differ. A step from a `speed` of 0 goes to the starting speed
-    `curves` give (`Momentum._starting`).
+    `asked` differ.
 
     `braking` is the far sensor of the block whose centered stop's target the
     train brakes for, and None where it does not brake: a braking asks 0 and
@@ -597,9 +596,7 @@ class Momentum:
         (`_brake_for_target`), or the higher of it and the deceleration once
         the throttle sent `0` (`_Held.zeroed`), each rate as it stands at this
         step (`rates`), times `part`, which is a half for the first step of a
-        change. A step up from 0 goes to the train's starting speed instead,
-        where its curves give one (`_starting`), whichever step of the change
-        it is.
+        change.
 
         The step that would pass the speed asked writes it. A step never
         passes 0: the one that would writes `0.0`, and the next goes up the
@@ -611,11 +608,7 @@ class Momentum:
         speed, asked = held.speed, held.asked
         rates = self.rates(train)
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
-            starting = self._starting(train, held.curves) if speed == 0.0 else None
-            if starting is None:
-                reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
-            else:
-                reached = starting
+            reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
             reached = min(reached, abs(asked))
             speed = reached if asked > 0.0 else -reached
         else:
@@ -712,23 +705,6 @@ class Momentum:
         if not tops:
             return ASSUMED_TOP_KMH
         return kmh(min(tops), self._scale())
-
-    def _starting(self, train: str, curves: Mapping[str, SpeedCurve]) -> float | None:
-        """The train's starting speed: the highest among the `curves` of its
-        addressed locomotives of the speed at a curve's first point, counting
-        only a curve that has `measured`, so every motor turns. None where no
-        curve has one (#1563). An addressed car of another kind does not
-        count, as in `_top`."""
-        scale = self._scale()
-        return max(
-            (
-                kmh(curve.points[0][1], scale)
-                for addr in made_up(self._roster(), train).locomotives
-                if (curve := curves.get(addr)) is not None
-                and curve.measured is not None
-            ),
-            default=None,
-        )
 
     # -- the two stops ----------------------------------------------------------
 

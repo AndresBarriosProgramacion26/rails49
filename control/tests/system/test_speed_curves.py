@@ -130,12 +130,12 @@ def test_a_curve_row_that_comes_at_the_far_report_holds_from_the_next_start() ->
     turns(railroad.bus, TRAIN, 0.0)
     gives(railroad.bus, TRAIN)
 
-    # The next start is on the new curve: its first step goes to the pass,
-    # the row's first point, at fraction 0.12 (#1563), and 30 km/h, 52.08
-    # mm/s, is on the line from the pass to the top: 0.12 + 0.88 × 27.08 /
-    # 409.03.
+    # The next start is on the new curve: its first step, half a step at 10
+    # km/h per second, 0.5 km/h, 0.868 mm/s, is on the line from the origin
+    # to the row's first point: 0.12 × 0.868 / 25. 30 km/h, 52.08 mm/s, is
+    # on the line from the pass to the top: 0.12 + 0.88 × 27.08 / 409.03.
     del railroad.written[:]
     railroad.requests("c.A")
-    assert speeds(railroad.written)[0] == ("3", pytest.approx(0.12, abs=1e-6))
+    assert speeds(railroad.written)[0] == ("3", pytest.approx(0.004167, abs=1e-6))
     steps(railroad, TO_GRANTED_S)
     assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.178268, abs=1e-6))

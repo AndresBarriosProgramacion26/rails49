@@ -197,7 +197,7 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
     assert kmh(rig) == [0.0, 0.5]
 
 
-# -- a start from standstill goes to the lowest speed measured -----------------
+# -- a start from standstill ramps from 0 ---------------------------------------
 
 
 def has_curve(
@@ -221,15 +221,16 @@ def on_curve(rig: Rig, points: Points) -> list[float]:
     ]
 
 
-def test_a_lever_from_0_goes_first_to_the_lowest_speed_measured() -> None:
+def test_a_lever_from_0_ramps_from_0_whatever_the_curve_measured() -> None:
+    """The curve's first point is at 40 km/h."""
     rig = Rig(MANUAL)
-    has_curve(rig.bus, "3", starts_at(20))
+    has_curve(rig.bus, "3", starts_at(40))
     takes(rig.bus, rig.train)
 
-    turns(rig.bus, rig.train, 60)
+    turns(rig.bus, rig.train, 30)
     passes(rig, 0.3)
 
-    assert on_curve(rig, starts_at(20)) == [20.0, 21.0, 22.0, 23.0]
+    assert on_curve(rig, starts_at(40)) == [0.5, 1.5, 2.5, 3.5]
 
 
 # -- a train's rates are its locomotives' --------------------------------------

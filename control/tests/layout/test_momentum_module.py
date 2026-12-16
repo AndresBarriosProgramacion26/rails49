@@ -8,6 +8,7 @@ full-power speed 40 km/h, on the assumed curve, 250 km/h at full. A step is
 half that.
 """
 
+import math
 from itertools import pairwise
 
 import pytest
@@ -140,44 +141,47 @@ def test_a_higher_speed_asked_on_the_way_down_is_stepped_to_at_the_rate_up() -> 
     assert rig.kmh() == [17.25, 18.25, 18.5]
 
 
-# -- a start from standstill goes to the lowest speed measured -----------------
+# -- a start from standstill ramps from 0 ---------------------------------------
 
 
-def test_a_start_from_standstill_goes_first_to_the_lowest_speed_measured() -> None:
-    rig = Rig(stock())
-    rig.momentum.curve(row("3", starts_at(20)))
+def test_a_start_from_standstill_ramps_from_0_whatever_the_curve_measured() -> None:
+    """The curve's first point is at 40 km/h. Asked 30 km/h, the train steps
+    up from 0 as it does with no curve row."""
+    measured = Rig(stock())
+    measured.momentum.curve(row("3", starts_at(40)))
+    assumed = Rig(stock())
 
-    rig.momentum.ask(SINGLE, 60.0)
-    rig.runs(1.0)
+    for rig in (measured, assumed):
+        rig.momentum.ask(SINGLE, 30.0)
+        rig.runs(0.3)
 
-    assert on_curve(rig, starts_at(20))[:4] == [20.0, 21.0, 22.0, 23.0]
+    assert on_curve(measured, starts_at(40)) == assumed.kmh() == [0.5, 1.5, 2.5, 3.5]
 
 
-def test_a_start_asked_below_the_lowest_speed_measured_goes_to_the_speed_asked() -> (
+def test_a_train_of_two_locomotives_ramps_from_0_whatever_their_curves_measured() -> (
     None
 ):
-    """The train's maximum speed is 10 km/h, so that is what it is asked."""
-    rig = Rig(rated_roster(car("3", maximum=10)))
-    rig.momentum.curve(row("3", starts_at(20)))
+    """Car 8's curve starts at 15 km/h and car 4's at 40. Car 4 is coupled
+    `reverse`, so it is written the other sign."""
+    curves = {"8": starts_at(15), "4": starts_at(40)}
+    measured = Rig(stock())
+    for addr, points in curves.items():
+        measured.momentum.curve(row(addr, points))
+    assumed = Rig(stock())
 
-    rig.momentum.ask(RATED, 10.0)
-    rig.runs(1.0)
+    for rig in (measured, assumed):
+        rig.momentum.ask("topped", 30.0)
+        rig.runs(0.3)
 
-    assert on_curve(rig, starts_at(20)) == [10.0]
-
-
-def test_a_train_of_two_locomotives_starts_at_the_higher_lowest_speed() -> None:
-    """Car 4 is coupled `reverse`, so it is written the other sign."""
-    rig = Rig(stock())
-    rig.momentum.curve(row("8", starts_at(15)))
-    rig.momentum.curve(row("4", starts_at(20)))
-
-    rig.momentum.ask("topped", 60.0)
-
-    assert fractions(rig) == [
-        ("8", round(0.1 + 0.9 * 5 / 235, 6)),
-        ("4", -0.1),
+    assert [addr for _at, addr, _speed in measured.written] == [
+        addr for _at, addr, _speed in assumed.written
     ]
+    read_back = [
+        math.copysign(to_kmh(speed_at(curves[addr], abs(speed) / 250), "N"), speed)
+        for _at, addr, speed in measured.written
+    ]
+    assert read_back == near([speed for _at, _addr, speed in assumed.written])
+    assert assumed.written[:2] == [(0.0, "8", 0.5), (0.0, "4", -0.5)]
 
 
 def test_a_train_with_no_curve_row_starts_with_a_half_step() -> None:
@@ -197,41 +201,26 @@ def test_a_train_whose_row_has_no_measured_starts_with_a_half_step() -> None:
     assert on_curve(rig, starts_at(20)) == [0.5]
 
 
-def test_a_measured_curve_on_a_car_that_is_no_locomotive_does_not_raise_the_start() -> (
-    None
-):
-    """Car 4 is an addressed passenger car. Its curve's 20 km/h counts for
-    nothing, and locomotive 3 starts with a half step of the default 30 km/h
-    per second."""
-    rig = Rig(rated_roster(car("3"), car("4", "passenger")))
-    rig.momentum.curve(row("4", starts_at(20)))
-
-    rig.momentum.ask(RATED, 60.0)
-
-    assert on(rig, "3") == [1.5]
-
-
-def test_a_start_after_a_change_of_direction_through_0_goes_to_the_lowest_speed() -> (
-    None
-):
+def test_a_start_after_a_change_of_direction_through_0_ramps_from_0() -> None:
     """The train backs at 30 km/h, is asked 0, and is asked 60 km/h the other
-    way while it still slows: down to `0.0`, then the lowest speed
-    measured."""
-    rig = Rig(stock())
-    rig.momentum.curve(row("3", starts_at(20)))
-    rig.momentum.ask(SINGLE, -30.0)
-    rig.runs(2.0)
-    assert on_curve(rig, starts_at(20))[:2] == [-20.0, -21.0]
-    assert on_curve(rig, starts_at(20))[-1] == -30.0
-    rig.momentum.ask(SINGLE, 0.0)
-    rig.runs(0.5)
-    rig.written.clear()
+    way while it still slows: down to `0.0`, then up from 0 as it goes with
+    no curve row. The curve's first point is at 40 km/h."""
+    measured = Rig(stock())
+    measured.momentum.curve(row("3", starts_at(40)))
+    assumed = Rig(stock())
 
-    rig.momentum.ask(SINGLE, 60.0)
-    rig.runs(2.0)
+    for rig in (measured, assumed):
+        rig.momentum.ask(SINGLE, -30.0)
+        rig.runs(3.5)
+        rig.momentum.ask(SINGLE, 0.0)
+        rig.runs(0.5)
+        rig.written.clear()
+        rig.momentum.ask(SINGLE, 60.0)
+        rig.runs(2.0)
 
-    written = on_curve(rig, starts_at(20))
-    assert written[written.index(0.0) + 1 :][:3] == [20.0, 21.0, 22.0]
+    written = on_curve(measured, starts_at(40))
+    assert written == assumed.kmh()
+    assert written[written.index(0.0) + 1 :][:3] == [1.0, 2.0, 3.0]
 
 
 # -- a train's rates are its locomotives' --------------------------------------
