@@ -8,6 +8,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { request } from 'node:http';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -255,6 +256,7 @@ describe('the detector', () => {
   });
 
   test('refuses a body that is not a JSON object, a paused that is not a boolean and seconds not above 0', async () => {
+    const before = (await latest()).detector;
     for (const path of ['detect-paused', 'detect-every']) {
       const answer = await put(path, '[]');
       assert.equal(answer.status, 422);
@@ -268,9 +270,28 @@ describe('the detector', () => {
       assert.equal(answer.status, 422, body);
       assert.deepEqual(await answer.json(), { error: 'seconds/number' });
     }
-    const detector = (await latest()).detector;
-    assert.equal(detector.paused, false);
-    assert.equal(detector.every_s, 2.5);
+    assert.deepEqual((await latest()).detector, before);
+  });
+
+  test('refuses a body with no Content-Length', async () => {
+    const before = (await latest()).detector;
+    for (const [path, body] of [
+      ['detect-paused', { paused: !before.paused }],
+      ['detect-every', { seconds: before.every_s + 1 }],
+    ]) {
+      const status = await new Promise((resolve, reject) => {
+        // `fetch` sends a Content-Length for every body. A write before `end` goes chunked.
+        const req = request(`${stub.base}/${path}`, { method: 'PUT' }, res => {
+          res.resume();
+          resolve(res.statusCode);
+        });
+        req.on('error', reject);
+        req.write(JSON.stringify(body));
+        req.end();
+      });
+      assert.equal(status, 411, path);
+    }
+    assert.deepEqual((await latest()).detector, before);
   });
 });
 
