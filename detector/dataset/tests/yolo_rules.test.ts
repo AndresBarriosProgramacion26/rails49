@@ -354,6 +354,24 @@ describe('a frame smaller than the canvas', () => {
   });
 });
 
+describe('outside the image', () => {
+  it('puts a car whose box lies wholly outside the image in no tile', async () => {
+    const built = await build([{ labels: [car({ p0: { x: 2100, y: 540 }, p1: { x: 2300, y: 540 } })] }]);
+    const image = exported((await plan('a', built))[0]);
+    expect(image.tiles.flatMap(t => t.lines)).toEqual([]);
+  });
+
+  it('clips a box that reaches past the image at the image edge', async () => {
+    // Runs off the left edge of the frame.
+    const built = await build([{ labels: [car({ p0: { x: -100, y: 540 }, p1: { x: 100, y: 540 } })] }]);
+    const [tile] = exported((await plan('a', built))[0]).tiles;
+    const xs = tile!.lines[0]!.split(' ').slice(1).filter((_, i) => i % 2 === 0).map(Number);
+    expect(tile!.cornersClamped).toBe(2);
+    expect(Math.min(...xs)).toBe(0);
+    expect(Math.max(...xs)).toBeCloseTo(100 / DETECTOR_CANVAS, 6);
+  });
+});
+
 describe('the DPT', () => {
   it('keeps the frame size at a target equal to the native DPT', async () => {
     const built = await build([{}]);
