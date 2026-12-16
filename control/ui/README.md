@@ -102,6 +102,8 @@ src/
                  fields checked and the words shown
     decoder-setup.ts  the setup row and the makes row read, a decoder's
                  status, and the words the stock view shows for them
+    decoders.ts  each decoder's status by address as `curves` says it, and
+                 the last answer to a CV request of this page
     clock.ts     the fast clock: state/clock read, a time written and read
                  as [<day>d]HH:MM, and what a person types to set it
     picture.ts   the camera car's live picture: its stream read frame by frame
