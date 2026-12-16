@@ -136,7 +136,8 @@ class Ahead:
     held at the entry sensor's report, in mm on the track, which a far
     stop's count adds (`Momentum._to_creep_point`, #1883). `centered` is
     whether the move ends in a centered stop: until its arrival a far stop
-    is given no one rate (`Momentum._creeping`). `held` is whether the train
+    is given no one rate (`Momentum._creeping`), and creeps from the same
+    creep point, with `delayed` added (#1923). `held` is whether the train
     is held to the block's stopping speed: it is given the one rate only
     once it runs at the speed asked (#1919). A stop is given only with an
     `entry`, and a centered stop only with a `target`."""

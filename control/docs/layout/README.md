@@ -542,7 +542,10 @@ stop reads the roster's train length.
 - **Until the whole train is in** the train runs at the stopping speed from
   the entry report, brought down to it at its deceleration, with no target.
   It is not given the far stop's one rate, and it creeps to the far sensor
-  where it gets that far as in a block too short for that rate.
+  where it gets that far as in a block too short for that rate: it reaches
+  creep speed at the far stop's creep point, 30 mm and 5 % of the block's
+  length before the far sensor, by the count with the run over the report
+  delay added.
 - **The measured length.** The count at the first report of the entry
   sensor's `clear` that stands with the head in is the train's measured
   length, L̂. The count is not reset. A `clear` that does not stand, an

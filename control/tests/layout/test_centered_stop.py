@@ -577,13 +577,31 @@ def test_a_target_the_braking_cannot_reach_is_passed_at_the_final_braking_rate()
     assert 200.0 < rig.stopped_at() < 300.0
 
 
+def creeps_from_the_stopping_speed(rig: Rig) -> float:
+    """The train, never measured, slows from 80 km/h at the entry report to
+    `b`'s stopping speed, 30, and runs at it with no one rate. From 30 it
+    needs 46.3 mm to reach creep speed at its deceleration, 1.5 km/h a step
+    after a first half one, and is asked creep speed at the first step where
+    that reaches the distance left to the creep point less a step's run at
+    30, 5.2 mm. It reaches 10 km/h within 6 mm of the creep point: that
+    step's run, and the 0.6 mm its steps run short of a steady slowing.
+
+    How far past `b.A` it was when 10 km/h was written, in mm."""
+    kmh = rig.kmh()
+    at_thirty = kmh.index(30.0)
+    assert kmh[:at_thirty] == pytest.approx([79.25 - 1.5 * n for n in range(33)])
+    assert steps(kmh[at_thirty:]) == pytest.approx([0.75] + [1.5] * 12 + [1.25])
+    creeps = next(at for at, speed in rig.written if speed == 10.0)
+    return covered(rig.written, creeps)
+
+
 def test_a_train_whose_entry_sensor_never_clears_creeps_to_the_far_sensor() -> None:
     """The roster says 200 mm, and `b.A` never reads `clear`, as for a train
-    longer than the block: the train runs as in a far stop, at creep speed
-    to `b.B`, whose `occupied`, once it has stood, writes `0.0`."""
+    longer than the block: the train runs at the stopping speed and creeps
+    from the creep point, 920 mm in, as in a far stop, to `b.B`, whose
+    `occupied`, once it has stood, writes `0.0`."""
     rig = stopping()
-    assert rig.kmh()[-1] == 10.0
-    assert 0.0 not in rig.kmh()
+    assert creeps_from_the_stopping_speed(rig) == pytest.approx(920.0, abs=6.0)
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
@@ -594,7 +612,8 @@ def test_a_train_whose_entry_sensor_never_clears_creeps_to_the_far_sensor() -> N
 
 def test_a_clear_that_does_not_stand_measures_nothing() -> None:
     """`b.A` reports `clear` at 300 mm and `occupied` half a second later:
-    the train runs on as in a far stop and creeps."""
+    the train runs on at the stopping speed and creeps from the creep point,
+    920 mm in, as in a far stop."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
@@ -603,15 +622,15 @@ def test_a_clear_that_does_not_stand_measures_nothing() -> None:
     reads(rig.bus, "b.A", "occupied")
     rig.runs(30.0)
 
-    assert rig.kmh()[-1] == 10.0
-    assert 0.0 not in rig.kmh()
+    assert creeps_from_the_stopping_speed(rig) == pytest.approx(920.0, abs=6.0)
 
 
 def test_a_clear_after_unknown_measures_nothing() -> None:
     """`b.A`'s `occupied` stands, `b.A` goes `unknown` and the tail passes
     it then, and it comes back reading `clear` at 400 mm. That `clear` is
     not the tail passing: the move is over with the whole train in, and the
-    train runs on as in a far stop and creeps."""
+    train runs on at the stopping speed and creeps from the creep point,
+    920 mm in, as in a far stop."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
@@ -621,8 +640,23 @@ def test_a_clear_after_unknown_measures_nothing() -> None:
     rig.stands()
     rig.runs(30.0)
 
-    assert rig.kmh()[-1] == 10.0
-    assert 0.0 not in rig.kmh()
+    assert creeps_from_the_stopping_speed(rig) == pytest.approx(920.0, abs=6.0)
+
+
+def test_the_creep_point_of_a_train_never_measured_counts_the_report_delay() -> None:
+    """A report delay of 0.5 s at 80 km/h, the speed held at `b.A`'s report,
+    138.889 mm/s: the train reaches creep speed 69.4 mm sooner past `b.A`
+    than with no delay, as in a far stop, within a step's run at 30, 5.2
+    mm."""
+    reached: list[float] = []
+    for delay in (0.0, 0.5):
+        rig = Rig(stopping_speed=30, report_delay=delay)
+        rig.at_maximum()
+        rig.enters()
+        rig.runs(30.0)
+        reached.append(creeps_from_the_stopping_speed(rig))
+
+    assert reached[0] - reached[1] == pytest.approx(69.4, abs=5.2)
 
 
 def test_the_entry_sensors_clear_leaves_the_creep_point_of_a_move_that_goes_on() -> (
