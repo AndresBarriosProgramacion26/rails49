@@ -24,7 +24,7 @@ This repo (eventually) implements the features described in the docs:
 - [Sensors](docs/SENSORS.md) — how a layout owner publishes the readings of
   detectors of their own.
 - [Owner's guide](docs/OWNER.md) — jobs that take more than one view, in
-  order: decoder setup.
+  order: decoder setup, and a run that looked wrong.
 
 Each app's implementation details live beside it:
 

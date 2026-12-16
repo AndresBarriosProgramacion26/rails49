@@ -238,6 +238,9 @@ src/tc49/
                 trip.py       `python -m tc49.recorder.trip <file>`: the
                               messages, points and trains in the seconds
                               before a district trip (#1418)
+                jumps.py      `python -m tc49.recorder.jumps <file>`: each
+                              jump of a train's speed, and the messages
+                              before it that bear on the train (#1886)
   curves/       fit.py        fitted — a speed curve from a decoder's
                               measurements, both ways in one
                 curves.py     Curves — a row per locomotive, fitted again
@@ -392,7 +395,7 @@ tests/
                test_occupancy  test_traction  test_mode  test_throttle
                test_railroad  test_cv_request  test_main
   camera/      test_face  test_stream  test_main
-  recorder/    test_record  test_trip
+  recorder/    test_record  test_trip  test_jumps
   curves/      test_fit  test_curves  test_setup  test_read  test_main
                test_three_presses  test_adjust
   stop_test/   test_program  test_occupancy  test_report  test_cli

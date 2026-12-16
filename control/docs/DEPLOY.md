@@ -188,7 +188,9 @@ the scheduler, dispatcher and `curves`, each its own container
 wired to a command station, and the recorder, which appends every message on
 the bus to `bus.jsonl` on the volume `record`; `python -m tc49.recorder.trip`
 prints what in it led up to a district trip
-([#1418](https://github.com/rails49/control/issues/1418)). `sim` adds the
+([#1418](https://github.com/rails49/control/issues/1418)), and
+`python -m tc49.recorder.jumps` each jump of a train's speed
+([OWNER.md](OWNER.md#a-run-that-looked-wrong)). `sim` adds the
 simulator in its place, on a box with nothing attached. Those two are never asked for together, and
 `tests/system/test_compose.py` asserts that `layout` and `simulator` share no
 profile, so neither ask can start both. Whichever a box asks for is the whole
