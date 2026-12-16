@@ -5,6 +5,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from pins import DOCKERFILE
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
@@ -133,6 +134,18 @@ def test_the_images_job_reads_ghcr_and_writes_nothing_there() -> None:
     assert "push" not in images.replace("docker/build-push-action", "")
     assert "packages: read" in images
     assert "write" not in images
+
+
+def test_each_base_of_the_service_image_is_pinned_by_digest_with_its_tag() -> None:
+    """The cache the release workflow writes serves the images job's build only while both
+    build on the same bases (#1921)."""
+    text = DOCKERFILE.read_text()
+    stages = set(re.findall(r"^FROM \S+ AS (\S+)$", text, re.M))
+    bases = [base for base in re.findall(r"^FROM (\S+)", text, re.M) if base not in stages]
+    images = [base for base in bases if base != "scratch"]
+    assert images
+    pinned = re.compile(r"[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}")
+    assert [image for image in images if not pinned.fullmatch(image)] == []
 
 
 def test_a_failing_image_test_fails_the_job_though_its_output_is_piped() -> None:
