@@ -1039,45 +1039,59 @@ that write being disabled with nothing loaded (#565), and the three ways a call 
 the store fails as this screen shows them. The words themselves are
 `ui/test/asking.test.ts`'s, at the helper that decides them.
 
-`ui/test/decoder.test.ts` mounts the same app with the Re 460 at address 460:
-the Decoder section in its car editor and in no coach's or unaddressed
-locomotive's, the Top speed numbers *Not measured yet.* with no record, with
-a record of no measurement, with a curve row that gives no highest speed
-measured and with no settings row, *Up to <n> km/h measured, 1 pass* and
-*<m> passes*, `n` rounded down as the throttle's lever rounds it, the record
-read again on a new curve row, on a new count alone and on a new highest
-speed measured alone, and a record that cannot be read.
-`ui/test/curve.test.ts` and `ui/test/panel.test.ts` read a
+`ui/test/decoders.test.ts` feeds `ui/src/model/decoders.ts` the bus's
+events with no DOM: each figure of a curve row, kept, dropped and cleared,
+and an older row not taken; the setup rows by address, cleared, and whether
+any says `running`; the makes row's list; the answer to a CV request of this
+page, and none to another page's, one not read or one said again; the count
+of record writes, up for a figure that changes, a cleared row and a setup row
+that says `done`, and not for a row said again; a reset; and a snapshot and
+each address's status that stay the same object until what they say
+changes. `ui/test/session.test.ts` has a curve row show in
+`status.decoders` with no panel model, the snapshot say nothing while no
+railroad is joined, a row gone when the broker comes back without it, a CV
+answer reach the status, and a decoder press published.
+
+`ui/test/decoder.test.ts` mounts the decoder section alone, handed the
+Re 460's status at address 460: the Top speed numbers *Not measured yet.*
+with no record, with a record of no measurement, with a curve row that gives
+no highest speed measured and with no settings row, *Up to <n> km/h
+measured, 1 pass* and *<m> passes*, `n` rounded down as the throttle's lever
+rounds it, the record read again when the count of record writes changes
+and not for another change, nothing of the last record while the next is
+read, and a record that cannot be read. `ui/test/curve.test.ts` reads a
 row's highest speed measured, and none from a row without one or with one
-that is not a finite number above 0. `ui/test/session.test.ts` has a status
-whose `tops`, `measured` or `counts` differ be a change, and one with the
-same entries not.
+that is not a finite number above 0.
 
-`ui/test/cv-section.test.ts` mounts the same app: the CV section on an
-addressed locomotive and on no other car, a read and a write on the
-programming track and a write on the main with the frame each publishes and
-the words its answer shows, a failed answer, another request's answer
-ignored, no answer within 15 s and a late answer ignored, a number or a value
-out of range refused with nothing sent, Read disabled on the main, and the
-section emptied when another car is chosen. `ui/test/cv.test.ts` reads
-answers and fields with no DOM, and `ui/test/session.test.ts` has a CV request
-published and its answer reach `status.cvAnswer`.
+`ui/test/cv-section.test.ts` mounts the decoder section alone: a read and a
+write on the programming track and a write on the main with the request each
+sends up and the words its answer shows, a failed answer, another request's
+answer ignored, no answer within 15 s and a late answer ignored, a number or
+a value out of range refused with nothing sent, Read disabled on the main,
+and the section emptied when another car's address is handed down.
+`ui/test/cv.test.ts` reads answers and fields with no DOM.
 
-`ui/test/decoder-setup-section.test.ts` mounts the same app: the Decoder
-section between the car editor's fields and *Different from the model*, its
-heading and the subheadings Setup, Top speed and CV in that order, the labels
-it shows, *Not set up* and *Set up, <make>* with their button and hints, the
-numbers line in each of its forms, each line under the numbers at and just
-past the band's edges and by a car's own maximum speed, *Set up the decoder
-first.* in place of Adjust top speed, the make by name and the choice of makes before and
-after the makes row, the frame each button publishes with and without a make
-chosen, the two buttons and no other, the buttons disabled with the reason
-beside each with no curve row and while any setup row says `running`, Adjust
-top speed alone disabled with no estimate, the
-setup row's state and detail under the button of its action, the record read
-again when a row turns `done`, and a make that stays chosen after a failed
-setup. `ui/test/decoder-setup.test.ts` reads the two rows with no DOM.
+`ui/test/decoder-setup-section.test.ts` mounts the decoder section alone:
+the subheadings Setup, Top speed and CV in that order, the labels it shows,
+*Not set up* and *Set up, <make>* with their button and hints, the numbers
+line in each of its forms, each line under the numbers at and just past the
+band's edges and by a car's own maximum speed, *Set up the decoder first.* in
+place of Adjust top speed, the make by name and the choice of makes before
+and after the makes row, the press each button sends up with and without a
+make chosen, the two buttons and no other, the buttons disabled with the
+reason beside each with no curve row and while a decoder action runs, Adjust
+top speed alone disabled with no estimate, the setup row's state and detail
+under the button of its action, the record read again when a row turns
+`done`, and a make that stays chosen after a failed setup.
+`ui/test/decoder-setup.test.ts` reads the two rows with no DOM.
 `ui/test/cv-section.test.ts` has a write a make lists under `never` refused.
+
+`ui/test/decoder-wires.test.ts` mounts the same app with the Re 460 at
+address 460, one test for each wire: the Decoder section between the car
+editor's fields and *Different from the model*, under its heading, handed
+the status of the car's address and its maximum speed, and in no coach's or
+unaddressed locomotive's; a CV press published and its answer shown; and a
+decoder press published.
 
 `ui/test/photos.test.ts` mounts the same app against a camera, with
 `toJpeg` replaced: the photo route a model's, a car's and a train's card show,

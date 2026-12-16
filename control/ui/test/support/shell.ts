@@ -449,8 +449,9 @@ async function quiet(): Promise<void> {
 }
 
 /** Let the store answers in flight settle, then let Lit paint what they said —
- *  the app, the views inside it and what those drew, the band included. */
-export async function settled(shell: TcApp): Promise<void> {
+ *  the app, the views inside it and what those drew, the band included, or
+ *  one component mounted alone and what it drew. */
+export async function settled(shell: Element): Promise<void> {
   await quiet();
   await painted(shell);
 }

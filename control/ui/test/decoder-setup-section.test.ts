@@ -5,83 +5,45 @@
  * the presses that set a decoder up and adjust its top speed (ui/STOCK.md,
  * rails49/.github#116, #1638).
  *
- * A DOM test because it crosses the store's decoder route, the curve row,
- * the setup and makes rows and the settings row on the bus, and the press
- * leaves the stock view as an event the app publishes on the session.
+ * A DOM test because it crosses the store's decoder route. The section is
+ * mounted alone with a decoder's status (#1777), and a press is the
+ * `decoder-wanted` event it sends up; where the stock view puts it, and the
+ * press reaching the bus, are `decoder-wires.test.ts`'s.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "../src/ui/tc-app.js";
-import { MAKE_HINT, MAKES_UNSAID } from "../src/model/decoder-setup.js";
+import "../src/ui/tc-decoder.js";
+import type { DecoderStatus } from "../src/model/decoders.js";
+import { listedMakes, MAKE_HINT, MAKES_UNSAID, type SetupRow } from "../src/model/decoder-setup.js";
 import type { DecoderDoc } from "../src/model/store.js";
-import { Broker } from "./support/broker.js";
-import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcDecoder } from "../src/ui/tc-decoder.js";
-import type { TcDecoderSetup } from "../src/ui/tc-decoder-setup.js";
-import { mounted, serving, settled, stocking, tabbed, type Answers } from "./support/shell.js";
-import {
-  brokering,
-  DERIVES,
-  loads,
-  said,
-  stored,
-  unbrokered,
-  written,
-} from "./support/session.js";
+import type { DecoderWanted, TcDecoderSetup } from "../src/ui/tc-decoder-setup.js";
+import { handed, mountedDecoder, readdressed, type Car } from "./support/decoder.js";
+import { serving, settled, type Answers } from "./support/shell.js";
 
 let store: Answers;
+/** The presses the section sent up. */
+let presses: DecoderWanted[] = [];
+
+const press = (event: Event): void => {
+  presses.push((event as CustomEvent<DecoderWanted>).detail);
+};
 
 beforeEach(() => {
-  brokering();
-  store = serving({
-    drawings: ["toy"],
-    read: stored,
-    review: () => Promise.resolve(DERIVES),
-    rosterOf: () => ({}),
-    catalogue: {
-      re460: {
-        model: "re460",
-        name: "Re 460",
-        kind: "locomotive",
-        length: 189,
-        decoder: true,
-        max_speed: 75,
-      },
-      coach: { model: "coach", name: "EW IV B", kind: "passenger", length: 300 },
-    },
-    documentOf: () => ({
-      roster: "toy",
-      cars: {
-        "Re 460 001": { model: "re460", addr: "460" },
-        "Re 460 002": { model: "re460" },
-        "Re 460 003": { model: "re460", addr: "461", max_speed: 160 },
-        "EW IV B 1": { model: "coach" },
-      },
-      trains: {},
-    }),
-  });
+  store = serving();
+  presses = [];
+  document.body.addEventListener("decoder-wanted", press);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  unbrokered();
+  document.body.removeEventListener("decoder-wanted", press);
+  document.body.replaceChildren();
 });
 
-/** The settings row, saying the railroad is in N. */
-const SETTINGS = "tc49/layout/state/settings";
-const IN_N = {
-  at: 1,
-  point_gap: 0.5,
-  throttle_silence: 5,
-  sensor_silence: 3,
-  arrival_allowance: 60,
-  confirm_time: 0.3,
-  clear_hold: 1,
-  short_blocks: false,
-  without_sensors: false,
-  scale: "N",
-};
+/** The Re 460's model's maximum speed, km/h. */
+const MAX_SPEED = 75;
 
 const SET: DecoderDoc = {
   addr: "460",
@@ -100,65 +62,35 @@ function passes(record: DecoderDoc, count: number, since = 0): DecoderDoc {
   return { ...record, measurements: Array.from({ length: count }, (_, i) => ({ at: at(i) })) };
 }
 
-/** The curve row of `460`, with the estimate `estimated` in mm/s, or with
- *  none. */
-function CURVE(estimated?: number): Record<string, unknown> {
-  return {
-    addr: "460",
-    top: 434,
-    measured: 100,
-    measurements: 7,
-    ...(estimated === undefined ? {} : { estimated }),
-  };
+/** The status of `460` with its curve row, with the estimate `estimated` in
+ *  mm/s, or with none. */
+function CURVE(estimated?: number): Partial<DecoderStatus> {
+  return { top: 434, measured: 100, count: 7, estimated: estimated ?? null };
 }
 
-const MAKES = {
+const MAKES = listedMakes({
+  event: "makes",
   makes: [
     { make: "esu-lokpilot-5-micro-dcc", name: "ESU LokPilot 5 micro DCC", never: [{ cv: 8 }] },
     { make: "lenz-silver-plus-mini", name: "Lenz Silver+ mini", never: [{ cv: 8 }] },
     { make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8 }] },
   ],
-};
+});
 
-const DECODER_WANTED = "tc49/curves/decoder_wanted";
-
-function curve(addr: string): string {
-  return `tc49/curves/state/curve/${addr}`;
+/** A setup row of `460`. */
+function row(action: "setup" | "adjust", state: SetupRow["state"], detail?: string): SetupRow {
+  return { addr: "460", action, state, detail: detail ?? null };
 }
 
-function setup(addr: string): string {
-  return `tc49/curves/state/setup/${addr}`;
+/** The section of the Re 460 at address 460. */
+function opened(status: Partial<DecoderStatus> = {}, car: Car = {}): Promise<TcDecoder> {
+  return mountedDecoder("460", status, { maxSpeed: MAX_SPEED, ...car });
 }
 
-const MAKES_ROW = "tc49/curves/state/makes";
-
-/** The app with the toy railroad loaded, showing the car editor of the
- *  Re 460 at address 460. */
-async function opened(): Promise<TcApp> {
-  const shell = await mounted("stock");
-  await loads(shell, "toy");
-  await chosen(shell, "Re 460 001");
-  return shell;
-}
-
-/** One car chosen in the Cars list, by the name its card shows. */
-async function chosen(shell: TcApp, car: string): Promise<void> {
-  const root = stocking(shell).renderRoot;
-  await tabbed(shell, root.querySelector('sl-tab[panel="cars"]')!);
-  const cards = [...root.querySelectorAll<HTMLElement>("button.card.car")];
-  cards.find((one) => one.querySelector(".name")!.textContent!.trim() === car)!.click();
-  await settled(shell);
-}
-
-/** The car editor's Decoder section, `null` where it shows none. */
-function section(shell: TcApp): HTMLElement | null {
-  return stocking(shell).renderRoot.querySelector<HTMLElement>("section.car-decoder");
-}
-
-/** Every element of the Decoder section that `wanted` picks, in the order a
- *  person reads them, through the components it is made of. */
+/** Every element of the section that `wanted` picks, in the order a person
+ *  reads them, through the components it is made of. */
 function reading(
-  shell: TcApp,
+  decoder: TcDecoder,
   wanted: (element: Element) => boolean,
   said: (element: Element) => string = (one) => one.textContent!.trim(),
 ): string[] {
@@ -168,128 +100,102 @@ function reading(
     const shadow = node instanceof Element ? node.shadowRoot : null;
     for (const child of (shadow ?? node).childNodes) walk(child);
   };
-  walk(section(shell)!);
+  walk(decoder);
   return read;
 }
 
-/** The headings of the Decoder section, in order. */
-function headings(shell: TcApp): string[] {
-  return reading(shell, (one) => one.tagName === "H3" || one.tagName === "H4");
+/** The subheadings of the section, in order. */
+function headings(decoder: TcDecoder): string[] {
+  return reading(decoder, (one) => one.tagName === "H4");
 }
 
-/** The field labels of the Decoder section, in order: each Shoelace field's
+/** The field labels of the section, in order: each Shoelace field's
  *  `label`. */
-function labels(shell: TcApp): string[] {
+function labels(decoder: TcDecoder): string[] {
   return reading(
-    shell,
+    decoder,
     (one) => one.tagName.startsWith("SL-") && one.hasAttribute("label"),
     (one) => one.getAttribute("label")!,
   );
 }
 
-/** The decoder section's setup and top speed parts, `null` where it shows
- *  none. */
-function part(shell: TcApp): TcDecoderSetup | null {
-  const decoder = stocking(shell).renderRoot.querySelector<TcDecoder>("tc-decoder");
-  return decoder?.renderRoot.querySelector("tc-decoder-setup") ?? null;
+/** The section's setup and top speed parts, `null` where it shows none. */
+function part(decoder: TcDecoder): TcDecoderSetup | null {
+  return decoder.renderRoot.querySelector("tc-decoder-setup");
 }
 
-function found<T extends Element>(shell: TcApp, selector: string): T | null {
-  return part(shell)!.renderRoot.querySelector<T>(selector);
+function found<T extends Element>(decoder: TcDecoder, selector: string): T | null {
+  return part(decoder)!.renderRoot.querySelector<T>(selector);
 }
 
 /** The words of one element of the part, `null` where it shows none. */
-function text(shell: TcApp, selector: string): string | null {
-  return found(shell, selector)?.textContent!.trim() ?? null;
+function text(decoder: TcDecoder, selector: string): string | null {
+  return found(decoder, selector)?.textContent!.trim() ?? null;
 }
 
-function texts(shell: TcApp, selector: string): string[] {
-  return [...part(shell)!.renderRoot.querySelectorAll(selector)].map((one) =>
+function texts(decoder: TcDecoder, selector: string): string[] {
+  return [...part(decoder)!.renderRoot.querySelectorAll(selector)].map((one) =>
     one.textContent!.trim(),
   );
 }
 
-function buttons(shell: TcApp): HTMLButtonElement[] {
-  return [...part(shell)!.renderRoot.querySelectorAll<HTMLButtonElement>("sl-button")];
+function buttons(decoder: TcDecoder): HTMLButtonElement[] {
+  return [...part(decoder)!.renderRoot.querySelectorAll<HTMLButtonElement>("sl-button")];
 }
 
-async function pressed(shell: TcApp, button: string): Promise<void> {
-  found<HTMLButtonElement>(shell, `sl-button.${button}`)!.click();
-  await settled(shell);
+async function pressed(decoder: TcDecoder, button: string): Promise<void> {
+  found<HTMLButtonElement>(decoder, `sl-button.${button}`)!.click();
+  await settled(decoder);
 }
 
 /** A make chosen for the next setup, as a person chooses it. */
-async function picked(shell: TcApp, make: string): Promise<void> {
-  const select = found<HTMLSelectElement>(shell, "sl-select.next-make")!;
+async function picked(decoder: TcDecoder, make: string): Promise<void> {
+  const select = found<HTMLSelectElement>(decoder, "sl-select.next-make")!;
   select.value = make;
   select.dispatchEvent(new Event("sl-change"));
-  await settled(shell);
-}
-
-/** The decoder presses the page has published. */
-function presses(): unknown[] {
-  return (written() as { topic: string }[]).filter(({ topic }) => topic === DECODER_WANTED);
+  await settled(decoder);
 }
 
 describe("the Decoder section", () => {
-  it("stands after the car editor's fields and before Different from the model", async () => {
+  it("has the subheadings Setup, Top speed and CV", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    const editor = stocking(shell).renderRoot.querySelector(".car-editor")!;
-    const order = [...editor.children].map((one) => one.className);
-    const at = order.indexOf("sec car-decoder");
-    expect(order[at - 1]).toBe("grid");
-    expect(order[at + 1]).toBe("sec different");
-  });
-
-  it("has the heading Decoder, then Setup, Top speed and CV", async () => {
-    store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(headings(shell)).toEqual(["Decoder", "Setup", "Top speed", "CV"]);
+    const decoder = await opened();
+    expect(headings(decoder)).toEqual(["Setup", "Top speed", "CV"]);
   });
 
   it("has no Measured field, and the CV part no label of its own", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(labels(shell)).toEqual(["Make", "Number", "Value", "Track"]);
-  });
-
-  it("is not there for a locomotive with no address, or a car that is none", async () => {
-    const shell = await opened();
-    await chosen(shell, "Re 460 002");
-    expect(section(shell)).toBeNull();
-    await chosen(shell, "EW IV B 1");
-    expect(section(shell)).toBeNull();
+    const decoder = await opened();
+    expect(labels(decoder)).toEqual(["Make", "Number", "Value", "Track"]);
   });
 });
 
 describe("the setup and top speed parts", () => {
   it("stand in the decoder section once the record is read", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(part(shell)).not.toBeNull();
+    const decoder = await opened();
+    expect(part(decoder)).not.toBeNull();
   });
 
   it("stand there where the store has no record", async () => {
-    const shell = await opened();
-    expect(part(shell)).not.toBeNull();
+    const decoder = await opened();
+    expect(part(decoder)).not.toBeNull();
   });
 
   it("are not there where the record cannot be read, and the store's words are", async () => {
     store.intercepted = (path) =>
       path === "/decoders/460" ? { status: 502, statusText: "Bad Gateway" } : null;
-    const shell = await opened();
-    const decoder = stocking(shell).renderRoot.querySelector<TcDecoder>("tc-decoder")!;
-    expect(part(shell)).toBeNull();
+    const decoder = await opened();
+    expect(part(decoder)).toBeNull();
     expect(decoder.renderRoot.querySelector(".trouble")!.textContent!.trim()).toBe(
       "GET /decoders/460 answered 502 Bad Gateway",
     );
-    expect(headings(shell)).toEqual(["Decoder", "CV"]);
+    expect(headings(decoder)).toEqual(["CV"]);
   });
 
   it("are not there while the next locomotive's record is read", async () => {
     store.decoders = { "460": SET, "461": { ...SET, addr: "461" } };
-    const shell = await opened();
+    const decoder = await opened();
     const served = globalThis.fetch;
     let answer!: () => void;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -298,21 +204,21 @@ describe("the setup and top speed parts", () => {
         ? held.then(() => served(path, init))
         : served(path, init)) as typeof fetch;
 
-    await chosen(shell, "Re 460 003");
-    expect(part(shell)).toBeNull();
+    await readdressed(decoder, "461");
+    expect(part(decoder)).toBeNull();
 
     answer();
-    await settled(shell);
-    expect(part(shell)).not.toBeNull();
+    await settled(decoder);
+    expect(part(decoder)).not.toBeNull();
   });
 });
 
 describe("Setup", () => {
   it("reads Not set up with no record, and offers Set up decoder", async () => {
-    const shell = await opened();
-    expect(text(shell, ".setup .line")).toBe("Not set up");
-    expect(texts(shell, ".setup sl-button")).toEqual(["Set up decoder"]);
-    expect(texts(shell, ".setup .hint")).toEqual([
+    const decoder = await opened();
+    expect(text(decoder, ".setup .line")).toBe("Not set up");
+    expect(texts(decoder, ".setup sl-button")).toEqual(["Set up decoder"]);
+    expect(texts(decoder, ".setup .hint")).toEqual([
       MAKES_UNSAID,
       "The locomotive stands on the programming track, and nothing else does.",
     ]);
@@ -320,20 +226,20 @@ describe("Setup", () => {
 
   it("reads Not set up with a record that has no CVs", async () => {
     store.decoders = { "460": UNSET };
-    const shell = await opened();
-    expect(text(shell, ".setup .line")).toBe("Not set up");
-    expect(texts(shell, ".setup sl-button")).toEqual(["Set up decoder"]);
+    const decoder = await opened();
+    expect(text(decoder, ".setup .line")).toBe("Not set up");
+    expect(texts(decoder, ".setup sl-button")).toEqual(["Set up decoder"]);
   });
 
   it("reads Set up with the make by its name, and offers Set up again", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(text(shell, ".setup .line")).toBe("Set up, lenz-silver-plus-mini");
+    const decoder = await opened();
+    expect(text(decoder, ".setup .line")).toBe("Set up, lenz-silver-plus-mini");
 
-    await said(shell, MAKES_ROW, MAKES);
-    expect(text(shell, ".setup .line")).toBe("Set up, Lenz Silver+ mini");
-    expect(texts(shell, ".setup sl-button")).toEqual(["Set up again"]);
-    expect(texts(shell, ".setup .hint")).toEqual([
+    await handed(decoder, { makes: MAKES });
+    expect(text(decoder, ".setup .line")).toBe("Set up, Lenz Silver+ mini");
+    expect(texts(decoder, ".setup sl-button")).toEqual(["Set up again"]);
+    expect(texts(decoder, ".setup .hint")).toEqual([
       MAKE_HINT,
       "The locomotive stands on the programming track, and nothing else does.",
       "Set up again starts the measurements again.",
@@ -342,17 +248,17 @@ describe("Setup", () => {
 
   it("reads Set up alone where the record names no make", async () => {
     store.decoders = { "460": { addr: "460", cvs: { "5": 84 }, measurements: [] } };
-    const shell = await opened();
-    expect(text(shell, ".setup .line")).toBe("Set up");
+    const decoder = await opened();
+    expect(text(decoder, ".setup .line")).toBe("Set up");
   });
 
   it("offers the makes, Recognise it first, under the label Make", async () => {
-    const shell = await opened();
-    expect(texts(shell, "sl-select.next-make sl-option")).toEqual(["Recognise it"]);
+    const decoder = await opened();
+    expect(texts(decoder, "sl-select.next-make sl-option")).toEqual(["Recognise it"]);
 
-    await said(shell, MAKES_ROW, MAKES);
-    expect(found(shell, "sl-select.next-make")!.getAttribute("label")).toBe("Make");
-    expect(texts(shell, "sl-select.next-make sl-option")).toEqual([
+    await handed(decoder, { makes: MAKES });
+    expect(found(decoder, "sl-select.next-make")!.getAttribute("label")).toBe("Make");
+    expect(texts(decoder, "sl-select.next-make sl-option")).toEqual([
       "Recognise it",
       "ESU LokPilot 5 micro DCC",
       "Lenz Silver+ mini",
@@ -363,27 +269,22 @@ describe("Setup", () => {
 
 describe("Top speed", () => {
   it("is not measured yet with no record, and gives the maximum speed", async () => {
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    expect(text(shell, ".numbers")).toBe("Not measured yet. Maximum speed 75 km/h.");
+    const decoder = await opened({}, { scale: "N" });
+    expect(text(decoder, ".numbers")).toBe("Not measured yet. Maximum speed 75 km/h.");
   });
 
   it("gives the estimate where nothing is measured", async () => {
     store.decoders = { "460": UNSET };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE(250));
-    expect(text(shell, ".numbers")).toBe(
+    const decoder = await opened(CURVE(250), { scale: "N" });
+    expect(text(decoder, ".numbers")).toBe(
       "Not measured yet. Estimated top speed 144 km/h. Maximum speed 75 km/h.",
     );
   });
 
   it("gives up to which speed it is measured, the passes and the estimate", async () => {
     store.decoders = { "460": passes(SET, 7, 3) };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE(142));
-    expect(text(shell, ".numbers")).toBe(
+    const decoder = await opened(CURVE(142), { scale: "N" });
+    expect(text(decoder, ".numbers")).toBe(
       "Up to 57 km/h measured, 7 passes, 3 since the top speed was last written." +
         " Estimated top speed 81 km/h. Maximum speed 75 km/h.",
     );
@@ -391,10 +292,8 @@ describe("Top speed", () => {
 
   it("says 1 pass, and leaves the estimate out where there is none", async () => {
     store.decoders = { "460": passes(SET, 1) };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE());
-    expect(text(shell, ".numbers")).toBe(
+    const decoder = await opened(CURVE(), { scale: "N" });
+    expect(text(decoder, ".numbers")).toBe(
       "Up to 57 km/h measured, 1 pass, 0 since the top speed was last written." +
         " Maximum speed 75 km/h.",
     );
@@ -402,44 +301,37 @@ describe("Top speed", () => {
 
   it("counts no pass since on a decoder not set up", async () => {
     store.decoders = { "460": passes(UNSET, 7) };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE(142));
-    expect(text(shell, ".numbers")).toBe(
+    const decoder = await opened(CURVE(142), { scale: "N" });
+    expect(text(decoder, ".numbers")).toBe(
       "Up to 57 km/h measured, 7 passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.",
     );
   });
 
   it("is not measured yet with no settings row", async () => {
     store.decoders = { "460": passes(SET, 7) };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE(142));
-    expect(text(shell, ".numbers")).toBe("Not measured yet. Maximum speed 75 km/h.");
+    const decoder = await opened(CURVE(142));
+    expect(text(decoder, ".numbers")).toBe("Not measured yet. Maximum speed 75 km/h.");
   });
 
   it("gives the car's own maximum speed", async () => {
-    store.decoders = { "461": { ...SET, addr: "461" } };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await chosen(shell, "Re 460 003");
-    expect(text(shell, ".numbers")).toBe("Not measured yet. Maximum speed 160 km/h.");
+    store.decoders = { "460": SET };
+    const decoder = await opened({}, { scale: "N", maxSpeed: 160 });
+    expect(text(decoder, ".numbers")).toBe("Not measured yet. Maximum speed 160 km/h.");
   });
 
   it("gives no verdict on a decoder not set up, and no Adjust top speed", async () => {
     store.decoders = { "460": UNSET };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE(250));
-    expect(found(shell, ".verdict")).toBeNull();
-    expect(texts(shell, ".top-speed sl-button")).toEqual([]);
-    expect(texts(shell, ".top-speed .hint")).toEqual(["Set up the decoder first."]);
+    const decoder = await opened(CURVE(250), { scale: "N" });
+    expect(found(decoder, ".verdict")).toBeNull();
+    expect(texts(decoder, ".top-speed sl-button")).toEqual([]);
+    expect(texts(decoder, ".top-speed .hint")).toEqual(["Set up the decoder first."]);
   });
 
   it("offers Adjust top speed on a decoder set up", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(texts(shell, ".top-speed sl-button")).toEqual(["Adjust top speed"]);
-    expect(texts(shell, ".top-speed .hint")).toEqual([
+    const decoder = await opened();
+    expect(texts(decoder, ".top-speed sl-button")).toEqual(["Adjust top speed"]);
+    expect(texts(decoder, ".top-speed .hint")).toEqual([
       "The locomotive stands anywhere on the railroad, power on.",
     ]);
   });
@@ -457,109 +349,85 @@ describe("the verdict", () => {
     "is within from the maximum speed to 10%% above the target, edges included: %s mm/s",
     async (estimated) => {
       store.decoders = { "460": SET };
-      const shell = await opened();
-      await said(shell, SETTINGS, IN_N);
-      await said(shell, curve("460"), CURVE(estimated));
-      expect(text(shell, ".verdict")).toBe(WITHIN);
+      const decoder = await opened(CURVE(estimated), { scale: "N" });
+      expect(text(decoder, ".verdict")).toBe(WITHIN);
     },
   );
 
   it.each([130.2, 171.88, 250])("is outside that band: %s mm/s", async (estimated) => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE(estimated));
-    expect(text(shell, ".verdict")).toBe(OUTSIDE);
+    const decoder = await opened(CURVE(estimated), { scale: "N" });
+    expect(text(decoder, ".verdict")).toBe(OUTSIDE);
   });
 
   it("asks for a pass with no estimate", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), CURVE());
-    expect(text(shell, ".verdict")).toBe(NO_PASS);
+    const decoder = await opened(CURVE(), { scale: "N" });
+    expect(text(decoder, ".verdict")).toBe(NO_PASS);
   });
 
   it("asks for a pass with no settings row", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE(142));
-    expect(text(shell, ".verdict")).toBe(NO_PASS);
+    const decoder = await opened(CURVE(142));
+    expect(text(decoder, ".verdict")).toBe(NO_PASS);
   });
 
   /** 160 km/h: the band runs to 10% above 195 km/h, 214.5 km/h. */
   it("is judged by the car's own maximum speed", async () => {
-    store.decoders = { "461": { ...SET, addr: "461" } };
-    const shell = await opened();
-    await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("461"), { ...CURVE(250), addr: "461" });
-    await chosen(shell, "Re 460 003");
-    expect(text(shell, ".verdict")).toBe("Outside 160 to 214.5 km/h. Press Adjust top speed.");
+    store.decoders = { "460": SET };
+    const decoder = await opened(CURVE(250), { scale: "N", maxSpeed: 160 });
+    expect(text(decoder, ".verdict")).toBe("Outside 160 to 214.5 km/h. Press Adjust top speed.");
 
-    await said(shell, curve("461"), { ...CURVE(300), addr: "461" });
-    expect(text(shell, ".verdict")).toBe("Within 160 to 214.5 km/h.");
+    await handed(decoder, CURVE(300));
+    expect(text(decoder, ".verdict")).toBe("Within 160 to 214.5 km/h.");
   });
 });
 
 describe("the presses", () => {
   it("asks a decoder not set up for a setup", async () => {
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE());
-    await pressed(shell, "set-up");
-    expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup" } },
-    ]);
+    const decoder = await opened(CURVE());
+    await pressed(decoder, "set-up");
+    expect(presses).toEqual([{ addr: "460", action: "setup" }]);
   });
 
   it("sends the make chosen with a setup", async () => {
-    const shell = await opened();
-    await said(shell, MAKES_ROW, MAKES);
-    await said(shell, curve("460"), CURVE());
-    await picked(shell, "nmra");
-    await pressed(shell, "set-up");
-    expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup", make: "nmra" } },
-    ]);
+    const decoder = await opened({ ...CURVE(), makes: MAKES });
+    await picked(decoder, "nmra");
+    await pressed(decoder, "set-up");
+    expect(presses).toEqual([{ addr: "460", action: "setup", make: "nmra" }]);
   });
 
   it("asks for a setup again, with and without the make chosen", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, MAKES_ROW, MAKES);
-    await said(shell, curve("460"), CURVE());
-    await pressed(shell, "set-up");
-    await picked(shell, "nmra");
-    await pressed(shell, "set-up");
-    expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup" } },
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup", make: "nmra" } },
+    const decoder = await opened({ ...CURVE(), makes: MAKES });
+    await pressed(decoder, "set-up");
+    await picked(decoder, "nmra");
+    await pressed(decoder, "set-up");
+    expect(presses).toEqual([
+      { addr: "460", action: "setup" },
+      { addr: "460", action: "setup", make: "nmra" },
     ]);
   });
 
   it("asks for an adjustment, with no make", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, MAKES_ROW, MAKES);
-    await said(shell, curve("460"), CURVE());
-    await said(shell, curve("460"), CURVE(142));
-    await picked(shell, "nmra");
-    await pressed(shell, "adjust");
-    expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "adjust" } },
-    ]);
+    const decoder = await opened({ ...CURVE(), makes: MAKES });
+    await handed(decoder, CURVE(142));
+    await picked(decoder, "nmra");
+    await pressed(decoder, "adjust");
+    expect(presses).toEqual([{ addr: "460", action: "adjust" }]);
   });
 
   it("offers no Set decoder, Reset decoder or Read decoder", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE(142));
-    expect(texts(shell, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
+    const decoder = await opened(CURVE(142));
+    expect(texts(decoder, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
 
-    for (const button of buttons(shell)) button.click();
-    await settled(shell);
-    expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup" } },
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "adjust" } },
+    for (const button of buttons(decoder)) button.click();
+    await settled(decoder);
+    expect(presses).toEqual([
+      { addr: "460", action: "setup" },
+      { addr: "460", action: "adjust" },
     ]);
   });
 });
@@ -569,124 +437,99 @@ describe("the buttons disabled", () => {
 
   it("where curves has no curve row for the address, beside each button", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    expect(buttons(shell)).toHaveLength(2);
-    expect(buttons(shell).every((one) => one.disabled)).toBe(true);
-    expect(texts(shell, ".why")).toEqual([NOT_RUNNING, NOT_RUNNING]);
+    const decoder = await opened();
+    expect(buttons(decoder)).toHaveLength(2);
+    expect(buttons(decoder).every((one) => one.disabled)).toBe(true);
+    expect(texts(decoder, ".why")).toEqual([NOT_RUNNING, NOT_RUNNING]);
   });
 
   it("Adjust top speed alone where the curve row gives no estimate", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE());
-    const [setUp, adjust] = buttons(shell);
+    const decoder = await opened(CURVE());
+    const [setUp, adjust] = buttons(decoder);
     expect(setUp!.disabled).toBe(false);
     expect(adjust!.disabled).toBe(true);
-    expect(texts(shell, ".why")).toEqual(["Run the locomotive first."]);
+    expect(texts(decoder, ".why")).toEqual(["Run the locomotive first."]);
 
-    await said(shell, curve("460"), CURVE(142));
+    await handed(decoder, CURVE(142));
     expect(adjust!.disabled).toBe(false);
-    expect(found(shell, ".why")).toBeNull();
+    expect(found(decoder, ".why")).toBeNull();
   });
 
   it("beside Set up decoder alone before setup", async () => {
-    const shell = await opened();
-    expect(texts(shell, ".why")).toEqual([NOT_RUNNING]);
+    const decoder = await opened();
+    expect(texts(decoder, ".why")).toEqual([NOT_RUNNING]);
   });
 
   it("while any decoder's action runs", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE(142));
-    await said(shell, setup("461"), { addr: "461", action: "adjust", state: "running" });
-    expect(buttons(shell).every((one) => one.disabled)).toBe(true);
-    expect(texts(shell, ".why")).toEqual([
+    const decoder = await opened({ ...CURVE(142), busy: true });
+    expect(buttons(decoder).every((one) => one.disabled)).toBe(true);
+    expect(texts(decoder, ".why")).toEqual([
       "A decoder action is running.",
       "A decoder action is running.",
     ]);
 
-    await said(shell, setup("461"), { addr: "461", action: "adjust", state: "done" });
-    expect(buttons(shell).some((one) => one.disabled)).toBe(false);
-    expect(found(shell, ".why")).toBeNull();
+    await handed(decoder, { busy: false });
+    expect(buttons(decoder).some((one) => one.disabled)).toBe(false);
+    expect(found(decoder, ".why")).toBeNull();
   });
 });
 
 describe("the setup row", () => {
   it("says a setup running under the Setup button", async () => {
-    const shell = await opened();
-    await said(shell, setup("460"), { addr: "460", action: "setup", state: "running" });
-    expect(text(shell, ".setup .state")).toBe("Setup on the programming track: running");
-    expect(found(shell, ".setup .state")!.classList.contains("trouble")).toBe(false);
-    expect(found(shell, ".setup .detail")).toBeNull();
-    expect(found(shell, ".top-speed .state")).toBeNull();
+    const decoder = await opened({ setup: row("setup", "running") });
+    expect(text(decoder, ".setup .state")).toBe("Setup on the programming track: running");
+    expect(found(decoder, ".setup .state")!.classList.contains("trouble")).toBe(false);
+    expect(found(decoder, ".setup .detail")).toBeNull();
+    expect(found(decoder, ".top-speed .state")).toBeNull();
   });
 
   it("says an adjustment done, and its detail, under the Top speed button", async () => {
     store.decoders = { "460": SET };
-    const shell = await opened();
-    await said(shell, setup("460"), {
-      addr: "460",
-      action: "adjust",
-      state: "done",
-      detail: "CV 5 from 255 to 84",
-    });
-    expect(text(shell, ".top-speed .state")).toBe("Adjustment on the main: done");
-    expect(text(shell, ".top-speed .detail")).toBe("CV 5 from 255 to 84");
-    expect(found(shell, ".setup .state")).toBeNull();
+    const decoder = await opened({ setup: row("adjust", "done", "CV 5 from 255 to 84") });
+    expect(text(decoder, ".top-speed .state")).toBe("Adjustment on the main: done");
+    expect(text(decoder, ".top-speed .detail")).toBe("CV 5 from 255 to 84");
+    expect(found(decoder, ".setup .state")).toBeNull();
   });
 
   it("says a setup failed, and why", async () => {
-    const shell = await opened();
-    await said(shell, setup("460"), {
-      addr: "460",
-      action: "setup",
-      state: "failed",
-      detail: "reading CV 29: no acknowledgement",
+    const decoder = await opened({
+      setup: row("setup", "failed", "reading CV 29: no acknowledgement"),
     });
-    expect(text(shell, ".setup .state.trouble")).toBe("Setup on the programming track: failed");
-    expect(text(shell, ".setup .detail")).toBe("reading CV 29: no acknowledgement");
-  });
-
-  it("shows another address's row nowhere here", async () => {
-    const shell = await opened();
-    await said(shell, setup("461"), { addr: "461", action: "setup", state: "running" });
-    expect(found(shell, ".state")).toBeNull();
+    expect(text(decoder, ".setup .state.trouble")).toBe("Setup on the programming track: failed");
+    expect(text(decoder, ".setup .detail")).toBe("reading CV 29: no acknowledgement");
   });
 
   it("goes when the row is cleared", async () => {
-    const shell = await opened();
-    await said(shell, setup("460"), { addr: "460", action: "setup", state: "running" });
-    Broker.last!.saysRaw(setup("460"), "");
-    await settled(shell);
-    expect(found(shell, ".state")).toBeNull();
+    const decoder = await opened({ setup: row("setup", "running") });
+    await handed(decoder, { setup: null });
+    expect(found(decoder, ".state")).toBeNull();
   });
 });
 
 describe("the record read again", () => {
   it("when an action ends done", async () => {
     store.decoders = { "460": UNSET };
-    const shell = await opened();
-    await said(shell, curve("460"), CURVE());
-    expect(text(shell, ".setup .line")).toBe("Not set up");
+    const decoder = await opened(CURVE());
+    expect(text(decoder, ".setup .line")).toBe("Not set up");
 
     store.decoders = { "460": SET };
-    await said(shell, setup("460"), { addr: "460", action: "setup", state: "done" });
-    expect(text(shell, ".setup .line")).toBe("Set up, lenz-silver-plus-mini");
-    expect(texts(shell, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
+    await handed(decoder, { setup: row("setup", "done"), writes: 1 });
+    expect(text(decoder, ".setup .line")).toBe("Set up, lenz-silver-plus-mini");
+    expect(texts(decoder, "sl-button")).toEqual(["Set up again", "Adjust top speed"]);
   });
 });
 
 describe("the make chosen", () => {
   it("stays after a failed setup, and goes when another car is chosen", async () => {
-    const shell = await opened();
-    await said(shell, MAKES_ROW, MAKES);
-    await said(shell, curve("460"), CURVE());
-    await picked(shell, "nmra");
-    await pressed(shell, "set-up");
-    await said(shell, setup("460"), { addr: "460", action: "setup", state: "failed" });
-    expect(found<HTMLSelectElement>(shell, "sl-select.next-make")!.value).toBe("nmra");
+    const decoder = await opened({ ...CURVE(), makes: MAKES });
+    await picked(decoder, "nmra");
+    await pressed(decoder, "set-up");
+    await handed(decoder, { setup: row("setup", "failed") });
+    expect(found<HTMLSelectElement>(decoder, "sl-select.next-make")!.value).toBe("nmra");
 
-    await chosen(shell, "Re 460 003");
-    expect(found<HTMLSelectElement>(shell, "sl-select.next-make")!.value).toBe("recognise");
+    await readdressed(decoder, "461", { makes: MAKES });
+    expect(found<HTMLSelectElement>(decoder, "sl-select.next-make")!.value).toBe("recognise");
   });
 });
