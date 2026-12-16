@@ -14,7 +14,7 @@ The session orchestrates. Building, merging and reviewing each go to a subagent 
 ## An issue
 
 1. Read its folder's `AGENTS.md`. Make a worktree `<issue>-<slug>` from `origin/main`.
-2. An implementer builds it test-first with the `tdd` skill and gets the folder's gate green. A bug fix carries a test that fails without the fix.
+2. An implementer builds it test-first with the `tdd` skill and gets the folder's gate green. A bug fix carries a test that fails without the fix. For a bug fix, the implementer first searches the folder for the same defect in other places ([Work found on the way](#work-found-on-the-way)).
 3. Review the change with the `code-review` skill. An implementer fixes what it finds and gets the gate green again.
 4. Open the pull request with the `pr` skill, closing the issue. Merge it as the root `AGENTS.md` says under Landing work. Wait until it has merged.
 5. Remove the worktree once no process runs in it.
@@ -49,13 +49,23 @@ A ticket set aside leaves the tickets it blocks waiting, as they are. The rest o
 | It needs a release the plan does not authorise | Comment what is ready to release. Replace `ready-for-agent` with `ready-for-human`. |
 | Its gate, its review or its pull request's check is still red after two rounds of fixes | Comment what fails and what was tried. Replace `ready-for-agent` with `needs-triage`. |
 
-Work found on the way that the item does not ask for becomes an issue of its own, labelled `needs-triage`.
-
 One case ends the run early: the gate is red on `main` for a reason outside the change, shown by the same failure in a clean worktree of `origin/main`. File an issue, set the item in hand aside, write the closing comment, and stop.
+
+## Work found on the way
+
+What an implementer's search or a review finds that the item does not ask for goes one of three ways:
+
+| What was found | What to do |
+| :-- | :-- |
+| The item's defect in another place in the same folder, with no decision to make | Fix it in the item's pull request, as a commit of its own. |
+| Wrong behaviour that a person or the gate can meet | An issue of its own, labelled `needs-triage`, that says what they meet. |
+| Anything else: a name, a weaker test, a tidy-up | One line in the closing comment. No issue. |
+
+The pull request of a bug fix names the search for the same defect and each place it found.
 
 ## The closing comment
 
-A comment on the plan issue, written when the run ends for either reason: each pull request merged, each item set aside with its reason and its branch, and what the owner should look at on a box or a railroad. The last comes from the plan's own section for the owner and from what the run found.
+A comment on the plan issue, written when the run ends for either reason: each pull request merged, each item set aside with its reason and its branch, each thing found that got no issue, and what the owner should look at on a box or a railroad. The last comes from the plan's own section for the owner and from what the run found.
 
 ## Limits
 
