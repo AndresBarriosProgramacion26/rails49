@@ -215,6 +215,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1889]: https://github.com/rails49/rails49/issues/1889
 > [#1897]: https://github.com/rails49/rails49/issues/1897
 > [#1903]: https://github.com/rails49/rails49/issues/1903
+> [#1905]: https://github.com/rails49/rails49/issues/1905
 
 ## State and data flow
 
@@ -328,8 +329,9 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   beside the keydown one, permanently, with `isDirty` checked at fire time. It calls
   `preventDefault()` *and* sets the legacy `returnValue`; all it may do is cancel and let the
   browser ask, in wording nobody can set.
-* Undo and redo call `session.undo()` and `session.redo()`, which select the image the entry is on,
-  apply it, and tell the editor what to highlight ([#37]). A live chain takes every undo ([#33]).
+* Undo and redo call `session.undo()` and `session.redo()`, which select the view and the image the
+  entry is on, apply it, and tell the editor what to highlight ([#37], [#1905]). Outside Live,
+  `rr-app` takes the session's view after every change, so the rail and the tools follow a move. A live chain takes every undo ([#33]).
 
 * **Saving is `serviceSave.ts`'s `ServiceSave`** ([#333], [#381]). `rr-app` makes one for each
   archive it opens and stops the one before. It asks it to save, and to save before it leaves the
@@ -404,8 +406,9 @@ command groups (`docs/UI.md` § The four views):
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
 separating "the stack is empty" from "the undo landed on an image you are not looking at", and
-touch devices have no Cmd+Z at all. The tooltip names the edit, and the image when the entry lands
-on one not on screen: "Undo delete car — img_3.jpg".
+touch devices have no Cmd+Z at all. The tooltip names the edit, the view when the entry lands in
+another one, and the image when it lands on one not on screen: "Undo delete car — img_3.jpg",
+"Undo delete car — Label, img_3.jpg", "Undo make block — Setup" ([#1905]).
 
 The tools are `tools.ts`'s `TOOLS`. The session holds the active tool; the rail reads it, whether
 DPT resolves, and the image on screen from the session, and a press calls `session.selectTool`. **While DPT is unresolved the sensor, car, track and ruler tools are disabled, and
@@ -1444,7 +1447,7 @@ it gets the objects the entry changed.
 | `addImage`, `deleteImage` | The image list. `addImage` stores a file under `images/`. Deleting the image on screen shows its neighbour, and deleting the reference image is refused with a notice. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
 | `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |
 | `requiredImageSize` | The size an added image must be, or null while nothing is positioned and the next image sets `camera.resolution` instead ([#254], [#260]). The editor asks before it adds, and words the refusal |
-| `undo`, `redo` | Select the image the entry is on, apply it, and report what changed. An entry applied clears the ruler's marks |
+| `undo`, `redo` | Select the view (`revealView`) and the image the entry is on, apply it, and report what changed. An entry applied clears the ruler's marks |
 | `subscribe(listener)` | Returns a function that stops it |
 | `subscribeNotices(listener)` | Calls the listener with each toast the track tool asks for: a refusal's reason (`refusalText`), or what to do instead of a click that did nothing. Returns a function that stops it ([#324]) |
 
@@ -1588,8 +1591,9 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   the one before when it was last. Each is one `images`
   entry, and a delete passes `retain` so the bytes survive for undo. Any change of image ends a
   live chain.
-* **Undo and redo** ([#37]). Undo selects the image the pending entry is on, applies it, and reports
-  the objects it changed — `../SPEC.md` § Undo and redo: undo may move the user, it may never change
+* **Undo and redo** ([#37]). Undo selects a view that draws the pending entry ([#1905]: Label for an
+  image's entry from Setup, Setup for a change to the blocks from Label or Review) and the image it
+  is on, applies it, and reports the objects it changed — `../SPEC.md` § Undo and redo: undo may move the user, it may never change
   something they cannot see. A live chain takes every undo, as above. Redo does the same and ends a
   live chain. Both are refused while a drag is open.
 * **Labeling completeness** ([#36]). `setComplete` writes the flag for the image on screen, either
@@ -2133,10 +2137,11 @@ exporter.
 |---|---|
 | `EditHistory` | `attach`, `record`, `beginGesture`, `undo`, `redo`, `markSaved(position?)`; `position`/`canUndo`/`canRedo`/`undoEntry`/`redoEntry`/`undoLabel`/`redoLabel`/`isDirty`/`size`/`bytes` |
 | `HistoryTarget` | `{ kind: 'layout' }`, `{ kind: 'image', filename }`, or `{ kind: 'images' }` |
-| `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights` |
+| `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights`, and `changesBlocks` for an entry that changes the list of blocks |
 | `HistoryHighlight` | One object an entry changed: `{ kind: 'car' \| 'sensor', id }` or `{ kind: 'calibration', px }` |
 | `changedObjects(target, before, after)` | The diff behind `highlights`. Pure, and exported for its own tests |
 | `revealTarget(entry)` | The image an entry must bring into view before it lands, or `undefined`. `EditSession` reads it before an undo or redo. Takes `null` too, since it is asked of a *pending* entry |
+| `revealView(entry, view)` | The view an entry must bring up before it lands, from `view` ([#1905]): Label for an image's entry from Setup, Setup for an entry with `changesBlocks` from Label or Review, `view` otherwise. `EditSession` reads it before `revealTarget`, and `rr-app` for the Undo and Redo tooltips |
 | `HistoryGesture` | An open gesture. One method, `commit()`, returning whether an entry was recorded |
 | `DEFAULT_HISTORY_BUDGET_BYTES` | 256 MB. A UI constant — nothing outside `ui/` can read it |
 

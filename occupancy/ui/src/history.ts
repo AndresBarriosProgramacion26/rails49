@@ -105,7 +105,7 @@ export interface HistoryEntry {
  * The image an entry has to bring into view before it lands, or `undefined`
  * when it touches nothing image-scoped.
  *
- * The navigation invariant in one function (`SPEC.md` § Undo and redo): undo may
+ * The navigation invariant, with {@link revealView} (`SPEC.md` § Undo and redo): undo may
  * move the user, but it may never change something they cannot see.
  * `EditSession` asks it before every undo and redo.
  *

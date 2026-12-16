@@ -334,7 +334,7 @@ The editor has undo and redo ([ADR 0012](docs/adr/0012-undo-is-scoped-snapshots.
 
 * The history holds every change to the manifest and nothing else: car edits, sensors, calibration, `labeled_complete`, layout metadata, `layout.scale`, and adding and removing images. View state is not in it: selection, zoom, view mode, an uncommitted chain. Deleting an image keeps its bytes, so the deletion can be undone.
 * One entry is one gesture. A drag is captured at pointer-down and committed at pointer-up; a coupling drag is one entry covering both cars; a drag returned to its origin records nothing. Text fields commit on blur. Edits that change nothing are not recorded. A chained train records one entry per car, and traced track one per click.
-* An undo or redo on another image selects that image first, then applies, then highlights what changed.
+* An undo or redo on another image selects that image first, then applies, then highlights what changed. One that the view on screen does not draw moves to a view that does first ([#1905](https://github.com/rails49/rails49/issues/1905)): an edit of an image's labels undone in Setup, a car edit among them, moves to Label on that image, and a block made, renamed or removed in Setup and undone in Label or Review moves to Setup. View mode stays out of the history.
 * While a chain is live, undo removes the chain's last car and moves the anchor back, or removes the last click of traced track. At the chain's start it clears the anchor. It cannot reach past the chain's start.
 * Code finds labels by `id`, never by object identity.
 * The stack is bounded by bytes. Eviction removes the oldest entries only. Redo is linear: a new edit discards what was undone.

@@ -250,9 +250,11 @@ tool drops back to the view's first tool, so in Label without DPT the car tool s
 disabled, and a click does nothing.
 
 `rr-app` holds the view mode and hands each change of view to the session; an archive it opens
-starts in the view on screen. It watches the service's camera only in Label on the box's own
-archive, the one place with capture. It passes the findings files down in Review alone, so the
-queue is in Review alone.
+starts in the view on screen. An undo or a redo can move the session to another view, and outside
+Live `rr-app` takes the session's view after every change (§ Every manifest mutation goes through
+`history.record`). It watches the service's camera only in Label on the box's own archive, the one
+place with capture. It passes the findings files down in Review alone, so the queue is in Review
+alone.
 
 ## State: props down, events up
 
@@ -415,19 +417,25 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
   `EditSession.undo` refuses before it selects anything, so an undo pressed mid-drag does not move
   the user either.
 * **A reveal is three steps in one order** (#37), all in `EditSession.undo` and `redo`: select the
-  *pending* entry's image, apply, then tell the listeners what changed. Undo may move the user; it
-  may never change something they cannot see. The ordering keeps the snapshot from landing while
-  the session still points at the frame being left — it buys no intermediate paint, since Lit
-  batches the two into one update, so **the highlight is what actually shows the user what moved**.
+  *pending* entry's view and image, apply, then tell the listeners what changed. Undo may move the
+  user; it may never change something they cannot see. `revealView` in `history.ts` names the view
+  (#1905): an image's entry from Setup, which draws no cars, goes to Label, and an entry that
+  changes the list of blocks (`changesBlocks`) from Label or Review, which draw no blocks, goes to
+  Setup. Any other entry stays in the view on screen. The move is `setView`'s, with the view's
+  first tool and the chain and the ruler's marks ended, and the listeners hear once, after the
+  apply. The ordering keeps the snapshot from landing while the session still points at the frame
+  being left — it buys no intermediate paint, since Lit batches the two into one update, so **the
+  highlight is what actually shows the user what moved**.
 * **What an entry changed is diffed from its own snapshots**, never declared by the caller —
   `changedObjects` in `history.ts`. The editor holds those candidates as the history gave them and
   **resolves them on every render** — by `id` for a car or sensor, by pixel for a calibration point,
   which has no id. So an undone **add** lights nothing rather than throwing, and an edit arriving
   while the glow is up cannot leave it on a renumbered crosshair. The glow is `highlight.ts`,
   transient by a timer, and view state: it is written nowhere and survives no image change.
-* The rail's Undo and Redo tooltips are **qualified with the image** when the entry lands on another
-  one ("Undo delete car — img_3.jpg"). `rr-app` composes the phrase from the session's image on
-  screen.
+* The rail's Undo and Redo tooltips are **qualified with the view and the image** when the entry
+  lands in another view or on another image ("Undo delete car — img_3.jpg", "Undo delete car —
+  Label, img_3.jpg", "Undo make block — Setup"). `rr-app` composes the phrase from `revealView` and
+  the session's view and image on screen.
 
 `SPEC.md` § Undo and redo carries the reasoning.
 
