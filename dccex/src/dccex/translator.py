@@ -1,84 +1,4 @@
-"""dccex: the translator between the device vocabulary and the command station.
-
-The first of the thin apps that hang under `layout` (control ADR-0043). Above
-it the bus carries the **device vocabulary** — what each device should do, and
-what each is observed to do — and below it is one TCP connection to
-`dccex-usb`, which owns the command station's serial device and serves it on
-port 2560 so that JMRI and hand-held throttles share the same command station.
-That mirror is the other app in this repository (`src/dccex_usb`) and this one
-is a client of its port beside the others; the USB device is never opened here.
-
-*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed`,
-`tc49/layout/state/clock` and `tc49/layout/cv_asked`.
-*Publishes* `tc49/layout/state/device/track`,
-`tc49/layout/state/device/link/<id>`, where the id is the one this app is
-started with (control ADR-0059), and `tc49/layout/cv_answered`, and a script
-posts on
-`tc49/ui/state/text/<name>` (ADR-0029 d.1) and reports on
-`tc49/layout/state/device/point/<address>` (ADR-0030).
-
-The `<…>` syntax is this app's private business — it appears on no bus topic,
-in no other package and in no normative document — and
-[docs/dccex/README.md](../../docs/dccex/README.md) is where it is written
-down. What each of the rules below is for is on that page and in the decision
-beside it; what is here is where in this module it is kept.
-
-**It acts on an address only if it recognises it**, and there is no ownership
-table anywhere (`_recognises`, control ADR-0059).
-
-**On connect it marks stash `32000`, runs the script's `start`, then applies
-the retained desired state, power excepted**, and does the same when the
-station restarts (`_started`, ADR-0013 d.6, ADR-0018, ADR-0021 d.2).
-
-**A restart is that stash read back empty**, which every boot clears: the poll
-asks for it beside the status, and a station that never answers is logged once
-a link (`_poll`, `_heard`, ADR-0021).
-
-**The station's fast clock follows `layout`'s**, told once a fast minute and
-again on connect and after a restart. Nothing the station says about its clock
-reaches the bus (`_on_clock`, #348).
-
-**It serves CV requests**, one programming-track command at a time and the
-rest queued in order of arrival. Each reply is matched by the two numbers the
-command carried, and a request is never sent again: not on a connect and not
-after a restart (`_on_cv_asked`, `_cv_next`, `_cv_overdue`, #431).
-
-**It runs one railroad's script**: a handler keyed on a desired value runs in
-place of the command this app would have sent, one keyed on something the
-station reported runs after the fact, and a script that will not load is a
-railroad whose rails may not be made live (`_act`, `load`, ADR-0013,
-ADR-0015). A district's record and every message the station sends are
-events too (`_reports`, `_heard`, ADR-0029).
-
-**A new script text ends the process** rather than being loaded in place
-(`following`, ADR-0015 d.3).
-
-One rule is not a row of the mapping table. **A trip is read from the
-station's diagnostics**, which the mirror passes to every client; the poll
-restates every district's power (`_diagnosed`, `commands.STATUS`, ADR-0016).
-
-**A clean exit stands the railroad down**: zero to every locomotive this app
-has commanded, then the track off. Whoever constructs this app calls it before
-letting the loop go (`shutdown`, `__main__.py`).
-
-**`device/point` is published only where a script reports it**, this
-railroad's turnouts having no feedback and the station's answer to a throw
-being one it faked (`_point_reported`, `_reports`, ADR-0030, control ADR-0022,
-control ADR-0097).
-
-**`device/link` is the station answering and not the socket being open**, so
-ten intervals of silence lower it with the connection still there
-(`_said_link`, `_lower_if_silent`, control ADR-0066).
-
-**It keeps the journal** where it is given a file for one: every
-`<* TRACK … *>` the station sends, every `<p…>` that says something different
-from the last one about the same district, the link going down and up, and a
-restart, each stamped with when it arrived (`_journalled`, `journal.py`,
-ADR-0022). It decides nothing about a line (d.3).
-
-The framing and the mapping are pure and live in `replies` and `commands`;
-what is here is the connection and the state that a connection is made of.
-"""
+"""Translate layout-bus device state over one connection to dccex-usb."""
 
 import asyncio
 import contextlib
@@ -254,36 +174,20 @@ machine's scheduler as much as this app."""
 
 
 class Asked(NamedTuple):
-    """What one ask of the store came back with: the script's text, `None`
-    where the railroad has none, or why the store did not answer.
-
-    A value rather than an exception, because the ask is made on a thread of
-    its own and what is done about it is done on the loop thread
-    (`DccEx.following`)."""
+    """A store result: script text, None for no script, or a fetch failure."""
 
     text: str | None
     away: str | None
 
 
 class Sent(NamedTuple):
-    """The one programming command outstanding: the request it serves, the
-    second of the two numbers it carried, and when it was sent."""
-
     request: CvRequest
     number: int
     at: float
 
 
 class Wanted(NamedTuple):
-    """One desired value as this app holds it: the row and the address, which
-    are the topic's, the payload that arrived on it, and the command it
-    becomes.
-
-    The command is built where the value arrives and kept, so it is built once
-    per value rather than again on every firing; a value that becomes no
-    command is not held at all (`DccEx._on_wanted`). The payload is kept
-    beside it because what a handler reads is the value and never the bytes
-    (`Event.desired`)."""
+    """A desired bus value with its already-built station command."""
 
     row: str
     address: str
@@ -292,13 +196,7 @@ class Wanted(NamedTuple):
 
 
 class District(NamedTuple):
-    """What the station last said about one district, as `reported_district`
-    hands it to a script (ADR-0029 d.2). Each field is None where the station
-    has not said.
-
-    `state` is `on`, `off`, `tripped`, `alert` or `unknown`. `mode` is the
-    word `<=` takes, so `MAIN_AUTO_INV` is a reverser set the other way and a
-    joined PROG track reads `MAIN`. `limit` is the most it may draw, in mA."""
+    """A district’s last observed state; limit is in mA, not amps."""
 
     state: str | None
     mode: str | None
@@ -310,21 +208,8 @@ UNREAD = District(UNKNOWN, None, None)
 
 
 class Event:
-    """What a handler is handed: the event that fired, and the six things a
-    handler may do about it.
-
-    A handler sends raw `<…>`, reads the desired picture and the last
-    reports, posts a widget's text and reports where a point lies. The last
-    two are what it publishes on the bus (ADR-0013 d.4 as amended by
-    ADR-0029 d.1 and ADR-0030 d.1). What it is given
-    is the two pictures as this app holds them, so a handler sets everything
-    it depends on from the desired values each time it runs rather than from
-    what an earlier handler sent (d.5).
-
-    Built per firing and not held: `default()` sends once whichever handler
-    of the event asks for it, and `sent_default` is what the translator reads
-    to decide whether a handler that raised has left its command unsent
-    (d.8).
+    """A single firing and its command context. Do not retain it between
+    firings.
     """
 
     def __init__(
@@ -357,14 +242,8 @@ class Event:
         self._reported = reported
 
     def default(self) -> None:
-        """Send this app's own command for the value that fired.
-
-        A handler runs **in place of** that command, so this is how a script
-        keeps it and adds to it — the power-on that then sets its districts'
-        limits (ADR-0013 d.2). Once per firing whoever asks: two handlers on
-        one value both calling it is one command, not two. It sends nothing
-        for something the station reported: a report has already happened
-        and replaces nothing (d.3).
+        """Send the default once per firing; reports and start have no
+        default.
         """
         if self.sent_default or self._default is None:
             return
@@ -372,41 +251,24 @@ class Event:
         self._sends(self._default)
 
     def send(self, text: str) -> None:
-        """One raw message to the station, as typed.
-
-        This is the point of a script: what a railroad needs of its station
-        that the bus has no word for is written in the station's own
-        language, and this app grows no vocabulary for it (ADR-0013).
-        """
+        """Strip whitespace before sending a raw station message."""
         self._sends(text.strip().encode())
 
     def text(self, name: str, value: str) -> None:
-        """Post `value` as the text the widget `name` shows, on
-        `tc49/ui/state/text/<name>` and nowhere else: raw UTF-8, retained,
-        and only where it differs from the last text posted under that name
-        (ADR-0029 d.1). A name that is empty or holds `/`, `+` or `#` raises.
+        """Publish retained UTF-8 only when changed. Invalid topic names
+        raise.
         """
         self._texts(name, value)
 
     def point(self, address: str, position: str) -> None:
-        """Report that the point at `address` lies `closed` or `thrown`, on
-        `tc49/layout/state/device/point/<address>` and nowhere else: retained,
-        and only where it differs from the last position reported for that
-        address. It sends nothing to the station, and `reported` still reads
-        what the station said (ADR-0030). An address that is empty or holds
-        `/`, `+` or `#` raises, and so does any other position.
+        """Publish only changed closed/thrown positions, without a station
+        command. Invalid address or position raises.
         """
         self._points(address, position)
 
     def desired(self, row: str, address: str | None = None) -> object | None:
-        """What the bus last wanted of one device, or None where it has not
-        said. The rows are the script's: `power`, `point`, `signal`,
-        `traction`, `function`.
-
-        The value and not the frame: a position, an aspect, a speed, a
-        function's bit, or the word the power is wanted in. A row this app
-        does not act on raises, so a typo in a script is a handler that says
-        so in the log rather than one that reads None for ever.
+        """Return the latest decoded value, or None if unheard; an unknown
+        row raises.
         """
         if row not in script.DESIRED_ROWS:
             raise ValueError(
@@ -417,20 +279,8 @@ class Event:
         return None if held is None else _value(held)
 
     def reported(self, row: str, address: str | None = None) -> object | None:
-        """What the station last said about one thing, or None where it has
-        said nothing this session. `power`, by the track it named, `point`,
-        by the id it named, and `district`, by its letter.
-
-        `on` and `off` for a track, `closed` and `thrown` for a turnout, and
-        a `District` for a district. The picture goes with the link: a
-        reading nobody can take is not the last one taken, and a district
-        reads `unknown` until the station speaks again.
-
-        The track a `<p…>` line names, which is the empty address where it
-        names none; that line is sent only when every track is on or none is.
-        A turnout's id is the station's own, which is the one a throw from
-        JMRI or a throttle is reported under and not the accessory number a
-        `point` is commanded by.
+        """Use the station id for points and an empty track id for all
+        tracks. Unread districts are unknown.
         """
         if row not in REPORTED_EVENT:
             raise ValueError(
@@ -441,20 +291,8 @@ class Event:
 
 
 class DccEx:
-    """The translator, on the bus and on one connection to `dccex-usb`.
-
-    `run()` is the whole of the connection: it connects, applies the retained
-    desired state, reads what the station says until the link goes, and
-    reconnects with backoff, publishing `device/link: down` for the whole
-    outage. The bus half needs none of it — a desired value that arrives
-    while the link is down is remembered and applied on the next connect,
-    which is the same thing that happens to the retained value at startup.
-
-    `following()` is the script: the store asked again on a cadence of its
-    own, and a coroutine that comes back where the text has changed and the
-    process is to end (ADR-0015 d.3). `asks()` is one of those asks, made by
-    whoever assembles this app before the link is opened, and `load()` takes
-    a script's text directly.
+    """Retain desired values through outages; discard observations with the
+    link.
     """
 
     def __init__(
@@ -482,8 +320,6 @@ class DccEx:
         )
         self._now = now
         self._scripts = scripts
-        # Where the journal is kept, and `None` where this app keeps none:
-        # a box given no file writes nothing (ADR-0022 d.1).
         self._journal = journal
         self._script_s = script_s
         self._poll_s = poll_s
@@ -491,68 +327,26 @@ class DccEx:
         self._first_backoff_s = first_backoff_s
         self._max_backoff_s = max_backoff_s
         self._writer: asyncio.StreamWriter | None = None
-        # The desired picture, one entry per topic in the order each topic
-        # was first heard: what a connection is handed.
+        # Keep first-seen topic order even when a value is replaced.
         self._wanted: dict[str, Wanted] = {}
-        # Every locomotive this app has commanded, in that order — what a
-        # clean exit sends zero to. The link does not outlive it: the station
-        # keeps a slot per locomotive and resumes it, so one commanded before
-        # an outage is one that resumes after it.
+        # Do not discard commanded locomotives on disconnect: the station can
+        # resume them.
         self._commanded: dict[str, None] = {}
-        # What the station says about itself, and forgotten with the link:
-        # an outage is not an observation, and what cannot be read may not be
-        # called good (control#181).
         self._answered = False
-        # Whether the station has answered about the stash on this link, which
-        # says its firmware has one at all. Per link and not forgotten with
-        # the readings: it is a fact about the firmware, which neither an
-        # outage nor a restart changes (ADR-0021 d.5).
         self._stashed = False
-        # When the station last said anything, and `None` where it has said
-        # nothing this app has heard. What the poll measures its silence
-        # against: the link is the station answering, so a station that has
-        # stopped answering is one this app has to stop calling reachable,
-        # however open the socket underneath stays (control ADR-0066).
         self._last_heard: float | None = None
         self._tracks: dict[str, bool] = {}
         self._every: bool | None = None
-        # What each track is set to and the most each may draw, as the
-        # station last said, and the build off its banner. Asked for once a
-        # connect and read for the journal, which stamps a district's mode
-        # and limit on a line about it and the build on every line
-        # (ADR-0022 d.2).
         self._modes: dict[str, str] = {}
         self._limits: dict[str, int] = {}
         self._build = ""
-        # The last `<p…>` line the journal kept about each district, which
-        # the next one about it is held against: the station answers the poll
-        # with a line per district every second, and a journal that kept them
-        # all would be half a million lines a day on a railroad where nothing
-        # happened (ADR-0022 d.2 as amended, #269).
         self._kept_power: dict[str, Line] = {}
-        # Districts the station said it cut, and districts it said are near
-        # their limit with no trip since (ADR-0016 d.3, d.4).
         self._tripped: set[str] = set()
         self._alerted: set[str] = set()
         self._paused = False
-        # The last report the station made of each thing a handler can be
-        # keyed on, by row and address. What a report event fires on a change
-        # of, and what `Event.reported` reads. Forgotten with the link, like
-        # everything else the station told us, but for a district's record,
-        # which reads `unknown` until the station speaks again.
         self._reported: dict[tuple[str, str], object] = {}
-        # The last text posted under each widget name, which a repeat of it
-        # is not posted against (ADR-0029 d.1).
         self._posted: dict[str, str] = {}
-        # The last position a script reported for each point, which a repeat
-        # of it is not published against (ADR-0030).
         self._positions: dict[str, str] = {}
-        # The railroad this broker runs, as the row names it, and the script
-        # it is running. `None` where no script is loaded, which is a
-        # railroad this app carries out OFF, STOP and speeds for and refuses
-        # power ON (ADR-0015 d.4); `_text` is what the running script was
-        # loaded from, `_refused` the text that would not load and `_refusal`
-        # what the row said about it.
         self._railroad = ""
         self._script: script.Script | None = None
         self._text: str | None = None
@@ -560,26 +354,16 @@ class DccEx:
         self._refusal: str | None = None
         self._trouble: str | None = None
         self._changed = False
-        # What was last said on each of the two rows this app writes. The
-        # supply carries why it is off where this app cannot reach the
-        # station, so what is held is the pair rather than the word.
         self._track: tuple[str, str | None] | None = None
         self._link: tuple[bool, str] | None = None
-        # The last `<JC>` sent; an equal one is not sent again.
         self._clocked: bytes | None = None
-        # Programming-track requests not yet sent, in order of arrival, and
-        # the one command outstanding. The station takes one at a time.
         self._cv_queue: deque[CvRequest] = deque()
         self._cv_sent: Sent | None = None
-        # The last second number sent. Never reset, so a late reply to an
-        # earlier command cannot carry the number of a later one.
+        # Never reset the counter: a late reply could match a new command.
         self._cv_number = 0
-        # The station's own half of the link row, before the script's trouble
-        # is said beside it.
         self._reached = (False, f"not connected to {self._where}")
-        # The railroad is dark and the station unreached, which is what is
-        # true before anything is connected, and a client joining now is
-        # served that rather than an absence (control ADR-0032).
+        # Publish the initial dark/unreachable state for clients joining before
+        # connection.
         self._said_link()
         self._publish_track()
         bus.subscribe(WANTED, self._on_wanted)
@@ -588,15 +372,11 @@ class DccEx:
         bus.subscribe(CLOCK, self._on_clock)
         bus.subscribe(CV_ASKED, self._on_cv_asked)
 
-    # -- the bus: what the hardware should do --------------------------------
-
     def _on_alive(self, topic: str, payload: Payload) -> None:
-        """`layout` is up: restart the station's host timeout. Dropped with no
-        link, like any command."""
         self._send(commands.HOST_TIMEOUT)
 
     def _on_clock(self, topic: str, payload: Payload) -> None:
-        """The fast clock, sent where its minute or its rate moved."""
+        """Send the clock only when its minute or rate changes."""
         said = clock(payload)
         if said is None:
             return
@@ -606,17 +386,8 @@ class DccEx:
             self._send(built)
 
     def _on_wanted(self, topic: str, payload: Payload) -> None:
-        """One desired value, remembered and — if the link is up — applied.
-
-        The row and the address come from the **topic**, which is where a
-        device topic states them; the payload repeats the address so a trace
-        line reads on its own, and a repetition is not a second authority.
-
-        A value that cannot be turned into a message is not remembered either:
-        it is dropped whole, so a connect does not replay something that sent
-        nothing when it arrived. Dropped silently and to the trace, the frame
-        being on it by virtue of having been published — this app answers
-        nothing, so a refusal would have nowhere to go (control ADR-0034).
+        """The topic owns the address. Unbuildable values are neither sent
+        nor kept.
         """
         split = split_device(topic)
         if split is None:
@@ -633,15 +404,8 @@ class DccEx:
             self._act(wanted)
 
     def _on_cv_asked(self, topic: str, payload: Payload) -> None:
-        """One CV request, answered at once or sent to the station.
-
-        A request that cannot be read is answered `failed` where its `id`
-        reads, and dropped where it does not. One that `layout` refuses, an
-        address the station cannot take, and any request while the link is
-        down are answered `failed` and nothing is sent. A write on the main
-        is sent and answered with the value as sent: the station sends no
-        reply to it and takes it while a programming command runs. A request
-        on the programming track joins the queue.
+        """Fail invalid requests with readable IDs; drop those without IDs.
+        Main-track writes are echoed without waiting for a station reply.
         """
         request = cv_request(payload)
         if request is None:
@@ -682,7 +446,7 @@ class DccEx:
         self._cv_next()
 
     def _cv_next(self) -> None:
-        """Send the first queued request, where no command is outstanding."""
+        """Send at most one outstanding programming-track command."""
         while self._cv_sent is None and self._cv_queue:
             request = self._cv_queue.popleft()
             number = commands.cv_number_after(self._cv_number)
@@ -698,8 +462,9 @@ class DccEx:
             self._cv_sent = Sent(request, number, self._now())
 
     def _cv_replied(self, told: replies.Programmed) -> None:
-        """A reply to a programming command, answered where its number and
-        CV are the outstanding command's and passed over otherwise."""
+        """Only a reply matching both the command number and CV can complete
+        it.
+        """
         sent = self._cv_sent
         if sent is None or (told.number, told.cv) != (sent.number, sent.request.cv):
             return
@@ -709,17 +474,15 @@ class DccEx:
             self._cv_ended(sent, {"failed": _cv_failure(sent.request, told.value)})
 
     def _cv_refused(self) -> None:
-        """An `<X>`, which fails the outstanding command. It cannot be told
-        from one that answers another client or another command, so any `<X>`
-        that arrives while a command is outstanding fails it."""
+        """An <X> has no request id, so it fails whichever command is
+        outstanding.
+        """
         sent = self._cv_sent
         if sent is None:
             return
         self._cv_ended(sent, {"failed": "the station refused the command"})
 
     def _cv_overdue(self) -> None:
-        """Fail the outstanding command where it has had no reply within the
-        limit, and send the next."""
         sent = self._cv_sent
         if sent is None or self._now() - sent.at < self._cv_limit_s:
             return
@@ -729,16 +492,14 @@ class DccEx:
         )
 
     def _cv_ended(self, sent: Sent, said: Payload) -> None:
-        """End the outstanding command `sent` with the answer `said`, and send
-        the next."""
         self._cv_sent = None
         self._cv_answer(sent.request, said)
         self._cv_next()
 
     def _cv_lost(self) -> None:
-        """Fail the outstanding command and every queued request, in order:
-        the station no longer holds the command and nothing is carried to
-        the next connection."""
+        """Fail the active request and its queue; never replay them on
+        reconnect.
+        """
         lost = [self._cv_sent.request] if self._cv_sent is not None else []
         lost.extend(self._cv_queue)
         self._cv_sent = None
@@ -750,22 +511,11 @@ class DccEx:
         self._cv_answer(request, {"failed": why})
 
     def _cv_answer(self, request: CvRequest, said: Payload) -> None:
-        """The answer to `request` on `cv_answered`: its `id` and `cv`, then
-        `said`."""
         self._bus.publish(CV_ANSWERED, {"id": request.id, "cv": request.cv, **said})
 
     def _recognises(self, row: str, address: str) -> bool:
-        """Whether this app answers for the address, which is the whole of
-        what it decides for itself. There is no ownership table: a translator
-        recognises its own addresses and everything else is somebody's or
-        nobody's, and an address nobody answers to does no harm.
-
-        An address names no system (control ADR-0059), so a point or signal
-        address is **every** one this app hears: it is the string the drawing
-        carries and the hardware answers to, and an address this station has no
-        packet for falls away where the packet is built, not here. Traction is
-        one level and a function two — the decoder and the function number —
-        which is the shape of the row rather than anyone's claim on it.
+        """Check topic shape only; station address support is checked when
+        building.
         """
         levels = address.split("/")
         if row == WANTED_TRACK:
@@ -779,31 +529,17 @@ class DccEx:
         return False
 
     def _act(self, wanted: Wanted) -> None:
-        """What one desired value asks of the station: the script's handlers
-        for it, or this app's own command where the script has none.
-
-        Every handler keyed on the event runs, in the order the script
-        registered them, in place of that command; the power is the row a
-        handler runs on every value of (ADR-0013 d.2, d.7). Power ON with no
-        script is refused (ADR-0015 d.4).
-
-        A locomotive is remembered as commanded whether a handler or this app
-        sent the speed: what a clean exit sends zero to is every locomotive
-        this app has driven, however the bytes were composed.
-        """
+        """Handlers replace the default command. Power ON requires a script."""
         row = SCRIPT_ROW[wanted.row]
         power = commanded_power(wanted.payload) if row == script.ROW_POWER else None
         if power == ON and self._script is None:
             _log.warning("power ON refused: %s", self._trouble or "no script")
             return
         if power == OFF:
-            # A commanded OFF ends every trip (ADR-0016 d.3).
             self._tripped.clear()
             self._alerted.clear()
         if wanted.row == WANTED_TRACTION:
             self._commanded[wanted.address] = None
-        # The power's topic has no address under it, which is the row having
-        # one thing in it rather than an address that is the empty string.
         address = wanted.address or None
         handlers = self._handlers(row, address)
         if not handlers:
@@ -812,8 +548,6 @@ class DccEx:
         self._ran(handlers, self._firing(row, address, wanted.default))
 
     def _handlers(self, row: str, address: str | None) -> list[script.Handler]:
-        """The script's handlers for one event, and none at all where no
-        script is loaded."""
         loaded = self._script
         return [] if loaded is None else loaded.handlers(row, address)
 
@@ -824,7 +558,6 @@ class DccEx:
         default: bytes | None,
         message: str | None = None,
     ) -> Event:
-        """One event, as a handler is handed it."""
         return Event(
             row,
             address,
@@ -838,9 +571,6 @@ class DccEx:
         )
 
     def _text_posted(self, name: str, value: str) -> None:
-        """A widget's text, posted where it differs from the last one posted
-        under that name (ADR-0029 d.1). The name is a script's, so it is read
-        and never trusted: one that would reach another topic raises."""
         given, said = cast(object, name), cast(object, value)
         if not isinstance(given, str) or not given or any(c in given for c in "/+#"):
             raise ValueError(f"{given!r} is no widget name")
@@ -852,8 +582,6 @@ class DccEx:
         self._bus.publish_text(f"{TEXT}/{given}", said)
 
     def _point_reported(self, address: str, position: str) -> None:
-        """Where a script says a point lies (ADR-0030). The address and the
-        position are a script's, so they are read and never trusted."""
         given, said = cast(object, address), cast(object, position)
         if not isinstance(given, str) or not given or any(c in given for c in "/+#"):
             raise ValueError(f"{given!r} is no point address")
@@ -866,12 +594,8 @@ class DccEx:
         self._bus.publish(device_topic(DEVICE_POINT, given), frame)
 
     def _ran(self, handlers: list[script.Handler], firing: Event) -> None:
-        """Run the handlers of one event, and send the default behind a
-        handler that raised.
-
-        A handler is a person's Python, so anything at all comes out of it:
-        it is logged, and the command it was standing in for is sent unless it
-        had already asked for it (ADR-0013 d.8).
+        """On a handler error, send its default only if it did not already do
+        so.
         """
         raised = False
         for handler in handlers:
@@ -888,22 +612,8 @@ class DccEx:
             firing.default()
 
     def _started(self) -> None:
-        """The station as this app has not set it: on a connect, and after
-        the station restarts.
-
-        The mark goes out first, so a station that restarts in the middle of
-        the lines that follow is one the next poll still reads as restarted
-        (ADR-0021 d.2). Then the script's `start`, then every desired value
-        but the power, so a point handler that sets a district's mode runs
-        after `start` set them all (ADR-0018 d.3). `start` has no default
-        (d.4).
-
-        The two questions the **journal** needs go between them, once a
-        connect: `start` is where a railroad sets its modes and limits, so
-        what comes back is the picture it has just established
-        (`commands.MODES`, ADR-0022 d.2).
-
-        The fast clock goes last, where the bus holds one (#348).
+        """Mark the station before start, query journal metadata after start,
+        then replay desired values except power and send the clock last.
         """
         self._send(commands.MARK)
         handlers = self._handlers(script.START, None)
@@ -917,53 +627,32 @@ class DccEx:
         self._on_clock(CLOCK, self._bus.last_values.get(CLOCK, {}))
 
     def _applied(self) -> list[Wanted]:
-        """The desired picture in the order a fresh connection is handed it:
-        every row but the power, in the order the topics were first heard.
-
-        The power is the one desired value a connect does not carry out
-        (ADR-0013 d.6). Every other value goes out through its handler, which
-        is what makes a connect the same path as a value arriving live.
-        """
+        """Replay in first-seen topic order, excluding power."""
         return [w for w in self._wanted.values() if w.row != WANTED_TRACK]
-
-    # -- the script: the railroad's own commands -----------------------------
 
     @property
     def railroad(self) -> str:
-        """The railroad the bus names, whose script this app runs. Empty
-        where none is named, which is an ordinary state of a box that has
-        chosen none (control ADR-0060)."""
+        """The current railroad name, or the empty string before it is
+        chosen.
+        """
         return self._railroad
 
     @property
     def changed(self) -> bool:
-        """Whether the script's text has changed under this process, which is
-        what ends it."""
+        """True when the script has changed and the process must end."""
         return self._changed
 
     def _on_railroad(self, topic: str, payload: Payload) -> None:
-        """The railroad named on the row. Nothing is rebuilt on it — the link
-        this app has and the supply it reports are the command station's, and
-        the station is the same station — it is the script that is that
-        railroad's and is asked for again (ADR-0015 d.3)."""
+        """Changing railroad affects the script, not the station connection."""
         name = payload.get("name")
         if isinstance(name, str):
             self._railroad = name
-        # A load clears the clock row; the next railroad's clock goes out.
+        # Clear the cached clock so that the next railroad's clock is sent.
         self._clocked = None
 
     def load(self, text: str | None) -> None:
-        """Run `text` and hold the handlers it registered.
-
-        The **text** and not a path or a URL, which is what lets the tests
-        load the sample directly (ADR-0015 d.2). `None` is a railroad with no
-        script: an empty script, and every desired value sends what this app
-        sends with no script at all.
-
-        A text that raises leaves this app with no handlers and the link row
-        saying so, and the text is remembered as refused so that the same one
-        is not run again on every ask. The person who has to fix it reads the
-        log and the row (control ADR-0050).
+        """Run script source, not a path; None clears handlers. A failed
+        source is remembered and not retried unchanged.
         """
         if text is None:
             self._script, self._text, self._refused = script.Script(), None, None
@@ -984,16 +673,8 @@ class DccEx:
         self._publish_track()
 
     def asks(self) -> bool:
-        """Ask the store for the current railroad's script, once, on the
-        caller's own thread. Says whether the process has to end.
-
-        The first ask is made before the link is opened, so that a connect
-        replays the desired picture through the handlers it is going to run
-        (`__main__`). After that it is `following` that asks.
-
-        Nothing is waited for and nothing is retried here: a store that is
-        not up yet is an ordinary state, and what this app does about it is
-        run with no handlers and ask again (ADR-0015 d.4).
+        """Ask once before connecting, on the caller’s thread. True means
+        exit.
         """
         scripts = self._scripts
         if scripts is None:
@@ -1001,24 +682,8 @@ class DccEx:
         return self._took(_asked(scripts, self._railroad))
 
     async def following(self) -> None:
-        """Ask again every `script_s`, until the text has changed.
-
-        Returning is this app saying the process should end: a new text takes
-        effect through a restart and never in place, so the railroad is stood
-        down and compose brings it up on the new script (ADR-0015 d.3).
-
-        **The request goes on a thread of its own.** A store that has accepted
-        a connection and gone quiet would otherwise stop the poll and the drain
-        for as long as it takes to time out, and the loop that drives the
-        railroad waits for nothing but the railroad. The one other thing off
-        the loop thread is the wait for the bus (`__main__._driving`), which
-        delivers nothing. What the answer is made of happens back here, on the
-        loop, because the bus is the loop thread's — one binding of it is
-        single-threaded by contract (`bus.bus`) and this app's own rows
-        are published from whichever thread drains it.
-
-        Where there is no store there is nothing to ask and this never comes
-        back: what was loaded is what runs.
+        """Return on changed text; no hot reload. Fetch off-thread but apply
+        on the bus loop.
         """
         while True:
             await asyncio.sleep(self._script_s)
@@ -1030,30 +695,15 @@ class DccEx:
                 return
 
     def _took(self, said: "Asked") -> bool:
-        """What the store said, taken.
-
-        A store that did not answer is said on the link row while there is no
-        script, and changes nothing once one is loaded: the script goes on
-        running and the row goes on saying what the station is doing
-        (ADR-0015 d.4).
-        """
+        """Report store failures only until a script has been loaded."""
         if said.away is not None:
             self._without(said.away)
             return False
         return self._read(said.text)
 
     def _read(self, text: str | None) -> bool:
-        """What the store answered, taken: a first script loaded, a text that
-        has changed reported as the end of this process, and anything else
-        nothing at all.
-
-        A first script that loads with the link already up runs `start` and
-        the replay, as a connect does: `layout` can name the railroad after
-        this app has connected (ADR-0024).
-
-        A railroad change that gives the same text, or no script both times,
-        changes nothing — the comparison is the text and never the name
-        (ADR-0015 d.3).
+        """First load starts and replays on an open link. Only changed script
+        text, not a changed railroad name, calls for exit.
         """
         if self._script is not None:
             if text == self._text:
@@ -1072,10 +722,6 @@ class DccEx:
         return False
 
     def _without(self, why: str) -> None:
-        """A store that did not answer, said on the link row — while there is
-        no script. Once one is loaded a fetch that fails changes nothing: the
-        script goes on running and the row goes on saying what the station is
-        doing (ADR-0015 d.4)."""
         if self._script is not None:
             return
         trouble = f"no script: {why}"
@@ -1086,10 +732,7 @@ class DccEx:
         self._said_link()
         self._publish_track()
 
-    # -- the link: what the hardware reports ---------------------------------
-
     async def run(self) -> None:
-        """Keep the link to the station, until cancelled."""
         backoff = self._first_backoff_s
         while True:
             try:
@@ -1101,30 +744,20 @@ class DccEx:
                 backoff = min(backoff * 2, self._max_backoff_s)
                 continue
             spoke = await self._session(reader, writer)
-            # Opening is not proof the station is there. A session that ended
-            # without a word keeps the backoff it was reached with, so a port
-            # that accepts and drops is not a hot loop.
+            # A connection without a reply must not reset backoff.
             if spoke:
                 backoff = self._first_backoff_s
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, self._max_backoff_s)
 
     async def shutdown(self) -> None:
-        """Stand the railroad down: zero to every locomotive this app has
-        commanded, then the track off. The zeros come first because the
-        station keeps a speed per locomotive and resumes it
-        ([docs/dccex/README.md](../../docs/dccex/README.md)).
-
-        Sent on whatever link is open and nothing at all where none is — a
-        railroad this app cannot reach is one it was not driving — and
-        awaited out, because the next thing to happen is the process ending
-        and a buffer nobody flushed is a command nobody sent.
+        """Zero commanded locomotives before cutting track power. Await the
+        sends before stopping the loop; a closed link gets nothing.
         """
         for addr in self._commanded:
             self._send(commands.traction(addr, 0.0))
         self._send(commands.track(OFF))
-        # A widget's text outlives the process, so it says the district is
-        # no longer read rather than what it was (ADR-0029 d.2).
+        # Widget text is retained by the bus after this process exits.
         self._unread(self._districts_reported())
         writer = self._writer
         if writer is not None:
@@ -1134,14 +767,8 @@ class DccEx:
     async def _session(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> bool:
-        """One connection, from the desired state going out to the link
-        going down.
-
-        Says whether the station was answering when it ended, which is what
-        the backoff is reset on. A session the poll timed out reads as one
-        that heard nothing — the silence is what `_forget` already recorded —
-        so a station that wedged and then dropped is retried on the same
-        lengthening interval as a port that accepts and drops.
+        """Return whether the station was still answering at the end, for
+        backoff.
         """
         self._writer = writer
         self._stashed = False
@@ -1168,7 +795,6 @@ class DccEx:
         return spoke
 
     async def _listen(self, reader: asyncio.StreamReader) -> None:
-        """Read the station until it stops talking to us."""
         buffered = b""
         try:
             while True:
@@ -1182,21 +808,8 @@ class DccEx:
             return
 
     async def _poll(self) -> None:
-        """Ask the station what it is doing, for as long as the link lasts.
-
-        The first question waits out the interval rather than going with the
-        desired state: a connect applies that and nothing else, and a status
-        the station volunteers on being commanded arrives sooner than a poll
-        would anyway.
-
-        Two questions, and both only ask (ADR-0021 d.3). A poll runs for as
-        long as the link does, so anything sent here that a station acts on
-        rather than answers is acted on for as long as the railroad is up —
-        which is what a lock query was, on a station whose `!` opcode takes no
-        suffix: an emergency stop every second, and a train that moved a few
-        centimetres and stood (control#463). `<s>` restates the power and
-        `<JM 32000>` reads the stash back; neither changes anything, which is
-        the property a polled command has to have.
+        """Poll read-only commands only: every command here repeats for the
+        whole link.
         """
         polls = 0
         while True:
@@ -1216,24 +829,8 @@ class DccEx:
                 )
 
     def _lower_if_silent(self) -> None:
-        """Lower the link where the station has gone quiet on us, which the
-        poll is the natural place to notice: it is already the thing asking.
-
-        A socket that stays open is not the station answering. `dccex-usb`
-        holds its clients through an outage it thinks is brief and drops
-        their bytes, and a station that is powered, enumerated and mute
-        leaves the mirror nothing to report at all — so the far end noticing
-        that ten questions went unanswered is the only thing that catches a
-        wedged station (control ADR-0066).
-
-        What goes is everything the station told us, the same `_forget` a link
-        that closed runs: a reading nobody can take is not the last one taken.
-        The session itself stays — this is an observation being published, not
-        the transport being torn down — so an answer arriving afterwards raises
-        the link by the one path that raises it, a message read.
-
-        A station that has not answered *yet* is left alone: that link is
-        already `down` and already says why.
+        """Silence clears observations, not the socket. The next reply raises
+        the link.
         """
         last = self._last_heard
         if last is None:
@@ -1250,41 +847,31 @@ class DccEx:
         self._publish_track()
 
     def _heard(self, message: bytes) -> None:
-        """One whole message from the station: the link is up, and the two
-        facts this app reads may have moved. Everything else on the port is
-        another client's conversation and is passed over.
-
-        The link is the station having answered and never the parse: a
-        message this app reads nothing out of — a slot's speed, a sensor it
-        polls — raises it just the same.
+        """Any complete station message raises the link, even if not
+        recognized.
         """
         told = replies.reply(message)
         if isinstance(told, replies.Stash):
             self._stashed = True
-        # The mark this app set, read back empty: every boot clears the stash,
-        # so the station on the far end is not the one that was marked
-        # (ADR-0021 d.4).
+        # An empty stash after marking it indicates a station reboot.
         restarted = isinstance(told, replies.Stash) and not told.held
         if restarted:
-            # Written before the link's readings go, so the line carries the
-            # build the station was last saying it ran (ADR-0022 d.2).
+            # Journal the restart before discarding the last reported firmware
+            # build.
             self._journalled({"restart": True})
             _log.warning("the station restarted, so start runs again")
-            # What it said before the restart is no longer true of it, and a
-            # handler `start` replays reads its reports (ADR-0018 d.3).
             self._forget()
         if isinstance(told, replies.Power):
             if told.track:
                 self._tracks[told.track] = told.on
             else:
-                # The line naming no track is sent only when every one of
-                # them is on, or none is, so it says the same of each.
+                # An unqualified power report is sent only when all tracks
+                # agree.
                 self._every = told.on
                 self._tracks = {name: told.on for name in self._tracks}
             if told.on:
-                # `1` is printed only for a district that is on, which ends a
-                # trip or an alert the station said no `NORMAL` for: power
-                # switched off and on by another throttle (ADR-0016 d.3).
+                # Power can be restored externally without a preceding NORMAL
+                # message.
                 if told.track:
                     self._tripped.discard(told.track)
                     self._alerted.discard(told.track)
@@ -1294,13 +881,13 @@ class DccEx:
         elif isinstance(told, replies.Diagnostic):
             self._diagnosed(told)
         elif isinstance(told, replies.Lock):
-            # A lock this app never sets and never lifts. `_reason` names it.
+            # The lock is reported here, not set or lifted.
             self._paused = told.locked
         elif isinstance(told, replies.Mode):
             self._modes[told.track] = told.mode
         elif isinstance(told, replies.Limits):
-            # One line carries every track, A first, so the answer replaces
-            # what was held rather than adding to it.
+            # Each line covers every track from A onward; replace rather than
+            # merge.
             self._limits = dict(zip(replies.TRACKS, told.milliamps, strict=False))
         elif isinstance(told, replies.Banner):
             self._build = told.build
@@ -1322,9 +909,7 @@ class DccEx:
             self._started()
 
     def _diagnosed(self, told: replies.Diagnostic) -> None:
-        """A district tripped, back to normal, or near its limit
-        (ADR-0016 d.3, d.4). A retry changes nothing: the district stays
-        tripped until the station says it is normal."""
+        """A retry does not clear a trip; the station must report recovery."""
         district = told.track
         if told.kind == replies.TRIP:
             self._tripped.add(district)
@@ -1336,20 +921,8 @@ class DccEx:
             self._alerted.add(district)
 
     def _reports(self, told: replies.Told | None) -> None:
-        """The script's handlers for what the station just reported, run after
-        the fact.
-
-        A report replaces nothing — the station has already done it — and
-        fires on a **change** rather than on every answer to the poll
-        (ADR-0013 d.3).
-
-        Power is the word the bus uses for it, and a turnout's position is
-        the two words a point is commanded with, so a script compares against
-        what it wrote rather than against a digit.
-
-        Every district the station has named is held against its record
-        after each message, whichever message it was: a trip, a mode and a
-        limit each arrive on a line of their own (ADR-0029 d.2).
+        """Fire only on changed observations; each line can change a district
+        field.
         """
         if isinstance(told, replies.Power):
             self._reported_by(script.ROW_POWER, told.track, ON if told.on else OFF)
@@ -1364,9 +937,9 @@ class DccEx:
             self._reported_by(script.DISTRICT, district, self._district(district))
 
     def _district(self, district: str) -> District:
-        """One district's record, from what the station last said: tripped
-        until it is normal or on again, near its limit until then, and
-        otherwise what its digit says (ADR-0016 d.3, d.4)."""
+        """Keep a trip or alert until the station reports recovery or power
+        on.
+        """
         if district in self._tripped:
             state = TRIPPED
         elif district in self._alerted:
@@ -1378,18 +951,13 @@ class DccEx:
         return District(state, self._modes.get(district), self._limits.get(district))
 
     def _districts_reported(self) -> list[str]:
-        """The districts a record has been reported for."""
         return [address for row, address in self._reported if row == script.DISTRICT]
 
     def _unread(self, districts: list[str]) -> None:
-        """Each of `districts` reported `unknown`, the station no longer being
-        read (ADR-0029 d.2)."""
         for district in districts:
             self._reported_by(script.DISTRICT, district, UNREAD)
 
     def _reported_by(self, row: str, address: str, value: object) -> None:
-        """One report, held and — where it differs from the last one heard —
-        handed to the handlers keyed on it."""
         if self._reported.get((row, address)) == value:
             return
         self._reported[(row, address)] = value
@@ -1399,16 +967,9 @@ class DccEx:
             self._ran(handlers, self._firing(event, address, None))
 
     def _forget(self) -> None:
-        """Let go of everything the station told us, the link having gone.
-
-        What cannot be read is not what was last read: a district that
-        tripped while we were away, or a stop somebody cleared by hand, would
-        otherwise stand as an observation nobody made. The reports a script
-        reads go with them, so the first thing the station says on the next
-        link is a change and a handler keyed on it runs — the station on the
-        far end may be one that has just come up. A district a record was
-        reported for is reported `unknown`, which is also a change from
-        whatever the next link says (ADR-0029 d.2)."""
+        """Clear observations, not desired state. Previously reported
+        districts become unknown.
+        """
         districts = self._districts_reported()
         self._answered = False
         self._last_heard = None
@@ -1418,53 +979,29 @@ class DccEx:
         self._alerted.clear()
         self._paused = False
         self._reported.clear()
-        # What a track is set to, what it may draw and what the station says
-        # it is running are the station's too: the build is empty whenever it
-        # is not answering (GLOSSARY.md, **build**), and a connect asks the
-        # other two again.
         self._modes.clear()
         self._limits = {}
         self._build = ""
-        # And what the journal last kept about each district goes with them,
-        # so the first `<p…>` of the next link is a line: the station on the
-        # far end may be another one.
+        # Keep the first power line of each link: the station might have
+        # changed.
         self._kept_power.clear()
         self._unread(districts)
         self._cv_lost()
 
     def _send(self, message: bytes) -> None:
-        """One whole message to the station, or nothing at all because the
-        link is down. Dropped and never queued: a command is honoured now or
-        ignored, and the desired value is held for the next connect, which is
-        where a picture is restored rather than a backlog replayed."""
+        """Drop commands while down rather than queueing them for reconnect."""
         writer = self._writer
         if writer is not None:
             writer.write(message)
 
-    # -- the bus: what the hardware is observed to do ------------------------
-
     def _observed(self) -> str:
-        """The power this app can say it sees, folded from what the station
-        has reported.
-
-        `on` where at least one district is powered and not tripped. A district
-        is tripped from the station's trip line until its `NORMAL` or a `1`,
-        powered while near its limit, and otherwise what its digit says
-        (ADR-0016 d.3-d.5). A station that has said nothing reads `off` too,
-        which is the direction a state topic must fail in (control#181) — a
-        supply that cannot be read is not one a train may move over.
-
-        An emergency stop leaves the rails live, so it reads `on` (control
-        ADR-0063). A lock the station reports is said in the reason instead
-        (#290).
+        """Unread power is off; emergency stop alone does not turn the rails
+        off.
         """
         if not self._answered:
             return OFF
         named = set(self._tracks) | self._tripped | self._alerted
         if named:
-            # Powered is a district near its limit or one whose digit reads
-            # `1`, and not tripped. A district that is off is one this
-            # railroad may not use, and says nothing about the rest.
             powered = any(
                 district in self._alerted or self._tracks.get(district, False)
                 for district in named - self._tripped
@@ -1476,14 +1013,7 @@ class DccEx:
         return ON
 
     def _reason(self) -> str | None:
-        """Why the supply reads as it does, or None where there is nothing
-        to say.
-
-        Where this app cannot reach the station it is `UNREACHABLE_REASON`,
-        and the cause stays on the link row (#403). Otherwise it names the
-        districts the station tripped (ADR-0016 d.5) and a lock the station
-        reports (#290).
-        """
+        """An unreachable station’s detailed cause stays on the link row."""
         if self._link is not None and not self._link[0]:
             return UNREACHABLE_REASON
         parts: list[str] = []
@@ -1496,10 +1026,7 @@ class DccEx:
         return "; ".join(parts) or None
 
     def _publish_track(self) -> None:
-        """The supply, on a last-value topic and only when the fold moves —
-        the word or the reason beside it: a state topic republishing what it
-        already holds is noise on the trace and news to nobody. Published
-        after the link, so the reason a frame carries is the current one."""
+        """Publish only a changed state/reason pair, after updating the link."""
         said = (self._observed(), self._reason())
         if said == self._track:
             return
@@ -1511,27 +1038,15 @@ class DccEx:
         self._bus.publish(DEVICE_TRACK, frame)
 
     def _publish_link(self, up: bool, detail: str, why: str | None = None) -> None:
-        """What the station is doing, which is what the link row is: said
-        again whenever it moves, and written to the **journal** where the
-        word itself moves.
-
-        The row is republished when only the detail changes — a connect
-        retried against a station that is not there says so each time — and
-        the journal keeps the link going down and coming up rather than every
-        sentence about it (ADR-0022 d.2). The log gets a line where the
-        journal does. A process that has just started has a link that is
-        down and has not gone anywhere, which is why the
-        constructor says the row without coming through here.
-
-        `why` goes on a `down` line: `STOPPED`, `CLOSED` or `SILENT`.
+        """Detail-only changes republish the row but do not write a journal
+        line.
         """
         if up != self._reached[0]:
             line: Line = {"link": UP if up else DOWN}
             if why is not None:
                 line["why"] = why
             self._journalled(line)
-            # The line in the log that explains the output that follows:
-            # `start` runs again on a link that comes back (#364).
+            # Log before the output of the script's start handlers.
             if up:
                 _log.warning("the station answers, so start runs: %s", detail)
             else:
@@ -1540,16 +1055,7 @@ class DccEx:
         self._said_link()
 
     def _said_link(self) -> None:
-        """This app's link to the station, keyed by the id it was started
-        with, with the script's trouble said beside it. Republished when the
-        detail changes as well as the word: while an outage lasts the row
-        goes on saying so, and *why* is what a person reads
-        (control ADR-0050).
-
-        The word is the **station** answering and nothing else, so a script
-        that will not load rides on the detail and leaves the word alone
-        (control ADR-0066, ADR-0015 d.4 and consequences).
-        """
+        """Script trouble changes only the detail, not station reachability."""
         up, detail = self._reached
         if self._trouble is not None:
             detail = f"{detail}; {self._trouble}"
@@ -1560,30 +1066,9 @@ class DccEx:
         frame: Payload = {"id": self._id, "link": UP if up else DOWN, "detail": detail}
         self._bus.publish(device_topic(DEVICE_LINK, self._id), frame)
 
-    # -- the journal: what the station said, kept (ADR-0022) -----------------
-
     def _journalled_said(self, message: bytes) -> None:
-        """One message the **journal** keeps, as a line of it.
-
-        Every `<* TRACK … *>` whole and verbatim, `<` and `>` included, so
-        that a rule changed later is run over the station's own words rather
-        than over a reading this app made of them (d.2, d.3). Where the line
-        names a district it carries that district's **mode** and **limit** as
-        the station last reported them, which is the one thing a reader
-        cannot get back afterwards: the file says what a district was set to
-        and allowed at the moment the line arrived.
-
-        `null` where the station has not said either yet. A field that is
-        absent is a reading nobody took, and the empty picture is an ordinary
-        state of the first second of a link.
-
-        **A `<p…>` only where it says something different from the last one
-        about the same district**, which is the rule the link row is already
-        on (d.2 as amended, #269). The whole line is what is held, the mode
-        and the limit with the words: a district set to another mode says
-        something new about itself in the same words. Which messages are
-        `<p…>` at all is `replies.kept`'s, and a `<p…>` naming no district is
-        not one of them.
+        """Keep diagnostic lines verbatim. Deduplicate power by district,
+        line, mode and limit.
         """
         kept = replies.kept(message)
         if kept is None:
@@ -1600,12 +1085,8 @@ class DccEx:
         self._journalled(line)
 
     def _journalled(self, line: Line) -> None:
-        """One line of the journal, where this app is keeping one.
-
-        The railroad and the build go on every line (d.2): a file read a week
-        later is read without a second one beside it saying which railroad
-        was loaded and what the station was running. `at` is the journal's,
-        stamped as the line is written (`journal.Journal`).
+        """A journal line carries the railroad and build; Journal adds its
+        timestamp.
         """
         journal = self._journal
         if journal is None:
@@ -1614,16 +1095,7 @@ class DccEx:
 
 
 def _asked(scripts: Scripts, railroad: str) -> Asked:
-    """One ask of the store, and the only thing here that blocks.
-
-    A module function and not a method, because what it may touch is what it
-    is handed: it runs on a thread of its own and the app's state is the loop
-    thread's (`DccEx.following`).
-
-    A railroad nobody has named is nothing to ask about rather than a route
-    with an empty name: a box that has chosen no railroad is an ordinary
-    state of one (control ADR-0060, control#564).
-    """
+    """An unnamed railroad requires no store request."""
     if not railroad:
         return Asked(None, f"no railroad is named on {RAILROAD}")
     try:
@@ -1649,7 +1121,6 @@ whatever the cause, so the text names all three."""
 
 
 def _cv_failure(request: CvRequest, value: int) -> str:
-    """Why the station's reply `value` to `request` is no value."""
     if request.value is None and value in CV_READ_FAILED:
         return CV_READ_FAILED[value]
     if request.value is not None and value == replies.NO_ACK:
@@ -1658,20 +1129,13 @@ def _cv_failure(request: CvRequest, value: int) -> str:
 
 
 def _topic(row: str, address: str | None) -> str:
-    """Where one desired value sits, from the script's word for its row and
-    the address on it. A row with one thing in it — the railroad's power —
-    has no address and no level under the topic."""
+    """The power row is a singleton with no address level."""
     topic = WANTED_BY_ROW[row]
     return f"{topic}/{address}" if address else topic
 
 
 def _value(wanted: Wanted) -> object | None:
-    """The value one desired frame states, as a script reads it: a position,
-    an aspect, a speed, a function's bit, or the word the power is wanted in.
-
-    The value and not the frame, and read with the library's own readers, so
-    a handler compares against the same words the contract carries and never
-    against a key of a payload (`bus`'s `docs/BUS.md`, rule 4)."""
+    """Decode using the bus readers so scripts see values, not wire fields."""
     row, payload = wanted.row, wanted.payload
     if row == WANTED_TRACTION:
         return desired_speed(payload)
@@ -1685,14 +1149,7 @@ def _value(wanted: Wanted) -> object | None:
 
 
 def _built(row: str, address: str, payload: Payload) -> bytes | None:
-    """The message one desired value becomes, or None where it becomes none
-    — a payload that cannot be read, or a value this hardware has no packet
-    for. The track row answers the power alone: what a railroad wants around
-    a power-on is its script's and not this value's.
-
-    The row, the address and the payload rather than a `Wanted`, because a
-    `Wanted` holds what this returns.
-    """
+    """Return None for an invalid frame or an unsupported station command."""
     if row == WANTED_TRACTION:
         speed = desired_speed(payload)
         return None if speed is None else commands.traction(address, speed)
