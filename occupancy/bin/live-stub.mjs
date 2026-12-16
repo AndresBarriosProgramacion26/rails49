@@ -130,7 +130,8 @@ const TRACK_Y = 120;
  *
  * Calibrated so that DPT resolves to 20: 100 px over 44.84 model mm in N scale
  * (gauge 8.96875 mm). Without a DPT the page has no track width and draws no
- * sensor at its real size. The reference image is the frame.
+ * sensor at its real size. The camera height is what the page asks for in its
+ * settings dialog where a layout has none. The reference image is the frame.
  */
 const MANIFEST = {
   version: 5,
@@ -139,6 +140,7 @@ const MANIFEST = {
     name: 'live-stub',
     scale: 'N',
     calibration: {
+      camera_height_mm: 1500,
       points: [
         { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
         { px: { x: 100, y: 0 }, world: { x: 44.84, y: 0, z: 0 } },

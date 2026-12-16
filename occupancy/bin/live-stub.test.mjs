@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { R49Archive } from '@rails49/r49';
+import { R49Archive, calibrationFit } from '@rails49/r49';
 
 const STUB = new URL('live-stub.mjs', import.meta.url).pathname;
 
@@ -94,6 +94,13 @@ describe('the built-in archive', () => {
     const put = await fetch(`${stub.base}/archive/sensors.json`, { method: 'PUT', body: '{}' });
     assert.equal(put.status, 405);
     assert.equal(put.headers.get('allow'), 'GET');
+  });
+
+  test('has a camera height above its calibration points, so the page asks for nothing', async () => {
+    const archive = await R49Archive.load(serviceFiles(stub.base, null));
+    const manifest = archive.getManifest();
+    assert.equal(manifest.layout.calibration.camera_height_mm, 1500);
+    assert.equal(calibrationFit(manifest).cameraHeightFits, true);
   });
 
   test('keys L1 on the sensors file', async () => {
