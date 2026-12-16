@@ -984,7 +984,16 @@ what a drop would cost:
   ending the wait for a `0` below; another speed is written in one write and
   held, with no steps. The reverser rule below holds `at_once` or not. The
   throttle's stop button sends `0` with `at_once` true; the slider never
-  sends it. On
+  sends it. `braking`: a boolean, optional, `false` where absent; a value
+  other than a boolean drops the frame. It says the throttle's brake is held,
+  and each frame says it for itself. While it is held the train slows at its
+  deceleration, the lowest of its locomotives', towards 0, whatever `speed`
+  asks, and gains no speed. After a frame with `braking` false the train goes
+  from the speed it has to `speed`, up at its acceleration or down at the
+  coasting rate. A train braked to a stand stands as after a lever's `0`: a
+  `0` writes nothing, and a lever of either sign is taken. A frame with
+  `at_once` true is written at once whatever `braking` says
+  ([#1913](https://github.com/rails49/rails49/issues/1913)). On
   the first `occupied` report from the far sensor of a granted move
   `layout` writes the train `0.0` at once, in that turn
   ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)); the far sensor
@@ -2116,7 +2125,7 @@ car's own, read off the speed curve for its address
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
 a speed `layout` gives a train is reached under momentum, at the train's
 acceleration up and its deceleration down, and a lowered lever's at the
-coasting rate. At the far sensor of its move, the
+coasting rate, or at the deceleration while the throttle's brake is held. At the far sensor of its move, the
 one at the end it leaves the block by, whichever end it came in at, a train
 `layout` drives with no further move is written `0.0` at once at the arrival
 ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)). A train a throttle

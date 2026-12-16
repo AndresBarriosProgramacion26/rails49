@@ -393,7 +393,15 @@ the magnitude shrinks it falls at the train's deceleration, in scale km/h per
 second. Where a throttle's lever asked the lower speed, `0` included, the
 train coasts to it instead: it falls at the coasting rate, 5 scale km/h per
 second, the same for every train and at every scale, from 80 km/h to a stand
-in 16 s ([#1912](https://github.com/rails49/rails49/issues/1912)). Where it
+in 16 s ([#1912](https://github.com/rails49/rails49/issues/1912)). While the
+throttle's brake is held (GLOSSARY.md, **Brake**) the train falls at its
+deceleration towards 0, below the speed asked too, and gains no speed,
+whatever the lever asks. Released, the train goes from the speed it has to the
+speed asked: up at its acceleration, or down at the coasting rate. The step
+that writes `0.0` to a braked train sets the speed asked to 0 and ends the
+change, as a lever's `0` reached does, so the train stands until a later frame
+asks a speed. A braked train that stands is written nothing
+([#1913](https://github.com/rails49/rails49/issues/1913)). Where it
 grows it rises at the train's rate at the speed the step
 starts from: its acceleration `A`, in scale km/h per second, up to its
 **full-power speed** `K`, in scale km/h, and `A` × `K` ÷ `v` at a speed `v`
@@ -1031,7 +1039,9 @@ it would otherwise stand with its route held and never reach its far sensor. The
 zeros written at startup and at a cut count. Either way the arrival allowance
 starts from the release or from the speed given. In `automatic` with no move
 outstanding, or over dead rails, `0.0`, so no speed waits on a row for the
-power to come back. A train no throttle held writes nothing.
+power to come back. A release ends the brake, so a train kept running goes on
+to the speed the person's lever asked, or to its limit where that is lower. A
+train no throttle held writes nothing.
 
 **A throttle drives at any time, granted move or not.** A person backs a train
 up a few centimetres at a platform with no request made. A move this app is not
@@ -1097,6 +1107,14 @@ not be refused: a frame of the other sign on a running train still writes
 `0.0`, as below, and a nonzero frame to a train braking for its target or
 waiting for a `0` is handled as without `at_once`. Each frame says it for
 itself.
+
+**`braking` says the throttle's brake is held**
+([#1913](https://github.com/rails49/rails49/issues/1913)). While it is, the
+train slows at its deceleration (*How soon*, above), and the frame's speed is
+the speed asked once the brake is released. Each frame says it for itself, and
+one without it has no brake held. A frame with `at_once` is written without
+momentum whatever `braking` says. A reversing lever is refused, and a train
+braking for its target or waiting for a `0` is handled, as without `braking`.
 
 These drop a lever, and none of them is answered:
 
