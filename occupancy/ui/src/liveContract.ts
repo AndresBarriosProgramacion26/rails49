@@ -596,32 +596,6 @@ export function eventsUrl(base: string = LIVE_BASE): string {
   return `${base}/events`;
 }
 
-/** The DPT each of the service's models was trained at, where it sent one (#1858). */
-export interface TargetDpts {
-  readonly detector?: number;
-  readonly classifier?: number;
-}
-
-/**
- * The target DPT of each model the service has loaded, from one `latest`
- * answer. A detector that failed to load, a model the answer does not name,
- * and a read that failed, which is logged, give none.
- */
-export async function readTargetDpts(base: string = LIVE_BASE): Promise<TargetDpts> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LATEST_TIMEOUT_MS);
-  try {
-    const { details } = await readLatest(await fetch(latestUrl(base), { signal: controller.signal }));
-    const { detector, classifier } = details;
-    return { detector: detector?.state === 'ok' ? detector.dpt : undefined, classifier: classifier?.dpt };
-  } catch (err) {
-    console.error(`Cannot read the target DPTs of the occupancy service's models at ${base}: ${errorText(err)}`);
-    return {};
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Read one `latest` answer with `response.formData()`. If that fails on a real
  * iPhone (#331's device check), this function parses the body itself, as

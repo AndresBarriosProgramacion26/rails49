@@ -34,7 +34,7 @@ import { GATE_REASON } from './tools.js';
 import { addPrepared, captureFilename } from './imageAdd.js';
 import { imageSize } from './imageSize.js';
 import type { Size } from './geometry.js';
-import { LIVE_BASE, findService, readEtag, readTargetDpts, type TargetDpts } from './liveContract.js';
+import { LIVE_BASE, findService, readEtag } from './liveContract.js';
 import { occupancyService } from './occupancyService.js';
 import type { LiveSources, ServiceDetails } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
@@ -253,8 +253,6 @@ export class RRApp extends LitElement {
   private _reloading = false;
   /** What the editor says with no archive on a service page, or `null` for its own sentence (#382). */
   @state() private _emptyMessage: string | null = null;
-  /** The target DPT of each of the service's models, read once as each archive opens (#1858). */
-  @state() private _targetDpts: TargetDpts = {};
 
   static styles = [
     lookTheme,
@@ -730,10 +728,6 @@ export class RRApp extends LitElement {
     this._session = session;
     this._seenPosition = session.history.position;
     session.subscribe(() => this._onSessionChange(session));
-    this._targetDpts = {};
-    void readTargetDpts().then(targets => {
-      if (this._session === session) this._targetDpts = targets;
-    });
   }
 
   // Saving does not validate calibration: calibration is a list of points that
@@ -1062,12 +1056,6 @@ export class RRApp extends LitElement {
    * The archive's DPT, with the fit residual as its tooltip once the fit is
    * over-determined. With no calibration pair that resolves a scale it says
    * "Not calibrated", and its tooltip says how to calibrate (#1857).
-   *
-   * Below the target DPT of a model the service has loaded, the reading says
-   * so and names each such model (#1858). It blocks nothing, and says nothing
-   * of how well detection works. It compares the DPT shown, to one decimal. A
-   * tap shows the whole sentence, with the fit residual after it where there
-   * is one.
    */
   private _renderDpt(manifest: ManifestData) {
     const { dpt, residual } = calibrationFit(manifest);
@@ -1077,29 +1065,8 @@ export class RRApp extends LitElement {
         >Not calibrated</look-reading
       >`;
     }
-    const shown = dpt.toFixed(1);
-    const fit = residual === null ? null : `fit residual ${residual.toFixed(1)} px`;
-    const warning = this._targetsAbove(Number(shown));
-    if (warning === null) return html`<look-reading label=${fit ?? ''}>DPT ${shown}</look-reading>`;
-    const text = `DPT ${shown}: below ${warning}. Editing is not blocked.`;
-    return html`<look-reading label=${fit === null ? '' : `${text} The ${fit}.`}>${text}</look-reading>`;
-  }
-
-  /**
-   * Each model whose target DPT is above `dpt`, as a phrase: "the DPT the
-   * classifier was trained at (16) and the detector's (16)". `null` with none.
-   */
-  private _targetsAbove(dpt: number): string | null {
-    const above = (['classifier', 'detector'] as const).flatMap(model => {
-      const target = this._targetDpts[model];
-      return target !== undefined && dpt < target ? [{ model, target }] : [];
-    });
-    if (above.length === 0) return null;
-    return above
-      .map(({ model, target }, i) =>
-        i === 0 ? `the DPT the ${model} was trained at (${target})` : `the ${model}'s (${target})`
-      )
-      .join(' and ');
+    const fit = residual === null ? '' : `fit residual ${residual.toFixed(1)} px`;
+    return html`<look-reading label=${fit}>DPT ${dpt.toFixed(1)}</look-reading>`;
   }
 
   /** The rail: the views, then the live view's controls or the editor's commands. */

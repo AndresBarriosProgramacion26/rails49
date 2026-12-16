@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { MANIFEST_VERSION, R49Archive, memoryFiles } from '@rails49/r49';
 import type { LookAbout, LookBand, LookGear, LookReading } from '@rails49/look';
@@ -6,7 +6,7 @@ import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
 import { RRApp } from '../src/rr-app.js';
 import { ServiceFiles } from '../src/serviceArchive.js';
-import { errorAnswer, multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
+import { multipartAnswer, useNodeFileGlobals } from './liveFixture.js';
 
 /**
  * The band, as `rr-app` declares it on look's elements: the UI name, the
@@ -159,89 +159,40 @@ describe('the band', () => {
     });
   });
 
-  describe('the target DPT of each model (#1858)', () => {
+  // The band never compares DPT to the DPT a model was trained at (#1879).
+  describe("a service whose models were trained at a higher DPT", () => {
     const fileGlobals = useNodeFileGlobals();
     beforeEach(() => fileGlobals.install());
     afterEach(() => fileGlobals.restore());
 
-    const BARE = { version: 1, frame_id: null, captured_at: null, l1: {} };
-    const OK = { state: 'ok', engine: 'openvino', device: 'CPU' };
-    const CLASSIFIER = { engine: 'openvino', device: 'CPU', version: '0.1.0' };
-
-    let latest: Mock<() => Response>;
-
-    /** The service answers `latest` with `fields`, or with `answer`; nothing else answers. */
-    function serve(fields: Record<string, unknown>, answer?: () => Response) {
-      latest = vi.fn(answer ?? (() => multipartAnswer({ ...BARE, ...fields }, null)));
+    it('reads "DPT x.y" alone', async () => {
+      const latest = {
+        version: 1,
+        frame_id: null,
+        captured_at: null,
+        l1: {},
+        detector: { state: 'ok', engine: 'openvino', device: 'CPU', dpt: 16 },
+        classifier: { engine: 'openvino', device: 'CPU', version: '0.1.0', dpt: 16 },
+      };
       vi.stubGlobal(
         'fetch',
         vi.fn((url: string) =>
-          String(url).includes('/latest') ? Promise.resolve(latest()) : new Promise<Response>(() => {})
+          String(url).includes('/latest')
+            ? Promise.resolve(multipartAnswer(latest, null))
+            : new Promise<Response>(() => {})
         )
       );
-    }
-
-    /** An N-scale archive at DPT `dpt`, mounted once the read of `latest` has landed. */
-    async function mountAt(dpt: number, points = 2) {
-      archive.getManifest().layout.calibration.points = Array.from({ length: points }, (_, i) => ({
-        px: { x: (dpt * 160 * i) / (points - 1), y: 0 },
-        world: { x: (1435 * i) / (points - 1), y: 0, z: 0 },
-      }));
+      // 2272 px over 1435 mm in N scale => DPT 14.2.
+      archive.getManifest().layout.calibration.points = [
+        { px: { x: 0, y: 0 }, world: { x: 0, y: 0, z: 0 } },
+        { px: { x: 2272, y: 0 }, world: { x: 1435, y: 0, z: 0 } },
+      ];
       const el = await mount();
-      await vi.waitFor(() => expect(latest).toHaveBeenCalled());
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await new Promise(resolve => setTimeout(resolve, 50));
       await el.updateComplete;
-      return el;
-    }
 
-    it('names each model trained at a higher DPT, and blocks nothing', async () => {
-      serve({ detector: { ...OK, dpt: 16 }, classifier: { ...CLASSIFIER, dpt: 16 } });
-      const el = await mountAt(14.2);
-
-      expect(dpt(el).textContent!.trim()).toBe(
-        "DPT 14.2: below the DPT the classifier was trained at (16) and the detector's (16). Editing is not blocked."
-      );
+      expect(dpt(el).textContent!.trim()).toBe('DPT 14.2');
       expect(dpt(el).label).toBe('');
-      expect(latest).toHaveBeenCalledOnce();
-    });
-
-    it('puts the whole sentence and the fit residual in its tooltip', async () => {
-      serve({ detector: { ...OK, dpt: 16 } });
-      const el = await mountAt(14.2, 3);
-
-      expect(dpt(el).label).toMatch(
-        /^DPT 14\.2: below the DPT the detector was trained at \(16\)\. Editing is not blocked\. The fit residual \d+\.\d px\.$/
-      );
-    });
-
-    it('names only the model whose target DPT is above the archive\'s', async () => {
-      serve({ detector: { ...OK, dpt: 16 }, classifier: { ...CLASSIFIER, dpt: 12 } });
-      const el = await mountAt(14.2);
-
-      expect(dpt(el).textContent!.trim()).toBe(
-        'DPT 14.2: below the DPT the detector was trained at (16). Editing is not blocked.'
-      );
-    });
-
-    it('says nothing at or above both', async () => {
-      serve({ detector: { ...OK, dpt: 16 }, classifier: { ...CLASSIFIER, dpt: 14.5 } });
-      expect(dpt(await mountAt(16)).textContent!.trim()).toBe('DPT 16.0');
-    });
-
-    it('says nothing with no models, or a detector that failed', async () => {
-      serve({});
-      expect(dpt(await mountAt(14.2)).textContent!.trim()).toBe('DPT 14.2');
-      fixtureCleanup();
-
-      serve({ detector: { state: 'failed', reason: 'no model file' } });
-      expect(dpt(await mountAt(14.2)).textContent!.trim()).toBe('DPT 14.2');
-    });
-
-    it('says nothing when the read failed', async () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      serve({}, () => errorAnswer(500));
-      expect(dpt(await mountAt(14.2)).textContent!.trim()).toBe('DPT 14.2');
-      expect(error).toHaveBeenCalled();
     });
   });
 

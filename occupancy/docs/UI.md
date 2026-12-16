@@ -1189,8 +1189,7 @@ built files into `ui/node_modules` at each install, and the gate installs on eve
 
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` with the
-  archive's DPT, or "Not calibrated", while one is loaded (#1857), which also names each loaded
-  model whose target DPT is above it (#1858), a `look-reading` naming
+  archive's DPT, or "Not calibrated", while one is loaded (#1857), a `look-reading` naming
   the occupancy service where the archive takes writes, and `look-gear` for the settings dialog.
   `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
   manifest is loaded, Tools, and in Review the Review group. Live has the Live group (§ Frames and results come from sources). A read-only service has no History, Tools or
