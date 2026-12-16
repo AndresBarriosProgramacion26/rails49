@@ -206,6 +206,42 @@ describe('rr-editor-view', () => {
       expect(bar(el)!.addable).toBe(false);
       expect(el.shadowRoot!.querySelector('.complete-bar')).to.be.null;
     });
+
+    describe('the reference image\'s cars (#1874)', () => {
+      /** Two cars coupled at x = 40, on the reference image. */
+      const coupled: CarLabel[] = [
+        { id: 'car-a', class: 'stock', provenance: 'human', p0: { x: 10, y: 50 }, p1: { x: 40, y: 50 } },
+        { id: 'car-b', class: 'stock', provenance: 'human', p0: { x: 40, y: 50 }, p1: { x: 70, y: 50 } },
+      ];
+
+      beforeEach(() => {
+        archive.getImages().find(image => image.filename === 'frame1.jpg')!.labels = coupled;
+      });
+
+      const viewer = (el: RREditorView) => el.shadowRoot!.querySelector('rr-viewer')!;
+
+      it('gives the viewer no cars, couplings or pending car in Setup', async () => {
+        const el = await render(archive, 'setup');
+        await viewer(el).updateComplete;
+
+        expect(viewer(el).cars).to.deep.equal([]);
+        expect(viewer(el).pendingCar).to.equal(null);
+        expect(viewer(el).shadowRoot!.querySelectorAll('.car, .coupler')).toHaveLength(0);
+      });
+
+      for (const view of ['label', 'review'] as const) {
+        it(`gives the viewer the image's cars in ${view}`, async () => {
+          const el = await render(archive, view);
+          el.session!.selectImage('frame1.jpg');
+          await el.updateComplete;
+          await viewer(el).updateComplete;
+
+          expect(viewer(el).cars).to.deep.equal(coupled);
+          expect(viewer(el).shadowRoot!.querySelectorAll('.car')).toHaveLength(2);
+          expect(viewer(el).shadowRoot!.querySelectorAll('.coupler')).toHaveLength(1);
+        });
+      }
+    });
   });
 
   describe('DPT (#1857)', () => {

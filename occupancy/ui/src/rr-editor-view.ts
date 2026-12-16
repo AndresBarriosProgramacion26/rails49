@@ -1809,7 +1809,7 @@ export class RREditorView extends LitElement {
                 .calibrationPoints=${manifest.layout.calibration.points}
                 .sensors=${this.session.archive.getSensors()}
                 .sensorNames=${this.session.tool === 'sensor'}
-                .cars=${currentImage?.labels ?? []}
+                .cars=${view === 'setup' ? [] : currentImage?.labels ?? []}
                 .carInks=${inks.carInks}
                 .detections=${inks.detections}
                 .detectionInks=${inks.detectionInks}
