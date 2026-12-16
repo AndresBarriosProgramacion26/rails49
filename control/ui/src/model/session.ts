@@ -334,7 +334,7 @@ export class Session {
    *  to name, `null` while no press is owed (#803). The last press wins. */
   private owed: string | null = null;
   /** The railroad last joined, kept once the broker has gone. */
-  private last: string | null = null;
+  private lastRailroad: string | null = null;
   /** train → the throttle whose hold on its brake ended while the broker had
    *  gone, and the railroad joined before that: the frame `unbrake` sends
    *  (#1967). */
@@ -612,7 +612,7 @@ export class Session {
     }
     this.leave();
     this.session = railroad;
-    this.last = railroad;
+    this.lastRailroad = railroad;
     this.held = early ?? [];
     this.settle();
     this.hooks.named(railroad);
@@ -947,8 +947,8 @@ export class Session {
   ): void {
     if (this.connected) {
       if (this.unbraked.get(train)?.throttle === throttle) this.unbraked.delete(train);
-    } else if (extras?.braking === false && this.last !== null) {
-      this.unbraked.set(train, { throttle, railroad: this.last });
+    } else if (extras?.braking === false && this.lastRailroad !== null) {
+      this.unbraked.set(train, { throttle, railroad: this.lastRailroad });
     }
     this.send(throttleWanted(train, speed, throttle, extras));
   }
