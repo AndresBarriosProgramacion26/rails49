@@ -1,3 +1,5 @@
+<!doctype html>
+<meta charset="utf-8">
 <title>Throttle Mockup</title>
 <style>
 /* Layout: phone-sized throttle panels, laid out by the view's own width; a gallery of device frames under #frames. */
@@ -26,6 +28,7 @@
   --accent-ink: #1e3a8a;
   --locked: #15803d;
   --chosen: #0e7490;
+  --amber: #b45309;
   --fn-off: #eef1f6;
   --fn-off-ink: #334155;
   --tick: #a7b1c2;
@@ -50,6 +53,7 @@
     --accent-ink: #dce8ff;
     --locked: #4ade80;
     --chosen: #22d3ee;
+    --amber: #fbbf24;
     --fn-off: #182238;
     --fn-off-ink: #cdd6e4;
     --tick: #3d4a63;
@@ -74,6 +78,7 @@
   --accent-ink: #dce8ff;
   --locked: #4ade80;
   --chosen: #22d3ee;
+  --amber: #fbbf24;
   --fn-off: #182238;
   --fn-off-ink: #cdd6e4;
   --tick: #3d4a63;
@@ -83,7 +88,9 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.7);
 }
 
-body { background: var(--bg); color: var(--ink); font-family: var(--font); }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
 html:not(.mode-frames), html:not(.mode-frames) body, html:not(.mode-frames) #root { height: 100%; overflow: hidden; }
 button { font: inherit; }
 button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -152,21 +159,28 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 .fn { position: relative; min-height: 50px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--fn-off); color: var(--fn-off-ink); font: 500 14px/1.2 var(--font); cursor: pointer; }
 .fn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 50%, transparent); font-weight: 650; }
 .fn[aria-pressed="true"]::after { content: ""; position: absolute; top: 7px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-.nofn { grid-column: 1 / -1; padding: 10px 2px; color: var(--muted); font-size: 13px; }
 
 .throttle { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .num { text-align: center; font: 700 36px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .num .u { margin-left: 2px; color: var(--muted); font-size: 16px; font-weight: 650; }
+.num.above { color: var(--amber); }
+.under { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 8px; margin-top: 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dirl { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 5px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 .dirl svg { width: 11px; height: 11px; color: var(--accent); }
 .track { --pad: 18px; --v: 0; position: relative; flex: 1; min-height: 160px; overflow: hidden; border-radius: 16px; background: var(--well); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.14); touch-action: none; cursor: grab; }
 .track .fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--v)); background: linear-gradient(to top, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); }
 .track b { position: absolute; left: 50%; height: 2px; border-radius: 2px; background: var(--tick); bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--i) / 20 - 1px); width: calc(28% + 56% * var(--i) / 20); transform: translateX(-50%); }
 .track b.lit { background: var(--accent); }
+.track .limit-line { position: absolute; left: 0; right: 0; height: 2px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--limit) - 1px); background: var(--ink); }
+.track .maximum-mark { position: absolute; left: 0; right: 0; height: 2px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--maximum) - 1px); border-left: 10px solid var(--ink); border-right: 10px solid var(--ink); }
 .thumb { position: absolute; left: 8px; right: 8px; height: 24px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--v) - 12px); display: flex; flex-direction: column; justify-content: center; gap: 3px; border-radius: 9px; background: var(--accent); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 80%, transparent); }
 .thumb i { display: block; width: 36%; height: 2px; margin: 0 auto; border-radius: 1px; background: var(--on-accent); opacity: 0.7; }
-.act { flex: none; height: 64px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; cursor: pointer; transition: transform 80ms; }
-.act svg { width: 30px; height: 30px; }
+.foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.brake { min-width: 0; height: 64px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--ink); font: 650 14px/1 var(--font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.brake[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); color: var(--accent-ink); }
+.brake:disabled, .fn:disabled { opacity: 0.4; cursor: default; }
+.act { min-width: 0; height: 64px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; cursor: pointer; transition: transform 80ms; }
+.act svg { width: 30px; height: 30px; pointer-events: none; }
 .act:active { transform: scale(0.97); }
 .act.stopping { background: var(--stop); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stop) 70%, transparent); }
 .act.rest { background: var(--surface-2); border-color: var(--line); color: var(--accent); }
@@ -237,19 +251,21 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 const MIN_W = 360, MAX_W = 440, GAP = 20, HPAD = 8, VPAD = 16, MAX_H = 834, MIN_H = 560;
 
 const TRAINS = [
-  { id: "e10", name: "e10", addrs: ["10"], camera: true, photo: { body: "#1f4e8c", stripe: "#e5e7eb" }, at: "C2", next: "CE2", end: "A2", claim: "locked",
+  { id: "e10", maximum: 80, limit: 60, name: "e10", addrs: ["10"], camera: true, photo: { body: "#1f4e8c", stripe: "#e5e7eb" }, at: "C2", next: "CE2", end: "A2", claim: "locked",
     aspect: { f: "caution", r: "stop" }, fns: ["Light", "Horn", "Bell", "Cab light", "Sound", "Brake squeal", "Coupler", "Shunting light", "Mute"] },
-  { id: "ic2", name: "ic 2", addrs: ["12", "47"], photo: { body: "#c8102e", stripe: "#ffffff" }, at: "B1", next: "BE1", end: "D1", claim: "chosen",
+  { id: "ic2", maximum: 120, limit: 100, name: "ic 2", addrs: ["12", "47"], photo: { body: "#c8102e", stripe: "#ffffff" }, at: "B1", next: "BE1", end: "D1", claim: "chosen",
     aspect: { f: "clear", r: "stop" }, fns: ["Light", "Horn"] },
-  { id: "sbahn12", name: "s-bahn 12", addrs: ["120"], photo: { body: "#0f766e", stripe: "#f1f5f9" }, at: "E2", next: "C1", end: "B2", claim: "locked",
+  { id: "sbahn12", maximum: 100, limit: 80, name: "s-bahn 12", addrs: ["120"], photo: { body: "#0f766e", stripe: "#f1f5f9" }, at: "E2", next: "C1", end: "B2", claim: "locked",
     aspect: { f: "clear", r: "stop" }, fns: ["Light", "Horn", "Doors", "Announcement", "Cab light"] },
-  { id: "cargo7", name: "cargo 7", addrs: ["7"], photo: null, crossing: "T4", next: "D3", end: "D3", claim: "locked",
+  { id: "cargo7", maximum: 60, limit: 50, name: "cargo 7", addrs: ["7"], photo: null, crossing: "T4", next: "D3", end: "D3", claim: "locked",
     aspect: { f: "clear", r: "caution" }, fns: [] },
-  { id: "re460", name: "re 460", addrs: ["460"], photo: { body: "#b91c1c", stripe: "#f8fafc" }, at: "A1", next: null, end: null,
+  { id: "re460", maximum: 120, limit: 60, name: "re 460", addrs: ["460"], photo: { body: "#b91c1c", stripe: "#f8fafc" }, at: "A1", next: null, end: null,
     aspect: { f: "stop", r: "stop" }, fns: ["Light", "Horn", "Sound", "Mute"] },
-  { id: "shunter", name: "shunter", photo: { body: "#d4a017", stripe: "#1f2937" }, at: "Y3", next: null, end: null,
+  { id: "shunter", maximum: 45, limit: 45, name: "shunter", photo: { body: "#d4a017", stripe: "#1f2937" }, at: "Y3", next: null, end: null,
     aspect: { f: "stop", r: "stop" }, fns: ["Light", "Horn", "Coupler"] },
 ];
+/* Made-up figures, in km/h and km/h per second. */
+const SHUNTING_SPEED = 30, COASTING = 5, RATE = 30;
 const T = (id) => TRAINS.find((t) => t.id === id);
 
 let S;
@@ -265,7 +281,7 @@ let apps = [];
 let seq = 0;
 function notify() { for (const a of apps) a.update(); }
 function heldBy(pid) { for (const [t, h] of Object.entries(S.holder)) if (h === pid) return t; return null; }
-function speedOf(tid) { const p = panels.get(S.holder[tid]); return p ? p.value * p.dir : 0; }
+function speedOf(tid) { const p = panels.get(S.holder[tid]); return p ? p.speed : 0; }
 
 /* ---------- drawings ---------- */
 const I = {
@@ -393,9 +409,10 @@ function drawCam(cv, off) {
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (const p of panels.values()) p.run(dt);
   for (const c of cams) {
     if (!c.canvas.isConnected) { cams.delete(c); continue; }
-    c.off += speedOf(c.tid) * dt * 2.4;
+    c.off += speedOf(c.tid) * dt * 0.024;
     const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(c.canvas.clientWidth * dpr), H = Math.round(c.canvas.clientHeight * dpr);
     if (!W) continue;
     const key = `${W}x${H}:${c.off}`;
@@ -410,7 +427,7 @@ function loop(now) {
 class Panel {
   constructor(app) {
     this.id = "p" + ++seq; this.app = app;
-    this.value = 0; this.dir = 1; this.sel = false; this.confirm = null; this.shown = undefined; this.selSig = "";
+    this.rest(); this.sel = false; this.confirm = null; this.shown = undefined; this.selSig = "";
     const el = (this.el = document.createElement("section"));
     el.className = "panel";
     el.innerHTML = `<button class="pic" type="button" aria-label="Choose a train"></button>
@@ -420,9 +437,9 @@ class Panel {
           <div class="fns"></div>
         </div>
         <div class="throttle">
-          <div class="pct"><div class="num"><span class="v">0</span><span class="u">%</span></div><div class="dirl"></div></div>
-          <div class="track" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div><div class="thumb"><i></i><i></i><i></i></div></div>
-          <button class="act" type="button"></button>
+          <div><div class="num"><span class="v">0</span><span class="u">km/h</span></div><div class="under"><span class="asked"></span><span class="limit"></span></div><div class="dirl"></div></div>
+          <div class="track" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0"><div class="fill"></div><div class="limit-line"></div><div class="maximum-mark"></div><div class="thumb"><i></i><i></i><i></i></div></div>
+          <div class="foot"><button class="brake" type="button" aria-pressed="false">Brake</button><button class="act" type="button"></button></div>
         </div>
         <p class="still" hidden>The track has no power — switch it on to drive.</p>
       </div>
@@ -436,7 +453,7 @@ class Panel {
         <p>Another throttle is driving this train. Taking it releases it there first. In manual driving the train stops before it is yours.</p>
         <div class="row"><button class="cancel" type="button">Cancel</button><button class="ok" type="button">Take train</button></div></div></div>`;
     const q = (s) => el.querySelector(s);
-    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $v: q(".v"), $dirl: q(".dirl"), $track: q(".track"),
+    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $num: q(".num"), $v: q(".v"), $asked: q(".asked"), $limit: q(".limit"), $brake: q(".brake"), $dirl: q(".dirl"), $track: q(".track"),
       $act: q(".act"), $still: q(".still"), $sel: q(".selector"), $sub: q(".sub"), $x: q(".x"), $note: q(".sel-note"), $grid: q(".grid"), $rel: q(".rel"),
       $confirm: q(".confirm"), $ctitle: q(".confirm h3") });
     this.ticks = [];
@@ -454,16 +471,26 @@ class Panel {
     q(".ok").addEventListener("click", () => this.take(this.confirm));
     this.$act.addEventListener("click", () => {
       if (!this.live()) return;
-      if (this.value > 0) this.value = 0; else this.dir = -this.dir;
+      if (this.stops()) { this.value = 0; this.speed = 0; } else this.dir = -this.dir;
       this.renderThrottle(); this.renderReadout(T(heldBy(this.id)));
     });
     this.$fns.addEventListener("click", (e) => {
       const b = e.target.closest(".fn"), mine = heldBy(this.id);
       if (!b || !this.live()) return;
+      if (b.classList.contains("shunting")) {
+        this.shunting = !this.shunting;
+        this.value = Math.min(this.value, this.top());
+        this.renderThrottle();
+        return;
+      }
       const on = S.fnOn[mine];
       on.has(b.dataset.f) ? on.delete(b.dataset.f) : on.add(b.dataset.f);
       notify();
     });
+    const brake = (on) => { this.braking = on && this.live(); this.renderThrottle(); };
+    this.$brake.addEventListener("pointerdown", (e) => { this.$brake.setPointerCapture(e.pointerId); brake(true); });
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur", "keyup"]) this.$brake.addEventListener(end, () => brake(false));
+    this.$brake.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); brake(true); } });
     const tr = this.$track;
     tr.addEventListener("pointerdown", (e) => {
       if (!this.live()) return;
@@ -473,19 +500,38 @@ class Panel {
     });
     tr.addEventListener("pointermove", (e) => {
       if (!this.drag) return;
-      this.setValue(this.drag.v + (this.drag.y - e.clientY) / this.drag.span);
+      this.setValue(this.drag.v + ((this.drag.y - e.clientY) / this.drag.span) * this.top());
     });
     const end = () => { this.drag = null; };
     tr.addEventListener("pointerup", end);
     tr.addEventListener("pointercancel", end);
     tr.addEventListener("keydown", (e) => {
-      const step = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
+      const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
       if (step === undefined || !this.live()) return;
       e.preventDefault(); this.setValue(this.value + step);
     });
   }
   live() { return S.power && !!heldBy(this.id); }
-  setValue(v) { this.value = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100; this.renderThrottle(); }
+  rest() { this.value = 0; this.speed = 0; this.dir = 1; this.shunting = false; this.braking = false; }
+  stops() { return this.value > 0 || this.speed !== 0; }
+  top() {
+    const t = T(heldBy(this.id));
+    if (!t) return 100;
+    const top = Math.ceil((t.maximum * 1.2) / 5) * 5;
+    return this.shunting ? Math.min(SHUNTING_SPEED, top) : top;
+  }
+  setValue(v) { this.value = Math.round(Math.min(this.top(), Math.max(0, v))); this.renderThrottle(); }
+  /* The train's speed goes towards the slider's value, or to 0 under the brake. */
+  run(dt) {
+    if (!S.power) this.speed = 0;
+    const asked = this.braking ? 0 : this.value * this.dir;
+    if (this.speed === asked || !this.live()) return;
+    const coasts = !this.braking && !this.shunting && Math.abs(asked) < Math.abs(this.speed);
+    const step = (coasts ? COASTING : RATE) * dt, gap = asked - this.speed;
+    this.speed = Math.abs(gap) <= step ? asked : this.speed + Math.sign(gap) * step;
+    if (this.braking && this.speed === 0) this.value = 0;
+    this.renderThrottle();
+  }
   choose(tid) {
     const h = S.holder[tid];
     if (h === this.id) { this.sel = false; this.update(); }
@@ -496,20 +542,20 @@ class Panel {
     const mine = heldBy(this.id);
     if (mine) delete S.holder[mine];
     S.holder[tid] = this.id;
-    this.value = 0; this.dir = 1; this.sel = false; this.confirm = null;
+    this.rest(); this.sel = false; this.confirm = null;
     notify();
   }
   release() {
     const mine = heldBy(this.id);
     if (!mine || !S.power) return;
     delete S.holder[mine];
-    this.value = 0;
+    this.rest();
     notify();
   }
   update() {
     const mine = heldBy(this.id), t = mine && T(mine);
     if (mine !== this.shown) {
-      if (this.shown) { this.value = 0; this.dir = 1; }
+      if (this.shown) this.rest();
       this.shown = mine;
       this.renderPic(t); this.buildFns(t);
     }
@@ -536,24 +582,36 @@ class Panel {
   }
   buildFns(t) {
     if (!t) { this.$fns.innerHTML = ""; return; }
-    const fn = (f) => `<button class="fn" type="button" data-f="${f}" aria-pressed="false">${f}</button>`, half = Math.ceil(t.fns.length / 2);
-    this.$fns.innerHTML = t.fns.length
-      ? `<div class="col">${t.fns.slice(0, half).map(fn).join("")}</div><div class="col">${t.fns.slice(half).map(fn).join("")}</div>`
-      : `<p class="nofn">This train has no functions.</p>`;
+    const fn = (f) => `<button class="fn" type="button" data-f="${f}" aria-pressed="false">${f}</button>`;
+    const all = [`<button class="fn shunting" type="button" aria-pressed="false">Shunting</button>`, ...t.fns.map(fn)], half = Math.ceil(all.length / 2);
+    this.$fns.innerHTML = `<div class="col">${all.slice(0, half).join("")}</div><div class="col">${all.slice(half).join("")}</div>`;
   }
   renderFnState(t) {
     if (!t) return;
-    this.$fns.querySelectorAll(".fn").forEach((b) => b.setAttribute("aria-pressed", S.fnOn[t.id].has(b.dataset.f)));
+    this.$fns.querySelectorAll("[data-f]").forEach((b) => b.setAttribute("aria-pressed", S.fnOn[t.id].has(b.dataset.f)));
   }
   renderThrottle() {
-    const v = this.value, fwd = this.dir > 0;
-    this.$track.style.setProperty("--v", v);
-    this.$v.textContent = Math.round(v * 100);
-    this.ticks.forEach((b, i) => b.classList.toggle("lit", v > 0 && i / 20 <= v + 1e-9));
+    const v = this.value, fwd = this.dir > 0, top = this.top(), t = T(heldBy(this.id)), speed = Math.abs(this.speed);
+    this.$track.style.setProperty("--v", Math.min(1, v / top));
+    if (t) {
+      this.$track.style.setProperty("--limit", Math.min(1, t.limit / top));
+      this.$track.style.setProperty("--maximum", Math.min(1, t.maximum / top));
+      const shunt = this.$fns.querySelector(".shunting");
+      shunt.setAttribute("aria-pressed", this.shunting);
+      shunt.disabled = !this.shunting && speed > SHUNTING_SPEED;
+    }
+    this.$v.textContent = Math.round(speed);
+    this.$num.classList.toggle("above", !!t && speed > t.limit);
+    this.$asked.textContent = `asked ${v}`;
+    this.$limit.textContent = t ? `max ${t.limit}` : "";
+    this.ticks.forEach((b, i) => b.classList.toggle("lit", (i / 20) * top <= v + 1e-9));
     this.$dirl.innerHTML = `${fwd ? I.fwd : I.rev}<span>${fwd ? "Forward" : "Reverse"}</span>`;
-    this.$track.setAttribute("aria-valuenow", Math.round(v * 100));
-    this.$track.setAttribute("aria-valuetext", `${Math.round(v * 100)}% ${fwd ? "forward" : "reverse"}`);
-    if (v > 0) {
+    this.$track.setAttribute("aria-valuemax", top);
+    this.$track.setAttribute("aria-valuenow", v);
+    this.$track.setAttribute("aria-valuetext", `${v} km/h ${fwd ? "forward" : "reverse"}`);
+    this.$brake.disabled = this.shunting;
+    this.$brake.setAttribute("aria-pressed", this.braking);
+    if (this.stops()) {
       this.$act.className = "act stopping"; this.$act.innerHTML = I.stop; this.$act.setAttribute("aria-label", "Stop");
     } else {
       this.$act.className = "act rest"; this.$act.innerHTML = fwd ? I.fwd : I.rev;
@@ -635,7 +693,7 @@ class App {
       this.init.forEach((h, i) => {
         const p = this.panels[i];
         if (!p) return;
-        if (h.train) { S.holder[h.train] = p.id; p.value = h.value || 0; p.dir = h.dir || 1; }
+        if (h.train) { S.holder[h.train] = p.id; p.value = h.value || 0; p.dir = h.dir || 1; p.speed = (h.speed ?? p.value) * p.dir; p.shunting = !!h.shunting; p.shown = h.train; p.renderPic(T(h.train)); p.buildFns(T(h.train)); }
         if (h.confirm) p.confirm = h.confirm;
       });
       this.init = null;
@@ -648,10 +706,10 @@ class App {
 
 /* ---------- live mode and the gallery ---------- */
 const FRAMES = [
-  { label: "iPhone 16 Pro Max", w: 440, h: 956, init: [{ train: "e10", value: 0.35, dir: 1 }] },
+  { label: "iPhone 16 Pro Max", w: 440, h: 956, init: [{ train: "e10", value: 35, speed: 52, dir: 1 }] },
   { label: "Small phone", w: 360, h: 780, init: [] },
-  { label: "iPad, portrait", w: 820, h: 1180, tab: true, init: [{ train: "ic2", value: 0, dir: -1 }, { train: "sbahn12", value: 0.6, dir: 1 }] },
-  { label: "iPad, landscape", w: 1180, h: 820, tab: true, init: [{ train: "cargo7", value: 0.2, dir: 1 }, { confirm: "re460" }] },
+  { label: "iPad, portrait", w: 820, h: 1180, tab: true, init: [{ train: "ic2", value: 0, dir: -1 }, { train: "sbahn12", value: 60, speed: 60, dir: 1 }] },
+  { label: "iPad, landscape", w: 1180, h: 820, tab: true, init: [{ train: "cargo7", value: 20, dir: 1, shunting: true }, { confirm: "re460" }] },
 ];
 const root = document.getElementById("root");
 let fitFrames = null;
@@ -666,14 +724,14 @@ function route() {
     const host = document.createElement("div");
     host.className = "live";
     root.append(host);
-    apps.push(new App(host, [{ train: "e10", value: 0.35, dir: 1 }, { train: "ic2", value: 0, dir: -1 }]));
+    apps.push(new App(host, [{ train: "e10", value: 35, speed: 52, dir: 1 }, { train: "ic2", value: 0, dir: -1 }]));
     tickClocks();
     return;
   }
   const g = document.createElement("div");
   g.className = "gallery";
   g.innerHTML = `<header class="g-head"><h1>Throttle mockup</h1>
-    <p>A throwaway mockup of the throttle redesign, with made-up trains. Every frame works: drag a slider, press the button under it, tap a picture to choose a train. The frames share one railroad, so a train taken in one frame shows faint in the others. The band's power button switches the track off.</p>
+    <p>A throwaway mockup of the throttle redesign, with made-up trains. Every frame works: drag a slider, press the buttons under it, tap a picture to choose a train. The frames share one railroad, so a train taken in one frame shows faint in the others. The band's power button switches the track off.</p>
     <div class="g-tools"><div class="seg" role="group" aria-label="Theme"><button type="button" data-th="" aria-pressed="true">System</button><button type="button" data-th="light" aria-pressed="false">Light</button><button type="button" data-th="dark" aria-pressed="false">Dark</button></div>
     <a class="g-link" href="#live">Open full screen</a></div></header><div class="g-frames"></div>`;
   root.append(g);
