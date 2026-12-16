@@ -284,6 +284,22 @@ describe("throttleWanted", () => {
     });
     expect(throttleWanted("t1", 0, "k3x9").payload).not.toHaveProperty("at_once");
   });
+
+  it("carries braking where it is given, true or false (#1916)", () => {
+    expect(throttleWanted("t1", 40, "k3x9", false, true).payload).toEqual({
+      train: "t1",
+      speed: 40,
+      throttle: "k3x9",
+      braking: true,
+    });
+    expect(throttleWanted("t1", 40, "k3x9", false, false).payload).toEqual({
+      train: "t1",
+      speed: 40,
+      throttle: "k3x9",
+      braking: false,
+    });
+    expect(throttleWanted("t1", 40, "k3x9").payload).not.toHaveProperty("braking");
+  });
 });
 
 /** One throttle holds a train (ADR-0079): a take names the throttle by the

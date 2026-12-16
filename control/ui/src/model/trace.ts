@@ -388,16 +388,22 @@ export function settingsWanted(change: SettingsChange): Frame {
  *
  *  `atOnce` true adds `at_once: true`: `layout` writes the speed without
  *  momentum, the stop button's (#1851). False, the frame carries no
- *  `at_once` field. */
+ *  `at_once` field.
+ *
+ *  `braking` is whether the throttle's brake is held (GLOSSARY.md,
+ *  **Brake**, #1916). Left out, the frame carries no `braking` field, which
+ *  `layout` reads as `false`. */
 export function throttleWanted(
   train: string,
   speed: number,
   throttle?: string,
   atOnce = false,
+  braking?: boolean,
 ): Frame {
   const payload: Record<string, unknown> =
     throttle === undefined ? { train, speed } : { train, speed, throttle };
   if (atOnce) payload.at_once = true;
+  if (braking !== undefined) payload.braking = braking;
   return { topic: THROTTLE_WANTED, payload };
 }
 

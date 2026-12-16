@@ -4,7 +4,7 @@
  * ([#968](https://github.com/rails49/control/issues/968)): the train's
  * picture across the top, and below it two columns — the clock, the blocks
  * the train is at and heading for, the signal it reads and its functions on
- * the left, and the train's speed, the slider and the one button under it on
+ * the left, and the train's speed, the slider and the two buttons under it on
  * the right, where a right thumb is. The same layout at every width a panel is
  * drawn at, 360–440 px (ADR-0089).
  *
@@ -40,9 +40,11 @@ import type { Power } from "../model/trace.js";
 import "./tc-clock.js";
 import { drivingStyles, TRACK_PAD_PX } from "./tc-driving.styles.js";
 
-/** The slider moved: the train it is about, the speed it now asks for,
- *  signed by the reverser, and the panel's throttle id; `atOnce` true for
- *  the stop button, whose `0` is written without momentum (#1851). The
+/** The slider moved, or the brake pressed or let go of: the train it is
+ *  about, the speed the slider asks for, signed by the reverser, and the
+ *  panel's throttle id; `atOnce` true for the stop button, whose `0` is
+ *  written without momentum (#1851); `braking` true while the brake is held
+ *  and false on the frame that ends the hold (#1916). The
  *  view writes nothing itself — the session is the app's, and the app
  *  carries the press there as it carries the band's (ADR-0074's path, ui/THROTTLE.md). */
 export interface ThrottleWanted {
@@ -50,6 +52,7 @@ export interface ThrottleWanted {
   speed: number;
   throttle: string;
   atOnce?: boolean;
+  braking?: boolean;
 }
 
 /** A function button pressed: the train, the panel's throttle id, the
@@ -118,8 +121,8 @@ const SQUARE = svg`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5"
 const SWAP = svg`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h12l-3-3M17 13H5l3 3" fill="none"
     stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
-/** The keys that hold a focused momentary button, as they press any
- *  button. */
+/** The keys that hold the focused brake or a focused momentary button, as
+ *  they press any button. */
 const HOLD_KEYS: ReadonlySet<string> = new Set([" ", "Enter"]);
 
 /** A drag on the track under way: where the pointer went down, the km/h
@@ -207,6 +210,9 @@ export class TcDriving extends LitElement {
    *  by the function's name. */
   private held = new Map<string, string>();
 
+  /** The train whose brake is held now, `null` while it is not. */
+  @state() private braked: string | null = null;
+
   /** The root this panel was drawn in, where an off it says as it is removed
    *  still reaches the page: the panel itself is no longer in it then. */
   private home: Node | null = null;
@@ -219,6 +225,8 @@ export class TcDriving extends LitElement {
     if (this.watched === null) this.unwatch();
     // The track is off: nothing is moving, so neither is the slider.
     if (changed.has("power") && this.power === "off") this.slider = 0;
+    // The button is dead now, and hears no pointer or key come up.
+    if (!this.live) this.unbraking();
     if (!changed.has("cab")) return;
     const cab = this.cab;
     const was = changed.get("cab") as Cab | null | undefined;
@@ -228,9 +236,16 @@ export class TcDriving extends LitElement {
     // driven at.
     if (was?.train !== cab?.train) {
       this.unwatch();
+      this.unbraking();
       this.slider = 0;
       this.reverse = false;
       return;
+    }
+    // Braked to a stand: `layout` asks 0 of the train now, and so does the
+    // slider, a finger still on it having let go.
+    if (this.braked !== null && was?.speed !== 0 && cab?.speed === 0) {
+      this.slider = 0;
+      this.drag = null;
     }
   }
 
@@ -555,7 +570,7 @@ export class TcDriving extends LitElement {
   }
 
   /**
-   * The speed, the slider and the button under it.
+   * The speed, the slider and the two buttons under it.
    *
    * The large reading is the train's speed (`Cab.speed`) in whole scale
    * km/h, with no sign, in amber while the train runs above its speed limit.
@@ -580,7 +595,14 @@ export class TcDriving extends LitElement {
    * keeps the km/h last sent and the thumb is drawn at the top of its
    * travel.
    *
-   * The button is the reverser where the train stands and the slider is at
+   * The brake is held and not latched (#1916), as a momentary function is:
+   * one frame with `braking` true as the pointer or the key goes down, the
+   * same on every slider input while it is held, and one with `braking`
+   * false as the hold ends. It ends as a momentary function's does, and as
+   * the rails go dead. Where the braked train comes to a stand the slider
+   * goes to 0 and sends nothing.
+   *
+   * The other button is the reverser where the train stands and the slider is at
    * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
    * in one press, what a person reaches for when something is wrong, the
    * reverser left as it is. Its `0` goes with `at_once`, so the train stops
@@ -642,17 +664,45 @@ export class TcDriving extends LitElement {
         )}
         <span class="thumb"><i></i><i></i><i></i></span>
       </div>
-      <!-- // own control: the go/stop/reverse button -->
-      <button
-        class=${stops ? "go stop" : "go reverser"}
-        aria-label=${stops
-          ? "Stop"
-          : `${way}: press for ${this.reverse ? "Forward" : "Reverse"}`}
-        ?disabled=${!this.live}
-        @click=${() => (stops ? this.drive(cab.train, 0, true) : this.flip())}
-      >
-        ${stops ? SQUARE : this.reverse ? REVERSE : FORWARD}
-      </button>
+      <div class="foot">
+        <!-- // own control: the brake, held -->
+        <button
+          class="brake"
+          aria-pressed=${this.braked !== null}
+          ?disabled=${!this.live}
+          @pointerdown=${(event: PointerEvent) => {
+            (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+            this.braking(cab.train);
+          }}
+          @pointerup=${this.unbraking}
+          @pointercancel=${this.unbraking}
+          @lostpointercapture=${this.unbraking}
+          @keydown=${(event: KeyboardEvent) => {
+            if (!HOLD_KEYS.has(event.key)) return;
+            event.preventDefault();
+            if (!event.repeat) this.braking(cab.train);
+          }}
+          @keyup=${(event: KeyboardEvent) => {
+            if (!HOLD_KEYS.has(event.key)) return;
+            event.preventDefault();
+            this.unbraking();
+          }}
+          @blur=${this.unbraking}
+        >
+          Brake
+        </button>
+        <!-- // own control: the go/stop/reverse button -->
+        <button
+          class=${stops ? "go stop" : "go reverser"}
+          aria-label=${stops
+            ? "Stop"
+            : `${way}: press for ${this.reverse ? "Forward" : "Reverse"}`}
+          ?disabled=${!this.live}
+          @click=${() => (stops ? this.drive(cab.train, 0, true) : this.flip())}
+        >
+          ${stops ? SQUARE : this.reverse ? REVERSE : FORWARD}
+        </button>
+      </div>
     `;
   }
 
@@ -717,16 +767,39 @@ export class TcDriving extends LitElement {
   /** The slider moved: one `throttle_wanted` carrying the number now shown,
    *  signed by the reverser. What is on screen and what went on the bus are
    *  the same value, which is the whole of the contract with a person's
-   *  hand. `atOnce` is the stop button's; the slider never sends it. */
+   *  hand. `atOnce` is the stop button's; the slider never sends it. While
+   *  the brake is held the slider's frames say so, and the stop's does not. */
   private drive(train: string, speed: number, atOnce = false): void {
     if (!this.live) return;
     this.slider = speed;
+    this.ask(train, atOnce ? { atOnce } : this.braked !== null ? { braking: true } : {});
+  }
+
+  /** One `throttle_wanted` with the slider's value, signed by the reverser. */
+  private ask(train: string, rest: Pick<ThrottleWanted, "atOnce" | "braking">): void {
     this.say<ThrottleWanted>("throttle-wanted", {
       train,
-      speed: this.reverse && speed !== 0 ? -speed : speed,
+      speed: this.reverse && this.slider !== 0 ? -this.slider : this.slider,
       throttle: this.throttle,
-      ...(atOnce ? { atOnce } : {}),
+      ...rest,
     });
+  }
+
+  /** The brake held: one frame with `braking` true, and the hold remembered
+   *  so that only its end sends the false. */
+  private braking(train: string): void {
+    if (!this.live || this.braked !== null) return;
+    this.braked = train;
+    this.ask(train, { braking: true });
+  }
+
+  /** The brake let go of: one frame with `braking` false, once for each hold
+   *  however many of its ends arrive. Unguarded, as `letting` is. */
+  private unbraking(): void {
+    const train = this.braked;
+    if (train === null) return;
+    this.braked = null;
+    this.ask(train, { braking: false });
   }
 
   /** A function pressed: one `function_wanted` asking for the opposite of
@@ -766,8 +839,10 @@ export class TcDriving extends LitElement {
     });
   }
 
-  /** Every hold on the panel let go of, as `letting` lets go of one. */
+  /** Every hold on the panel let go of, the brake's too, as `letting` lets
+   *  go of one. */
   private lettingAll(): void {
+    this.unbraking();
     for (const [name, train] of [...this.held]) this.letting(train, name);
   }
 

@@ -326,6 +326,38 @@ const BOTH = {
   requests: [],
 };
 
+/** The body of a rule of the driving controls' sheet, by its selector. */
+function rule(selector: string): string {
+  const sheet = drivingStyles.cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  const at = sheet.search(new RegExp(`(^|\\})\\s*${selector.replace(/[.]/g, "\\.")}\\s*\\{`));
+  expect(at, `no rule for ${selector}`).not.toBe(-1);
+  const body = sheet.slice(sheet.indexOf("{", at + 1) + 1);
+  return body.slice(0, body.indexOf("}"));
+}
+
+/** A pointer event on one button. */
+function pointer(target: Element, type: string, pointerId = 1): void {
+  target.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
+}
+
+/** A key event on one button. */
+function struck(target: Element, type: string, key: string, repeat = false): void {
+  target.dispatchEvent(new KeyboardEvent(type, { key, repeat, bubbles: true }));
+}
+
+/** The page hidden, as a phone locked hides it. */
+function hidden(): void {
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
+}
+
 describe("the picker", () => {
   /** The trains the railroad has placed, and nothing else about the layout:
    *  `shunter` is on the roster and off the layout, so there is nothing here
@@ -1131,9 +1163,9 @@ describe("the maximum speed mark", () => {
 });
 
 /**
- * The one button under the slider (#968), which is the reverser where the
- * train stands and the slider is at 0, and the stop everywhere else (#1915).
- * The train stands where its row's `speed` is 0 or it has no row.
+ * The button beside the brake under the slider (#968), which is the reverser
+ * where the train stands and the slider is at 0, and the stop everywhere else
+ * (#1915). The train stands where its row's `speed` is 0 or it has no row.
  */
 describe("the button under the slider", () => {
   it("publishes 0 at once above 0 and leaves the reverser", async () => {
@@ -1893,15 +1925,6 @@ describe("what a person can switch", () => {
     )!;
   }
 
-  /** The body of a rule of the driving controls' sheet, by its selector. */
-  function rule(selector: string): string {
-    const sheet = drivingStyles.cssText.replace(/\/\*[\s\S]*?\*\//g, "");
-    const at = sheet.search(new RegExp(`(^|\\})\\s*${selector.replace(/[.]/g, "\\.")}\\s*\\{`));
-    expect(at, `no rule for ${selector}`).not.toBe(-1);
-    const body = sheet.slice(sheet.indexOf("{", at + 1) + 1);
-    return body.slice(0, body.indexOf("}"));
-  }
-
   /** The `function_wanted` frames the view's presses wrote. */
   function switched(): unknown[] {
     return written().filter(
@@ -2048,14 +2071,6 @@ describe("what a person can switch", () => {
     );
   }
 
-  function pointer(target: Element, type: string, pointerId = 1): void {
-    target.dispatchEvent(new PointerEvent(type, { pointerId, bubbles: true }));
-  }
-
-  function key(target: Element, type: string, key: string, repeat = false): void {
-    target.dispatchEvent(new KeyboardEvent(type, { key, repeat, bubbles: true }));
-  }
-
   /** A horn: on while the finger is down, off when it lifts — and the
    *  click that follows the lift is no second press (#981). */
   it("holds a momentary function on while its button is held", async () => {
@@ -2104,13 +2119,13 @@ describe("what a person can switch", () => {
     await held(shell);
     const horn = button(shell, "horn");
 
-    key(horn, "keydown", " ");
-    key(horn, "keydown", " ", true);
-    key(horn, "keydown", " ", true);
-    key(horn, "keyup", " ");
-    key(horn, "keydown", "Enter");
-    key(horn, "keyup", "Enter");
-    key(horn, "keydown", "a");
+    struck(horn, "keydown", " ");
+    struck(horn, "keydown", " ", true);
+    struck(horn, "keydown", " ", true);
+    struck(horn, "keyup", " ");
+    struck(horn, "keydown", "Enter");
+    struck(horn, "keyup", "Enter");
+    struck(horn, "keydown", "a");
     await settled(shell);
 
     expect(asks()).toEqual([true, false, true, false]);
@@ -2160,8 +2175,8 @@ describe("what a person can switch", () => {
 
     pointer(horn, "pointerdown");
     pointer(horn, "pointerup");
-    key(horn, "keydown", " ");
-    key(horn, "keyup", " ");
+    struck(horn, "keydown", " ");
+    struck(horn, "keyup", " ");
     await settled(shell);
 
     expect(switched()).toEqual([]);
@@ -2194,12 +2209,12 @@ describe("what a person can switch", () => {
     await held(shell);
     const horn = button(shell, "horn");
 
-    key(horn, "keydown", " ");
+    struck(horn, "keydown", " ");
     horn.dispatchEvent(new FocusEvent("blur"));
     await settled(shell);
     expect(asks()).toEqual([true, false]);
 
-    key(horn, "keyup", " ");
+    struck(horn, "keyup", " ");
     await settled(shell);
     expect(asks()).toEqual([true, false]);
   });
@@ -2212,16 +2227,8 @@ describe("what a person can switch", () => {
     await held(shell);
     const horn = button(shell, "horn");
 
-    key(horn, "keydown", " ");
-    Object.defineProperty(document, "visibilityState", {
-      value: "hidden",
-      configurable: true,
-    });
-    try {
-      document.dispatchEvent(new Event("visibilitychange"));
-    } finally {
-      Reflect.deleteProperty(document, "visibilityState");
-    }
+    struck(horn, "keydown", " ");
+    hidden();
     await settled(shell);
 
     expect(asks()).toEqual([true, false]);
@@ -2289,6 +2296,232 @@ describe("what a person can switch", () => {
     await settled(shell);
 
     expect(switched()).toEqual([]);
+  });
+});
+
+/**
+ * The brake beside the stop (#1916): held and not latched, as a momentary
+ * function's button is. Each end of a hold sends the one frame that says the
+ * brake is released.
+ */
+describe("the brake", () => {
+  /** `goods` held at Reverse with the slider at 50 and running: the brake's
+   *  button, and how many frames had gone out by then. */
+  async function ready(): Promise<{ shell: TcApp; brake: Element; before: number }> {
+    const shell = await driving();
+    await held(shell);
+    await reversed(shell);
+    await moved(shell, 50);
+    await running(shell, -41.6);
+    return { shell, brake: part(shell, "button.brake")!, before: written().length };
+  }
+
+  /** The frame the panel sends for `goods` with `rest` beside its speed. */
+  function frame(speed: number, rest: object = {}): unknown {
+    return {
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed, throttle: mine(), ...rest },
+    };
+  }
+
+  it("is left of the stop, in one row as high as the one button was", async () => {
+    const { shell } = await ready();
+    const row = [...part(shell, ".foot")!.children];
+    expect(row.map((one) => one.className)).toEqual(["brake", "go stop"]);
+    expect(row[0]!.textContent!.trim()).toBe("Brake");
+    expect(rule(".foot")).toMatch(/grid-template-columns:\s*1fr 1fr/);
+    expect(rule(".foot button")).toMatch(/height:\s*64px/);
+  });
+
+  it("sends the slider's signed value with braking true, and once false at its end", async () => {
+    const { brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+    pointer(brake, "pointerup");
+    pointer(brake, "lostpointercapture");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  it("is shown pressed while it is held", async () => {
+    const { shell, brake } = await ready();
+    expect(brake.getAttribute("aria-pressed")).toBe("false");
+    pointer(brake, "pointerdown");
+    await settled(shell);
+    expect(brake.getAttribute("aria-pressed")).toBe("true");
+    pointer(brake, "pointerup");
+    await settled(shell);
+    expect(brake.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("goes with every slider input while it is held, and with none after", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await key(shell, "ArrowUp");
+    await key(shell, "PageDown");
+    pointer(brake, "pointerup");
+    await key(shell, "ArrowUp");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-51, { braking: true }),
+      frame(-41, { braking: true }),
+      frame(-41, { braking: false }),
+      frame(-42),
+    ]);
+  });
+
+  it.each(["pointercancel", "lostpointercapture", "blur"])("ends at %s", async (end) => {
+    const { brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    brake.dispatchEvent(new Event(end));
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  it("ends when the page is hidden", async () => {
+    const { brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    hidden();
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  it("ends when the panel is removed", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await said(shell, TAKEN, { taken: {} });
+    expect(columns(shell)).toEqual([]);
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  it.each([" ", "Enter"])("is held by the key %j, its repeat ignored", async (name) => {
+    const { brake, before } = await ready();
+
+    struck(brake, "keydown", name);
+    struck(brake, "keydown", name, true);
+    struck(brake, "keydown", "a");
+    struck(brake, "keyup", "a");
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+    struck(brake, "keyup", name);
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  it("puts the slider to 0 when the braked train stands, and ends with 0", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await running(shell, -12);
+    expect(standing(lever(shell)!)).toBe(50);
+    await running(shell, 0);
+    expect(standing(lever(shell)!)).toBe(0);
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(0, { braking: false }),
+    ]);
+  });
+
+  /** A finger still on the slider as the train comes to a stand: it has let
+   *  go of the handle, and moves nothing until it takes it again. */
+  it("ends a drag of the slider when the braked train stands", async () => {
+    const { shell, brake, before } = await ready();
+    const track = lever(shell)!;
+    track.getBoundingClientRect = () => ({ height: TRACK_HEIGHT, top: 0, bottom: TRACK_HEIGHT }) as DOMRect;
+
+    track.querySelector(".thumb")!.dispatchEvent(
+      new PointerEvent("pointerdown", { clientY: 100, pointerId: 2, bubbles: true }),
+    );
+    pointer(brake, "pointerdown");
+    await running(shell, 0);
+    track.dispatchEvent(
+      new PointerEvent("pointermove", { clientY: 60, pointerId: 2, bubbles: true }),
+    );
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(0, { braking: false }),
+    ]);
+  });
+
+  it("leaves the slider of a train that stands with no brake held", async () => {
+    const { shell, brake } = await ready();
+    pointer(brake, "pointerdown");
+    pointer(brake, "pointerup");
+    await running(shell, 0);
+    expect(standing(lever(shell)!)).toBe(50);
+  });
+
+  it("is never sent by the stop, pressed under a hold", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await pressed(shell, "button.go.stop");
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(0, { at_once: true }),
+      frame(0, { braking: false }),
+    ]);
+  });
+
+  it("sends nothing over dead rails", async () => {
+    const { shell, brake, before } = await ready();
+    await said(shell, POWER, { power: "draining" });
+
+    pointer(brake, "pointerdown");
+    pointer(brake, "pointerup");
+    struck(brake, "keydown", " ");
+    struck(brake, "keyup", " ");
+    await settled(shell);
+
+    expect(written().length).toBe(before);
+    expect((brake as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  /** `off` puts the slider to 0 first, so the end carries that. */
+  it.each([
+    ["draining", -50],
+    ["off", 0],
+  ])("ends when the power reads %s under the hold", async (power, speed) => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await said(shell, POWER, { power });
+    pointer(brake, "pointerup");
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(speed, { braking: false }),
+    ]);
   });
 });
 

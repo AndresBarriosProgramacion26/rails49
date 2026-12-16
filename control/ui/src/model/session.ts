@@ -922,9 +922,16 @@ export class Session {
    *  shows and the panel's throttle id. One signed speed for the train — which
    *  locomotive it reaches, and which way round that one stands, is
    *  `layout`'s (GLOSSARY.md, **Throttle**). `atOnce` is the stop button's:
-   *  the speed written without momentum (#1851). */
-  pressThrottle(train: string, speed: number, throttle: string, atOnce = false): void {
-    this.send(throttleWanted(train, speed, throttle, atOnce));
+   *  the speed written without momentum (#1851). `braking` is whether the
+   *  brake is held, left out of the frame where it is not given (#1916). */
+  pressThrottle(
+    train: string,
+    speed: number,
+    throttle: string,
+    atOnce = false,
+    braking?: boolean,
+  ): void {
+    this.send(throttleWanted(train, speed, throttle, atOnce, braking));
   }
 
   /** A CV section's Read or Write: one `cv_wanted`. The answer comes back on

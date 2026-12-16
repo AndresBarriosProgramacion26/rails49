@@ -12,7 +12,7 @@ const PAD = unsafeCSS(`${TRACK_PAD_PX}px`);
  * `docs/ui/images/throttle-mockup.html` draws a held panel (#968): the
  * picture across the top, the panel's full width at 16:9 with no margin, and
  * below it two columns — the clock, the blocks, the signal and the functions
- * on the left, and the speed, the slider and the button under it on the
+ * on the left, and the speed, the slider and the two buttons under it on the
  * right, where a right thumb holding a phone is. Only the functions scroll.
  * Where the panel sits and how big it is are the throttle view's
  * (`tc-throttle.styles.ts`).
@@ -436,16 +436,41 @@ export const drivingStyles = css`
     opacity: 0.7;
   }
 
-  /* The one button under the slider: the reverser while the train stands and
-     the slider is at 0, the stop otherwise. */
-  button.go {
+  /* The row under the slider: the brake, then the reverser while the train
+     stands and the slider is at 0, the stop otherwise. */
+  .foot {
     flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .foot button {
+    min-width: 0;
     height: 64px;
     display: grid;
     place-items: center;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: 16px;
     cursor: pointer;
+  }
+
+  /* Held for seconds, so a long press selects no text. */
+  button.brake {
+    border-color: var(--rule);
+    background: var(--body);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 650;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  button.brake[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--chosen) 50%, transparent);
+    background: color-mix(in srgb, var(--chosen) 18%, var(--body));
   }
 
   button.go svg {
