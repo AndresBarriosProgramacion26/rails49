@@ -957,10 +957,8 @@ FORMAT.md § Node), and so is `wrapAngle`.
 | `nearestGap(track, at)` | The gap whose part of the line is nearest `at`, as the index of the click it starts from |
 | `squareAt(clicks, i)` | Whether click `i` ends a straight gap, and is drawn as a square |
 | `nearestOnTrack(tracks, at, maxPx)`, `SNAP_TRACK_WIDTHS` | `@rails49/r49`'s nearest point on any track, when it lies within `maxPx`, or null; and the reach sensors, car ends and ruler marks snap within, 1.5 track widths |
-| `positionOnTrack(tracks, at, maxPx)`, `TrackPosition` | The place on any track nearest `at` within `maxPx`, or null: its `line`, its `point`, and `along`, from 0 at the first node to `nodes.length − 1` at the last, whose whole part is the segment and fraction its `t` ([#416]) |
-| `lengthAlong(nodes, a, b)` | The arc length of the stored segments between places `a` and `b`, either way round, in image pixels, by Simpson's rule ([#416]) |
 | `pointsAlong(nodes, a, b)` | Points along the line from place `a` to place `b`, ends included, to draw a ruler leg through ([#416]) |
-| `wayAlong(nodes, a, b, closedPx)` | A ruler leg along the line from place `a` to place `b`: its `points` and its length `px`. On a line whose ends lie within `closedPx` of each other, the shorter way round ([#416]) |
+| `wayAlong(nodes, a, b, closedPx)` | The points a ruler leg runs through along the line from place `a` to place `b`. On a line whose ends lie within `closedPx` of each other, the shorter way round as drawn ([#416]) |
 
 ### `trackFit.ts`
 

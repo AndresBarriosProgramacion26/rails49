@@ -1,4 +1,4 @@
-import { getDPT, make_id } from '@rails49/r49';
+import { distanceAlong, getDPT, make_id, nearestOnTrack as placeOnTrack } from '@rails49/r49';
 import type {
   ReferencePoint,
   CarLabel,
@@ -51,7 +51,7 @@ import {
 import type { TrackHover, TrackPreview } from './trackChain.js';
 import { fitOptions } from './trackFit.js';
 import type { Refusal } from './trackFit.js';
-import { nearestGap, nearestOnTrack, positionOnTrack, SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
+import { nearestGap, nearestOnTrack, SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
 import type { ClickHit, Track, TrackHit } from './track.js';
 import type { EditorTool, EditView, ToolSpec } from './tools.js';
 import { refusalText } from './trackHint.js';
@@ -390,11 +390,12 @@ export class EditSession {
 
   /**
    * The ruler's marks, legs and total. A leg between two marks on the same
-   * track runs along it in the stored segments, the shorter way round on a
-   * track whose ends lie within {@link SNAP_TRACK_WIDTHS} track widths of
-   * each other; any other leg is straight. The total is the legs' length in
-   * pixels, over DPT at the ruler's height, times the scale's gauge, rounded
-   * to whole mm once. Each read measures every leg again.
+   * track runs along it, its length `@rails49/r49`'s `distanceAlong`: the
+   * shorter way round on a track whose ends lie within
+   * {@link SNAP_TRACK_WIDTHS} track widths of each other. Any other leg is
+   * straight. The total is the legs' length in pixels, over DPT at the
+   * ruler's height, times the scale's gauge, rounded to whole mm once. Each
+   * read measures every leg again.
    */
   get ruler(): RulerView {
     const manifest = this.archive.getManifest();
@@ -403,7 +404,13 @@ export class EditSession {
     const marks = this._marks.map(mark => mark.at);
     const measured = this._marks.slice(1).map((b, i) => {
       const a = this._marks[i];
-      if (a.on && b.on && a.on.track === b.on.track) return wayAlong(a.on.track.nodes, a.on.along, b.on.along, closedPx);
+      if (dpt !== null && a.on && b.on && a.on.track === b.on.track) {
+        const { track } = a.on;
+        return {
+          points: wayAlong(track.nodes, a.on.along, b.on.along, closedPx),
+          px: distanceAlong(track, a.on.along, b.on.along, dpt),
+        };
+      }
       return { points: [a.at, b.at], px: Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) };
     });
     const legs = measured.map(leg => leg.points);
@@ -1548,9 +1555,9 @@ export class EditSession {
     const from = (hit?.kind === 'sensor' && this.sensor(hit.id)) || at;
     const lines = tracks(this._context);
     const reach = SNAP_TRACK_WIDTHS * trackWidthPx(dpt);
-    const on = positionOnTrack(lines, from, reach);
-    if (!on) return { at: { x: from.x, y: from.y }, on: null };
-    return { at: on.point, on: { track: lines[on.line], along: on.along } };
+    const on = placeOnTrack(lines, from);
+    if (!on || on.distance > reach) return { at: { x: from.x, y: from.y }, on: null };
+    return { at: on.point, on: { track: lines[on.track], along: on.along } };
   }
 
   /** Whether node `node` of line `line` is still at `px`: lines and nodes have no id. */
