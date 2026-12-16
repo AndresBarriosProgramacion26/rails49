@@ -63,12 +63,21 @@ export interface LivePayload {
   readonly l0?: LiveL0;
 }
 
-/** `timings`: milliseconds per stage and rates, any of them. The `detect_ms` group comes with a detector. */
+/**
+ * `timings`: milliseconds per stage, delays, rates and the sensors scored, any
+ * of them. The `detect_ms` group comes with a detector.
+ */
 export interface LiveTimings {
   readonly capture_ms?: number;
   readonly decode_ms?: number;
   readonly cut_ms?: number;
   readonly classify_ms?: number;
+  readonly sensors?: number;
+  readonly service_delay_ms?: number;
+  readonly service_spread_ms?: number;
+  readonly report_delay_ms?: number;
+  readonly spread_ms?: number;
+  readonly predicted_delay_ms?: number;
   readonly rate_fps?: number;
   readonly detect_ms?: number;
   readonly l0_rate_fps?: number;
@@ -657,17 +666,26 @@ const OPTIONAL_FIELDS: {
   scores: value => mapOf(value, fraction),
   threshold: fraction,
   changes: value => mapOf(value, count),
+  // `sensors` is an integer.
   timings: value =>
-    knownNumbers<LiveTimings>(value, [
-      'capture_ms',
-      'decode_ms',
-      'cut_ms',
-      'classify_ms',
-      'rate_fps',
-      'detect_ms',
-      'l0_rate_fps',
-      'l0_age_ms',
-    ]),
+    isRecord(value) && (value.sensors === undefined || count(value.sensors) !== undefined)
+      ? knownNumbers<LiveTimings>(value, [
+          'capture_ms',
+          'decode_ms',
+          'cut_ms',
+          'classify_ms',
+          'sensors',
+          'service_delay_ms',
+          'service_spread_ms',
+          'report_delay_ms',
+          'spread_ms',
+          'predicted_delay_ms',
+          'rate_fps',
+          'detect_ms',
+          'l0_rate_fps',
+          'l0_age_ms',
+        ])
+      : undefined,
   camera: parseCamera,
   drift: parseDrift,
   last_messages: value => mapOf(value, profiles => mapOf(profiles, parseMessage)),
