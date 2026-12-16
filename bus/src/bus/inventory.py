@@ -126,7 +126,7 @@ TOPICS: dict[str, Topic] = {
     # Each block's length as the occupancy service measures it on its archive:
     # `lengths` maps a block's name to its length in whole mm. A block it does
     # not measure is absent, and with no archive `lengths` is empty (#1898).
-    "tc49/layout/state/block_lengths": Topic((AT, "lengths")),
+    "tc49/occupancy/state/block_lengths": Topic((AT, "lengths")),
     "tc49/layout/power_wanted": Topic(("power",), browser=True),
     "tc49/layout/state/power": Topic((AT, "power")),
     "tc49/layout/align": Topic(("connection", "transit", "points")),

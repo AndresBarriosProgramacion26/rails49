@@ -103,8 +103,8 @@ report supersedes it (control's ADR-0030).
 **Four rules govern the topics listed in the next section.**
 
 1. **Single writer.** For the events a component emits and its state topics,
-   the component the topic names is the only writer — `layout`, `schedule` or
-   `dispatch`, a component rather than a particular process. With a single
+   the component the topic names is the only writer — `layout`, `schedule`,
+   `dispatch` or `occupancy`, a component rather than a particular process. With a single
    writer, that writer's own order is the topic's order, and a reader can see
    which component is responsible for a topic by reading the topic's name.
 
@@ -269,11 +269,12 @@ arrives from the bus
 ## Event inventory
 
 A topic is named `tc49/<component>/<leaf>`: `layout`, `schedule`,
-`dispatch`, `curves` or `ui`. A command sits under the component that
+`dispatch`, `curves`, `occupancy` or `ui`. A command sits under the component that
 answers it, not the one that sends it. `curves` holds two rows per decoder address, a
 locomotive's speed curve and how the last action on its decoder stands, the
 row listing the decoder makes, and the request that starts an action on a
-decoder. The component comes first because it is the component that
+decoder. `occupancy` is the occupancy service, and holds one row: each
+block's measured length. The component comes first because it is the component that
 **declares** the topic — the events it emits, and the requests it responds
 to. Naming topics this way means rule 1 can be checked by reading the name,
 `tc49/layout/*` keeps its meaning when hardware replaces the simulator, and a
@@ -322,8 +323,7 @@ carries the mark is an ACL decision, made when the row lands.
 
 **Writer** is the component the name already states for everything a
 component emits. On a request row it is `any`: one responder, any number of
-writers (rule 1), and `any (browser)` is the mark above. The occupancy service
-writes `tc49/layout/state/block_lengths`, which `layout` and control's page read.
+writers (rule 1), and `any (browser)` is the mark above.
 
 A row ending in `<name>` is a **pattern**: one topic per widget on the loaded
 drawing, the widget's name as the last level. `ui` declares these rows. A
@@ -356,7 +356,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and throttle maximum, the rates in force, its full-power speed and its speed limit ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660)) |
-| `tc49/layout/state/block_lengths` | state | occupancy service | each block's length the occupancy service measures on its archive, by block name ([#1898](https://github.com/rails49/rails49/issues/1898)) |
+| `tc49/occupancy/state/block_lengths` | state | occupancy | each block's length the occupancy service measures on its archive, by block name ([#1898](https://github.com/rails49/rails49/issues/1898)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([control's control's ADR-0090](../../control/docs/adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
@@ -421,7 +421,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Scheduler | `tc49/dispatch/#` **and** `tc49/schedule/#`, **and** `tc49/layout/state/clock` and `tc49/layout/state/power` where it keeps timetables |
 | Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
 | Curves | `tc49/layout/pass_timed`, `tc49/layout/state/settings`, `tc49/curves/decoder_wanted` **and** `tc49/layout/cv_answered` |
-| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/block_lengths`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
+| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/occupancy/state/block_lengths`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/cv_asked` where it serves CV requests, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
 | Trace tap | `tc49/#` |
 
@@ -1062,7 +1062,7 @@ what a drop would cost:
   a change of `limit` alone, a placement, a removal, a roster read again.
   Only `layout` publishes it; the simulator does not. No consumer is obliged
   to read it ([#1565](https://github.com/rails49/control/issues/1565)).
-- `tc49/layout/state/block_lengths` — `lengths`: map of block name to its
+- `tc49/occupancy/state/block_lengths` — `lengths`: map of block name to its
   length, a whole number of mm, one entry for each block the occupancy
   service's archive lists that has a length, `{}` with no archive. The length
   is measured along the block's track between its two sensors, `<block>.A`
