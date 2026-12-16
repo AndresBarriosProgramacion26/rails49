@@ -375,6 +375,45 @@
         "future": {"anything": 1},
         "timings": {"new_ms": "soon"}
       }
+    },
+    {
+      "name": "a frame not scored while the classifier is paused",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "classifier paused"},
+          "say \"hi\"": {"state": "unknown", "reason": "classifier paused"}
+        },
+        "scores": {}
+      }
+    },
+    {
+      "name": "a frame not scored while track power is off",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "track power off"},
+          "say \"hi\"": {"state": "unknown", "reason": "track power off"}
+        },
+        "scores": {}
+      }
+    },
+    {
+      "name": "no frame, with timings while track power is off",
+      "answer": {
+        "version": 1,
+        "frame_id": null,
+        "captured_at": null,
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "track power off"},
+          "say \"hi\"": {"state": "unknown", "reason": "track power off"}
+        },
+        "timings": {"rate_fps": 1}
+      }
     }
   ],
   "broken": [
@@ -2413,6 +2452,31 @@
       "answer": "every optional field",
       "fields": {"last_messages": {"C3.A": {"p": {"message": "ON", "time": "2026-11-05T10:15:30Z"}}}},
       "rule": "optional/last_messages"
+    },
+    {
+      "answer": "a frame not scored while the classifier is paused",
+      "fields": {"scores": {"C3.A": 0.9}},
+      "rule": "latest/unscored"
+    },
+    {
+      "answer": "a frame not scored while the classifier is paused",
+      "fields": {"timings": {"rate_fps": 14.5}},
+      "rule": "latest/unscored"
+    },
+    {
+      "answer": "a frame not scored while track power is off",
+      "fields": {"scores": {"C3.A": 0.9}},
+      "rule": "latest/unscored"
+    },
+    {
+      "answer": "a frame not scored while track power is off",
+      "fields": {"timings": {"rate_fps": 14.5}},
+      "rule": "latest/unscored"
+    },
+    {
+      "answer": "a frame not scored while the classifier is paused",
+      "fields": {"patches": {"C3.A": "patch-0"}},
+      "rule": "latest/unscored"
     }
   ]
 }

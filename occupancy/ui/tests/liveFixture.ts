@@ -159,17 +159,18 @@ export function brokenJson(entry: BrokenLatest): LatestJson {
 export const patchBytes = (name: string) => text(`patch ${name}`);
 
 /**
- * A `latest` answer with `json` in its `json` part, and the parts of the
- * conforming answer `name`: a frame where its `frame_id` is not null, and a
- * part of {@link patchBytes} for each name its `patches` holds.
+ * A `latest` answer with `json` in its `json` part: a frame where the
+ * `frame_id` of the conforming answer `name` is not null, and a part of
+ * {@link patchBytes} for each name of the form `patch-<n>` in the `patches` of
+ * `json`.
  */
-export function latestAnswer(name: string, json: unknown = conforming(name)): Response {
-  const answer = conforming(name);
-  const patches = Object.values((answer.patches ?? {}) as Record<string, string>);
+export function latestAnswer(name: string, json: LatestJson = conforming(name)): Response {
+  const patches = typeof json.patches === 'object' && json.patches !== null ? Object.values(json.patches) : [];
+  const parts = new Set(patches.filter((part): part is string => typeof part === 'string' && /^patch-\d+$/.test(part)));
   return multipartAnswer(
     json,
-    answer.frame_id === null ? null : FRAME_BYTES,
-    patches.map(part => ({ name: part, bytes: patchBytes(part) }))
+    conforming(name).frame_id === null ? null : FRAME_BYTES,
+    [...parts].map(part => ({ name: part, bytes: patchBytes(part) }))
   );
 }
 

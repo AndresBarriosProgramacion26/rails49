@@ -56,16 +56,25 @@ def serving_answer(
     name: str, fields: dict[str, Any] | None = None, removed: list[str] | None = None
 ) -> Stub:
     """A service with the conforming answer ``name`` of ``latest.json``, with ``fields`` in place
-    of its own and ``removed`` left out. It has the answer's frame, patch parts and sensors."""
+    of its own and ``removed`` left out. It has that answer's frame and sensors, and a part for
+    each name of the form ``patch-<n>`` in its own ``patches``."""
     base = conforming(name)
     latest = base | (fields or {})
     for key in removed or []:
         del latest[key]
+    patches = latest.get("patches")
+    names = (
+        {name for name in patches.values() if isinstance(name, str)}
+        if isinstance(patches, dict)
+        else set()
+    )
     return Stub(
         latest=latest,
         frame=None if base["frame_id"] is None else jpeg(),
         patch_parts=[
-            Part(part, jpeg(), f"{part}.jpg") for part in base.get("patches", {}).values()
+            Part(part, jpeg(), f"{part}.jpg")
+            for part in sorted(names)
+            if re.fullmatch(r"patch-\d+", part)
         ],
         sensors=sensors_file(list(base["l1"])),
     )
@@ -118,38 +127,6 @@ def test_an_archive_with_no_sensors_file_has_no_sensors() -> None:
 
 def test_refuses_a_sensors_file_the_published_reader_refuses() -> None:
     assert failures(Stub(sensors=b'{"sensors": "many"}')) == ["archive/sensors"]
-
-
-def paused_l1(reason: str) -> dict[str, Any]:
-    return {sensor: {"state": "unknown", "reason": reason} for sensor in SENSORS}
-
-
-@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
-def test_accepts_a_frame_not_scored_while_paused(reason: str) -> None:
-    assert failures(Stub(latest=latest_with(l1=paused_l1(reason), scores={}))) == []
-
-
-@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
-def test_refuses_a_score_for_a_sensor_not_scored_while_paused(reason: str) -> None:
-    latest = latest_with(l1=paused_l1(reason), scores={"C3.A": 0.9})
-    assert failures(Stub(latest=latest)) == ["latest/unscored"]
-
-
-@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
-def test_refuses_timings_with_a_frame_not_scored_while_paused(reason: str) -> None:
-    latest = latest_with(l1=paused_l1(reason), timings={"rate_fps": 14.5})
-    assert failures(Stub(latest=latest)) == ["latest/unscored"]
-
-
-def test_accepts_timings_with_no_frame_while_paused() -> None:
-    latest = no_frame_answer() | {"l1": paused_l1("track power off"), "timings": {"rate_fps": 1}}
-    assert failures(Stub(latest=latest, frame=None)) == []
-
-
-def test_refuses_a_patch_for_a_sensor_not_scored_while_paused() -> None:
-    latest = latest_with(l1=paused_l1("classifier paused"), patches={"C3.A": "patch-0"})
-    stub = Stub(latest=latest, patch_parts=[Part("patch-0", jpeg(), "patch-0.jpg")])
-    assert failures(stub) == ["latest/unscored"]
 
 
 def test_refuses_a_frame_part_with_no_filename() -> None:
