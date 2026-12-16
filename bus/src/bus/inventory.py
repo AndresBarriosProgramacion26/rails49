@@ -158,8 +158,9 @@ TOPICS: dict[str, Topic] = {
     ),
     # A person's lever: `at_once`, optional, `true` where the speed is
     # written without momentum, the throttle's stop button (#1851).
+    # `braking`, optional, `true` while the throttle's brake is held (#1913).
     "tc49/layout/throttle_wanted": Topic(
-        ("train", "speed", "throttle", "at_once"), browser=True
+        ("train", "speed", "throttle", "at_once", "braking"), browser=True
     ),
     # A throttle tuning the train it holds: `acceleration` and `deceleration`
     # in scale km/h per second and `full_power_speed` in scale km/h, each
