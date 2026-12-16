@@ -238,8 +238,7 @@ function driftText(drift: LiveDrift): string {
 /** One sensor's last message per profile, each with its time. */
 function messagesCell(profiles: ReadonlyMap<string, LiveMessage> | undefined): TemplateResult[] {
   return [...(profiles ?? [])].map(([profile, { message, time }]) => {
-    const text = typeof message === 'string' ? message : JSON.stringify(message);
-    return html`<div>${profile}: <code>${text}</code> <time datetime=${time}>${localTime(time)}</time></div>`;
+    return html`<div>${profile}: <code>${JSON.stringify(message)}</code> <time datetime=${time}>${localTime(time)}</time></div>`;
   });
 }
 

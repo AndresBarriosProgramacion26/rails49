@@ -158,9 +158,9 @@ export interface LiveClassifier {
   readonly paused?: boolean;
 }
 
-/** One message a profile last published for a sensor. `time` is the service's clock. */
+/** One message a profile last published for a sensor, the payload as sent in JSON. `time` is the service's clock. */
 export interface LiveMessage {
-  readonly message: string | Readonly<Record<string, unknown>>;
+  readonly message: Readonly<Record<string, unknown>>;
   readonly time: string;
 }
 
@@ -841,9 +841,9 @@ function isTime(value: unknown): value is string {
 }
 
 function parseMessage(value: unknown): LiveMessage | undefined {
-  if (!isRecord(value) || typeof value.time !== 'string') return undefined;
+  if (!isRecord(value) || !isTime(value.time)) return undefined;
   const { message } = value;
-  if (typeof message !== 'string' && !isRecord(message)) return undefined;
+  if (!isRecord(message)) return undefined;
   return { message, time: value.time };
 }
 

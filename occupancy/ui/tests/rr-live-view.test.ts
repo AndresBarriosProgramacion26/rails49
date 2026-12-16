@@ -719,7 +719,7 @@ describe('rr-live-view', () => {
             timings: { classify_ms: 31, rate_fps: 14.5 },
             camera: { state: 'ok', frame_age_ms: 20 },
             drift: { px: 0, alignment: [1, 0, 0, 0, 1, 0, 0, 0, 1], error_px: 0.4, tolerance_px: 9.75, past: false },
-            last_messages: { [ID]: { occupancy: { message: 'ON', time: '2026-11-05T10:15:30Z' } } },
+            last_messages: { [ID]: { occupancy: { message: { state: 'clear' }, time: '2026-11-05T10:15:30Z' } } },
             // `C3.B` names a part the answer lacks, so its cell is empty.
             ...(patches ? { patches: { [ID]: 'patch-0', 'C3.B': 'patch-9' } } : {}),
             ...extra,
@@ -769,7 +769,7 @@ describe('rr-live-view', () => {
         'ok', // camera
         '20 ms', // frame age
         'moved 0.0 px, error 0.4 px within 9.8 px',
-        'occupancy: ON',
+        'occupancy: {"state":"clear"}',
       ]) {
         expect(text).to.contain(sent);
       }
