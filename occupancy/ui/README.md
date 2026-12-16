@@ -1786,8 +1786,8 @@ a field, a method or a header of it.
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
 | `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
-| `LiveDetector` | `detector`: `ok`, with `dpt`, `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. A `dpt` or an `every_s` that is not a number above 0, or an `every_s` without a boolean `paused`, drops `detector` (rails49/occupancy-service#188, [#1858]) |
-| `LiveClassifier` | `classifier`: its `dpt` and its `paused` where the service sent them. Nothing else of it is read. A `dpt` that is not a number above 0, or a `paused` that is not a boolean, drops `classifier` ([#1858], #1871) |
+| `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0, or an `every_s` without a boolean `paused`, drops `detector` (rails49/occupancy-service#188, [#1858]) |
+| `LiveClassifier` | `classifier`: its `paused` where the service sent it. Nothing else of it is read. A `paused` that is not a boolean drops `classifier` ([#1858], #1871) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a

@@ -310,7 +310,7 @@ describe('rr-live-rail', () => {
     });
 
     it('shows only where the service sends a classifier with a paused boolean', async () => {
-      for (const details of [null, detector(10), { classifier: {} }, { classifier: { dpt: 16 } }]) {
+      for (const details of [null, detector(10), { classifier: {} }]) {
         const el = await mount(details);
         expect(toggle(el, 'Classifier'), JSON.stringify(details)).toBeUndefined();
       }

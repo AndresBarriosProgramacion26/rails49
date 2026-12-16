@@ -145,20 +145,16 @@ export interface LiveDelays {
 }
 
 /**
- * `detector`: whether the detector loaded, and while it did, `dpt`, the DPT
- * its model was trained at, `every_s`, the seconds it waits after each run,
- * and `paused`, whether it is paused, where the service sends them.
+ * `detector`: whether the detector loaded, and while it did, `every_s`, the
+ * seconds it waits after each run, and `paused`, whether it is paused, where
+ * the service sends them.
  */
 export type LiveDetector =
-  | { readonly state: 'ok'; readonly dpt?: number; readonly every_s?: number; readonly paused?: boolean }
+  | { readonly state: 'ok'; readonly every_s?: number; readonly paused?: boolean }
   | { readonly state: 'failed' };
 
-/**
- * `classifier`: `dpt`, the DPT its model was trained at, and `paused`, whether
- * it is paused, where the service sends them.
- */
+/** `classifier`: `paused`, whether it is paused, where the service sends it. */
 export interface LiveClassifier {
-  readonly dpt?: number;
   readonly paused?: boolean;
 }
 
@@ -796,36 +792,24 @@ function parseDelays(value: unknown): LiveDelays | undefined {
 }
 
 /**
- * Only `state`, `dpt`, `every_s` and `paused` are read. `dpt` and `every_s`
- * are numbers above 0, and `every_s` comes with `paused`, a boolean.
+ * Only `state`, `every_s` and `paused` are read. `every_s` is a number above
+ * 0, and comes with `paused`, a boolean.
  */
 function parseDetector(value: unknown): LiveDetector | undefined {
   if (!isRecord(value)) return undefined;
   if (value.state === 'failed') return { state: 'failed' };
   if (value.state !== 'ok') return undefined;
-  const dpt = parseDpt(value);
-  if (dpt === undefined) return undefined;
   const { every_s: every, paused } = value;
-  if (every === undefined) return { state: 'ok', ...dpt };
-  return positive(every) && typeof paused === 'boolean'
-    ? { state: 'ok', ...dpt, every_s: every, paused }
-    : undefined;
+  if (every === undefined) return { state: 'ok' };
+  return positive(every) && typeof paused === 'boolean' ? { state: 'ok', every_s: every, paused } : undefined;
 }
 
-/** Only `dpt` and `paused` are read. */
+/** Only `paused` is read. */
 function parseClassifier(value: unknown): LiveClassifier | undefined {
   if (!isRecord(value)) return undefined;
-  const dpt = parseDpt(value);
-  if (dpt === undefined) return undefined;
   const { paused } = value;
-  if (paused === undefined) return dpt;
-  return typeof paused === 'boolean' ? { ...dpt, paused } : undefined;
-}
-
-/** `{ dpt }` where `value.dpt` is a number above 0, `{}` where it is absent, and `undefined` otherwise. */
-function parseDpt(value: Readonly<Record<string, unknown>>): { dpt?: number } | undefined {
-  if (value.dpt === undefined) return {};
-  return positive(value.dpt) ? { dpt: value.dpt } : undefined;
+  if (paused === undefined) return {};
+  return typeof paused === 'boolean' ? { paused } : undefined;
 }
 
 const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;
