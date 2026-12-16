@@ -444,8 +444,8 @@ the code (`FINAL_BRAKING_KMH_S`), the same at every scale, and is no setting.
 [#1885](https://github.com/rails49/rails49/issues/1885); GLOSSARY.md,
 **Creep speed**, **Creep point**, **Far stop**). A train this app drives to a
 stop at a far sensor slows at one rate from its entry sensor's report to
-creep speed at the creep point, a few centimetres before the sensor, so the
-sensor's report delay adds only a few millimetres to where it rests.
+creep speed at the creep point, 30 mm and 5 % of the block's length before
+the sensor, and runs at creep speed from there to the sensor.
 
 - **Where the train is in the block.** From the entry sensor's first
   `occupied` report in order since the move was acted on, this app counts how

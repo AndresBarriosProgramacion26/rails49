@@ -23,10 +23,12 @@ train can leave through carries a **signal**, which is how a driver is told
 whether to go; an end nothing ever leaves carries none.
 
 A block gives three fields, one set for both directions. Its **passing speed**
-is the fastest a train runs in it where the far signal shows `caution` or
-`clear`, and a block that gives none sets no limit. Its **stopping speed** is
-the fastest a train runs in it where the far signal shows `stop`, 30 km/h where
-the block gives none. Its **stop position** is where a train whose request
+is the fastest a train runs in it, whatever the far signal shows, and a block
+that gives none sets no limit. Its **stopping speed** is the fastest a train
+runs in it where the far signal shows `stop` and the train started from
+standstill in the block, entered it at or below creep speed, has no count of
+how far it has run in it, or is on its way to a centered stop there; 30 km/h
+where the block gives none. Its **stop position** is where a train whose request
 ends in it comes to rest, `far` or `centered`, `far` where the block gives none.
 
 A block also says what it is for. Its **role** — `station`, `siding` or
@@ -268,7 +270,7 @@ How far ahead it has locked is what the train's signal says:
 | Locked ahead | Aspect | The train |
 | --- | --- | --- |
 | nothing | `stop` | stands |
-| one block | `caution` | enters that block at its stopping speed and stops in it |
+| one block | `caution` | enters that block and slows from its entry sensor to stop in it |
 | two or more | `clear` | passes the next block at that block's passing speed |
 
 So one block ahead is enough to move — a train can at least reach the next
@@ -334,18 +336,22 @@ its speed back when one of them returns and does not say it has arrived.
 
 A train the app drives runs at the **speed limit** where its front is. From the
 entry sensor's first `occupied` report since the move was acted on, that is the
-block's passing speed where the far signal shows `caution` or `clear`, and its
-stopping speed where it shows `stop`. From the far sensor on, it is the train's
-maximum speed, no faster than its top speed. An action that lowers a speed does
-not wait for the confirm time. A drop to the stopping speed is not given back,
-whatever the entry sensor reads next: a short train whose tail clears it before
-the confirm time keeps the lowered speed. Where the far signal leaves `stop`
-while the train is in the block, the train goes to the passing speed.
+block's passing speed, or its stopping speed where that applies (above). From
+the far sensor until the next block's entry sensor reports, it is the next
+block's passing speed. Each is no faster than the train's maximum speed and
+its top speed. An action that lowers a speed does not wait for the confirm
+time. A far stop begun at the entry sensor's report goes on whatever that
+sensor reads next: a short train whose tail clears it before the confirm time
+still slows. Where the far signal leaves `stop` while the train is in the
+block, the train goes to the passing speed from the speed it has.
 
 The train speeds up at its locomotives' acceleration and full-power speed and
 slows at their deceleration. It brakes harder only to reach creep speed in time
-or to stop at the block's centre. Stopping at a far sensor, it slows to **creep
-speed** a few centimetres before the sensor and is stopped at the arrival. In a
+or to stop at the block's centre. Stopping at a far sensor, it slows at one rate
+from the entry sensor's report to **creep speed** at the creep point, 30 mm and
+5 % of the block's length before the sensor: the lowest rate that reaches creep
+speed there, or its deceleration where the block is too short for that. It is
+stopped at the arrival. In a
 `centered` block a
 train whose request ends there, shorter than the block, rests with its middle at
 the middle of the block, from timing and the entry sensor's `clear`. A train as
