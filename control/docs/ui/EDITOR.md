@@ -1148,6 +1148,17 @@ refuse, anything but a number above 0 and at most 500
 (`check_block_speed`, `speedTrouble` in `model/rules.ts`), is refused beside
 its field the same way, and Apply does nothing until every refusal is gone.
 
+A block whose length occupancy measures shows that length in its Length
+field, read-only, with the help text "Occupancy measures this block." The
+page reads the lengths off `tc49/layout/state/block_lengths`, as `layout`
+does ([layout/README.md](../layout/README.md#what-it-reads-and-writes)): a
+row with an entry that is no whole number above 0 is dropped and the last one
+stands, and the page holds none while the broker is not answering
+(`blockLengths` in `model/session.ts`). The drawing keeps the length it holds:
+Apply writes that one back, and refuses nothing about it. A block the row does
+not name has the typed field. When a new row leaves the block out, the field
+is typed again and shows the drawing's length.
+
 **A widget's dialog** edits its name and the kind's own fields: a text's
 size of words (`small`, `normal`, `large`), alignment (`left`, `center`,
 `right`) and Default; a button's Payload; a toggle's On and Off, and its
