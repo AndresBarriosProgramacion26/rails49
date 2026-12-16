@@ -17,9 +17,13 @@
  * `PUT /live/classify-paused` makes every sensor read `unknown` with the reason
  * `classifier paused` until it is set running again (#1871). Frames go on
  * coming meanwhile, with no scores, patches or stage times (#1877).
- * `PUT /live/detect-paused` and `PUT /live/detect-every` set the `paused` and
- * `every_s` that `detector` reports, until the stand-in stops; a paused
- * detector has no `l0` (#1908).
+ * The made-up detector runs on one frame each `every_s`, 10 s at the start.
+ * Between runs `latest` carries the same `l0`, and `l0_age_ms` in `timings` says
+ * how old it is (#1958). `PUT /live/detect-every` sets the interval, the wait in
+ * progress included. `PUT /live/detect-paused` drops the `l0` and starts no run
+ * until it is set running again, which runs the detector at once. Both hold
+ * until the stand-in stops (#1908). Any other method on a `PUT` path or on
+ * `align` answers 404.
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
@@ -225,6 +229,12 @@ const unscored = () => POWER_OFF || classifierPaused;
 let detectorEvery = 10;
 /** Where the car's centre is, which advances with each frame. */
 let carX = 0;
+/** When the newest frame came, in ms. */
+let frameAt = Date.now();
+/** When the detector last ran, in ms. */
+let detectedAt = 0;
+/** The newest L0 as `latest` carries it, or null where there is none. */
+let l0 = null;
 
 /** Whoever is waiting on `latest` for a frame newer than the one they have. */
 const waiting = new Set();
@@ -291,6 +301,8 @@ const PATCH_PNGS = {
 setInterval(() => {
   frameNumber++;
   carX = (carX + 14) % (RESOLUTION.width + CAR_LENGTH);
+  frameAt = Date.now();
+  if (frameAt - detectedAt >= detectorEvery * 1000) detect();
   for (const resolveWaiter of waiting) resolveWaiter();
   waiting.clear();
   // `events` carries each change.
@@ -322,6 +334,15 @@ function car() {
     confidence: 0.91,
   };
 }
+
+/** Run the detector on the newest frame. Paused or with track power off, there is no run. */
+function detect() {
+  if (detectorPaused || POWER_OFF) return;
+  detectedAt = Date.now();
+  l0 = { frame_id: frameId(), captured_at: new Date(frameAt).toISOString(), detections: [car()] };
+}
+
+detect();
 
 /** L1: one entry per sensor of the archive, as `LIVE.md` requires. */
 function l1() {
@@ -382,24 +403,12 @@ function payload(patchIds) {
   if (NO_FRAMES) {
     return { version: 1, frame_id: null, captured_at: null, l1: l1(), ...optional };
   }
-  const now = Date.now();
   return {
     version: 1,
     frame_id: frameId(),
-    captured_at: new Date(now).toISOString(),
+    captured_at: new Date(frameAt).toISOString(),
     l1: l1(),
-    // A paused detector has no L0, and with track power off from the start the
-    // detector has run on no frame.
-    ...(detectorPaused || POWER_OFF
-      ? {}
-      : {
-          l0: {
-            // The previous frame, so the page's L0 age readout has something to show.
-            frame_id: `stub-${frameNumber - 1}`,
-            captured_at: new Date(now - Math.round(1000 / FPS)).toISOString(),
-            detections: [car()],
-          },
-        }),
+    ...(l0 === null ? {} : { l0 }),
     // `LIVE.md` § A frame that was not scored: with track power off or the
     // classifier paused, the frame comes with no scores, patches or stage times.
     ...(unscored() ? {} : { scores: scores() }),
@@ -410,7 +419,16 @@ function payload(patchIds) {
     changes,
     ...(unscored()
       ? {}
-      : { timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: FPS } }),
+      : {
+          timings: {
+            capture_ms: 2.5,
+            decode_ms: 11,
+            cut_ms: 1.25,
+            classify_ms: 30,
+            rate_fps: FPS,
+            ...(l0 === null ? {} : { l0_age_ms: Date.now() - Date.parse(l0.captured_at) }),
+          },
+        }),
     classifier: { engine: 'stub', device: 'CPU', version: '0.0.0', paused: classifierPaused },
     ...optional,
   };
@@ -766,6 +784,11 @@ function noContent(res) {
   res.end();
 }
 
+function notFound(res) {
+  res.writeHead(404, { 'content-length': '0' });
+  res.end();
+}
+
 /** `PUT /live/classify-paused`: `{"paused": <boolean>}`, answered as `LIVE.md` says. */
 async function classifyPaused(req, res) {
   const paused = await pausedIn(req, res);
@@ -779,7 +802,11 @@ async function classifyPaused(req, res) {
 async function detectPaused(req, res) {
   const paused = await pausedIn(req, res);
   if (paused === null) return;
-  detectorPaused = paused;
+  if (paused !== detectorPaused) {
+    detectorPaused = paused;
+    l0 = null;
+    detect();
+  }
   noContent(res);
 }
 
@@ -838,15 +865,17 @@ const server = createServer((req, res) => {
     case '/live/detect-every':
       if (req.method === 'PUT') {
         answer(req, res, url.pathname, WRITES[url.pathname]);
-        return;
+      } else {
+        notFound(res);
       }
-      break;
+      return;
     case '/live/align':
       if (req.method === 'POST') {
         answer(req, res, url.pathname, align);
-        return;
+      } else {
+        notFound(res);
       }
-      break;
+      return;
   }
   void serveStatic(req, res, url.pathname);
 });

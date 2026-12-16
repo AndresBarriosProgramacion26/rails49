@@ -71,8 +71,9 @@ the picture keeps moving with no boxes, and every sensor but Refused reads `unkn
 reason `track power off`) and `--archive <dir>` (below).
 
 Besides `PUT /live/classify-paused`, the stand-in takes `PUT /live/detect-paused` and
-`PUT /live/detect-every` as `LIVE.md` gives them. They set the `paused` and `every_s` that its
-`detector` reports until the stand-in stops, and a paused detector sends no `l0`.
+`PUT /live/detect-every` as `LIVE.md` gives them. Its detector runs once each interval, 10 s at the
+start, and the L0 boxes stay where they are between runs. A paused detector sends no `l0`. Both
+settings hold until the stand-in stops.
 
 ### Checking the archive on a service
 

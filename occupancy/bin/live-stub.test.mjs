@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { R49Archive, calibrationFit } from '@rails49/r49';
 
@@ -293,6 +293,87 @@ describe('the detector', () => {
     }
     assert.deepEqual((await latest()).detector, before);
   });
+});
+
+describe('the L0', () => {
+  let stub;
+  beforeEach(async () => (stub = await start(['--fps', '20'])));
+  afterEach(() => stub.child.kill());
+
+  const put = async (path, body) => {
+    const answer = await fetch(`${stub.base}/${path}`, { method: 'PUT', body: JSON.stringify(body) });
+    assert.equal(answer.status, 204);
+  };
+  /** The JSON part of `latest`, of a frame newer than `seen` where it is given. */
+  const latest = async seen => {
+    const query = seen === undefined ? '' : `?after=${seen.frame_id}`;
+    return JSON.parse((await (await fetch(`${stub.base}/latest${query}`)).formData()).get('json'));
+  };
+  const sinceL0 = (json, l0) => Date.parse(json.captured_at) - Date.parse(l0.captured_at);
+
+  test('stays the same within the interval, and is a newer one after it', async () => {
+    const first = await latest();
+    const second = await latest(first);
+    assert.notEqual(second.frame_id, first.frame_id);
+    assert.deepEqual(second.l0, first.l0);
+
+    await put('detect-every', { seconds: 0.3 });
+    let { l0 } = second;
+    let json = second;
+    for (let newer = 0; newer < 2; ) {
+      json = await latest(json);
+      if (sinceL0(json, l0) < 300) {
+        assert.deepEqual(json.l0, l0);
+      } else if (json.l0.frame_id !== l0.frame_id) {
+        assert.ok(Date.parse(json.l0.captured_at) - Date.parse(l0.captured_at) >= 300);
+        l0 = json.l0;
+        newer++;
+      }
+    }
+  });
+
+  test('comes with its age, and neither is there while the detector is paused', async () => {
+    const first = await latest();
+    const second = await latest(first);
+    assert.ok(second.timings.l0_age_ms >= sinceL0(second, second.l0));
+    await put('detect-paused', { paused: true });
+    const paused = await latest();
+    assert.equal(paused.l0, undefined);
+    assert.ok(paused.timings);
+    assert.equal(paused.timings.l0_age_ms, undefined);
+  });
+
+  test('is a new one at once when the detector runs again, and not when it was running', async () => {
+    const first = await latest();
+    await put('detect-paused', { paused: true });
+    const paused = await latest(first);
+    await put('detect-paused', { paused: false });
+    const running = await latest();
+    assert.ok(Date.parse(running.l0.captured_at) >= Date.parse(paused.captured_at));
+    const next = await latest(running);
+    await put('detect-paused', { paused: false });
+    assert.deepEqual((await latest(next)).l0, running.l0);
+  });
+});
+
+test('a wrong method on a PUT path or on align answers 404', async () => {
+  const stub = await start();
+  const assertNotFound = async (path, method) => {
+    const answer = await fetch(`${stub.base}/${path}`, { method });
+    assert.equal(answer.status, 404, `${method} ${path}`);
+    // With no page built, the static file server answers 404 too, with a body.
+    assert.equal(await answer.text(), '', `${method} ${path}`);
+  };
+  try {
+    for (const path of ['classify-paused', 'detect-paused', 'detect-every']) {
+      for (const method of ['GET', 'POST']) {
+        await assertNotFound(path, method);
+      }
+    }
+    await assertNotFound('align', 'GET');
+  } finally {
+    stub.child.kill();
+  }
 });
 
 describe('an --archive folder', () => {
