@@ -176,9 +176,12 @@ def test_a_take_of_a_second_train_releases_the_first() -> None:
     assert said == [{}, ("3", 0.0), {"lit": "t-1"}]
 
 
-def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> None:
+def test_a_second_take_from_a_train_running_in_automatic_slows_only_in_its_far_stop() -> (
+    None
+):
     """The first train is released as a release is: running mid-move, nothing
-    is written and its arrival stops it (ADR-0081, decision 6)."""
+    is written until the entry sensor starts its far stop, which slows it,
+    and its arrival stops it (ADR-0081, decision 6)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -445,10 +448,10 @@ def released_running(
     return bus, app, clock, written
 
 
-def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
+def test_a_train_released_running_in_automatic_slows_only_in_its_far_stop() -> None:
     """A train a person was running slowly does not lurch to its speed
-    limit: nothing is written until the entry sensor asks it its limit, and
-    the arrival stops it (ADR-0081, decision 6)."""
+    limit: nothing is written until the entry sensor starts its far stop,
+    which slows it, and the arrival stops it (ADR-0081, decision 6)."""
     bus, app, clock, written = released_running()
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -460,7 +463,7 @@ def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
     slows_to_its_arrival(written)
 
 
-def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
+def test_a_train_released_running_by_silence_slows_only_in_its_far_stop() -> None:
     bus, app, clock, written = released_running(silent=True)
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
