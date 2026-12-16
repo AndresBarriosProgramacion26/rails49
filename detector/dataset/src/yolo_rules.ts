@@ -22,7 +22,9 @@ import { getDPT, inExclusionZone, type ExclusionZone, type Image, type ManifestD
  * Each image is resampled to the target DPT and cut into canvas-sized tiles
  * (ADR 0014); every tile carries the cars whose box reaches into it, clamped
  * to the tile. A car whose centre is in an exclusion zone is left out, and the
- * plan carries the zones for the export to black out.
+ * plan carries the zones for the export to black out. A car whose box does not
+ * overlap the image is left out of the image's cars and of every tile. The plan
+ * counts the cars left out for each reason.
  *
  * The one hard gate is `labeled_complete`: an image whose labeling a human has
  * not vouched for is skipped whole, because a single unlabeled car in an
@@ -84,10 +86,12 @@ export type ImagePlan =
       readonly dpt: number;
       /** The resampled frame, `camera.resolution` scaled from native to `dpt`. */
       readonly size: ImageSize;
-      /** Every car whose centre is in no exclusion zone, in the resampled frame. */
+      /** Every car whose centre is in no exclusion zone and whose box overlaps the image, in the resampled frame. */
       readonly cars: readonly Span[];
       /** The cars left out because the centre of their span is in an exclusion zone. */
       readonly carsInZone: number;
+      /** The cars left out because their box does not overlap the image. A box that only touches its edge does not. */
+      readonly carsOutside: number;
       /** The archive's exclusion zones in the resampled frame, blacked out before the image is cut into tiles. */
       readonly zones: readonly ExclusionZone[];
       readonly tiles: readonly TilePlan[];
@@ -186,7 +190,9 @@ export async function planArchive(
     }
 
     const cars: { span: Span; classIndex: number; corners: readonly Point[] }[] = [];
+    const frameRect = rectangle(0, 0, size.width, size.height);
     let carsInZone = 0;
+    let carsOutside = 0;
     for (const label of image.labels) {
       // Zones are positions in the reference image, which every image shares.
       const centre = { x: (label.p0.x + label.p1.x) / 2, y: (label.p0.y + label.p1.y) / 2 };
@@ -211,11 +217,18 @@ export async function planArchive(
         p0: { x: label.p0.x * scale, y: label.p0.y * scale },
         p1: { x: label.p1.x * scale, y: label.p1.y * scale },
       };
+      let corners: readonly Point[];
       try {
-        cars.push({ span, classIndex, corners: spanCorners(span, widthPx) });
+        corners = spanCorners(span, widthPx);
       } catch (err) {
         reasons.push(`${where}: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
       }
+      if (convexIntersectionArea(corners, frameRect) === 0) {
+        carsOutside++;
+        continue;
+      }
+      cars.push({ span, classIndex, corners });
     }
 
     if (reasons.length > 0) {
@@ -254,6 +267,7 @@ export async function planArchive(
       size,
       cars: cars.map(car => car.span),
       carsInZone,
+      carsOutside,
       zones: resampledZones,
       tiles,
       warnings,

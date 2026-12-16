@@ -355,16 +355,61 @@ describe('a frame smaller than the canvas', () => {
 });
 
 describe('outside the image', () => {
-  it('puts a car whose box lies wholly outside the image in no tile', async () => {
-    const built = await build([{ labels: [car({ p0: { x: 2100, y: 540 }, p1: { x: 2300, y: 540 } })] }]);
+  it.each([
+    ['right', { x: 2100, y: 540 }, { x: 2300, y: 540 }],
+    ['left', { x: -300, y: 540 }, { x: -100, y: 540 }],
+    ['top', { x: 100, y: -100 }, { x: 300, y: -100 }],
+    ['bottom', { x: 100, y: 1180 }, { x: 300, y: 1180 }],
+  ])('leaves out of the cars and of every tile a car wholly past the %s edge, and counts it', async (_, p0, p1) => {
+    const built = await build([{ labels: [car({ p0, p1 })] }]);
     const image = exported((await plan('a', built))[0]);
+    expect(image.cars).toEqual([]);
+    expect(image.carsOutside).toBe(1);
     expect(image.tiles.flatMap(t => t.lines)).toEqual([]);
   });
 
-  it('clips a box that reaches past the image at the image edge', async () => {
+  it('leaves out a car whose box only touches the image edge', async () => {
+    // From x=1920, the right edge of the frame, outwards.
+    const built = await build([{ labels: [car({ p0: { x: 1920, y: 540 }, p1: { x: 2100, y: 540 } })] }]);
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars).toEqual([]);
+    expect(image.carsOutside).toBe(1);
+  });
+
+  it('keeps a car whose box reaches one pixel into the image', async () => {
+    const built = await build([{ labels: [car({ p0: { x: 1919, y: 540 }, p1: { x: 2100, y: 540 } })] }]);
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars.map(c => c.id)).toEqual(['car-1']);
+    expect(image.carsOutside).toBe(0);
+    expect(image.tiles[0]!.lines).toHaveLength(1);
+  });
+
+  it('keeps a car whose box covers the whole image', async () => {
+    // A 100x30 frame; the box is about 43 px wide across a span from x=-50 to x=150 at y=15.
+    const built = await build([{ labels: [car({ p0: { x: -50, y: 15 }, p1: { x: 150, y: 15 } })] }], {
+      frame: { width: 100, height: 30 },
+    });
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars.map(c => c.id)).toEqual(['car-1']);
+    expect(image.carsOutside).toBe(0);
+    expect(image.tiles[0]!.lines).toHaveLength(1);
+  });
+
+  it('checks the class first, so a car outside whose class no entry prefixes is fatal', async () => {
+    const outside = { p0: { x: 2100, y: 540 }, p1: { x: 2300, y: 540 } };
+    const built = await build([{ labels: [car({ id: 'x', class: 'tree', ...outside })] }]);
+    const [image] = await plan('a', built);
+    expect(image?.kind).toBe('fatal');
+    if (image?.kind === 'fatal') expect(image.reasons[0]).toMatch(/^a\/image-0\.jpeg: label x has class "tree"/);
+  });
+
+  it('clips a box that reaches past the image at the image edge, and keeps it in the cars', async () => {
     // Runs off the left edge of the frame.
     const built = await build([{ labels: [car({ p0: { x: -100, y: 540 }, p1: { x: 100, y: 540 } })] }]);
-    const [tile] = exported((await plan('a', built))[0]).tiles;
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars.map(c => c.id)).toEqual(['car-1']);
+    expect(image.carsOutside).toBe(0);
+    const [tile] = image.tiles;
     const xs = tile!.lines[0]!.split(' ').slice(1).filter((_, i) => i % 2 === 0).map(Number);
     expect(tile!.cornersClamped).toBe(2);
     expect(Math.min(...xs)).toBe(0);
