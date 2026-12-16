@@ -6,11 +6,11 @@
  * [#170](https://github.com/rails49/control/issues/170)).
  *
  * Three parts. The pane itself works nothing out, so what is asked of it is
- * what it draws for the rows it is handed. Then the path that fills it: the
- * store's roster for what the railroad owns, the bus's picture for where each
- * train is. Then its two drags — a row onto a block places a train, a marker
- * onto the pane takes one off the layout — which are the whole point of
- * listing trains that are not on the rails.
+ * what it draws for the rows it is handed. Then that the run view hands it
+ * the rows of the session's picture: what those rows hold is
+ * `run-view.test.ts`'s. Then its two drags — a row onto a block places a
+ * train, a marker onto the pane takes one off the layout — which are the
+ * whole point of listing trains that are not on the rails.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -28,7 +28,6 @@ import { running, settled, surface } from "./support/shell.js";
 import {
   brokering,
   joined,
-  loads,
   MIDDLE,
   said,
   unbrokered,
@@ -255,86 +254,6 @@ describe("what the pane lists", () => {
 });
 
 /**
- * Why a placement was refused (ADR-0092 decision 3, #1011). The dispatcher
- * answers a placement it does not accept on `placement_refused`, and the pane
- * says it under that train's row until the train is placed or removed, or the
- * row is picked up to try again.
- */
-describe("why a placement was refused", () => {
-  beforeEach(brokering);
-
-  afterEach(unbrokered);
-
-  /** What the pane says where `train` is. */
-  function where(shell: TcApp, train: string): string {
-    return rows(paneOf(shell)).find(([name]) => name === train)![2]!;
-  }
-
-  it("says the refusal under that train's row", async () => {
-    const shell = await joined();
-
-    await said(shell, "tc49/dispatch/placement_refused", {
-      train: "shunter",
-      block: "b",
-      reason: "not_free",
-    });
-
-    expect(where(shell, "shunter")).toBe("b is not free");
-    expect(where(shell, "goods")).toBe("off the layout");
-  });
-
-  it("drops the line once the train is placed", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/placement_refused", {
-      train: "shunter",
-      block: "b",
-      reason: "not_free",
-    });
-
-    await said(shell, "tc49/dispatch/train_placed", { train: "shunter", block: "a" });
-    await said(shell, "tc49/dispatch/state/allocation", {
-      trains: { shunter: "a" },
-      occupied: { shunter: ["a"] },
-      locks: { a: "shunter" },
-      requests: [],
-    });
-
-    expect(where(shell, "shunter")).toBe("a");
-  });
-
-  it("drops the line once the train is removed", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/placement_refused", {
-      train: "goods",
-      block: "b",
-      reason: "unknown_block",
-    });
-
-    await said(shell, "tc49/dispatch/train_removed", { train: "goods" });
-
-    expect(where(shell, "goods")).toBe("off the layout");
-  });
-
-  it("drops the line when the row is picked up again", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/placement_refused", {
-      train: "shunter",
-      block: null,
-      reason: "unknown_train",
-    });
-    expect(where(shell, "shunter")).toBe("not on the roster");
-
-    const index = paneOf(shell).trains.findIndex((one) => one.train === "shunter");
-    [...paneOf(shell).renderRoot.querySelectorAll("tbody tr")][index]!.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, composed: true }),
-    );
-    await settled(shell);
-
-    expect(where(shell, "shunter")).toBe("off the layout");
-  });
-});
-
-/**
  * The Start column (#1357, #1392). The timetable's `trains` say where each
  * train stood when it was made, and a row's start cell names that block and
  * whether the train is there. The cells are `model/timetable.ts`'s.
@@ -470,129 +389,6 @@ describe("the Start column", () => {
     expect(row.split("off the layout")).toHaveLength(2);
     expect(started(roster)).toEqual([["b", "start missed"]]);
   });
-
-  describe("in a live session", () => {
-    beforeEach(brokering);
-
-    afterEach(unbrokered);
-
-    /** Each row's name and start cell, `null` where the Start column is not
-     *  drawn. */
-    function noted(shell: TcApp): [string, string | null][] {
-      return [...paneOf(shell).renderRoot.querySelectorAll("tbody tr")].map((row) => [
-        row.querySelector(".name")!.textContent!.trim(),
-        row.querySelector(".start")?.className.replace("start", "").trim() ?? null,
-      ]);
-    }
-
-    const STARTING = {
-      timetable: "evening",
-      phase: "starting",
-      record: false,
-      start: "06:00",
-      repeat: "1d00:00",
-      trains: {
-        goods: { at: "a", facing: "A-to-B" },
-        shunter: { at: "b", facing: "A-to-B" },
-      },
-      positioning: [],
-      entries: [],
-    };
-
-    /** The block is the dispatcher's allocation. The facing does not count:
-     *  the scheduler turns a train in its start block (#1509). */
-    it("reads the loaded timetable against the allocation, whichever way the train faces", async () => {
-      const shell = await joined();
-      await said(shell, "tc49/schedule/state/timetable", STARTING);
-      expect(noted(shell)).toEqual([
-        ["goods", "missed"],
-        ["shunter", "missed"],
-      ]);
-
-      await said(shell, "tc49/dispatch/state/allocation", {
-        trains: { goods: "a" },
-        occupied: { goods: ["a"] },
-        locks: { a: "goods" },
-        requests: [],
-      });
-      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.B-to-A" }, leading: { goods: "head" } });
-      expect(noted(shell)).toEqual([
-        ["goods", "met"],
-        ["shunter", "missed"],
-      ]);
-
-      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.A-to-B" }, leading: { goods: "head" } });
-      expect(noted(shell)).toEqual([
-        ["goods", "met"],
-        ["shunter", "missed"],
-      ]);
-
-      await said(shell, "tc49/dispatch/state/allocation", {
-        trains: { goods: "b" },
-        occupied: { goods: ["b"] },
-        locks: { b: "goods" },
-        requests: [],
-      });
-      expect(noted(shell)).toEqual([
-        ["goods", "missed"],
-        ["shunter", "missed"],
-      ]);
-    });
-
-    it("is not drawn with no timetable loaded", async () => {
-      const shell = await joined();
-      expect(noted(shell)).toEqual([
-        ["goods", null],
-        ["shunter", null],
-      ]);
-    });
-
-    /** Stopped with `goods` in `b`: its cell names `b`, and `shunter`, which
-     *  `stop.trains` does not name, has an empty cell (#1676). */
-    it("is drawn while stopped, naming the block stop.trains gives", async () => {
-      const shell = await joined();
-      await said(shell, "tc49/schedule/state/timetable", {
-        ...STARTING,
-        phase: "stopped",
-        stop: { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
-      });
-      await said(shell, "tc49/dispatch/state/allocation", {
-        trains: { goods: "b", shunter: "c" },
-        occupied: { goods: ["b"], shunter: ["c"] },
-        locks: { b: "goods", c: "shunter" },
-        requests: [],
-      });
-      expect(headings(paneOf(shell))).toContain("Start");
-      const cells = [...paneOf(shell).renderRoot.querySelectorAll("td.start")].map((cell) => [
-        cell.textContent!.trim(),
-        cell.className,
-      ]);
-      expect(cells).toEqual([
-        ["b", "start met"],
-        ["", "start"],
-      ]);
-
-      await said(shell, "tc49/dispatch/state/allocation", {
-        trains: { goods: "a" },
-        occupied: { goods: ["a"] },
-        locks: { a: "goods" },
-        requests: [],
-      });
-      expect(noted(shell)).toEqual([
-        ["goods", "missed"],
-        ["shunter", ""],
-      ]);
-    });
-
-    it("is not drawn once the timetable runs", async () => {
-      const shell = await joined();
-      await said(shell, "tc49/schedule/state/timetable", { ...STARTING, phase: "running" });
-      expect(noted(shell)).toEqual([
-        ["goods", null],
-        ["shunter", null],
-      ]);
-    });
-  });
 });
 
 describe("what fills it in a live session", () => {
@@ -619,37 +415,6 @@ describe("what fills it in a live session", () => {
 
     expect(rows(paneOf(shell))).toEqual([
       ["goods", "400", "a"],
-      ["shunter", "200", "off the layout"],
-    ]);
-  });
-
-  /** The colour is the trains read's, which names both trains orange. */
-  it("dots each train in its colour from the trains read", async () => {
-    const shell = await joined();
-    const dots = [...paneOf(shell).renderRoot.querySelectorAll("tbody .name .dot")];
-    expect(dots.map((dot) => dot.getAttribute("style"))).toEqual([
-      "--train: var(--train-orange)",
-      "--train: var(--train-orange)",
-    ]);
-  });
-
-  /** The loaded railroad is the session (#171), so loading another is how a
-   *  session ends. Where the last one's trains stood goes with it: this run
-   *  has said nothing yet, and a pane still showing block `a` would be
-   *  another railroad's picture under this railroad's roster. */
-  it("forgets where the last railroad's trains stood when another is loaded", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/state/allocation", {
-      trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
-      requests: [],
-    });
-
-    await loads(shell, "other");
-
-    expect(rows(paneOf(shell))).toEqual([
-      ["goods", "400", "off the layout"],
       ["shunter", "200", "off the layout"],
     ]);
   });

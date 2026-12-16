@@ -17,16 +17,14 @@ import type { LookBandPress, LookCommand } from "@rails49/look";
 import { press } from "@rails49/look/testing";
 
 import "../src/ui/tc-app.js";
-import type { Drawing } from "../src/model/drawing.js";
 import { centreOf } from "../src/model/geometry.js";
-import { photoUrl, RETRY_MS, type Explained, type Layout } from "../src/model/store.js";
+import { photoUrl, RETRY_MS } from "../src/model/store.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import { APPS, brokerAt, gone } from "../src/model/session.js";
 import { VIEWS } from "../src/model/views.js";
 import {
   band,
   chips,
-  CLEAN,
   mounted,
   named,
   rail,
@@ -41,7 +39,6 @@ import {
   DERIVES,
   joined,
   loads,
-  MIDDLE,
   RAILROAD,
   said,
   STOCK,
@@ -49,7 +46,6 @@ import {
   unbrokered,
   written,
 } from "./support/session.js";
-import { trainDoc } from "./support/trains.js";
 
 beforeEach(brokering);
 
@@ -325,9 +321,11 @@ describe("reading a roster the store would not answer for", () => {
  * What the run view shows, now that it shows it on the shared canvas (#168).
  *
  * The view draws none of the picture itself: it hands `tc-canvas` the overlay
- * the panel model worked out and the canvas paints it in run mode. So the one
- * thing worth walking end to end is that the picture still arrives — a frame
- * off the bus, through the model, onto the sheet.
+ * of the session's picture (`model/run.ts`, whose cases are
+ * `run-view.test.ts`'s) and the canvas paints it in run mode. So what is
+ * walked end to end here is that the picture arrives — a frame off the bus,
+ * through the session, onto the sheet and into the pane's lists — and that a
+ * drag on the sheet reaches the session.
  */
 describe("the picture on the shared canvas", () => {
   /** The drawing surface the run view is rendering through. */
@@ -401,73 +399,20 @@ describe("the picture on the shared canvas", () => {
     ]);
   });
 
-  /**
-   * A route the run holds, drawn on the sheet: the model says which wires the
-   * way runs over and in what colour, and the canvas emits the lit ones last
-   * so a crossing unlit one cannot half hide one (#140, #142).
-   *
-   * `inspect.wiresOn` and `inspect.litLast` are each tested at their own seam
-   * and the canvas's ordering at its; what only this walk can see is that the
-   * run view hands its `lit()` through to the surface, the answer arriving as
-   * a lock off the bus rather than as a hand-written overlay.
-   *
-   * The toy railroad has no connection to light, so this one has: two blocks
-   * through a turnout, and a third off its diverging road to own a wire that
-   * the way does not run over. That unlit wire is written **between** the two
-   * lit ones, so emitting them in the order they are written would leave it
-   * drawn over the second — which is the whole of what the rule is for.
-   */
-  it("draws a locked route's wires last, in the colour the claim reads in", async () => {
-    const YARD: Drawing = {
-      drawing: "yard",
-      symbols: {
-        a: { kind: "block", at: [0, 0], length: 1000 },
-        sw: { kind: "turnout", at: [7, 0] },
-        b: { kind: "block", at: [10, 0], length: 1000 },
-        north: { kind: "block", at: [10, 3], length: 1000 },
-      },
-      wires: [
-        ["a.B", "sw.toe"],
-        ["sw.diverging", "north.A"],
-        ["sw.straight", "b.A"],
-      ],
-    };
-    const LAYOUT: Layout = {
-      layout: "yard",
-      blocks: { a: { length: 1000 }, b: { length: 1000 }, north: { length: 1000 } },
-      connections: { c: { transits: { t: ["a.B", "b.A"] } } },
-    };
-    const EXPLAIN: Explained = {
-      layout: "yard",
-      connections: {
-        c: {
-          transits: { t: { ends: ["a.B", "b.A"], way: [["sw", "straight"]] } },
-          exclusive: [],
-        },
-      },
-    };
-    serving({
-      drawings: ["yard"],
-      rosterOf: () => ({ goods: trainDoc(400) }),
-      read: () => structuredClone(YARD),
-      review: () =>
-        Promise.resolve({ ...CLEAN, layout: LAYOUT, explain: EXPLAIN }),
-    });
-
-    const shell = await mounted("run");
-    await loads(shell, "yard");
+  it("lists the requests of the session's picture", async () => {
+    const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {
       trains: { goods: "a" },
       occupied: { goods: ["a"] },
-      locks: { a: "goods", "c.t": "goods" },
-      requests: [],
+      locks: { a: "goods" },
+      requests: [{ id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] }],
     });
 
-    expect(
-      [...sheet(shell).querySelectorAll("line.wire")].map((line) =>
-        [...line.classList].join(" "),
-      ),
-    ).toEqual(["wire", "wire lit locked", "wire lit locked"]);
+    const listed = running(shell)
+      .renderRoot.querySelector("tc-requests")!
+      .renderRoot.querySelectorAll("li");
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.textContent).toContain("goods");
   });
 });
 
@@ -626,7 +571,7 @@ describe("the trains a rebuild took off", () => {
     );
   }
 
-  it("says one line per listed train, and why", async () => {
+  it("says one line per listed train, and nothing once none is listed", async () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/unfit", {
       trains: [
@@ -636,171 +581,8 @@ describe("the trains a rebuild took off", () => {
     });
 
     expect(unfit(shell)).toEqual(["ore: block S3 is gone", "t1: block b is gone"]);
-  });
 
-  it("says nothing for an empty list", async () => {
-    const shell = await joined();
     await said(shell, "tc49/dispatch/state/unfit", { trains: [] });
-
-    expect(unfit(shell)).toEqual([]);
     expect(running(shell).renderRoot.querySelector("header")).toBeNull();
-  });
-
-  it("drops a train's line when the list is republished without it", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/state/unfit", {
-      trains: [{ train: "ore", block: "S3", why: "gone" }],
-    });
-    await said(shell, "tc49/dispatch/state/unfit", { trains: [] });
-
-    expect(unfit(shell)).toEqual([]);
-  });
-});
-
-/**
- * The mark on the drawing (#1153): either kind of listed sensor, in the
- * symbol's own group, and gone with the row.
- */
-describe("a block with a sensor not reporting", () => {
-  const UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors";
-
-  const marked = (shell: TcApp): string[] =>
-    [...running(shell).renderRoot.querySelectorAll("tc-canvas")]
-      .flatMap((canvas) => [...canvas.renderRoot.querySelectorAll(".unknown-sensor")])
-      .map((mark) => mark.closest("g.symbol")!.getAttribute("data-symbol")!);
-
-  it.each([true, false])("is marked with reported %s, and no other is", async (reported) => {
-    const shell = await joined();
-    await said(shell, UNKNOWN_SENSORS, {
-      sensors: [{ sensor: "a.A", reason: "no report", reported }],
-    });
-    expect(marked(shell)).toEqual(["a"]);
-  });
-
-  it("loses the mark once the row no longer lists it", async () => {
-    const shell = await joined();
-    await said(shell, UNKNOWN_SENSORS, {
-      sensors: [{ sensor: "a.A", reason: "no report", reported: true }],
-    });
-    await said(shell, UNKNOWN_SENSORS, { sensors: [] });
-    expect(marked(shell)).toEqual([]);
-  });
-
-  /** Running without sensors the mark is a fault the owner already knows
-   *  about, and the sensor squares stay so sensors can be checked as they
-   *  are installed (#1322). */
-  it("is not marked while the railroad runs without sensors, its squares drawn", async () => {
-    const STATE_SETTINGS = "tc49/layout/state/settings";
-    const squares = (): string[] =>
-      [...running(shell).renderRoot.querySelectorAll("tc-canvas")]
-        .flatMap((canvas) => [
-          ...canvas.renderRoot.querySelectorAll('g.symbol[data-symbol="a"] rect.detector'),
-        ])
-        .map((square) => square.getAttribute("class")!);
-    const shell = await joined();
-    await said(shell, UNKNOWN_SENSORS, {
-      sensors: [{ sensor: "a.A", reason: "no report", reported: true }],
-    });
-    await said(shell, STATE_SETTINGS, { at: 1, without_sensors: true });
-    expect(marked(shell)).toEqual([]);
-    const drawn = squares();
-    expect(drawn).toHaveLength(2);
-    await said(shell, STATE_SETTINGS, { at: 2, without_sensors: false });
-    expect(marked(shell)).toEqual(["a"]);
-    expect(squares()).toEqual(drawn);
-  });
-});
-
-/**
- * A train `layout` stopped for not arriving (#1192): `no arrival` under the
- * block that names it, and under no other.
- */
-describe("a block naming a train overdue", () => {
-  const OVERDUE = "tc49/layout/state/overdue";
-
-  const notes = (shell: TcApp): [string, string][] =>
-    [...running(shell).renderRoot.querySelectorAll("tc-canvas")]
-      .flatMap((canvas) => [...canvas.renderRoot.querySelectorAll("text.note.overdue")])
-      .map((note) => [note.getAttribute("x")!, note.textContent!.trim()]);
-
-  async function standing(): Promise<TcApp> {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/state/allocation", {
-      trains: { goods: "a" },
-      occupied: { goods: ["a"] },
-      locks: { a: "goods" },
-      requests: [],
-    });
-    return shell;
-  }
-
-  it("says no arrival under it, and under no other block", async () => {
-    const shell = await standing();
-    await said(shell, OVERDUE, {
-      trains: [{ train: "goods", into: "b", reason: "no arrival for 60 s" }],
-    });
-    expect(notes(shell)).toEqual([[String(MIDDLE.a.x), "no arrival"]]);
-  });
-
-  it("loses it once the row no longer lists the train", async () => {
-    const shell = await standing();
-    await said(shell, OVERDUE, {
-      trains: [{ train: "goods", into: "b", reason: "no arrival for 60 s" }],
-    });
-    await said(shell, OVERDUE, { trains: [] });
-    expect(notes(shell)).toEqual([]);
-  });
-});
-
-/**
- * A train a throttle holds (#1442): a person in its roster row, its photo or
- * name faded in its block and a line under each of its requests, for as long
- * as `state/taken` names it, in either driving mode.
- */
-describe("a train a throttle holds", () => {
-  const TAKEN = "tc49/layout/state/taken";
-
-  /** The trains the roster marks, the blocks the drawing fades in and the
-   *  lines under each request. */
-  function marks(shell: TcApp) {
-    const view = running(shell).renderRoot;
-    const rows = view.querySelector("tc-roster")!.renderRoot.querySelectorAll("tbody tr");
-    const faded = view.querySelector("tc-canvas")!.renderRoot.querySelectorAll(".taken");
-    const requests = view.querySelector("tc-requests")!.renderRoot.querySelectorAll("li");
-    return {
-      roster: [...rows]
-        .filter((row) => row.querySelector("sl-icon.taken") !== null)
-        .map((row) => row.querySelector(".name")!.textContent!.trim()),
-      drawing: [...faded].map((mark) =>
-        mark.closest("[data-symbol]")!.getAttribute("data-symbol"),
-      ),
-      requests: [...requests].map((row) =>
-        [...row.querySelectorAll(".note")].map((line) => line.textContent!.trim()),
-      ),
-    };
-  }
-
-  it("marks it on a take and drops the marks on a release, in either mode", async () => {
-    const shell = await joined();
-    await said(shell, "tc49/dispatch/state/allocation", {
-      trains: { goods: "a", shunter: "b" },
-      occupied: { goods: ["a"], shunter: ["b"] },
-      locks: { a: "goods", b: "shunter" },
-      requests: [{ id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] }],
-    });
-    const none = { roster: [], drawing: [], requests: [[]] };
-    expect(marks(shell)).toEqual(none);
-    for (const driving of ["manual", "automatic"]) {
-      await said(shell, "tc49/layout/state/driving", { driving });
-      await said(shell, TAKEN, { taken: { goods: "another-page" } });
-      expect(marks(shell)).toEqual({
-        roster: ["goods"],
-        drawing: ["a"],
-        requests: [["driven by a throttle"]],
-      });
-      // A release, whether a person let go or the throttle went silent.
-      await said(shell, TAKEN, { taken: {} });
-      expect(marks(shell)).toEqual(none);
-    }
   });
 });

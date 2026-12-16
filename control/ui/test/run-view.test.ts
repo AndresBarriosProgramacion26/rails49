@@ -196,7 +196,9 @@ describe("the overlay", () => {
   it("marks the block of a train overdue", () => {
     const { session, broker } = joined();
     broker.says(ALLOCATION, GOODS_IN_A);
-    broker.says(OVERDUE, { trains: [{ train: "goods", into: "b", reason: "no arrival for 60 s" }] });
+    broker.says(OVERDUE, {
+      trains: [{ train: "goods", into: "b", reason: "no arrival for 60 s" }],
+    });
     const overdue = () =>
       [...session.run.overlay!.blocks].filter(([, view]) => view.overdue).map(([b]) => b);
     expect(overdue()).toEqual(["a"]);
@@ -309,6 +311,30 @@ describe("a railroad not built", () => {
 
     expect(session.run.unbuilt).toBe(false);
     expect(session.run.overlay!.blocks.get("a")).toMatchObject({ named: "goods" });
+  });
+});
+
+/** #709: the trains a rebuild under the same name took off, one line each,
+ *  for as long as the dispatcher lists them. */
+describe("the lines taken off", () => {
+  it("say one line per listed train, and why", () => {
+    const { session, broker } = joined();
+    broker.says(UNFIT, {
+      trains: [
+        { train: "ore", block: "S3", why: "gone" },
+        { train: "t1", block: "b", why: "gone" },
+      ],
+    });
+
+    expect(session.run.takenOff).toEqual(["ore: block S3 is gone", "t1: block b is gone"]);
+  });
+
+  it("drop a train's line when the list is republished without it", () => {
+    const { session, broker } = joined();
+    broker.says(UNFIT, { trains: [{ train: "ore", block: "S3", why: "gone" }] });
+    broker.says(UNFIT, { trains: [] });
+
+    expect(session.run.takenOff).toEqual([]);
   });
 });
 

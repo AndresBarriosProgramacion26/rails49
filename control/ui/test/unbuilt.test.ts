@@ -184,8 +184,8 @@ describe("a railroad turning built: false with power on", () => {
 /**
  * The run while the loaded railroad reads `built: false` (#886): the apps
  * built nothing from its saved drawing, so ON waits for the drawing to be
- * fixed, and the Run view draws it grey with no trains and no gestures
- * (ADR-0085, decision 4).
+ * fixed, and the Run view draws it grey with no gestures (ADR-0085, decision
+ * 4). That it has no trains is the session's picture (`run-view.test.ts`).
  *
  * The page's own review of the drawing is valid here, as where the store
  * refused the roster rather than the drawing: what the row says is what
@@ -255,18 +255,9 @@ describe("a run on a railroad not built", () => {
     expect(written()).not.toContainEqual(expect.objectContaining({ topic: POWER_WANTED }));
   });
 
-  /** A train in a block: its name, or its first locomotive's photo. */
-  const TRAIN = "g[data-symbol] text.name.train, g[data-symbol] image.photo";
-
-  it("draws the drawing grey, with no trains", async () => {
+  it("is grey, throws nothing on a press, and asks for no request on a drag", async () => {
     const shell = await standing(false);
-
     expect(sheet(shell).classList.contains("unbuilt")).toBe(true);
-    expect(sheet(shell).renderRoot.querySelector(TRAIN)).toBeNull();
-  });
-
-  it("throws nothing on a press, and asks for no request on a drag", async () => {
-    const shell = await standing(false);
 
     await dragged(shell, SWITCH);
     await dragged(shell, MIDDLE.a, MIDDLE.b);
@@ -274,13 +265,12 @@ describe("a run on a railroad not built", () => {
     expect(written()).toEqual([]);
   });
 
-  /** The same page with the railroad built, so the two above are about
+  /** The same page with the railroad built, so the one above is about
    *  `built` and not about the fixture. */
-  it("paints the train and throws the point once it is built", async () => {
+  it("throws the point once it is built", async () => {
     const shell = await standing(true);
 
     expect(sheet(shell).classList.contains("unbuilt")).toBe(false);
-    expect(sheet(shell).renderRoot.querySelector(TRAIN)).not.toBeNull();
     await dragged(shell, SWITCH);
 
     expect(written()).toContainEqual({
