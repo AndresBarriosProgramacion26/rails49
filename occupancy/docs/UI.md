@@ -170,7 +170,7 @@ offered it stays on Setup.
 | Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | the rail's Reference group, with New Reference Image (#461) |
 | Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control; no capture on a corpus archive |
 | Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the list of the box's copy of the corpus beside the editor |
-| Live | the camera's frames | none | § Frames and results come from sources |
+| Live | the camera's frames | none | the rail's Live group, with the Details, Classifier and Detector switches, the detector interval and Reset delays (#1878); § Frames and results come from sources |
 
 The reference image is the one the manifest's `reference` names.
 
@@ -715,24 +715,28 @@ no L0 was published at all — no boxes — where an empty list means a model lo
 or model and DPT notices: the service publishes states this page cannot withhold, and its drift
 state arrives with each answer. The stats bar shows only the service delay from the service's
 `delays`: the max, the median / mean, and Since, the local time of `since`
-(rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The service bar
-holds, left to right, the Details switch, the Classifier switch, the Detector switch and a detector
-interval field in seconds, and the Reset delays button. The Classifier switch is shown only where
-`classifier` has a `paused` boolean: it is on while that is false, and a change sends
-`PUT /live/classify-paused` with the other state. The Detector switch and the field are shown only
-while the service's `detector` is `ok` with `every_s`, which the field shows. Detector is on while
-`detector.paused` is false, and a change sends `PUT /live/detect-paused` with the other state. Each
-switch shows the state the service last sent, so a refused change puts it back. Reset delays sends
-`POST /live/delays/reset`.
+(rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The source's
+`open()` error is shown as a notice that the service could not be read.
+
+**The live view's controls are on the rail** (#1878). Nothing is drawn above the picture but the
+notices. While a service is found, `rr-live-rail` puts one group, Live, on the rail below the views:
+the Details switch, the Classifier switch, the Detector switch, a detector interval field in
+seconds, and Reset delays, a `look-command`. `rr-app` hands it the `details` the live view's last
+answer brought (`rr-details-change`), and keeps whether Details is open and the last refusal, both
+cleared each time Live opens. The Classifier switch is shown only where `classifier` has a `paused`
+boolean: it is on while that is false, and a change sends `PUT /live/classify-paused` with the other
+state. The Detector switch and the field under it are shown only while the service's `detector` is
+`ok` with `every_s`, which the field shows. Detector is on while `detector.paused` is false, and a
+change sends `PUT /live/detect-paused` with the other state. Each switch shows the state the service
+last sent, so a refused change puts it back. Reset delays sends `POST /live/delays/reset`.
 The field sends `PUT /live/detect-every` on Enter or when it loses focus, unless it holds the
 interval in use; an empty or non-numeric entry sends nothing and the field shows the interval in use
-again. A refused or failed write shows a refusal notice, in the danger colours, with the service's
-`error`, or its status where it sent none. That notice stays until the next write, not only until
-the next answer, and a refused interval puts the one in use back in the field. The source's `open()`
-error is shown as a notice that the service could not be read.
+again. A refused or failed write shows a refusal notice in the live view, in the danger colours,
+with the service's `error`, or its status where it sent none. That notice stays until the next
+write, not only until the next answer, and a refused interval puts the one in use back in the field.
 
 **`sources` is read on connect.** The loop and the source's lifetime hang off one mount. With no
-`sources` the view runs nothing and shows no service bar.
+`sources` the view runs nothing.
 
 **One object is both sources.** A service answers with a frame and its results together, so `rr-app`
 hands the same object in twice; a frame may carry data only its own source reads, which is why
@@ -740,8 +744,10 @@ hands the same object in twice; a frame may carry data only its own source reads
 
 `tests/rr-live-view.test.ts` drives the view with stand-ins: a frame source and a result source
 apart, and one object shaped like a service — the picture through `src`, the layout re-read every
-frame, a turn with no new frame, the two switches, Reset delays and the interval, Details and its divider — and the
+frame, a turn with no new frame, Details and its divider, the refusal it is handed — and the
 real `occupancyService` over a stubbed `fetch` for Details and the alignment.
+`tests/rr-live-rail.test.ts` holds the rail's controls to what they show and send, and
+`tests/rr-app.test.ts` checks that they are on the rail in Live alone and reach the live view.
 
 ## An occupancy service is found at `/live` and read in one place (#331, #333)
 
@@ -1187,7 +1193,7 @@ built files into `ui/node_modules` at each install, and the gate installs on eve
   model whose target DPT is above it (#1858), a `look-reading` naming
   the occupancy service where the archive takes writes, and `look-gear` for the settings dialog.
   `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
-  manifest is loaded, Tools, and in Review the Review group. Live has the views alone. A read-only service has no History, Tools or
+  manifest is loaded, Tools, and in Review the Review group. Live has the Live group (§ Frames and results come from sources). A read-only service has no History, Tools or
   Review (#381). The page with no service has the band alone, with no gear and no rail.
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.

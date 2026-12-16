@@ -47,6 +47,7 @@ rr-app                          ← shell: owns the editing session and the view
 ├── look-shell                  ← @rails49/look: the page
 │   ├── look-band               ← UI name, layout name and scale, DPT, where a save goes, settings gear
 │   └── look-rail               ← the views; in the editor, History and Tools, and Corpus on a corpus archive
+│       └── rr-live-rail        ← Live: the Details, Classifier and Detector switches, the interval, Reset delays
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
@@ -206,6 +207,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1857]: https://github.com/rails49/rails49/issues/1857
 > [#1858]: https://github.com/rails49/rails49/issues/1858
 > [#1873]: https://github.com/rails49/rails49/issues/1873
+> [#1878]: https://github.com/rails49/rails49/issues/1878
 
 ## State and data flow
 
@@ -219,7 +221,8 @@ both subscribe to the session:
         .session ↓                    ↑ rr-* events (bubbles: true, composed: true)
 rr-app ─────────── rr-editor-view ─────────── rr-viewer / rr-thumbnail-bar
    │
-   └─────────────── rr-live-view ───────────── rr-viewer / rr-stats-bar
+   ├─────────────── rr-live-view ───────────── rr-viewer / rr-stats-bar
+   └─────────────── rr-live-rail
 ```
 
 * **`rr-app` owns:** the session, the view mode, the band and the rail, the save to the service,
@@ -267,7 +270,8 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 Application shell. Owns the editing session and routes between the views.
 
 **Internal state** (no public properties): `_session`, `_viewMode` (`'setup' | 'label' | 'review' | 'live'`),
-`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_camera`, `_cameraReady`, `_findings`
+`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_liveDetails`, `_liveDetailsOpen`,
+`_liveRefusal` (what the live view and its rail share, cleared each time the view changes), `_camera`, `_cameraReady`, `_findings`
 (the findings files the service serves, `ServedFindings`), `_corpus`, `_corpusRows`, `_corpusOpen` (the
 path of the corpus archive open, or `null`), `_unsent`, `_bringing`. Starts with no session and no files; both arrive from the occupancy service
 this origin serves ([#333], [#381]). Where it serves none, `_noService` is set and the page renders
@@ -275,7 +279,8 @@ the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
 **Handles:** `look-view` and `look-press` from its own band and rail, `rr-layout-change`,
 `rr-camera-height-change`, `rr-settings-close`, `rr-notify`, `rr-frame-capture`,
-`rr-reference-confirm`, `rr-corpus-open`, `rr-statistics-pick`, `rr-findings-clear`.
+`rr-reference-confirm`, `rr-corpus-open`, `rr-statistics-pick`, `rr-findings-clear`, and from Live
+`rr-details-change`, `rr-details-toggle` and `rr-refusal-change`.
 
 In Review it shows `rr-corpus-list` beside the editor ([#463], `docs/UI.md` § Review lists the box's
 copy of the corpus), with `rr-statistics-table` in it ([#464], `docs/UI.md` § Review shows the
@@ -382,8 +387,9 @@ the current one marked ([#87], [#458]). Review is there only where the service s
 file, and Live only while the box's own archive is open ([#463]). The page opens in Live once it
 finds a service, and is on Setup until then; a view picked before then stays, and where Live is not
 offered it opens in Setup ([#1873]). A `look-view` event switches, and hands Setup, Label or Review
-to the session (`EditSession.setView`). Live shows the views alone; Setup, Label and Review show
-`rr-editor-view` and add these command groups (`docs/UI.md` § The four views):
+to the session (`EditSession.setView`). Live adds `rr-live-rail`'s Live group while a service is
+found ([#1878], § `rr-live-rail`). Setup, Label and Review show `rr-editor-view` and add these
+command groups (`docs/UI.md` § The four views):
 
 | Group | Commands | |
 |---|---|---|
@@ -1537,12 +1543,17 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
 
 The occupancy service's frames under the two layers of its answers ([#331]).
 
-| Property | Type |
-|---|---|
-| `sources` | `LiveSources \| null` |
+| Property | Type | Description |
+|---|---|---|
+| `sources` | `LiveSources \| null` | The occupancy service, or `null`, which runs nothing |
+| `detailsOpen` | `boolean` | Whether the Details panel shows |
+| `refusal` | `string \| null` | Why the last write from the rail did not take, shown as a refusal |
+
+**Emits:** `rr-details-change` (`{ details }`) with each answer that brings other `details`.
 
 The occupancy service is handed in as **both** sources at once, by `rr-app` ([#331]) — see
-`occupancyService.ts`. With no `sources` the view runs nothing and shows no service bar.
+`occupancyService.ts`. With no `sources` the view runs nothing. It draws no controls: they are
+`rr-live-rail`'s, on the rail ([#1878]).
 
 * **Frames come from a frame source and results from a result source** ([#330], `liveSources.ts`).
   The loop asks `FrameSource.next()` for a frame and `ResultSource.resultFor()` for that frame's L0
@@ -1565,31 +1576,11 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
 * **It shows the service's judgement.** No drift banner, recorder, alignment readout, model or DPT
   notices: the service's drift state arrives with each answer and its alignment places the overlay
   ([#409]). A service's `open()` failure is shown, in its own words.
-* **The service bar** is, left to right, the Details switch, the Classifier switch, the Detector
-  switch with its **every … s** field, and the **Reset delays** button (#1861, #1871). They are
-  `sl-switch`, `sl-input` and `sl-button`.
-* **Detector, the detector interval and Reset delays** (rails49/occupancy-service#188, #1855).
-  The **Detector** switch and its field are absent unless `detector` is `ok` with `every_s`.
-  Detector is on while the last answer's `detector.paused` is false, and a change sends
-  `PUT /live/detect-paused` with the other state; a refused change puts the switch back to the
-  state in use. **Reset delays** sends `POST /live/delays/reset`, which starts a new period of
-  service delays. The field shows `detector.every_s` from the last answer.
-  Enter, or leaving the field, sends `PUT /live/detect-every` with the seconds entered; a value equal to the one in use sends nothing,
-  and an empty or non-numeric entry sends nothing and the field shows the one in use again. A
-  refused or failed write shows a refusal, in the danger colours, with the service's `error`, or its
-  status, until the next write, and a refused interval puts the one in use back in the field. The
-  field stays editable while the detector is paused.
-* **Classifier** (#1871). The **Classifier** switch, between Details and Detector, is absent unless
-  `classifier` carries a `paused` boolean. It is on while `classifier.paused` is false, and a change
-  sends `PUT /live/classify-paused` with the other state; a refused change puts the switch back to
-  the state in use, and shows the refusal as the Detector switch does. It shows whether or not the
-  service runs a detector.
-* **Details** ([#332]): the first switch of the service bar, on while the panel shows. It is closed
-  each time the view opens.
-  While it is open, `rr-service-details` sits below the viewer with the last answer's
-  `FrameResult.details`, the viewer draws the layout's tracks as centerlines and its calibration
+* **A refusal** from the rail shows as a notice in the danger colours until `refusal` changes.
+* **Details** ([#332]): while `detailsOpen` is true, `rr-service-details` sits below the viewer
+  with the last answer's `FrameResult.details`, the viewer draws the layout's tracks as centerlines and its calibration
   points ([#409]), and the result source is told `setPatches(true)`; closing it sends
-  `setPatches(false)`.
+  `setPatches(false)`. On connect the source is told the value `detailsOpen` has then.
 * **A divider sets the panel's height** ([#398]): while the panel shows, a `look-gap` sits between
   the viewer and the panel. A drag sets the panel's height through `detailsHeight.ts`, which holds
   it to its limits and keeps it in the browser. The view hands it to its stylesheet as
@@ -1597,6 +1588,40 @@ The occupancy service is handed in as **both** sources at once, by `rr-app` ([#3
   view.
 * Stops the frame source and closes the result source on disconnect, which aborts the service's
   request in flight and closes its event stream.
+
+---
+
+### `rr-live-rail`
+
+The live view's controls, one `look-group`, Live, on the rail below the views ([#1878]). `rr-app`
+puts it there in Live while a service is found. Top to bottom: the Details switch, the Classifier
+switch, the Detector switch, the detector's interval field in seconds, and Reset delays. The
+switches are `sl-switch`, the field an `sl-input`, Reset delays a `look-command`.
+
+| Property | Type | Description |
+|---|---|---|
+| `details` | `ServiceDetails \| null` | What the service sent beyond L0 and L1 with its last answer |
+| `detailsOpen` | `boolean` | Whether the live view's Details panel shows |
+
+**Emits:** `rr-details-toggle` (`{ open }`) with the state Details asks for, and
+`rr-refusal-change` (`{ refusal }`): `null` as a write starts, and the refusal when it did not
+take.
+
+* **Details** is on while `detailsOpen` is true.
+* **Classifier** (#1871) is absent unless `classifier` carries a `paused` boolean. It is on while
+  `classifier.paused` is false, and a change sends `PUT /live/classify-paused` with the other
+  state. It shows whether or not the service runs a detector.
+* **Detector** and its field (rails49/occupancy-service#188, #1855) are absent unless `detector` is
+  `ok` with `every_s`. Detector is on while `detector.paused` is false, and a change sends
+  `PUT /live/detect-paused` with the other state. The field shows `detector.every_s` and stays
+  editable while the detector is paused. Enter, or leaving the field, sends `PUT /live/detect-every`
+  with the seconds entered; a value equal to the one in use sends nothing, and an empty or
+  non-numeric entry sends nothing and the field shows the one in use again.
+* **Reset delays** sends `POST /live/delays/reset`, which starts a new period of service delays.
+  It is always there.
+* Each switch shows the state the service last sent, so a refused change puts it back. A refused
+  or failed write is a refusal in the service's `error`, or its status where it sent none, and a
+  refused interval puts the one in use back in the field.
 
 ---
 
