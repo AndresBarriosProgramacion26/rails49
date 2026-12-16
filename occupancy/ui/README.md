@@ -1058,7 +1058,7 @@ The block tool's rules ([#1897]). A block is a name in the archive's list; its s
 | `pairName(a, b)` | `x` for the sensor ids `x.A` then `x.B`, else null: the name the dialog offers |
 | `blockName(text)`, `blockNameRefusal(text, taken)` | The name a typed string means, trimmed; and why it cannot name a block, or null. A character a sensor id refuses is refused, and so is a name whose sensor ids are in `taken` |
 | `BLOCK_REFUSALS` | Why the tool refuses a block, by `blockLength`'s reason: `not-calibrated` or `not-on-one-track` |
-| `blockLeftNotice(name)` | The notice for a block an edit took off the list without naming it: `Block c3 is off the list: it no longer has the sensors c3.A and c3.B.` ([#1930]) |
+| `blockLeftNotice(name)` | The notice for a block an edit took off the list without naming it: `Block c3 is off the list: a block needs both its sensors, c3.A and c3.B.` ([#1930]) |
 | `blockViews(manifest, sensors, blocks)`, `BlockView` | Each block as Setup draws it: its `name`, `lengthMm` from `blockLength` or null, the `reason` there is none or null, and the `points` it runs through, along its track the way `distanceAlong` measures (`wayAlong`), or straight from `A` to `B` with no length |
 | `blockLabel(view)` | `c3: 412 mm`, or `c3: no length, not on one track` |
 

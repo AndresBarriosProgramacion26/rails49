@@ -5440,7 +5440,7 @@ describe('EditSession block tool (#1897)', () => {
     });
 
     describe('a block that leaves the list (#1930)', () => {
-      const LEFT_C3 = 'Block c3 is off the list: it no longer has the sensors c3.A and c3.B.';
+      const LEFT_C3 = 'Block c3 is off the list: a block needs both its sensors, c3.A and c3.B.';
 
       /** A session from {@link withBlock}, and the notices it sends from then on. */
       async function listened(): Promise<[EditSession, string[]]> {

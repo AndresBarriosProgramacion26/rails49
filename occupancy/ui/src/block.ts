@@ -33,7 +33,7 @@ export const BLOCK_REFUSALS: Readonly<Record<BlockLengthReason, string>> = {
 /** The notice for block `name`, taken off the list by an edit that did not name it. */
 export function blockLeftNotice(name: string): string {
   const [a, b] = blockSensorIds(name);
-  return `Block ${name} is off the list: it no longer has the sensors ${a} and ${b}.`;
+  return `Block ${name} is off the list: a block needs both its sensors, ${a} and ${b}.`;
 }
 
 /** The name a typed string means: the string with its ends trimmed, as a sensor id is (`sensorId.ts`). */
