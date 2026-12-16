@@ -27,7 +27,9 @@ import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo
  * archives directory read and, for every image, its archive id and its path in
  * the archive,
  * where each of its tiles sits in its frame, and the frame's cars, so the
- * evaluation can join tile detections without recomputing the tiling.
+ * evaluation can join tile detections without recomputing the tiling. The
+ * frame's cars are those the plan keeps: in no exclusion zone, and with a box
+ * that overlaps the image.
  *
  * See SPEC.md § YOLO annotations. What goes where, and what is fatal, is
  * decided by `planArchive` in `yolo_rules.ts`, and how an image is decoded and
@@ -159,6 +161,7 @@ interface Tally {
   imagesSkipped: number;
   cars: number;
   carsInZone: number;
+  carsOutside: number;
   emptyFrames: number;
   cornersClamped: number;
   readonly warnings: string[];
@@ -234,6 +237,7 @@ async function exportArchive(
     tally.warnings.push(...image.warnings);
     tally.cars += image.cars.length;
     tally.carsInZone += image.carsInZone;
+    tally.carsOutside += image.carsOutside;
     if (image.cars.length === 0) tally.emptyFrames++;
     tally.imagesExported++;
   }
@@ -265,6 +269,7 @@ async function main(): Promise<void> {
     imagesSkipped: 0,
     cars: 0,
     carsInZone: 0,
+    carsOutside: 0,
     emptyFrames: 0,
     cornersClamped: 0,
     warnings: [],
@@ -292,6 +297,7 @@ async function main(): Promise<void> {
       `  ${tally.tiles} tiles`,
       `  ${tally.imagesSkipped} images skipped: not labeled complete, or no label file`,
       `  ${tally.carsInZone} cars left out: their centre is in an exclusion zone`,
+      `  ${tally.carsOutside} cars left out: their box is outside the image`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
       corpus ? `  from rails49/r49 at ${corpus.commit}` : `  from ${inDir}, at no r49 commit`,

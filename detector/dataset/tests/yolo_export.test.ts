@@ -158,6 +158,28 @@ describe('export:yolo', () => {
     expect(red(width * 0.9, height / 2)).toBeGreaterThan(180);
   }, 30_000);
 
+  it('leaves a car wholly outside the image out of tiles.json, and counts it', async () => {
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
+    const corpus = path.join(tmp, 'corpus');
+    // The frame is 64 wide; this car lies past its right edge.
+    const outside: CarLabel = { ...CAR, id: 'car-2', p0: { x: 100, y: 24 }, p1: { x: 140, y: 24 } };
+    await writeArchive(
+      path.join(corpus, 'example', 'west.r49'),
+      'west-id',
+      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [outside] }],
+      distinct
+    );
+
+    const out = path.join(tmp, 'yolo');
+    const { stdout } = await exportYolo('--in', corpus, '--out', out);
+    expect(stdout).toContain('Exported 1 images (0 cars) from 1 archives.');
+    expect(stdout).toContain('  1 cars left out: their box is outside the image');
+
+    const { frames } = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
+    expect(frames[0].cars).toEqual([]);
+    expect(await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).toBe('');
+  }, 30_000);
+
   it('exports a commit the r49 cache holds, and records the commit', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
     // A commit no remote has: the export must read it from the cache.
