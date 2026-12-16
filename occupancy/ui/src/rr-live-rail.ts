@@ -142,9 +142,11 @@ export class RRLiveRail extends LitElement {
     } catch (err) {
       refusal = `Cannot reach the occupancy service to ${what} (${errorText(err)}).`;
     }
-    if (refusal !== null) this._fire<RefusalChangeDetail>('rr-refusal-change', { refusal });
-    // A switch the service refused goes back to the state in use.
-    this.requestUpdate();
+    if (refusal !== null) {
+      this._fire<RefusalChangeDetail>('rr-refusal-change', { refusal });
+      // A switch the service refused goes back to the state in use.
+      this.requestUpdate();
+    }
     return refusal === null;
   }
 

@@ -285,6 +285,15 @@ describe('rr-live-rail', () => {
       expect(seen.at(-1)).toContain('detector/none');
       expect(toggle(el, 'Detector')!.checked).toBe(true);
     });
+
+    it('stays moved once the service takes the change', async () => {
+      const el = await mount(detector(10));
+
+      toggle(el, 'Detector')!.click();
+      await settle(el);
+
+      expect(toggle(el, 'Detector')!.checked).toBe(false);
+    });
   });
 
   describe('the Classifier switch', () => {
@@ -339,6 +348,15 @@ describe('rr-live-rail', () => {
       expect(seen.at(-1)).toContain('pause the classifier');
       expect(seen.at(-1)).toContain('paused/boolean');
       expect(toggle(el, 'Classifier')!.checked).toBe(true);
+    });
+
+    it('stays moved once the service takes the change', async () => {
+      const el = await mount({ classifier: { paused: false } });
+
+      toggle(el, 'Classifier')!.click();
+      await settle(el);
+
+      expect(toggle(el, 'Classifier')!.checked).toBe(false);
     });
   });
 });
