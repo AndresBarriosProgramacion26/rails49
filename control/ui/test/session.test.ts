@@ -1578,6 +1578,18 @@ describe("the decoders", () => {
     expect(stood.session.status.decoders.of("460").top).toBe(434);
   });
 
+  it("leave the status as it was, and tell nothing, for a row said again", () => {
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 434 });
+    const status = stood.session.status;
+    const notified = stood.notified;
+
+    stood.broker.says(CURVE, { addr: "460", top: 434 });
+
+    expect(stood.session.status).toBe(status);
+    expect(stood.notified).toBe(notified);
+  });
+
   it("say nothing while no railroad is joined", () => {
     const stood = joined();
     stood.broker.says(CURVE, { addr: "460", top: 434 });
