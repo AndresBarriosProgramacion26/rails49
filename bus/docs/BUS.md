@@ -323,7 +323,7 @@ carries the mark is an ACL decision, made when the row lands.
 **Writer** is the component the name already states for everything a
 component emits. On a request row it is `any`: one responder, any number of
 writers (rule 1), and `any (browser)` is the mark above. The occupancy service
-writes `tc49/layout/state/block_lengths`, which `layout` reads.
+writes `tc49/layout/state/block_lengths`, which `layout` and control's page read.
 
 A row ending in `<name>` is a **pattern**: one topic per widget on the loaded
 drawing, the widget's name as the last level. `ui` declares these rows. A
