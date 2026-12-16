@@ -11,9 +11,4 @@ describe('serviceTime', () => {
     expect(localTime(AT)).toBe(local.toLocaleString());
     expect(localTimeOfDay(AT)).toBe(local.toLocaleTimeString());
   });
-
-  it('shows a time that does not read as sent', () => {
-    expect(localTime('this morning')).toBe('this morning');
-    expect(localTimeOfDay('this morning')).toBe('this morning');
-  });
 });

@@ -1785,8 +1785,7 @@ What an occupancy service sent beyond L1, below the live view's viewer while Det
   `last_messages`. A sensor with no entry has an empty cell.
 * State is `sensorMarker.ts`'s `stateText`, the marker's tooltip wording, so a clear sensor's score
   shows only in Score.
-* A message's time is shown in local time, or as sent where it does not parse. It is never
-  compared with the page's clock.
+* A message's time is shown in local time. It is never compared with the page's clock.
 * It scrolls on its own, and the live view gives it `contain: inline-size` so its table cannot
   widen the view.
 
@@ -1818,8 +1817,7 @@ The height of the live view's Details panel, which a person sets by dragging the
 ### `serviceTime.ts`
 
 A time from an occupancy service in this page's local time, so the band's service delay and the
-Details panel's times read the same way (rails49/occupancy-service#188). A time that does not read
-is shown as sent.
+Details panel's times read the same way (rails49/occupancy-service#188).
 
 | Export | Description |
 |---|---|
@@ -1854,7 +1852,7 @@ a field, a method or a header of it.
 | `parsePayload(data)` | The JSON part validated field by field |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
-| `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape, more than ten `slowest` entries or ones not slowest first, and a `by_load` row with another name or a `count` below 1 each drop `delays` |
+| `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row that breaks `LIVE.md` § Delays drops `delays` |
 | `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. A `failed` one with no `reason`, an `ok` one with no `engine` or `device`, an empty `model` or `version`, a `dpt` that is not above 0, an `every_s` that is not a number above 0, or `every_s` and a boolean `paused` apart, drops `detector` (rails49/occupancy-service#188, [#1858], #1776) |
 | `LiveClassifier` | `classifier`: its `paused` where the service sent it. Nothing else of it is read. A `paused` that is not a boolean, no `engine` or `device`, an empty `version` or a `dpt` that is not above 0 drops `classifier` ([#1858], #1871, #1776) |
 
