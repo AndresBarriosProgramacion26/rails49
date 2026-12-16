@@ -285,6 +285,18 @@ describe("throttleWanted", () => {
     expect(throttleWanted("t1", 0, "k3x9").payload).not.toHaveProperty("at_once");
   });
 
+  it("carries shunting where it is given, true or false (#1917)", () => {
+    for (const shunting of [true, false]) {
+      expect(throttleWanted("t1", 20, "k3x9", false, undefined, shunting).payload).toEqual({
+        train: "t1",
+        speed: 20,
+        throttle: "k3x9",
+        shunting,
+      });
+    }
+    expect(throttleWanted("t1", 20, "k3x9").payload).not.toHaveProperty("shunting");
+  });
+
   it("carries braking where it is given, true or false (#1916)", () => {
     expect(throttleWanted("t1", 40, "k3x9", false, true).payload).toEqual({
       train: "t1",

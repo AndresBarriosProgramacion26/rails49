@@ -3223,6 +3223,8 @@ describe("the trains' speed rows", () => {
     acceleration: 30,
     deceleration: 45,
     full_power_speed: 20,
+    shunting: false,
+    shunting_speed: 30,
   };
 
   it("reads an entry with a finite limit with it", () => {
@@ -3244,5 +3246,22 @@ describe("the trains' speed rows", () => {
       },
     });
     expect([...model.speeds().keys()]).toEqual(["goods"]);
+  });
+
+  it("reads an entry with no boolean shunting, or no finite shunting speed, as no row (#1917)", () => {
+    const model = panel();
+    const { shunting: _, ...unsaid } = { ...ROW, limit: 40 };
+    feed(model, {
+      event: "speeds",
+      speeds: {
+        unsaid,
+        text: { ...ROW, limit: 40, shunting: "true" },
+        speedless: { ...ROW, limit: 40, shunting_speed: null },
+        goods: { ...ROW, limit: 40, shunting: true },
+      },
+    });
+    expect(model.speeds()).toEqual(
+      new Map([["goods", { ...ROW, limit: 40, shunting: true }]]),
+    );
   });
 });

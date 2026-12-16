@@ -392,18 +392,23 @@ export function settingsWanted(change: SettingsChange): Frame {
  *
  *  `braking` is whether the throttle's brake is held (GLOSSARY.md,
  *  **Brake**, #1916). Left out, the frame carries no `braking` field, which
- *  `layout` reads as `false`. */
+ *  `layout` reads as `false`.
+ *
+ *  `shunting` is whether the train is to shunt (GLOSSARY.md, **Shunting**,
+ *  #1917), left out the same way. */
 export function throttleWanted(
   train: string,
   speed: number,
   throttle?: string,
   atOnce = false,
   braking?: boolean,
+  shunting?: boolean,
 ): Frame {
   const payload: Record<string, unknown> =
     throttle === undefined ? { train, speed } : { train, speed, throttle };
   if (atOnce) payload.at_once = true;
   if (braking !== undefined) payload.braking = braking;
+  if (shunting !== undefined) payload.shunting = shunting;
   return { topic: THROTTLE_WANTED, payload };
 }
 

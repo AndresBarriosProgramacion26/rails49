@@ -946,7 +946,7 @@ const SPEEDS = "tc49/layout/state/speeds";
 
 /** `layout`'s row for `goods`, with a maximum speed of 65 km/h, a throttle
  *  maximum of 80 km/h and a speed limit of 40 km/h (#1565, #1576, #1660,
- *  #1852). */
+ *  #1852), out of shunting, the shunting speed 30 km/h (#1917). */
 const RUNNING = {
   speeds: {
     goods: {
@@ -957,6 +957,8 @@ const RUNNING = {
       deceleration: 45,
       full_power_speed: 20,
       limit: 40,
+      shunting: false,
+      shunting_speed: 30,
     },
   },
 };
@@ -1381,6 +1383,8 @@ describe("the blocks", () => {
       assumed: true,
       speed: 0,
       limit: null,
+      shunting: false,
+      shuntingSpeed: null,
       ...cab,
     };
     controls.throttle = "here";
@@ -1934,10 +1938,10 @@ describe("what a person can switch", () => {
 
   /** By the names the catalogue gives them and by no number: which DCC
    *  function a name sits on is a decoder detail no view shows (ADR-0045). */
-  it("draws the held train's functions, by catalogue name", async () => {
+  it("draws the shunting button, then the held train's functions by catalogue name", async () => {
     const shell = await driving();
     await held(shell);
-    expect(buttons(shell)).toEqual(["headlights", "vacuum"]);
+    expect(buttons(shell)).toEqual(["Shunting", "headlights", "vacuum"]);
   });
 
   /** Pins the throttle to the trains route's list, which leaves an `off`
@@ -1947,10 +1951,10 @@ describe("what a person can switch", () => {
     declaring("headlights");
     const shell = await driving();
     await held(shell);
-    expect(buttons(shell)).toEqual(["headlights"]);
+    expect(buttons(shell)).toEqual(["Shunting", "headlights"]);
   });
 
-  it("draws no function for a train whose cars declare none", async () => {
+  it("draws the shunting button alone for a train whose cars declare no function", async () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { shunter: "b" },
@@ -1959,16 +1963,17 @@ describe("what a person can switch", () => {
       requests: [],
     });
     await held(shell, "shunter");
-    expect(buttons(shell)).toEqual([]);
+    expect(buttons(shell)).toEqual(["Shunting"]);
   });
 
   /** Every one of them, two across, and no `>>` to open the rest: only the
    *  function area scrolls where they do not fit (#968). */
-  it("shows all five of five, and no >>", async () => {
+  it("shows all five of five after the shunting button, and no >>", async () => {
     declaring("headlights", "horn", "bell", "doors", "cab light");
     const shell = await driving();
     await held(shell);
     expect(buttons(shell)).toEqual([
+      "Shunting",
       "headlights",
       "horn",
       "bell",
@@ -1982,9 +1987,10 @@ describe("what a person can switch", () => {
     expect(rule("button.function")).toMatch(/min-height:\s*50px/);
   });
 
-  /** Down the left column first, the left taking the odd one (#1031). */
-  it("puts the first three of five in the left column and the last two in the right", async () => {
-    declaring("headlights", "horn", "bell", "doors", "cab light");
+  /** Down the left column first, the left taking the odd one (#1031). The
+   *  shunting button counts as the first (#1917). */
+  it("puts the first three of five buttons in the left column and the last two in the right", async () => {
+    declaring("headlights", "horn", "bell", "doors");
     const shell = await driving();
     await held(shell);
     expect(
@@ -1994,8 +2000,8 @@ describe("what a person can switch", () => {
         ),
       ),
     ).toEqual([
-      ["headlights", "horn", "bell"],
-      ["doors", "cab light"],
+      ["Shunting", "headlights", "horn"],
+      ["bell", "doors"],
     ]);
   });
 
@@ -2522,6 +2528,156 @@ describe("the brake", () => {
       frame(-50, { braking: true }),
       frame(speed, { braking: false }),
     ]);
+  });
+});
+
+/**
+ * The shunting switch (#1917): the first button of the function area, drawn
+ * as a latching function's and pressed where the train's row says so. The
+ * shunting speed is the row's, so the cases give it 25 km/h where they check
+ * that.
+ */
+describe("the shunting switch", () => {
+  /** `goods`'s row with `rest` in it. */
+  async function row(shell: TcApp, rest: object): Promise<void> {
+    await said(shell, SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, ...rest } } });
+  }
+
+  /** `goods` held at Reverse with the slider at `slider` and `rest` in its
+   *  row: how many frames had gone out by then. */
+  async function ready(slider: number, rest: object): Promise<{ shell: TcApp; before: number }> {
+    const shell = await driving();
+    await held(shell);
+    await reversed(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await row(shell, { speed: 0 });
+    await moved(shell, slider);
+    await row(shell, rest);
+    return { shell, before: written().length };
+  }
+
+  function shunting(shell: TcApp): HTMLButtonElement {
+    return part<HTMLButtonElement>(shell, "button.shunting")!;
+  }
+
+  /** The frame the panel sends for `goods` with `rest` beside its speed. */
+  function frame(speed: number, rest: object = {}): unknown {
+    return {
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed, throttle: mine(), ...rest },
+    };
+  }
+
+  it("is pressed where the row says shunting, whatever was last pressed", async () => {
+    const { shell } = await ready(20, { speed: -10 });
+    expect(shunting(shell).textContent!.trim()).toBe("Shunting");
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("false");
+
+    await pressed(shell, "button.shunting");
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("false");
+    await row(shell, { speed: -10, shunting: true });
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("true");
+
+    await pressed(shell, "button.shunting");
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("true");
+    await row(shell, { speed: -10 });
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("asks for shunting with the slider's signed value, in one frame and no function_wanted", async () => {
+    const { shell, before } = await ready(20, { speed: -10 });
+    await pressed(shell, "button.shunting");
+    expect(written().slice(before)).toEqual([frame(-20, { shunting: true })]);
+  });
+
+  /** The slider shows what went out, as everywhere. */
+  it("asks for the row's shunting speed where the slider is above it, and puts the slider there", async () => {
+    const { shell, before } = await ready(60, { speed: -10, shunting_speed: 25 });
+    await pressed(shell, "button.shunting");
+    expect(written().slice(before)).toEqual([frame(-25, { shunting: true })]);
+    expect(standing(lever(shell)!)).toBe(25);
+  });
+
+  it("asks for no shunting with the slider's signed value, at any speed", async () => {
+    const { shell, before } = await ready(20, { speed: -45, shunting: true });
+    expect(shunting(shell).disabled).toBe(false);
+    await pressed(shell, "button.shunting");
+    expect(written().slice(before)).toEqual([frame(-20, { shunting: false })]);
+  });
+
+  it("goes with the slider's frames and the stop's while the row says shunting", async () => {
+    const { shell, before } = await ready(20, { speed: -10, shunting: true });
+    await key(shell, "ArrowUp");
+    await pressed(shell, "button.go.stop");
+    expect(written().slice(before)).toEqual([
+      frame(-21, { shunting: true }),
+      frame(0, { at_once: true, shunting: true }),
+    ]);
+  });
+
+  /** The brake is dead in shunting, so a hold ends as the row says so. */
+  it("disables the brake, and ends a hold of it with a frame that carries shunting", async () => {
+    const { shell, before } = await ready(20, { speed: -10 });
+    const brake = part<HTMLButtonElement>(shell, "button.brake")!;
+
+    pointer(brake, "pointerdown");
+    await pressed(shell, "button.shunting");
+    await row(shell, { speed: -10, shunting: true });
+    pointer(brake, "pointerup");
+    expect(brake.disabled).toBe(true);
+    pointer(brake, "pointerdown");
+    struck(brake, "keydown", " ");
+    await settled(shell);
+
+    expect(written().slice(before)).toEqual([
+      frame(-20, { braking: true }),
+      frame(-20, { braking: true, shunting: true }),
+      frame(-20, { braking: false, shunting: true }),
+    ]);
+
+    await row(shell, { speed: -10 });
+    expect(brake.disabled).toBe(false);
+  });
+
+  it("is disabled above the row's shunting speed, either way, and sends nothing", async () => {
+    const { shell, before } = await ready(20, { speed: -25.1, shunting_speed: 25 });
+    expect(shunting(shell).disabled).toBe(true);
+    shunting(shell).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settled(shell);
+    expect(written().length).toBe(before);
+
+    await row(shell, { speed: 25.1, shunting_speed: 25 });
+    expect(shunting(shell).disabled).toBe(true);
+    await row(shell, { speed: -25, shunting_speed: 25 });
+    expect(shunting(shell).disabled).toBe(false);
+  });
+
+  it("runs the slider to the lower of the shunting speed and its top without shunting", async () => {
+    const { shell } = await ready(10, { speed: 0 });
+    expect(top(lever(shell)!)).toBe(80);
+    await row(shell, { speed: 0, shunting: true, shunting_speed: 25 });
+    expect(top(lever(shell)!)).toBe(25);
+    await row(shell, { speed: 0, shunting: true, throttle_maximum: 20 });
+    expect(top(lever(shell)!)).toBe(20);
+  });
+
+  it("is not pressed and can be pressed for a train with no row", async () => {
+    const shell = await driving();
+    await held(shell);
+    const before = written().length;
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("false");
+    await pressed(shell, "button.shunting");
+    expect(written().slice(before)).toEqual([frame(0, { shunting: true })]);
+  });
+
+  it("is dead with the rails dead, drawn with its state", async () => {
+    const { shell, before } = await ready(20, { speed: -10, shunting: true });
+    await said(shell, POWER, { power: "draining" });
+    expect(shunting(shell).disabled).toBe(true);
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("true");
+    shunting(shell).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settled(shell);
+    expect(written().length).toBe(before);
   });
 });
 

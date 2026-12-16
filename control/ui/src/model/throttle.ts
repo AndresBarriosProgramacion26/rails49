@@ -91,7 +91,8 @@ export interface Cab {
   functions: readonly CabFunction[];
   /** How far the lever runs, in whole scale km/h: the lower of its throttle
    *  maximum and the lowest top of its addresses' curve rows (`topKmh`,
-   *  #1480, #1691, #1852). */
+   *  #1480, #1691, #1852), and no more than the shunting speed while it
+   *  shunts (#1917). */
   top: number;
   /** Its maximum speed in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row. The lever marks it (#1852). */
@@ -106,6 +107,12 @@ export interface Cab {
   /** Its speed limit in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row (GLOSSARY.md, **Speed limit**, #1661). */
   limit: number | null;
+  /** Whether `layout` holds it in shunting, as its row on `state/speeds`
+   *  says, `false` where it has no row (GLOSSARY.md, **Shunting**, #1917). */
+  shunting: boolean;
+  /** The shunting speed in scale km/h, as its row on `state/speeds` says,
+   *  `null` where it has no row. */
+  shuntingSpeed: number | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -169,6 +176,8 @@ export function cabs(driving: Driving): Cab[] {
     .map(({ train, block }) => {
       const nose = noses.get(train) ?? null;
       const addresses = stock[train]?.addresses ?? [];
+      const row = speeds.get(train);
+      const top = topKmh(addresses, tops, scale, row?.throttle_maximum ?? null);
       return {
         train,
         block,
@@ -181,11 +190,13 @@ export function cabs(driving: Driving): Cab[] {
         locomotive: stock[train]?.locomotive ?? null,
         addresses,
         camera: stock[train]?.camera === true,
-        top: topKmh(addresses, tops, scale, speeds.get(train)?.throttle_maximum ?? null),
-        maximum: speeds.get(train)?.maximum ?? null,
+        top: row?.shunting ? Math.min(top, row.shunting_speed) : top,
+        maximum: row?.maximum ?? null,
         assumed: !addresses.some((addr) => measured.has(addr)),
-        speed: Math.abs(speeds.get(train)?.speed ?? 0),
-        limit: speeds.get(train)?.limit ?? null,
+        speed: Math.abs(row?.speed ?? 0),
+        limit: row?.limit ?? null,
+        shunting: row?.shunting ?? false,
+        shuntingSpeed: row?.shunting_speed ?? null,
       };
     });
 }

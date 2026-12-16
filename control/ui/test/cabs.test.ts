@@ -489,6 +489,8 @@ describe("the train's top speed", () => {
           deceleration: 13,
           full_power_speed: 60,
           limit: 30,
+          shunting: false,
+          shunting_speed: 30,
         },
       },
     });

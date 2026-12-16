@@ -493,6 +493,11 @@ export const drivingStyles = css`
     cursor: default;
   }
 
+  /* The brake in shunting, and shunting above the shunting speed. */
+  .lower:not(.dead) button:disabled {
+    opacity: 0.4;
+  }
+
   /* The rails not live: what drives is dimmed, the readout stays readable,
      and why sits over the bottom of the lower area. */
   .dead .functions,

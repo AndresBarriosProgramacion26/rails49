@@ -87,8 +87,10 @@ export interface Ahead {
  *  faces, its maximum speed and its throttle maximum, the speed a throttle
  *  may run it at (#1852), in scale km/h, the acceleration and
  *  deceleration in force in scale km/h per second, and the full-power speed
- *  in force in scale km/h (#1576), and its speed limit in scale km/h
- *  (GLOSSARY.md, **Speed limit**, #1660). */
+ *  in force in scale km/h (#1576), its speed limit in scale km/h
+ *  (GLOSSARY.md, **Speed limit**, #1660), whether `layout` holds it in
+ *  shunting, and the shunting speed in scale km/h (GLOSSARY.md,
+ *  **Shunting**, #1914). */
 export interface Speeds {
   speed: number;
   maximum: number;
@@ -97,6 +99,8 @@ export interface Speeds {
   deceleration: number;
   full_power_speed: number;
   limit: number;
+  shunting: boolean;
+  shunting_speed: number;
 }
 
 /** A claim on a leg or a wire and the train holding it: the lock holder for
@@ -954,10 +958,11 @@ export class Panel {
       }
       case "speeds": {
         // Each train's speed now, maximum speed, throttle maximum, rates,
-        // full-power speed and speed limit, whole from the topic as
-        // `state/taken` is (#1565). An entry whose seven values are not all
-        // finite numbers is no row, and a
-        // payload whose `speeds` is not a map has none.
+        // full-power speed, speed limit, shunting and the shunting speed,
+        // whole from the topic as `state/taken` is (#1565). An entry whose
+        // `shunting` is not a boolean, or whose other values are not all
+        // finite numbers, is no row, and a payload whose `speeds` is not a
+        // map has none.
         const { speeds } = event as unknown as { speeds?: unknown };
         const read = new Map<string, Speeds>();
         if (mapping(speeds)) {
@@ -971,6 +976,8 @@ export class Panel {
               deceleration,
               full_power_speed,
               limit,
+              shunting,
+              shunting_speed,
             } = row;
             const values = [
               speed,
@@ -980,7 +987,9 @@ export class Panel {
               deceleration,
               full_power_speed,
               limit,
+              shunting_speed,
             ];
+            if (typeof shunting !== "boolean") continue;
             if (!values.every((one) => typeof one === "number" && Number.isFinite(one))) {
               continue;
             }
@@ -992,6 +1001,8 @@ export class Panel {
               deceleration,
               full_power_speed,
               limit,
+              shunting,
+              shunting_speed,
             } as Speeds);
           }
         }

@@ -40,12 +40,13 @@ import type { Power } from "../model/trace.js";
 import "./tc-clock.js";
 import { drivingStyles, TRACK_PAD_PX } from "./tc-driving.styles.js";
 
-/** The slider moved, or the brake pressed or let go of: the train it is
- *  about, the speed the slider asks for, signed by the reverser, and the
+/** The slider moved, the brake pressed or let go of, or shunting pressed:
+ *  the train it is about, the speed the slider asks for, signed by the reverser, and the
  *  panel's throttle id; `atOnce` true for the stop button, whose `0` is
  *  written without momentum (#1851); `braking` true while the brake is held
- *  and false on the frame that ends the hold (#1916). The
- *  view writes nothing itself — the session is the app's, and the app
+ *  and false on the frame that ends the hold (#1916); `shunting` true while
+ *  the train's row says it shunts, and on a press of the shunting button
+ *  what that asks for (#1917). The view writes nothing itself — the session is the app's, and the app
  *  carries the press there as it carries the band's (ADR-0074's path, ui/THROTTLE.md). */
 export interface ThrottleWanted {
   train: string;
@@ -53,6 +54,7 @@ export interface ThrottleWanted {
   throttle: string;
   atOnce?: boolean;
   braking?: boolean;
+  shunting?: boolean;
 }
 
 /** A function button pressed: the train, the panel's throttle id, the
@@ -226,7 +228,7 @@ export class TcDriving extends LitElement {
     // The track is off: nothing is moving, so neither is the slider.
     if (changed.has("power") && this.power === "off") this.slider = 0;
     // The button is dead now, and hears no pointer or key come up.
-    if (!this.live) this.unbraking();
+    if (!this.live || this.cab?.shunting) this.unbraking();
     if (!changed.has("cab")) return;
     const cab = this.cab;
     const was = changed.get("cab") as Cab | null | undefined;
@@ -495,8 +497,9 @@ export class TcDriving extends LitElement {
    * What a person can switch on this train, by the names the catalogue gives
    * them (ADR-0045), in the order the roster lists them, down the left column
    * and then down the right, the left taking the odd one (#1031), every one
-   * of them: where they do not fit, they scroll and nothing else does. A
-   * train whose cars declare none shows none, which is most of the stock a
+   * of them: where they do not fit, they scroll and nothing else does. The
+   * shunting button comes before them on every train (#1917), and a train
+   * whose cars declare none shows it alone, which is most of the stock a
    * railroad owns.
    *
    * A latching one asks, at a press, for the opposite of what the button
@@ -515,15 +518,32 @@ export class TcDriving extends LitElement {
    * not, and otherwise drawn with their state and dead.
    */
   private functions(cab: Cab) {
-    const half = Math.ceil(cab.functions.length / 2);
+    const buttons = [
+      this.shunting(cab),
+      ...cab.functions.map((one) => this.function(cab, one)),
+    ];
+    const half = Math.ceil(buttons.length / 2);
     return html`<div class="functions">
-      <div class="column">
-        ${cab.functions.slice(0, half).map((one) => this.function(cab, one))}
-      </div>
-      <div class="column">
-        ${cab.functions.slice(half).map((one) => this.function(cab, one))}
-      </div>
+      <div class="column">${buttons.slice(0, half)}</div>
+      <div class="column">${buttons.slice(half)}</div>
     </div>`;
+  }
+
+  /** The shunting switch (GLOSSARY.md, **Shunting**, #1917), drawn as a
+   *  latching function and no function: `aria-pressed` is what the train's
+   *  row on `state/speeds` says, and a press sends a `throttle_wanted`. */
+  private shunting(cab: Cab) {
+    return html`
+      <!-- // own control: the shunting switch -->
+      <button
+        class="function shunting"
+        aria-pressed=${cab.shunting}
+        ?disabled=${!this.shuntable(cab)}
+        @click=${() => this.shunt(cab)}
+      >
+        Shunting
+      </button>
+    `;
   }
 
   private function(cab: Cab, one: CabFunction) {
@@ -599,8 +619,9 @@ export class TcDriving extends LitElement {
    * one frame with `braking` true as the pointer or the key goes down, the
    * same on every slider input while it is held, and one with `braking`
    * false as the hold ends. It ends as a momentary function's does, and as
-   * the rails go dead. Where the braked train comes to a stand the slider
-   * goes to 0 and sends nothing.
+   * the rails go dead or the train starts to shunt, the brake being dead
+   * while it shunts (#1917). Where the braked train comes to a stand the
+   * slider goes to 0 and sends nothing.
    *
    * The other button is the reverser where the train stands and the slider is at
    * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
@@ -669,7 +690,7 @@ export class TcDriving extends LitElement {
         <button
           class="brake"
           aria-pressed=${this.braked !== null}
-          ?disabled=${!this.live}
+          ?disabled=${!this.live || cab.shunting}
           @pointerdown=${(event: PointerEvent) => {
             (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
             this.braking(cab.train);
@@ -775,20 +796,46 @@ export class TcDriving extends LitElement {
     this.ask(train, atOnce ? { atOnce } : this.braked !== null ? { braking: true } : {});
   }
 
-  /** One `throttle_wanted` with the slider's value, signed by the reverser. */
-  private ask(train: string, rest: Pick<ThrottleWanted, "atOnce" | "braking">): void {
+  /** One `throttle_wanted` with the slider's value, signed by the reverser,
+   *  and `shunting` while the train's row says it shunts. */
+  private ask(
+    train: string,
+    rest: Pick<ThrottleWanted, "atOnce" | "braking" | "shunting">,
+  ): void {
     this.say<ThrottleWanted>("throttle-wanted", {
       train,
       speed: this.reverse && this.slider !== 0 ? -this.slider : this.slider,
       throttle: this.throttle,
+      ...(this.cab?.shunting ? { shunting: true } : {}),
       ...rest,
     });
+  }
+
+  /** Whether shunting can be pressed: off at any speed, on only at or below
+   *  the shunting speed. */
+  private shuntable(cab: Cab): boolean {
+    return (
+      this.live &&
+      (cab.shunting || cab.shuntingSpeed === null || cab.speed <= cab.shuntingSpeed)
+    );
+  }
+
+  /** Shunting pressed: one `throttle_wanted` asking for the opposite of what
+   *  the train's row says. Asking for it holds the slider to the shunting
+   *  speed. A brake held stays held until the row says the train shunts. */
+  private shunt(cab: Cab): void {
+    if (!this.shuntable(cab)) return;
+    const shunting = !cab.shunting;
+    if (shunting && cab.shuntingSpeed !== null) {
+      this.slider = Math.min(this.slider, cab.shuntingSpeed);
+    }
+    this.ask(cab.train, this.braked !== null ? { braking: true, shunting } : { shunting });
   }
 
   /** The brake held: one frame with `braking` true, and the hold remembered
    *  so that only its end sends the false. */
   private braking(train: string): void {
-    if (!this.live || this.braked !== null) return;
+    if (!this.live || this.cab?.shunting || this.braked !== null) return;
     this.braked = train;
     this.ask(train, { braking: true });
   }
