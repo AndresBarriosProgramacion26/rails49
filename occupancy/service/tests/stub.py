@@ -1,6 +1,7 @@
 """A small implementation of LIVE.md to run the checker against. A test changes
 what it serves through the fields of ``Stub``, to make it conform or break."""
 
+import copy
 import hashlib
 import io
 import json
@@ -10,14 +11,40 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 import r49
 from PIL import Image
 
 WIDTH, HEIGHT = 64, 48
-SENSORS = ["C3.A", 'say "hi"']
 BOUNDARY = "stub-boundary"
+LIVE = Path(__file__).parent.parent / "conformance" / "live"
+LATEST: dict[str, Any] = json.loads((LIVE / "latest.json").read_text())
+EVENTS: dict[str, Any] = json.loads((LIVE / "events.json").read_text())
+
+
+def conforming(name: str) -> dict[str, Any]:
+    """The JSON part of the conforming answer ``name`` in ``latest.json``, a copy of its own."""
+    answers = {case["name"]: case["answer"] for case in LATEST["conforming"]}
+    return copy.deepcopy(answers[name])
+
+
+def answer() -> dict[str, Any]:
+    """The JSON part of a conforming answer with a frame, and no optional field."""
+    return conforming("no optional field")
+
+
+def no_frame_answer() -> dict[str, Any]:
+    """The JSON-only answer: no frame in about 1 s."""
+    return conforming("no frame")
+
+
+def events() -> list[Any]:
+    return copy.deepcopy(EVENTS["conforming"][0]["events"])
+
+
+SENSORS = list(answer()["l1"])
 
 
 def jpeg(width: int = WIDTH, height: int = HEIGHT) -> bytes:
@@ -38,36 +65,6 @@ def manifest(width: int = WIDTH, height: int = HEIGHT) -> dict[str, Any]:
 
 def sensors_file(sensors: list[str] = SENSORS) -> bytes:
     return json.dumps({"sensors": [{"id": sensor, "x": 1, "y": 2} for sensor in sensors]}).encode()
-
-
-def answer() -> dict[str, Any]:
-    """The JSON part of a conforming answer with a frame, and no optional field."""
-    return {
-        "version": 1,
-        "frame_id": "f-41",
-        "captured_at": "2026-11-05T10:15:30.125Z",
-        "l1": {
-            "C3.A": {"state": "occupied", "confidence": 0.93},
-            'say "hi"': {"state": "clear"},
-        },
-    }
-
-
-def no_frame_answer() -> dict[str, Any]:
-    """The JSON-only answer: no frame in about 1 s."""
-    return {
-        "version": 1,
-        "frame_id": None,
-        "captured_at": None,
-        "l1": {sensor: {"state": "unknown", "reason": "no frames"} for sensor in SENSORS},
-    }
-
-
-def events() -> list[dict[str, Any]]:
-    return [
-        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
-        {"sensor": 'say "hi"', "state": "clear"},
-    ]
 
 
 @dataclass
@@ -97,7 +94,7 @@ class Stub:
     manifest_type: str = "application/json"
     manifest_status: int = 200
     sensors: bytes = field(default_factory=sensors_file)
-    events: list[dict[str, Any]] = field(default_factory=events)
+    events: list[Any] = field(default_factory=events)
     events_type: str = "text/event-stream"
     raw_events: bytes | None = None
     hold_events: float = 0

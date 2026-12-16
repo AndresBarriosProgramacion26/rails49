@@ -9,12 +9,15 @@ from typing import Any
 import pytest
 from PIL import Image
 from stub import (
+    EVENTS,
     HEIGHT,
+    LATEST,
     SENSORS,
     WIDTH,
     Part,
     Stub,
     answer,
+    conforming,
     events,
     jpeg,
     manifest,
@@ -49,27 +52,48 @@ def l1_with(entry: Any) -> dict[str, Any]:
     return latest_with(l1=answer()["l1"] | {"C3.A": entry})
 
 
-def test_accepts_a_service_with_no_optional_field() -> None:
-    assert failures(Stub()) == []
+def serving_answer(
+    name: str, fields: dict[str, Any] | None = None, removed: list[str] | None = None
+) -> Stub:
+    """A service with the conforming answer ``name`` of ``latest.json``, with ``fields`` in place
+    of its own and ``removed`` left out. It has the answer's frame, patch parts and sensors."""
+    base = conforming(name)
+    latest = base | (fields or {})
+    for key in removed or []:
+        del latest[key]
+    return Stub(
+        latest=latest,
+        frame=None if base["frame_id"] is None else jpeg(),
+        patch_parts=[
+            Part(part, jpeg(), f"{part}.jpg") for part in base.get("patches", {}).values()
+        ],
+        sensors=sensors_file(list(base["l1"])),
+    )
+
+
+@pytest.mark.parametrize("case", LATEST["conforming"], ids=lambda case: case["name"])
+def test_accepts_each_conforming_answer_of_the_files(case: dict[str, Any]) -> None:
+    assert failures(serving_answer(case["name"])) == []
 
 
 @pytest.mark.parametrize(
-    ("entry", "rule"),
-    [
-        ({"state": "clear", "confidence": 0.1}, "l1/clear-confidence"),
-        ({"state": "unknown"}, "l1/unknown-reason"),
-        ({"state": "unknown", "reason": ""}, "l1/unknown-reason"),
-        ({"state": "unknown", "reason": 7}, "l1/unknown-reason"),
-        ({"state": "unknown", "reason": "drift", "confidence": 0.5}, "l1/unknown-confidence"),
-        ({"state": "occupied"}, "l1/occupied-confidence"),
-        ({"state": "occupied", "confidence": 1.5}, "l1/occupied-confidence"),
-        ({"state": "occupied", "confidence": True}, "l1/occupied-confidence"),
-        ({"state": "maybe"}, "l1/state"),
-        ("clear", "l1/state"),
-    ],
+    "case", LATEST["broken"], ids=[f"{case['rule']}-{i}" for i, case in enumerate(LATEST["broken"])]
 )
-def test_refuses_an_l1_entry(entry: Any, rule: str) -> None:
-    assert failures(Stub(latest=l1_with(entry))) == [rule]
+def test_refuses_each_broken_answer_of_the_files_with_its_rule(case: dict[str, Any]) -> None:
+    stub = serving_answer(case["answer"], case.get("fields"), case.get("removed"))
+    assert failures(stub) == [case["rule"]]
+
+
+@pytest.mark.parametrize("case", EVENTS["conforming"], ids=lambda case: case["name"])
+def test_accepts_each_conforming_list_of_events(case: dict[str, Any]) -> None:
+    assert failures(Stub(events=case["events"])) == []
+
+
+@pytest.mark.parametrize(
+    "case", EVENTS["broken"], ids=[f"{case['rule']}-{i}" for i, case in enumerate(EVENTS["broken"])]
+)
+def test_refuses_each_broken_list_of_events_with_its_rule(case: dict[str, Any]) -> None:
+    assert failures(Stub(events=case["events"])) == [case["rule"]]
 
 
 def test_refuses_a_missing_sensor() -> None:
@@ -94,32 +118,6 @@ def test_an_archive_with_no_sensors_file_has_no_sensors() -> None:
 
 def test_refuses_a_sensors_file_the_published_reader_refuses() -> None:
     assert failures(Stub(sensors=b'{"sensors": "many"}')) == ["archive/sensors"]
-
-
-def test_refuses_l1_that_is_not_an_object() -> None:
-    assert failures(Stub(latest=latest_with(l1=[]))) == ["l1/shape"]
-
-
-def test_accepts_the_json_only_answer() -> None:
-    assert failures(Stub(latest=no_frame_answer(), frame=None)) == []
-
-
-def test_refuses_no_frame_part_while_a_sensor_is_not_unknown() -> None:
-    latest = no_frame_answer()
-    latest["l1"]["C3.A"] = {"state": "clear"}
-    assert failures(Stub(latest=latest, frame=None)) == ["latest/no-frame-state"]
-
-
-@pytest.mark.parametrize("field", ["frame_id", "captured_at"])
-def test_refuses_a_frame_time_or_id_on_the_json_only_answer(field: str) -> None:
-    latest = no_frame_answer() | {field: answer()[field]}
-    rule = "latest/frame-id" if field == "frame_id" else "latest/captured-at"
-    assert failures(Stub(latest=latest, frame=None)) == [rule]
-
-
-def test_accepts_every_sensor_unknown_with_a_frame() -> None:
-    latest = latest_with(l1=no_frame_answer()["l1"])
-    assert failures(Stub(latest=latest)) == []
 
 
 def paused_l1(reason: str) -> dict[str, Any]:
@@ -180,28 +178,6 @@ def test_refuses_a_truncated_jpeg() -> None:
     assert failures(Stub(frame=jpeg()[:200])) == ["frame/jpeg"]
 
 
-@pytest.mark.parametrize("version", [2, "1", 1.5, True, None])
-def test_refuses_a_version_other_than_the_integer_1(version: Any) -> None:
-    assert failures(Stub(latest=latest_with(version=version))) == ["latest/version"]
-
-
-@pytest.mark.parametrize("frame_id", ["", 41, None])
-def test_refuses_a_frame_id_with_a_frame(frame_id: Any) -> None:
-    assert failures(Stub(latest=latest_with(frame_id=frame_id))) == ["latest/frame-id"]
-
-
-@pytest.mark.parametrize(
-    "captured_at",
-    ["", 1762337730, None, "2026-11-05T10:15:30", "yesterday", "2026-13-45T10:15:30Z"],
-)
-def test_refuses_a_capture_time_with_a_frame(captured_at: Any) -> None:
-    assert failures(Stub(latest=latest_with(captured_at=captured_at))) == ["latest/captured-at"]
-
-
-def test_accepts_a_reader_ignored_key() -> None:
-    assert failures(Stub(latest=latest_with(future={"anything": 1}))) == []
-
-
 def test_refuses_a_missing_json_part() -> None:
     assert failures(Stub(json_name="other")) == ["latest/json-part"]
 
@@ -226,18 +202,9 @@ def test_refuses_multipart_with_no_closing_delimiter() -> None:
     assert failures(Stub(truncate_latest=True)) == ["latest/multipart"]
 
 
-def patched(latest_extra: dict[str, Any] | None = None) -> Stub:
-    """A conforming service offering patches, with ``latest_extra`` in its JSON part."""
-    parts = [
-        Part("patch-0", jpeg(), "patch-0.jpg"),
-        Part("patch-1", jpeg(), "patch-1.jpg"),
-    ]
-    latest = latest_with(patches={"C3.A": "patch-0", 'say "hi"': "patch-1"})
-    return Stub(latest=latest | (latest_extra or {}), patch_parts=parts)
-
-
-def test_accepts_patches() -> None:
-    assert failures(patched()) == []
+def patched() -> Stub:
+    """A conforming service offering patches."""
+    return serving_answer("every optional field")
 
 
 def test_refuses_a_patches_entry_naming_a_missing_part() -> None:
@@ -248,7 +215,7 @@ def test_refuses_a_patches_entry_naming_a_missing_part() -> None:
 
 def test_refuses_a_patch_part_with_no_filename() -> None:
     stub = patched()
-    stub.patch_parts[1] = Part("patch-1", jpeg())
+    stub.patch_parts[0] = Part("patch-0", jpeg())
     assert failures(stub) == ["patches/no-filename"]
 
 
@@ -259,343 +226,26 @@ def test_asks_for_patches_alongside_after() -> None:
     assert "/base/latest?after=f-41&patches=1&times=1" in stub.requests
 
 
-def test_asks_for_times_and_refuses_them_malformed() -> None:
-    stub = Stub(latest=latest_with(times={"f-41": "46"}))
-    assert failures(stub) == ["optional/times"]
+def test_asks_for_times() -> None:
+    stub = patched()
+    with serving(stub) as base:
+        check(base, timeout=2)
     assert "/base/latest?patches=1&times=1" in stub.requests
-
-
-SLOW: dict[str, Any] = {
-    "at": "2026-11-05T10:12:03.250Z",
-    "service_delay_ms": 212.5,
-    "capture_ms": 160,
-    "decode_ms": 11,
-    "cut_ms": 1.5,
-    "classify_ms": 40,
-    "sensors": 12,
-    "detector": True,
-    "drift": False,
-}
-LOAD: dict[str, Any] = {"count": 4500, "max_ms": 212.5, "median_ms": 50}
-DELAYS: dict[str, Any] = {
-    "since": "2026-11-05T10:00:00.000Z",
-    "count": 9000,
-    "max_ms": 212.5,
-    "median_ms": 48,
-    "mean_ms": 52.5,
-    "slowest": [SLOW, SLOW | {"service_delay_ms": 90}],
-    "by_load": {"neither": LOAD, "detector": LOAD, "drift": LOAD | {"count": 1}},
-}
-
-
-def every_optional_field() -> dict[str, Any]:
-    return {
-        "l0": {
-            "frame_id": "f-40",
-            "captured_at": "2026-11-05T10:15:29.900+01:00",
-            "detections": [
-                {
-                    "centre": {"x": -3.5, "y": 120},
-                    "length": 96,
-                    "width": 30.5,
-                    "angle": -1.5,
-                    "class": "passenger",
-                    "confidence": 0.81,
-                }
-            ],
-        },
-        "detector": {
-            "state": "ok",
-            "engine": "openvino",
-            "device": "CPU",
-            "model": "detector-0.3.onnx",
-            "dpt": 16,
-            "every_s": 2.5,
-            "paused": False,
-        },
-        "classifier": {
-            "engine": "openvino",
-            "device": "GPU",
-            "version": "0.1.0",
-            "dpt": 16,
-            "paused": False,
-        },
-        "processor": {
-            "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
-            "gpu": "Intel(R) UHD Graphics 630 (iGPU)",
-        },
-        "scores": {"C3.A": 0.93, 'say "hi"': 0.02},
-        "threshold": 0.5,
-        "times": {"f-40": 44.5, "f-41": 47.5},
-        "changes": {"C3.A": 4, 'say "hi"': 0},
-        "timings": {
-            "capture_ms": 2.5,
-            "decode_ms": 11,
-            "cut_ms": 1.25,
-            "classify_ms": 30,
-            "sensors": 12,
-            "service_delay_ms": 52.5,
-            "service_spread_ms": 18,
-            "report_delay_ms": 132.5,
-            "spread_ms": 41,
-            "predicted_delay_ms": 127,
-            "rate_fps": 14.5,
-            "detect_ms": 640,
-            "l0_rate_fps": 0.6,
-            "l0_age_ms": 1200,
-        },
-        "delays": DELAYS,
-        "camera": {
-            "state": "ok",
-            "rate_fps": 15,
-            "frame_age_ms": 20,
-            "model": "HD Pro Webcam C920",
-            "usb_id": "046d:082d",
-            "mode_asked": {"width": 1920, "height": 1080, "rate_fps": 15},
-            "mode_got": {"width": 1920, "height": 1080},
-        },
-        "drift": {
-            "px": 2.0,
-            "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 1],
-            "error_px": 0.5,
-            "tolerance_px": 8.25,
-            "past": False,
-        },
-        "last_messages": {
-            "C3.A": {
-                "occupancy": {
-                    "message": {"state": "occupied", "confidence": 0.93},
-                    "time": "2026-11-05T10:15:30.125Z",
-                },
-                "control": {
-                    "message": {"addr": "C3.A", "occupancy": "occupied"},
-                    "time": "2026-11-05T10:15:30.125+00:00",
-                },
-            },
-        },
-    }
-
-
-def l0_with(**changes: Any) -> dict[str, Any]:
-    """An ``l0`` whose one detection has ``changes``, a value of None leaving that key out."""
-    detection = every_optional_field()["l0"]["detections"][0] | changes
-    detection = {key: value for key, value in detection.items() if value is not None}
-    return every_optional_field()["l0"] | {"detections": [detection]}
-
-
-def test_accepts_every_optional_field() -> None:
-    assert failures(patched(latest_extra=every_optional_field())) == []
-
-
-def test_accepts_an_l0_with_no_detections_and_a_failed_detector() -> None:
-    fields = every_optional_field()
-    fields["l0"]["detections"] = []
-    fields["detector"] = {"state": "failed", "reason": "rails49-detector is not installed"}
-    assert failures(patched(latest_extra=fields)) == []
-
-
-def test_accepts_the_json_only_answer_with_optional_fields() -> None:
-    latest = no_frame_answer() | every_optional_field()
-    latest["camera"] = {"state": "lost"}
-    assert failures(Stub(latest=latest, frame=None)) == []
-
-
-ALIGNED: dict[str, Any] = {
-    "px": 2.5,
-    "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
-    "error_px": 0.5,
-    "tolerance_px": 2,
-    "past": False,
-}
-FAILED: dict[str, Any] = {"failed": "too few usable blocks", "tolerance_px": 2, "past": True}
 
 
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("l0", []),
-        ("l0", {"captured_at": "2026-11-05T10:15:29Z"}),
-        ("l0", {"frame_id": "f-40"}),
-        ("l0", {"frame_id": "f-40", "captured_at": "soon", "detections": []}),
-        ("l0", {"frame_id": "f-40", "captured_at": "2026-11-05T10:15:29Z"}),
-        ("l0", l0_with(centre=[1, 2])),
-        ("l0", l0_with(centre={"x": 1})),
-        ("l0", l0_with(centre={"x": "1", "y": 2})),
-        ("l0", l0_with(length=-1)),
-        ("l0", l0_with(width=None)),
-        ("l0", l0_with(angle="north")),
-        ("l0", l0_with(**{"class": ""})),
-        ("l0", l0_with(confidence=1.5)),
-        ("detector", []),
-        ("detector", {}),
-        ("detector", {"state": "loaded"}),
-        ("detector", {"state": "failed"}),
-        ("detector", {"state": "failed", "reason": ""}),
-        ("detector", {"state": "ok"}),
-        ("detector", {"state": "ok", "engine": "onnxruntime"}),
-        ("detector", {"state": "ok", "device": "CPU"}),
-        ("detector", {"state": "ok", "engine": "", "device": "CPU"}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": 3}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "model": ""}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 0}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": -1}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": "10"}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": True}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": None}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 10}),
-        (
-            "detector",
-            {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 10, "paused": 0},
-        ),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "paused": False}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": 0}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": "16"}),
-        ("detector", {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": True}),
-        ("classifier", []),
-        ("classifier", {}),
-        ("classifier", {"engine": "openvino"}),
-        ("classifier", {"device": "CPU"}),
-        ("classifier", {"engine": "", "device": "CPU"}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "version": ""}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "version": 1}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "dpt": -16}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "dpt": None}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "paused": 0}),
-        ("classifier", {"engine": "openvino", "device": "CPU", "paused": None}),
-        ("processor", []),
-        ("processor", {}),
-        ("processor", {"gpu": "Intel(R) UHD Graphics 630"}),
-        ("processor", {"cpu": ""}),
-        ("processor", {"cpu": "Cortex-A72", "gpu": ""}),
-        ("processor", {"cpu": "Cortex-A72", "gpu": None}),
-        ("timings", {"detect_ms": -1}),
-        ("timings", {"l0_age_ms": "old"}),
-        ("scores", []),
-        ("scores", {"C3.A": 1.5}),
-        ("scores", {"C3.A": "high"}),
         ("scores", {"ghost": 0.5}),
-        ("threshold", "0.5"),
-        ("threshold", True),
-        ("threshold", 2),
-        ("patches", []),
-        ("patches", {"C3.A": 0}),
-        ("patches", {"C3.A": "frame"}),
         ("patches", {"ghost": "patch-0"}),
-        ("times", []),
-        ("times", {"f-41": -1}),
-        ("times", {"f-41": True}),
-        ("times", {"": 46}),
-        ("changes", []),
-        ("changes", {"C3.A": -1}),
-        ("changes", {"C3.A": 1.5}),
-        ("changes", {"C3.A": True}),
         ("changes", {"ghost": 1}),
-        ("timings", []),
-        ("timings", {"capture_ms": "2"}),
-        ("timings", {"rate_fps": -1}),
-        ("timings", {"sensors": 1.5}),
-        ("timings", {"sensors": -1}),
-        ("timings", {"service_delay_ms": -1}),
-        ("timings", {"service_spread_ms": "2"}),
-        ("timings", {"report_delay_ms": -1}),
-        ("timings", {"spread_ms": "41"}),
-        ("timings", {"predicted_delay_ms": -1}),
-        ("delays", []),
-        ("delays", {key: v for key, v in DELAYS.items() if key != "since"}),
-        ("delays", DELAYS | {"since": "soon"}),
-        ("delays", DELAYS | {"count": 1.5}),
-        ("delays", DELAYS | {"count": -1}),
-        ("delays", {key: v for key, v in DELAYS.items() if key != "max_ms"}),
-        ("delays", DELAYS | {"median_ms": "48"}),
-        ("delays", DELAYS | {"mean_ms": -1}),
-        ("delays", {key: v for key, v in DELAYS.items() if key != "slowest"}),
-        ("delays", DELAYS | {"slowest": SLOW}),
-        ("delays", DELAYS | {"slowest": [SLOW] * 11}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"service_delay_ms": 90}, SLOW]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"at": "soon"}]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"capture_ms": None}]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"classify_ms": -1}]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"sensors": 1.5}]}),
-        ("delays", DELAYS | {"slowest": [{key: v for key, v in SLOW.items() if key != "cut_ms"}]}),
-        ("delays", DELAYS | {"slowest": [{key: v for key, v in SLOW.items() if key != "drift"}]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"detector": 1}]}),
-        ("delays", DELAYS | {"slowest": [SLOW | {"drift": "false"}]}),
-        ("delays", {key: v for key, v in DELAYS.items() if key != "by_load"}),
-        ("delays", DELAYS | {"by_load": []}),
-        ("delays", DELAYS | {"by_load": {"both": LOAD}}),
-        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"count": 1.5}}}),
-        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"count": 0}}}),
-        ("delays", DELAYS | {"by_load": {"neither": LOAD | {"max_ms": -1}}}),
-        ("delays", DELAYS | {"by_load": {"neither": {"count": 1, "max_ms": 2}}}),
-        ("camera", []),
-        ("camera", {"state": "fine"}),
-        ("camera", {"rate_fps": "15"}),
-        ("camera", {"frame_age_ms": -1}),
-        ("camera", {"model": ""}),
-        ("camera", {"usb_id": 1133}),
-        ("camera", {"mode_asked": {"width": 1920, "height": 1080}}),
-        ("camera", {"mode_asked": {"width": 1920, "height": 1080, "rate_fps": -1}}),
-        ("camera", {"mode_asked": {"width": 1920.5, "height": 1080, "rate_fps": 30}}),
-        ("camera", {"mode_got": {"width": 1920}}),
-        ("camera", {"mode_got": {"width": 0, "height": 1080}}),
-        ("camera", {"mode_got": [1920, 1080]}),
-        ("drift", []),
-        ("drift", {}),
-        ("drift", {"unmeasured": ""}),
-        ("drift", {"unmeasured": 1}),
-        ("drift", {**ALIGNED, "past": None}),
-        ("drift", {**ALIGNED, "px": "1"}),
-        ("drift", {**ALIGNED, "px": -1}),
-        ("drift", {key: v for key, v in ALIGNED.items() if key != "px"}),
-        ("drift", {key: v for key, v in ALIGNED.items() if key != "alignment"}),
-        ("drift", {key: v for key, v in ALIGNED.items() if key != "error_px"}),
-        ("drift", {key: v for key, v in ALIGNED.items() if key != "tolerance_px"}),
-        ("drift", {**ALIGNED, "alignment": [1, 0, 2, 0, 1, 0, 0, 0]}),
-        ("drift", {**ALIGNED, "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 2]}),
-        ("drift", {**ALIGNED, "alignment": [1, 0, "2", 0, 1, 0, 0, 0, 1]}),
-        ("drift", {**ALIGNED, "alignment": {"x": 1}}),
-        ("drift", {**ALIGNED, "error_px": -1}),
-        ("drift", {**ALIGNED, "past": 0}),
-        ("drift", {**ALIGNED, "past": True}),
-        ("drift", {**ALIGNED, "error_px": 2, "past": True}),
-        ("drift", {**ALIGNED, "error_px": 3, "past": False}),
-        ("drift", {**FAILED, "failed": ""}),
-        ("drift", {**FAILED, "past": False}),
-        ("drift", {key: v for key, v in FAILED.items() if key != "tolerance_px"}),
-        ("drift", {**FAILED, "px": 1}),
-        ("drift", {**FAILED, "alignment": ALIGNED["alignment"]}),
-        ("drift", {**FAILED, "error_px": 1}),
-        ("last_messages", []),
         ("last_messages", {"ghost": {}}),
-        ("last_messages", {"C3.A": []}),
-        ("last_messages", {"C3.A": {"p": "ON"}}),
-        ("last_messages", {"C3.A": {"p": {"time": "2026-11-05T10:15:30Z"}}}),
-        ("last_messages", {"C3.A": {"p": {"message": "ON"}}}),
-        ("last_messages", {"C3.A": {"p": {"message": "ON", "time": "soon"}}}),
-        ("last_messages", {"C3.A": {"p": {"message": 1, "time": "2026-11-05T10:15:30Z"}}}),
-        ("last_messages", {"C3.A": {"p": {"message": "ON", "time": "2026-11-05T10:15:30Z"}}}),
     ],
 )
-def test_refuses_a_malformed_optional_field(field: str, value: Any) -> None:
-    assert failures(patched(latest_extra={field: value})) == [f"optional/{field}"]
-
-
-@pytest.mark.parametrize(
-    "drift",
-    [
-        {"unmeasured": "no reference image"},
-        ALIGNED,
-        {**ALIGNED, "error_px": 2},
-        {**ALIGNED, "error_px": 3, "past": True},
-        FAILED,
-    ],
-)
-def test_accepts_each_form_of_drift(drift: dict[str, Any]) -> None:
-    assert failures(patched(latest_extra={"drift": drift})) == []
-
-
-def test_accepts_a_key_it_does_not_know_inside_an_optional_field() -> None:
-    assert failures(Stub(latest=latest_with(timings={"new_ms": "soon"}))) == []
+def test_refuses_an_optional_field_naming_a_sensor_not_in_the_manifest(
+    field: str, value: Any
+) -> None:
+    assert failures(serving_answer("every optional field", {field: value})) == [f"optional/{field}"]
 
 
 @pytest.mark.parametrize(
@@ -665,14 +315,8 @@ def test_refuses_an_event_for_a_sensor_not_in_the_manifest() -> None:
     ]
 
 
-def test_applies_the_l1_rules_to_an_event() -> None:
-    stream = [{"sensor": "C3.A", "state": "clear", "confidence": 0.1}, events()[1]]
-    assert failures(Stub(events=stream)) == ["l1/clear-confidence"]
-
-
-@pytest.mark.parametrize("data", ["not json", "[]", '{"state": "clear"}', '{"sensor": 7}'])
-def test_refuses_an_event_that_is_not_an_entry_naming_a_sensor(data: str) -> None:
-    stream = f"data: {data}\n\n".encode() + b"".join(
+def test_refuses_event_data_that_is_not_json() -> None:
+    stream = b"data: not json\n\n" + b"".join(
         f"data: {json.dumps(event)}\n\n".encode() for event in events()
     )
     assert failures(Stub(raw_events=stream)) == ["events/data"]
@@ -742,25 +386,10 @@ def test_refuses_a_stray_part_on_the_json_only_answer() -> None:
     assert failures(stub) == ["latest/no-frame-parts"]
 
 
-@pytest.mark.parametrize(
-    ("field", "rule"), [("frame_id", "latest/frame-id"), ("captured_at", "latest/captured-at")]
-)
-def test_refuses_an_absent_frame_time_or_id_on_the_json_only_answer(field: str, rule: str) -> None:
-    latest = no_frame_answer()
-    del latest[field]
-    assert failures(Stub(latest=latest, frame=None)) == [rule]
-
-
 def test_refuses_patches_dropped_when_asked_alongside_after() -> None:
     stub = patched()
     stub.patches_with_after = False
     assert failures(stub) == ["patches/after"]
-
-
-def test_refuses_two_sensors_naming_one_part() -> None:
-    assert failures(patched({"patches": {"C3.A": "patch-0", 'say "hi"': "patch-0"}})) == [
-        "optional/patches"
-    ]
 
 
 def test_names_a_number_too_large_for_a_float() -> None:

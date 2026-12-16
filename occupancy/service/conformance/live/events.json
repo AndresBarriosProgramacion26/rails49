@@ -1,0 +1,67 @@
+{
+  "conforming": [
+    {
+      "name": "every sensor's state on connect",
+      "events": [
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ]
+    }
+  ],
+  "broken": [
+    {
+      "events": [
+        {"sensor": "C3.A", "state": "clear", "confidence": 0.1},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "l1/clear-confidence"
+    },
+    {
+      "events": [
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "unknown"}
+      ],
+      "rule": "l1/unknown-reason"
+    },
+    {
+      "events": [
+        "not an object",
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "events/data"
+    },
+    {
+      "events": [
+        [],
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "events/data"
+    },
+    {
+      "events": [
+        {"state": "clear"},
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "events/data"
+    },
+    {
+      "events": [
+        {"sensor": 7},
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "events/data"
+    },
+    {
+      "events": [
+        {"sensor": "", "state": "clear"},
+        {"sensor": "C3.A", "state": "occupied", "confidence": 0.93},
+        {"sensor": "say \"hi\"", "state": "clear"}
+      ],
+      "rule": "events/data"
+    }
+  ]
+}

@@ -1,0 +1,2418 @@
+{
+  "conforming": [
+    {
+      "name": "no optional field",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}}
+      }
+    },
+    {
+      "name": "no frame",
+      "answer": {
+        "version": 1,
+        "frame_id": null,
+        "captured_at": null,
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "no frames"},
+          "say \"hi\"": {"state": "unknown", "reason": "no frames"}
+        }
+      }
+    },
+    {
+      "name": "every optional field",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        },
+        "detector": {
+          "state": "ok",
+          "engine": "openvino",
+          "device": "CPU",
+          "model": "detector-0.3.onnx",
+          "dpt": 16,
+          "every_s": 2.5,
+          "paused": false
+        },
+        "classifier": {"engine": "openvino", "device": "GPU", "version": "0.1.0", "dpt": 16, "paused": false},
+        "processor": {
+          "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+          "gpu": "Intel(R) UHD Graphics 630 (iGPU)"
+        },
+        "scores": {"C3.A": 0.93, "say \"hi\"": 0.02},
+        "threshold": 0.5,
+        "patches": {"C3.A": "patch-0"},
+        "times": {"f-40": 44.5, "f-41": 47.5},
+        "changes": {"C3.A": 4, "say \"hi\"": 0},
+        "timings": {
+          "capture_ms": 2.5,
+          "decode_ms": 11,
+          "cut_ms": 1.25,
+          "classify_ms": 30,
+          "sensors": 2,
+          "service_delay_ms": 52.5,
+          "service_spread_ms": 18,
+          "report_delay_ms": 132.5,
+          "spread_ms": 41,
+          "predicted_delay_ms": 127,
+          "rate_fps": 14.5,
+          "detect_ms": 640,
+          "l0_rate_fps": 0.6,
+          "l0_age_ms": 1200
+        },
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        },
+        "camera": {
+          "state": "ok",
+          "rate_fps": 15,
+          "frame_age_ms": 20,
+          "model": "HD Pro Webcam C920",
+          "usb_id": "046d:082d",
+          "mode_asked": {"width": 1920, "height": 1080, "rate_fps": 15},
+          "mode_got": {"width": 1920, "height": 1080}
+        },
+        "drift": {
+          "px": 2.0,
+          "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 8.25,
+          "past": false
+        },
+        "last_messages": {
+          "C3.A": {
+            "occupancy": {
+              "message": {"state": "occupied", "confidence": 0.93},
+              "time": "2026-11-05T10:15:30.125Z"
+            },
+            "control": {
+              "message": {"addr": "C3.A", "occupancy": "occupied"},
+              "time": "2026-11-05T10:15:30.125+00:00"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "no frame, with the optional fields it may carry",
+      "answer": {
+        "version": 1,
+        "frame_id": null,
+        "captured_at": null,
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "no frames"},
+          "say \"hi\"": {"state": "unknown", "reason": "no frames"}
+        },
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        },
+        "detector": {
+          "state": "ok",
+          "engine": "openvino",
+          "device": "CPU",
+          "model": "detector-0.3.onnx",
+          "dpt": 16,
+          "every_s": 2.5,
+          "paused": false
+        },
+        "classifier": {"engine": "openvino", "device": "GPU", "version": "0.1.0", "dpt": 16, "paused": false},
+        "processor": {
+          "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+          "gpu": "Intel(R) UHD Graphics 630 (iGPU)"
+        },
+        "scores": {"C3.A": 0.93, "say \"hi\"": 0.02},
+        "threshold": 0.5,
+        "times": {"f-40": 44.5, "f-41": 47.5},
+        "changes": {"C3.A": 4, "say \"hi\"": 0},
+        "timings": {
+          "capture_ms": 2.5,
+          "decode_ms": 11,
+          "cut_ms": 1.25,
+          "classify_ms": 30,
+          "sensors": 2,
+          "service_delay_ms": 52.5,
+          "service_spread_ms": 18,
+          "report_delay_ms": 132.5,
+          "spread_ms": 41,
+          "predicted_delay_ms": 127,
+          "rate_fps": 14.5,
+          "detect_ms": 640,
+          "l0_rate_fps": 0.6,
+          "l0_age_ms": 1200
+        },
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        },
+        "camera": {"state": "lost"},
+        "drift": {
+          "px": 2.0,
+          "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 8.25,
+          "past": false
+        },
+        "last_messages": {
+          "C3.A": {
+            "occupancy": {
+              "message": {"state": "occupied", "confidence": 0.93},
+              "time": "2026-11-05T10:15:30.125Z"
+            },
+            "control": {
+              "message": {"addr": "C3.A", "occupancy": "occupied"},
+              "time": "2026-11-05T10:15:30.125+00:00"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an l0 with no detections, and a detector that failed",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "l0": {"frame_id": "f-40", "captured_at": "2026-11-05T10:15:29.900+01:00", "detections": []},
+        "detector": {"state": "failed", "reason": "rails49-detector is not installed"}
+      }
+    },
+    {
+      "name": "a detector with no interval",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU"}
+      }
+    },
+    {
+      "name": "drift not measured",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "drift": {"unmeasured": "no reference image"}
+      }
+    },
+    {
+      "name": "drift at its tolerance",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 2,
+          "tolerance_px": 2,
+          "past": false
+        }
+      }
+    },
+    {
+      "name": "drift past its tolerance",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 3,
+          "tolerance_px": 2,
+          "past": true
+        }
+      }
+    },
+    {
+      "name": "a failed fit",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "drift": {"failed": "too few usable blocks", "tolerance_px": 2, "past": true}
+      }
+    },
+    {
+      "name": "delays with no slowest frame and two rows",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 8900,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5}
+          }
+        }
+      }
+    },
+    {
+      "name": "every sensor unknown with a frame",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "no frames"},
+          "say \"hi\"": {"state": "unknown", "reason": "no frames"}
+        }
+      }
+    },
+    {
+      "name": "keys a reader does not know",
+      "answer": {
+        "version": 1,
+        "frame_id": "f-41",
+        "captured_at": "2026-11-05T10:15:30.125Z",
+        "l1": {"C3.A": {"state": "occupied", "confidence": 0.93}, "say \"hi\"": {"state": "clear"}},
+        "future": {"anything": 1},
+        "timings": {"new_ms": "soon"}
+      }
+    }
+  ],
+  "broken": [
+    {"answer": "no optional field", "fields": {"version": 2}, "rule": "latest/version"},
+    {"answer": "no optional field", "fields": {"version": "1"}, "rule": "latest/version"},
+    {"answer": "no optional field", "fields": {"version": 1.5}, "rule": "latest/version"},
+    {"answer": "no optional field", "fields": {"version": true}, "rule": "latest/version"},
+    {"answer": "no optional field", "fields": {"version": null}, "rule": "latest/version"},
+    {"answer": "no optional field", "removed": ["version"], "rule": "latest/version"},
+    {"answer": "no optional field", "fields": {"frame_id": ""}, "rule": "latest/frame-id"},
+    {"answer": "no optional field", "fields": {"frame_id": 41}, "rule": "latest/frame-id"},
+    {"answer": "no optional field", "fields": {"frame_id": null}, "rule": "latest/frame-id"},
+    {"answer": "no frame", "fields": {"frame_id": "f-41"}, "rule": "latest/frame-id"},
+    {"answer": "no frame", "removed": ["frame_id"], "rule": "latest/frame-id"},
+    {"answer": "no optional field", "fields": {"captured_at": ""}, "rule": "latest/captured-at"},
+    {
+      "answer": "no optional field",
+      "fields": {"captured_at": 1762337730},
+      "rule": "latest/captured-at"
+    },
+    {"answer": "no optional field", "fields": {"captured_at": null}, "rule": "latest/captured-at"},
+    {
+      "answer": "no optional field",
+      "fields": {"captured_at": "2026-11-05T10:15:30"},
+      "rule": "latest/captured-at"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"captured_at": "yesterday"},
+      "rule": "latest/captured-at"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"captured_at": "2026-13-45T10:15:30Z"},
+      "rule": "latest/captured-at"
+    },
+    {
+      "answer": "no frame",
+      "fields": {"captured_at": "2026-11-05T10:15:30.125Z"},
+      "rule": "latest/captured-at"
+    },
+    {"answer": "no frame", "removed": ["captured_at"], "rule": "latest/captured-at"},
+    {
+      "answer": "no frame",
+      "fields": {
+        "l1": {"C3.A": {"state": "clear"}, "say \"hi\"": {"state": "unknown", "reason": "no frames"}}
+      },
+      "rule": "latest/no-frame-state"
+    },
+    {"answer": "no optional field", "fields": {"l1": []}, "rule": "l1/shape"},
+    {"answer": "no optional field", "removed": ["l1"], "rule": "l1/shape"},
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "clear", "confidence": 0.1}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/clear-confidence"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "unknown"}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/unknown-reason"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "unknown", "reason": ""}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/unknown-reason"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "unknown", "reason": 7}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/unknown-reason"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {
+        "l1": {
+          "C3.A": {"state": "unknown", "reason": "drift", "confidence": 0.5},
+          "say \"hi\"": {"state": "clear"}
+        }
+      },
+      "rule": "l1/unknown-confidence"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "occupied"}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/occupied-confidence"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "occupied", "confidence": 1.5}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/occupied-confidence"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "occupied", "confidence": true}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/occupied-confidence"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": {"state": "maybe"}, "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/state"
+    },
+    {
+      "answer": "no optional field",
+      "fields": {"l1": {"C3.A": "clear", "say \"hi\"": {"state": "clear"}}},
+      "rule": "l1/state"
+    },
+    {"answer": "every optional field", "fields": {"l0": []}, "rule": "optional/l0"},
+    {
+      "answer": "every optional field",
+      "fields": {"l0": {"captured_at": "2026-11-05T10:15:29Z"}},
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"l0": {"frame_id": "f-40"}},
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"l0": {"frame_id": "f-40", "captured_at": "soon", "detections": []}},
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"l0": {"frame_id": "f-40", "captured_at": "2026-11-05T10:15:29Z"}},
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"l0": {"frame_id": "f-40", "captured_at": "2026-11-05T10:15:29Z", "detections": {}}},
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": [1, 2],
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": 1},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": "1", "y": 2},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": -1,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "width": 30.5,
+              "angle": "north",
+              "class": "passenger",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "",
+              "confidence": 0.81
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "l0": {
+          "frame_id": "f-40",
+          "captured_at": "2026-11-05T10:15:29.900+01:00",
+          "detections": [
+            {
+              "centre": {"x": -3.5, "y": 120},
+              "length": 96,
+              "width": 30.5,
+              "angle": -1.5,
+              "class": "passenger",
+              "confidence": 1.5
+            }
+          ]
+        }
+      },
+      "rule": "optional/l0"
+    },
+    {"answer": "every optional field", "fields": {"detector": []}, "rule": "optional/detector"},
+    {"answer": "every optional field", "fields": {"detector": {}}, "rule": "optional/detector"},
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "loaded"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "failed"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "failed", "reason": ""}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "onnxruntime"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "device": "CPU"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "", "device": "CPU"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": 3}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "model": ""}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 0, "paused": false}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": -1, "paused": false}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": "10", "paused": false}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": true, "paused": false}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": null, "paused": false}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 10}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "detector": {"state": "ok", "engine": "openvino", "device": "CPU", "every_s": 10, "paused": 0}
+      },
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "paused": false}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": 0}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": "16"}},
+      "rule": "optional/detector"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"detector": {"state": "ok", "engine": "openvino", "device": "CPU", "dpt": true}},
+      "rule": "optional/detector"
+    },
+    {"answer": "every optional field", "fields": {"classifier": []}, "rule": "optional/classifier"},
+    {"answer": "every optional field", "fields": {"classifier": {}}, "rule": "optional/classifier"},
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino"}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"device": "CPU"}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "", "device": "CPU"}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "version": ""}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "version": 1}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "dpt": -16}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "dpt": null}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "paused": 0}},
+      "rule": "optional/classifier"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"classifier": {"engine": "openvino", "device": "CPU", "paused": null}},
+      "rule": "optional/classifier"
+    },
+    {"answer": "every optional field", "fields": {"processor": []}, "rule": "optional/processor"},
+    {"answer": "every optional field", "fields": {"processor": {}}, "rule": "optional/processor"},
+    {
+      "answer": "every optional field",
+      "fields": {"processor": {"gpu": "Intel(R) UHD Graphics 630"}},
+      "rule": "optional/processor"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"processor": {"cpu": ""}},
+      "rule": "optional/processor"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"processor": {"cpu": "Cortex-A72", "gpu": ""}},
+      "rule": "optional/processor"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"processor": {"cpu": "Cortex-A72", "gpu": null}},
+      "rule": "optional/processor"
+    },
+    {"answer": "every optional field", "fields": {"scores": []}, "rule": "optional/scores"},
+    {
+      "answer": "every optional field",
+      "fields": {"scores": {"C3.A": 1.5}},
+      "rule": "optional/scores"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"scores": {"C3.A": "high"}},
+      "rule": "optional/scores"
+    },
+    {"answer": "every optional field", "fields": {"threshold": "0.5"}, "rule": "optional/threshold"},
+    {"answer": "every optional field", "fields": {"threshold": true}, "rule": "optional/threshold"},
+    {"answer": "every optional field", "fields": {"threshold": 2}, "rule": "optional/threshold"},
+    {"answer": "every optional field", "fields": {"patches": []}, "rule": "optional/patches"},
+    {
+      "answer": "every optional field",
+      "fields": {"patches": {"C3.A": 0}},
+      "rule": "optional/patches"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"patches": {"C3.A": "frame"}},
+      "rule": "optional/patches"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"patches": {"C3.A": "patch-0", "say \"hi\"": "patch-0"}},
+      "rule": "optional/patches"
+    },
+    {"answer": "every optional field", "fields": {"times": []}, "rule": "optional/times"},
+    {"answer": "every optional field", "fields": {"times": {"f-41": -1}}, "rule": "optional/times"},
+    {
+      "answer": "every optional field",
+      "fields": {"times": {"f-41": true}},
+      "rule": "optional/times"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"times": {"f-41": "46"}},
+      "rule": "optional/times"
+    },
+    {"answer": "every optional field", "fields": {"times": {"": 46}}, "rule": "optional/times"},
+    {"answer": "every optional field", "fields": {"changes": []}, "rule": "optional/changes"},
+    {
+      "answer": "every optional field",
+      "fields": {"changes": {"C3.A": -1}},
+      "rule": "optional/changes"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"changes": {"C3.A": 1.5}},
+      "rule": "optional/changes"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"changes": {"C3.A": true}},
+      "rule": "optional/changes"
+    },
+    {"answer": "every optional field", "fields": {"timings": []}, "rule": "optional/timings"},
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"capture_ms": "2"}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"rate_fps": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"sensors": 1.5}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"sensors": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"service_delay_ms": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"service_spread_ms": "2"}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"report_delay_ms": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"spread_ms": "41"}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"predicted_delay_ms": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"detect_ms": -1}},
+      "rule": "optional/timings"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"timings": {"l0_age_ms": "old"}},
+      "rule": "optional/timings"
+    },
+    {"answer": "every optional field", "fields": {"delays": []}, "rule": "optional/delays"},
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "soon",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 1.5,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": -1,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": -1,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": "48",
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": -1,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": {
+            "at": "2026-11-05T10:12:03.250Z",
+            "service_delay_ms": 212.5,
+            "capture_ms": 160,
+            "decode_ms": 11,
+            "cut_ms": 1.5,
+            "classify_ms": 40,
+            "sensors": 2,
+            "detector": true,
+            "drift": false
+          },
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            },
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "soon",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": null,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": -1,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 1.5,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": 1,
+              "drift": false
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": "false"
+            }
+          ],
+          "by_load": {
+            "neither": {"count": 8000, "max_ms": 88, "median_ms": 44},
+            "detector": {"count": 900, "max_ms": 212.5, "median_ms": 61.5},
+            "drift": {"count": 100, "max_ms": 96, "median_ms": 52}
+          }
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ]
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": []
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"both": {"count": 8000, "max_ms": 88, "median_ms": 44}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"neither": {"count": 1.5, "max_ms": 88, "median_ms": 44}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"neither": {"count": 0, "max_ms": 88, "median_ms": 44}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"drift": {"count": -1, "max_ms": 88, "median_ms": 44}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"neither": {"count": 8000, "max_ms": -1, "median_ms": 44}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "delays": {
+          "since": "2026-11-05T10:00:00.000Z",
+          "count": 9000,
+          "max_ms": 212.5,
+          "median_ms": 48,
+          "mean_ms": 52.5,
+          "slowest": [
+            {
+              "at": "2026-11-05T10:12:03.250Z",
+              "service_delay_ms": 212.5,
+              "capture_ms": 160,
+              "decode_ms": 11,
+              "cut_ms": 1.5,
+              "classify_ms": 40,
+              "sensors": 2,
+              "detector": true,
+              "drift": false
+            },
+            {
+              "at": "2026-11-05T10:13:07.310Z",
+              "service_delay_ms": 96,
+              "capture_ms": 40,
+              "decode_ms": 11,
+              "cut_ms": 1.25,
+              "classify_ms": 43.75,
+              "sensors": 3,
+              "detector": false,
+              "drift": true
+            }
+          ],
+          "by_load": {"neither": {"count": 1, "max_ms": 2}}
+        }
+      },
+      "rule": "optional/delays"
+    },
+    {"answer": "every optional field", "fields": {"camera": []}, "rule": "optional/camera"},
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"state": "fine"}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"rate_fps": "15"}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"frame_age_ms": -1}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"model": ""}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"usb_id": 1133}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_asked": {"width": 1920, "height": 1080}}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_asked": {"width": 1920, "height": 1080, "rate_fps": -1}}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_asked": {"width": 1920.5, "height": 1080, "rate_fps": 30}}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_got": {"width": 1920}}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_got": {"width": 0, "height": 1080}}},
+      "rule": "optional/camera"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"camera": {"mode_got": [1920, 1080]}},
+      "rule": "optional/camera"
+    },
+    {"answer": "every optional field", "fields": {"drift": []}, "rule": "optional/drift"},
+    {"answer": "every optional field", "fields": {"drift": {}}, "rule": "optional/drift"},
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"unmeasured": ""}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"unmeasured": 1}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": null
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": "1",
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": -1,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"px": 2.5, "error_px": 0.5, "tolerance_px": 2, "past": false}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, 0, 2, 0, 1, 0, 0, 0],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, 0, 2, 0, 1, 0, 0, 0, 2],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, 0, "2", 0, 1, 0, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {"px": 2.5, "alignment": {"x": 1}, "error_px": 0.5, "tolerance_px": 2, "past": false}
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": -1,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": 0
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 0.5,
+          "tolerance_px": 2,
+          "past": true
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 2,
+          "tolerance_px": 2,
+          "past": true
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "px": 2.5,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1],
+          "error_px": 3,
+          "tolerance_px": 2,
+          "past": false
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"failed": "", "tolerance_px": 2, "past": true}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"failed": "too few usable blocks", "tolerance_px": 2, "past": false}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"failed": "too few usable blocks", "past": true}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"failed": "too few usable blocks", "tolerance_px": 2, "past": true, "px": 1}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {
+        "drift": {
+          "failed": "too few usable blocks",
+          "tolerance_px": 2,
+          "past": true,
+          "alignment": [1, -0.01, 2.5, 0.01, 1, -1, 0, 0, 1]
+        }
+      },
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"drift": {"failed": "too few usable blocks", "tolerance_px": 2, "past": true, "error_px": 1}},
+      "rule": "optional/drift"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": []},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": []}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": "ON"}}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": {"time": "2026-11-05T10:15:30Z"}}}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": {"message": {}}}}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": {"message": {}, "time": "soon"}}}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": {"message": 1, "time": "2026-11-05T10:15:30Z"}}}},
+      "rule": "optional/last_messages"
+    },
+    {
+      "answer": "every optional field",
+      "fields": {"last_messages": {"C3.A": {"p": {"message": "ON", "time": "2026-11-05T10:15:30Z"}}}},
+      "rule": "optional/last_messages"
+    }
+  ]
+}
