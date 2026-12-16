@@ -971,10 +971,12 @@ what a drop would cost:
   ([#1851](https://github.com/rails49/rails49/issues/1851)). Without it the
   lever's speed is reached under momentum, `0` included: `layout`
   writes `wanted/traction` every 0.1 s while the train's speed changes, at
-  the train's acceleration up and its deceleration down, the lowest of its
-  locomotives'
+  the train's acceleration up, the lowest of its locomotives', and at the
+  coasting rate down, 5 scale km/h per second for every train: a lowered lever
+  coasts
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
-  [#1564](https://github.com/rails49/control/issues/1564)). With
+  [#1564](https://github.com/rails49/control/issues/1564),
+  [#1912](https://github.com/rails49/rails49/issues/1912)). With
   `at_once` true the speed is written at once: a `0` is `layout`'s own stop,
   `0.0` to every address of the train in that turn, in either driving mode,
   ending any change of speed under way, a braking for a centered stop's
@@ -2113,7 +2115,8 @@ car's own, read off the speed curve for its address
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
 a speed `layout` gives a train is reached under momentum, at the train's
-acceleration up and its deceleration down. At the far sensor of its move, the
+acceleration up and its deceleration down, and a lowered lever's at the
+coasting rate. At the far sensor of its move, the
 one at the end it leaves the block by, whichever end it came in at, a train
 `layout` drives with no further move is written `0.0` at once at the arrival
 ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)). A train a throttle

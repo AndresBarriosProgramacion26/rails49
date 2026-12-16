@@ -344,7 +344,7 @@ by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
 **Momentum**): `layout` raises its speed at the train's acceleration, more
-slowly above its full-power speed, and lowers it at its deceleration, the
+slowly above its full-power speed, and lowers it at the coasting rate, the
 slider's `0` included, so the train's speed follows the speed asked
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own

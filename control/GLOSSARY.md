@@ -480,14 +480,22 @@ _Avoid_: direction, direction switch
 **Momentum**:
 The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
-to their full-power speed and more slowly above it, and slows down at their
-deceleration. A stop control makes on its own is at once, bar the braking to
-a centered stop's target, and so is the throttle's stop button. A train in a
-far stop slows more gently than its deceleration where the block is long
-enough. It brakes harder only to reach creep speed in a block too short for
-its deceleration, or to stop at the block's centre. Decoders run with none
+to their full-power speed and more slowly above it. It coasts to a lower speed
+its throttle's lever asks, and slows down at its locomotives' deceleration
+where control drives it. A stop control makes on its own is at once, bar the
+braking to a centered stop's target, and so is the throttle's stop button. A
+train in a far stop slows more gently than its deceleration where the block is
+long enough. It brakes harder only to reach creep speed in a block too short
+for its deceleration, or to stop at the block's centre. Decoders run with none
 of their own.
 _Avoid_: inertia, ramp
+
+**Coasting**:
+A train losing speed towards a lower speed asked, at the coasting rate, with
+no brake.
+
+**Coasting rate**:
+The rate of coasting, the same for every train.
 
 ### Dispatch
 

@@ -390,7 +390,11 @@ them. The installation's scale is read at each write.
 holds, for each train, the speed it last wrote and the speed asked, both in
 scale km/h, and changes the one towards the other in steps 0.1 s apart. Where
 the magnitude shrinks it falls at the train's deceleration, in scale km/h per
-second. Where it grows it rises at the train's rate at the speed the step
+second. Where a throttle's lever asked the lower speed, `0` included, the
+train coasts to it instead: it falls at the coasting rate, 5 scale km/h per
+second, the same for every train and at every scale, from 80 km/h to a stand
+in 16 s ([#1912](https://github.com/rails49/rails49/issues/1912)). Where it
+grows it rises at the train's rate at the speed the step
 starts from: its acceleration `A`, in scale km/h per second, up to its
 **full-power speed** `K`, in scale km/h, and `A` × `K` ÷ `v` at a speed `v`
 above it, at the maximum speed and above it too
