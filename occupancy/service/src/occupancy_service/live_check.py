@@ -61,8 +61,14 @@ class _Broken(Exception):
         self.failure = Failure(rule, message)
 
 
-def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failure]:
+def check(
+    base_url: str, timeout: float = 10, save: bool = False, events_for: float | None = None
+) -> list[Failure]:
     """Every rule the implementation at ``base_url`` breaks. Empty when it conforms.
+
+    ``timeout`` is the longest wait for each answer and each read. ``events`` is read until every
+    sensor has its state, or until the first line that comes ``events_for`` seconds after the
+    reading began, ``timeout`` when None.
 
     Only with ``save`` does this write: ``manifest.json``, with the bytes it holds, and with a
     body that is no manifest.
@@ -99,7 +105,8 @@ def check(base_url: str, timeout: float = 10, save: bool = False) -> list[Failur
         after = check_latest(f"?after={quote(frame_id, safe='')}&patches=1&times=1")
         if "patches" in with_patches and after.get("frame_id") and "patches" not in after:
             failures.append(Failure("patches/after", "patches=1 stops working alongside after"))
-    failures.extend(_events_failures(f"{base}/events", sensors, timeout))
+    listen = timeout if events_for is None else events_for
+    failures.extend(_events_failures(f"{base}/events", sensors, timeout, listen))
     if save:
         if isinstance(manifest, _NoArchive):
             failures.extend(_create_failures(f"{base}/archive/manifest.json", manifest, timeout))
@@ -312,14 +319,16 @@ def _patches_failures(fields: dict[str, Any], parts: dict[str, _Part]) -> Iterat
             yield Failure("patches/no-filename", f"part {name!r} has no filename")
 
 
-def _events_failures(url: str, sensors: set[str], timeout: float) -> Iterator[Failure]:
+def _events_failures(
+    url: str, sensors: set[str], timeout: float, listen: float
+) -> Iterator[Failure]:
     seen: set[str] = set()
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             content_type = response.headers.get_content_type()
             if content_type != "text/event-stream":
                 yield Failure("events/content-type", f"the stream is {content_type}")
-            for data in _event_data(response, time.monotonic() + timeout):
+            for data in _event_data(response, time.monotonic() + listen):
                 try:
                     event = _parse_json(data)
                 except ValueError:
