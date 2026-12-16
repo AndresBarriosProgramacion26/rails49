@@ -372,7 +372,7 @@ class Momentum:
         `_Held.due` (#1846). One step a train a call, held as due when it was
         and not when this call came: a call that comes late leaves the next
         step due sooner, so a change of speed and a braking last as long as
-        their rates say (`due`). Before each, a train in a far stop is looked
+        their rates say (`Momentum.due`). Before each, a train in a far stop is looked
         at for creep speed (`_creep`, #1662), and so is one running steady in
         a far stop whose last look is `STEP_S` old; a train in a centered
         stop is looked at for its target the same way (`_step_to_target`,
