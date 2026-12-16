@@ -478,6 +478,11 @@ export class EditSession {
     return zones(this._context);
   }
 
+  /** Whether a drag is in progress: from `beginDrag` to its end or cancel. */
+  get dragging(): boolean {
+    return this._drag !== null;
+  }
+
   /** The line a drag of one of its clicks, or an insert into it, is changing, or null. */
   get heldLine(): number | null {
     return this._held;

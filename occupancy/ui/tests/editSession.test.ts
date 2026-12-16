@@ -511,6 +511,23 @@ describe('EditSession', () => {
         expect(s.history.size).toBe(1);
       });
 
+      it('says a drag is in progress from its start to its end or cancel', async () => {
+        const s = await session({ calibrated: false });
+        seedPoints(s, { x: 100, y: 100 }, { x: 300, y: 100 });
+        expect(s.dragging).toBe(false);
+
+        const ended = s.beginDrag({ x: 100, y: 100 }, SCALE)!;
+        expect(s.dragging).toBe(true);
+        const end = ended.end();
+        expect(s.dragging).toBe(false);
+        await end;
+
+        const cancelled = s.beginDrag({ x: 300, y: 100 }, SCALE)!;
+        expect(s.dragging).toBe(true);
+        await cancelled.cancel();
+        expect(s.dragging).toBe(false);
+      });
+
       it('puts the point back and writes nothing when cancelled', async () => {
         const s = await session({ calibrated: false });
         seedPoints(s, { x: 100, y: 100 });
