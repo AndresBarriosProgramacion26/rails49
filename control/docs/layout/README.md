@@ -36,7 +36,7 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/dispatch/state/allocation`, read once as it starts,
-`tc49/schedule/state/facing`, `tc49/layout/state/block_lengths`,
+`tc49/schedule/state/facing`, `tc49/occupancy/state/block_lengths`,
 `tc49/layout/sensor`, `tc49/layout/state/device/#` and
 `tc49/layout/state/wanted/function/#`, the function rows it writes, read back.
 
@@ -59,7 +59,7 @@ read for one thing only — when a drain may cut the supply, below
 ([ADR-0078](../adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 Nothing else here branches on it: a `move` is acted on because it was granted.
 
-A block's length is the one `tc49/layout/state/block_lengths` gives for it,
+A block's length is the one `tc49/occupancy/state/block_lengths` gives for it,
 the row the occupancy service writes, and the drawing's for a block that row
 does not name ([#1899](https://github.com/rails49/rails49/issues/1899)). A
 name in the row that is no block of the drawing is passed over, and a row that

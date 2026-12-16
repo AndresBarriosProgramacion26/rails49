@@ -198,7 +198,7 @@ DEVICE_TRACK = "tc49/layout/state/device/track"
 DEVICE_LINK = "tc49/layout/state/device/link"
 DEVICE_POINT = "tc49/layout/state/device/point"
 SETTINGS = "tc49/layout/state/settings"
-BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 
 EVERY_TRACTION = f"{WANTED_TRACTION}/+"
 EVERY_SETTLED = f"{SETTLED_SENSOR}/+"

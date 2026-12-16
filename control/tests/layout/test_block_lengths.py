@@ -1,4 +1,4 @@
-"""A block's length published on `tc49/layout/state/block_lengths` stands in
+"""A block's length published on `tc49/occupancy/state/block_lengths` stands in
 place of the drawing's, for each block the row names (#1899, GLOSSARY.md,
 **Block**). A block the row does not name keeps the drawing's length. A
 length takes hold for a train at its next move into the block.
@@ -15,7 +15,7 @@ from tests.layout.railroad import elapse, faces, heard, reads, removed, stand
 from tests.layout.test_far_stop import Rig
 from tests.layout.test_pass_timed import PASS_TIMED, crosses, passes, placed, steady
 
-BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 
 
 def published(bus: InProcessBus, **lengths: int) -> None:

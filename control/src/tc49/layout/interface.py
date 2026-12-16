@@ -579,7 +579,7 @@ ASPECTS = "tc49/dispatch/state/aspects"
 MOVING = "tc49/dispatch/state/moving"
 ALLOCATION = "tc49/dispatch/state/allocation"
 FACING = "tc49/schedule/state/facing"
-BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 DEVICE = "tc49/layout/state/device/#"
 
 RAILROAD = "tc49/layout/state/railroad"

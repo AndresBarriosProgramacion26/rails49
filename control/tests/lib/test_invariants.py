@@ -1841,7 +1841,7 @@ def test_a_short_train_whole_in_a_centered_block_has_arrived() -> None:
 def test_a_published_length_decides_whether_a_move_ends_with_the_whole_train_in(
     drawn_mm: int, published_mm: int, breaches: list[str]
 ) -> None:
-    """dn_e is `centered`, and `tc49/layout/state/block_lengths` gives it a
+    """dn_e is `centered`, and `tc49/occupancy/state/block_lengths` gives it a
     length other than the drawing's before the move. `single`, 600 mm, is
     shorter than the block by the published length and not by the drawn one,
     or the other way round: the published length decides whether its move
