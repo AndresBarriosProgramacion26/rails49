@@ -1379,7 +1379,8 @@ export class EditSession {
   }
 
   /**
-   * Undoes one entry: selects the image it is on, applies it, clears the
+   * Undoes one entry: moves to the view `revealView` names for it, as
+   * {@link setView} does, selects the image it is on, applies it, clears the
    * ruler's marks, and tells the listeners what changed (`SPEC.md` § Undo
    * and redo). A live chain takes every undo: at its start the chain ends and
    * nothing is undone; further along the undo removes its last segment, and
