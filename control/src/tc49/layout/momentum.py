@@ -136,8 +136,10 @@ class Ahead:
     held at the entry sensor's report, in mm on the track, which a far
     stop's count adds (`Momentum._to_creep_point`, #1883). `centered` is
     whether the move ends in a centered stop: until its arrival a far stop
-    is given no one rate (`Momentum._creeping`). A stop is given only with
-    an `entry`, and a centered stop only with a `target`."""
+    is given no one rate (`Momentum._creeping`). `held` is whether the train
+    is held to the block's stopping speed: it is given the one rate only
+    once it runs at the speed asked (#1919). A stop is given only with an
+    `entry`, and a centered stop only with a `target`."""
 
     stop: Literal["far", "centered"] | None
     far: str
@@ -147,6 +149,7 @@ class Ahead:
     target: float | None = None
     delayed: float = 0.0
     centered: bool = False
+    held: bool = False
 
     def runs_its_way(self, asked: float) -> bool:
         """Whether `asked`, a signed speed, is other than 0 and the way the
@@ -768,8 +771,9 @@ class Momentum:
         There a train above creep speed, `C`, `CREEP_SPEED_KMH`, and not
         above `speed`, is asked `C` at the one rate that slows it from the
         speed last written to `C` at the creep point (`meeting`), where that
-        rate is not above its deceleration (#1885). With `rising` false, one
-        whose speed is rising is not, and nor is one whose move ends in a
+        rate is not above its deceleration (#1885). With `rising` false, or
+        for a train held to the block's stopping speed (`Ahead.held`, #1919),
+        one below `speed` is not, and nor is one whose move ends in a
         centered stop (`Ahead.centered`). Otherwise, where the train has reached
         the point where it slows to `C` by the creep point (`_slows`), it is
         asked the lower of `speed` and `C`, so the creep never raises a speed
@@ -784,7 +788,7 @@ class Momentum:
             ahead is not None
             and not ahead.centered
             and CREEP_SPEED_KMH < running <= speed
-            and (rising or running >= abs(held.asked))
+            and (running >= speed or (rising and not ahead.held))
             and to_go > 0.0
         ):
             scale = self._scale()

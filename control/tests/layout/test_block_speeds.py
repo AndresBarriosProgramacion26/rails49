@@ -322,24 +322,93 @@ def test_toward_a_far_signal_at_stop_it_is_held_to_the_passing_speed() -> None:
     assert written == near([39.89725 - 0.20575 * n for n in range(13)])
 
 
-def test_entering_while_still_speeding_up_it_slows_from_the_speed_it_has() -> None:
-    """A second into its start toward 80 km/h the train runs at 10.5. `b.B`
-    reads `stop`: from the entry report it slows from 10.5 to creep speed at
-    its creep point, the next step taken when it was due, and none goes
-    above 10.5."""
-    rig = Rig()
+def started_toward_80(seconds: float, **fields: dict[str, float]) -> Rig:
+    """`express` `seconds` into its start toward 80 km/h, its front past
+    `a.B`, then its front at `b.A`, `b.B` reading `stop`. The steps up to
+    that report are taken out."""
+    rig = Rig(**fields)
     rig.reads("a.B")
     rig.moves("b")
-    rig.runs(1.0)
-    assert rig.kmh()[-1] == 10.5
-
+    rig.runs(seconds)
+    rig.kmh()
     rig.reads("b.A")
+    return rig
+
+
+def test_entering_below_the_stopping_speed_it_rises_to_it_then_slows() -> None:
+    """A second into its start the train runs at 10.5 km/h, above creep
+    speed and below the 30 km/h stopping speed of `b`, which gives none. From
+    the entry report it goes on up at 1 km/h a step, the next step taken when
+    it was due, to 30, about 69 mm in. Its next look, a step's run later at
+    about 75 mm, has it slow at one rate to creep speed at the creep point,
+    920 mm in: (52.083² − 17.361²) ÷ (2 × 845) = 1.427 mm/s², 0.822 km/h per
+    second, 0.0822 km/h a step (#1919)."""
+    rig = started_toward_80(1.0)
     assert rig.kmh() == []
-    rig.runs(3.0)
+    rig.runs(40.0)
 
     written = rig.kmh()
-    assert written == sorted(written, reverse=True)
-    assert 10.0 < written[-1] < 10.5
+    top = written.index(30.0)
+    assert written[: top + 1] == [11.5 + n for n in range(19)] + [30.0]
+    assert max(written) == 30.0
+    falling = [before - after for before, after in pairwise(written[top:])][1:-1]
+    assert falling == pytest.approx([0.0822] * len(falling), abs=0.001)
+    assert written[-1] == 10.0
+
+
+@pytest.mark.parametrize(("b", "top"), [({"stopping_speed": 20}, 20.5), ({}, 30.0)])
+def test_the_speed_below_which_a_train_is_held_is_the_stopping_speed(
+    b: dict[str, float], top: float
+) -> None:
+    """At 20.5 km/h, 2 s into its start, the train is above a stopping speed
+    of 20 and slows from 20.5, and below the 30 of a block that gives none
+    and goes on up to 30 first (#1919)."""
+    rig = started_toward_80(2.0, b=b)
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    assert max([20.5, *written]) == top
+    assert written[-1] == 10.0
+
+
+def test_held_to_a_stopping_speed_of_20_it_rises_to_20_then_slows() -> None:
+    """At 14.5 km/h, 1.4 s into its start, below the 20 km/h stopping speed
+    of `b`, the train goes on up to 20 and slows from there (#1919)."""
+    rig = started_toward_80(1.4, b={"stopping_speed": 20})
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    top = written.index(20.0)
+    assert written[: top + 1] == [15.5 + n for n in range(5)] + [20.0]
+    assert written[top + 1 :] == sorted(written[top + 1 :], reverse=True)
+    assert max(written) == 20.0
+    assert written[-1] == 10.0
+
+
+@pytest.mark.parametrize("kmh", [30.0, 31.0])
+def test_entering_at_or_just_above_the_stopping_speed_it_slows_at_one_rate(
+    kmh: float,
+) -> None:
+    """At the 30 km/h stopping speed of `b`, which gives none, and at 31,
+    the passing speed of `a` and `b`, the train slows from the entry report
+    at one rate: half a step in the turn of the report, then the same each
+    step, to creep speed. At 31 it is not first brought down to 30 at its
+    deceleration (#1919)."""
+    rig = Rig(a={"passing_speed": kmh}, b={"passing_speed": kmh})
+    rig.shows(a="clear")
+    rig.moves("b")
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == kmh
+    rig.reads("a.B")
+    rig.reads("b.A")
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    falling = [before - after for before, after in pairwise([kmh, *written])]
+    reached = written.index(10.0)
+    assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
+    assert falling[1:reached] == pytest.approx([falling[1]] * (reached - 1), abs=0.001)
+    assert written[reached:] == [10.0]
 
 
 def test_entering_at_or_below_creep_speed_it_is_held_to_the_stopping_speed() -> None:
@@ -537,6 +606,33 @@ def test_the_far_signal_going_to_stop_slows_it_at_one_rate_from_where_it_is() ->
     assert [before - after for before, after in pairwise(written)] == pytest.approx(
         [0.633] * (len(written) - 1), abs=0.01
     )
+
+
+def test_a_train_that_came_in_slowly_slows_at_one_rate_from_where_it_is_at_stop() -> (
+    None
+):
+    """It came into `b` at 9.5 km/h with `b.B` showing `clear` and ran up
+    to the 60 of `b`. The far signal going to `stop` slows it from 60 at one
+    rate: half a step in the turn of the frame, then the same each step. It
+    is not first brought down to the 30 km/h stopping speed (#1919)."""
+    rig = Rig(b={"passing_speed": 60})
+    rig.shows(b="clear")
+    rig.reads("a.B")
+    rig.moves("b")
+    rig.runs(0.9)
+    rig.reads("b.A")
+    rig.runs(6.0)
+    assert rig.kmh()[-1] == 60.0
+
+    rig.shows(b="stop")
+    rig.runs(3.0)
+
+    written = rig.kmh()
+    falling = [before - after for before, after in pairwise([60.0, *written])]
+    assert falling[1] < 1.5
+    assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
+    assert falling[1:] == pytest.approx([falling[1]] * (len(falling) - 1), abs=0.001)
+    assert written[-1] > 30.0
 
 
 def test_a_far_signal_that_clears_while_it_slows_takes_it_on_from_the_speed_it_has() -> (

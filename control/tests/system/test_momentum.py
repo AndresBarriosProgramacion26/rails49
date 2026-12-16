@@ -128,10 +128,11 @@ def test_a_lever_of_the_other_sign_while_the_speed_goes_up_stops_at_once() -> No
 def test_the_far_sensor_while_the_speed_goes_up_leaves_it_going_up_to_the_arrival() -> (
     None
 ):
-    """At 10.5 km/h the entry report starts the slowing toward creep speed:
-    its far signal shows `stop` (#1885). The far sensor's first report
-    writes nothing, and the speed goes on down a step each 0.1 s until that
-    report has stood: the arrival writes `0.0` (#1687)."""
+    """At 10.5 km/h, below the stopping speed of `b`, the entry report holds
+    the train to that speed: its far signal shows `stop` (#1919). The far
+    sensor's first report writes nothing, and the speed goes on up a step
+    each 0.1 s until that report has stood: the arrival writes `0.0`
+    (#1687)."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 1.0)
@@ -146,11 +147,9 @@ def test_the_far_sensor_while_the_speed_goes_up_leaves_it_going_up_to_the_arriva
     passes(railroad, 0.2)
     assert len(railroad.completed) == 1
     written = kmh(railroad)
-    assert written[:11] == UP_TO_30[:11]
+    assert written[:-1] == UP_TO_30[: len(written) - 1]
+    assert len(written) > 12
     assert written[-1] == 0.0
-    slowing = written[11:-1]
-    assert slowing == sorted(slowing, reverse=True)
-    assert all(10.0 < speed < 10.5 for speed in slowing)
     passes(railroad, 1.0)
     assert kmh(railroad) == written
 

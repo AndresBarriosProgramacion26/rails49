@@ -82,18 +82,18 @@ RELEASED = 0.08
 assumed at full."""
 
 
-def slows_to_its_arrival(written: list[tuple[str, Payload]]) -> None:
-    """From the 20 km/h it was released at, the train slows a step at a time
-    from the entry sensor of `dn_e`, whose far signal shows `stop`, toward
-    creep speed, until the far sensor's `occupied` has stood, and the
-    arrival writes `0.0`."""
+def held_to_its_arrival(written: list[tuple[str, Payload]]) -> None:
+    """From the 20 km/h it was released at, below the 30 km/h stopping speed
+    of `dn_e`, whose far signal shows `stop`, the train goes up a step at a
+    time toward that speed from the entry sensor of `dn_e` (#1919), until
+    the far sensor's `occupied` has stood, and the arrival writes `0.0`."""
     said = speeds(written)
     assert said[-1] == ("3", 0.0)
-    slowing = [speed for _addr, speed in said[:-1]]
-    assert slowing
-    assert slowing == sorted(slowing, reverse=True)
-    assert len(slowing) == len(set(slowing))
-    assert 0.04 < slowing[-1] < slowing[0] < RELEASED
+    rising = [speed for _addr, speed in said[:-1]]
+    assert rising
+    assert rising == sorted(rising)
+    assert len(rising) == len(set(rising))
+    assert RELEASED < rising[0] < rising[-1] <= 0.12
 
 
 def live(
@@ -113,8 +113,9 @@ def granted(bus: InProcessBus, train: str) -> None:
     """The move into `dn_e`. No end shows anything but `stop`, so the train's
     limit is 30 km/h, the stopping speed of a block that gives none, in the
     block it starts in (#1659). A train released running keeps a person's
-    speed below that. The head coming into `dn_e` starts its far stop: it
-    slows from the speed it has toward creep speed (#1885)."""
+    speed below that. The head coming into `dn_e` starts its far stop: a
+    train at or below the stopping speed of `dn_e` is held to it, and one
+    above slows from the speed it has toward creep speed (#1885, #1919)."""
     align(bus, "crossover", "to_dn")
     move(bus, train, "crossover", "to_dn", "dn_e", last=True)
 
@@ -176,12 +177,12 @@ def test_a_take_of_a_second_train_releases_the_first() -> None:
     assert said == [{}, ("3", 0.0), {"lit": "t-1"}]
 
 
-def test_a_second_take_from_a_train_running_in_automatic_slows_only_in_its_far_stop() -> (
+def test_a_second_take_from_a_running_train_changes_its_speed_only_in_its_far_stop() -> (
     None
 ):
     """The first train is released as a release is: running mid-move, nothing
-    is written until the entry sensor starts its far stop, which slows it,
-    and its arrival stops it (ADR-0081, decision 6)."""
+    is written until the entry sensor starts its far stop, which holds it to
+    the stopping speed, and its arrival stops it (ADR-0081, decision 6)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -203,7 +204,7 @@ def test_a_second_take_from_a_train_running_in_automatic_slows_only_in_its_far_s
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 2.5)
 
-    slows_to_its_arrival(written)
+    held_to_its_arrival(written)
 
 
 def test_a_second_take_of_a_train_another_throttle_holds_keeps_the_first() -> None:
@@ -448,10 +449,13 @@ def released_running(
     return bus, app, clock, written
 
 
-def test_a_train_released_running_in_automatic_slows_only_in_its_far_stop() -> None:
+def test_a_train_released_running_in_automatic_changes_speed_only_in_its_far_stop() -> (
+    None
+):
     """A train a person was running slowly does not lurch to its speed
     limit: nothing is written until the entry sensor starts its far stop,
-    which slows it, and the arrival stops it (ADR-0081, decision 6)."""
+    which holds it to the stopping speed, and the arrival stops it
+    (ADR-0081, decision 6)."""
     bus, app, clock, written = released_running()
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -460,10 +464,12 @@ def test_a_train_released_running_in_automatic_slows_only_in_its_far_stop() -> N
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 2.5)
 
-    slows_to_its_arrival(written)
+    held_to_its_arrival(written)
 
 
-def test_a_train_released_running_by_silence_slows_only_in_its_far_stop() -> None:
+def test_a_train_released_running_by_silence_changes_speed_only_in_its_far_stop() -> (
+    None
+):
     bus, app, clock, written = released_running(silent=True)
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -472,7 +478,7 @@ def test_a_train_released_running_by_silence_slows_only_in_its_far_stop() -> Non
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 2.5)
 
-    slows_to_its_arrival(written)
+    held_to_its_arrival(written)
 
 
 def test_a_cut_after_a_release_resumes_at_the_limit() -> None:
@@ -499,7 +505,7 @@ def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
     reads(bus, "dn_e.B", "occupied")
     arrives(bus, app, clock, 2.5)
 
-    slows_to_its_arrival(written)
+    held_to_its_arrival(written)
 
 
 def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
