@@ -311,7 +311,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _latest(self, query: Mapping[str, list[str]]) -> None:
         result, stats, frame = self._read(query.get("after", [None])[0])
         fields = _fields(result, stats, frame, self.live.run_id)
-        if self.live.camera_delays is not None and self.live.benches is not None:
+        if frame is not None and result.unscored:
+            del fields["timings"]
+        elif self.live.camera_delays is not None and self.live.benches is not None:
             fields["timings"] |= _report(
                 stats, self.live.camera_delays.on(stats), self.live.benches.on(stats)
             )

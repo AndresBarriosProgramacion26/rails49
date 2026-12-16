@@ -58,7 +58,7 @@ A frame part can also come with every sensor `unknown`, for example when the cam
 
 ### A frame that was not scored
 
-While nothing is scored because track power is off or the classifier is [paused](#put-baseclassify-paused), and the camera delivers frames, the frame part is the camera's newest frame. Its `frame_id`, `captured_at` and the wait on `after` work as for a scored frame. It has no `scores` and no `patches`, and it adds nothing to `times`, `timings` or `delays`. Each sensor is `unknown`, with the reason `track power off` or `classifier paused` where no other reason applies, until the first frame scored after both have ended. With no frame from the camera there is no frame part.
+While nothing is scored because track power is off or the classifier is [paused](#put-baseclassify-paused), and the camera delivers frames, the frame part is the camera's newest frame. Its `frame_id`, `captured_at` and the wait on `after` work as for a scored frame. It has no `scores`, no `patches` and no `timings`, and it adds nothing to `times` or `delays`. Each sensor is `unknown`, with the reason `track power off` or `classifier paused` where no other reason applies, until the first frame scored after both have ended. With no frame from the camera there is no frame part.
 
 ### The JSON part
 
@@ -714,7 +714,7 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `latest/captured-at` | No RFC 3339 `captured_at` with a frame, or anything but `null` with no frame. |
 | `latest/no-frame-state` | No frame part while a sensor is not `unknown`. |
 | `latest/no-frame-parts` | No frame part, and a part other than `json`. |
-| `latest/unscored` | `scores` or `patches` names a sensor that is `unknown` with `track power off` or `classifier paused`. |
+| `latest/unscored` | `scores` or `patches` names a sensor that is `unknown` with `track power off` or `classifier paused`, or the answer has a frame part and `timings` while a sensor is. |
 | `frame/no-filename` | The `frame` part has no `filename`. |
 | `frame/jpeg` | The `frame` part does not decode as a JPEG. |
 | `frame/size` | The frame is not at `camera.resolution`. Not checked with no archive. |

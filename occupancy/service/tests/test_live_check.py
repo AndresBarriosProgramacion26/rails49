@@ -137,6 +137,17 @@ def test_refuses_a_score_for_a_sensor_not_scored_while_paused(reason: str) -> No
     assert failures(Stub(latest=latest)) == ["latest/unscored"]
 
 
+@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
+def test_refuses_timings_with_a_frame_not_scored_while_paused(reason: str) -> None:
+    latest = latest_with(l1=paused_l1(reason), timings={"rate_fps": 14.5})
+    assert failures(Stub(latest=latest)) == ["latest/unscored"]
+
+
+def test_accepts_timings_with_no_frame_while_paused() -> None:
+    latest = no_frame_answer() | {"l1": paused_l1("track power off"), "timings": {"rate_fps": 1}}
+    assert failures(Stub(latest=latest, frame=None)) == []
+
+
 def test_refuses_a_patch_for_a_sensor_not_scored_while_paused() -> None:
     latest = latest_with(l1=paused_l1("classifier paused"), patches={"C3.A": "patch-0"})
     stub = Stub(latest=latest, patch_parts=[Part("patch-0", jpeg(), "patch-0.jpg")])

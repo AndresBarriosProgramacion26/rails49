@@ -2023,6 +2023,7 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
         assert answer.fields["l1"] == {"s1": {"state": "unknown", "reason": reason}}
         assert not answer.fields["scores"]
         assert not answer.fields["patches"]
+        assert "timings" not in answer.fields
         assert answer.fields["frame_id"] not in answer.fields["times"]
         assert answer.fields.get("delays") == delays
     assert len({answer.fields["frame_id"] for _, answer in answers}) == 3

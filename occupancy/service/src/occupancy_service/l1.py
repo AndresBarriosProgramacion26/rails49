@@ -137,7 +137,7 @@ class L1Result:
 
     ``frame`` is None with no frame to serve, and then ``scores`` and ``patches`` are empty. While
     every sensor reads ``track power off`` or ``classifier paused``, ``frame`` is the camera's
-    newest, not scored, and ``scores`` and ``patches`` are empty too. A
+    newest, not scored, ``unscored`` is True, and ``scores`` and ``patches`` are empty too. A
     sensor with no score or no patch has no entry in them. A patch is height × width × RGB, 8 bits.
     ``wrong_frame_size`` says ``frame`` is not at ``camera.resolution``. ``drift`` is the newest
     reading, from a frame of its own, and None with the check turned off. ``l0`` is the newest L0,
@@ -153,6 +153,7 @@ class L1Result:
     wrong_frame_size: bool = False
     drift: DriftReading | DriftUnmeasured | None = None
     l0: L0 | None = None
+    unscored: bool = False
 
 
 @dataclass(frozen=True)
@@ -1082,7 +1083,7 @@ class L1Loop:
                 and jpeg_size(frame.jpeg) != geometry.size
             )
             return L1Result(
-                frame, l1, {}, threshold, {}, geometry.archive_id, wrong_size, drift, l0
+                frame, l1, {}, threshold, {}, geometry.archive_id, wrong_size, drift, l0, True
             )
         if scored is None:
             return L1Result(None, l1, {}, threshold, {}, geometry.archive_id, drift=drift, l0=l0)

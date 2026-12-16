@@ -217,7 +217,7 @@ def _latest_failures(
             )
         yield from _frame_failures(frame, size)
     yield from _l1_map_failures(l1, sensors)
-    yield from _unscored_failures(fields)
+    yield from _unscored_failures(fields, frame is not None)
     for field, valid in _OPTIONAL.items():
         if field in fields and not valid(fields[field], sensors):
             yield Failure(f"optional/{field}", f"{field} is malformed: {fields[field]!r}")
@@ -227,8 +227,9 @@ def _latest_failures(
 _UNSCORED = ("track power off", "classifier paused")
 
 
-def _unscored_failures(fields: dict[str, Any]) -> Iterator[Failure]:
-    """A score or a patch for a sensor that reads ``unknown`` because nothing is scored."""
+def _unscored_failures(fields: dict[str, Any], framed: bool) -> Iterator[Failure]:
+    """A score or a patch for a sensor that reads ``unknown`` because nothing is scored, or
+    ``timings`` with a frame part while one does."""
     l1 = fields.get("l1")
     if not isinstance(l1, dict):
         return
@@ -243,6 +244,8 @@ def _unscored_failures(fields: dict[str, Any]) -> Iterator[Failure]:
         named = fields.get(field)
         if isinstance(named, dict) and unscored & named.keys():
             yield Failure("latest/unscored", f"{field} names a sensor that was not scored")
+    if framed and unscored and "timings" in fields:
+        yield Failure("latest/unscored", "a frame that was not scored comes with timings")
 
 
 def _frame_failures(frame: _Part, size: tuple[int, int] | None) -> Iterator[Failure]:
