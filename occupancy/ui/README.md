@@ -1376,20 +1376,22 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **It loads no model.** It passes the viewer a `null` `sensorStates`, and no `detections` but the
   current finding's box.
 * **Findings** ([#439], [#440], `findingsQueue.ts`). `rr-app` passes the files the service serves
-  down as `findingsFiles` in Review, and keeps them when the session changes. On every update outside a drag the
-  classifier findings with a label under them changed since the last update are struck (`strike`),
-  the queue is made against the labels as they are now and placed on the image on screen, and an
-  `rr-findings-queue` bar between the viewer and the completeness bar shows the current finding.
-  Struck findings and the place are forgotten when the session changes, and struck findings when
-  another scored-positions file arrives. A file that arrives without a refusal, and a new session
-  with the files kept ([#463]), or another `findingsRow` ([#465]), select the first finding's image. A step (`rr-findings-step`) goes through `findingsQueue.ts`'s `step`, selecting
-  the next image when the finding is on another one. Whenever the current finding changes, the zoom
-  is set to `queuedFindingBounds` of it. The viewer gets a detector finding's box in its kind's
-  colour and a missed label in the miss colour, or a classifier finding's `stretch`, and the
-  image's `checkedPoints`. A check (`rr-findings-check`, [#441]) calls `addCheckedPoint` at
-  `findingCentre` of the current finding and goes to the first finding after it still in the
-  queue. A reason (`rr-findings-reason`, [#462]) calls `setCheckedReason` on the point that check
-  set, on its image. While a file is open a right-click names a checked point first, and its menu
+  down as `findingsFiles` in Review, and keeps them when the session changes. The editor makes a
+  `FindingsStepper` for each session and gives it the files, whether a refusal came with them, and
+  the row of `findingsRow`. The stepper holds the queue, the place and the struck findings, and
+  settles them after each change of the session outside a drag; an `rr-findings-queue` bar between
+  the viewer and the completeness bar shows its current finding. Struck findings and the place are
+  forgotten when the session changes, and struck findings when another scored-positions file
+  arrives. A file that arrives without a refusal, and a new session with the files kept ([#463]),
+  or another `findingsRow` ([#465]), select the first finding's image. A step
+  (`rr-findings-step`) goes to the stepper, which selects the image of the finding it steps to.
+  Whenever the current finding changes, outside a drag, the zoom is set to `queuedFindingBounds` of
+  it. The viewer gets a detector finding's box in its kind's colour and a missed label in the miss
+  colour, or a classifier finding's `stretch`, and the image's `checkedPoints`. A check
+  (`rr-findings-check`, [#441]) goes to the stepper, which calls `addCheckedPoint` at the current
+  finding's centre and goes to the first finding after it still in the queue. A reason
+  (`rr-findings-reason`, [#462]) goes to the stepper, which calls `setCheckedReason` on the point
+  that check set, on its image. On a read-only service the editor sends neither. While a file is open a right-click names a checked point first, and its menu
   row **Remove checked point** calls `delete`; its **Reason** submenu, r49's reasons and **No
   reason**, calls `setCheckedReason`.
 
@@ -1430,6 +1432,7 @@ it gets the objects the entry changed.
 | `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Under the block tool, the first click holds end `A` on the sensor under the pointer or the nearest track, and the second returns `name-block` with the two ends and the name offered, or a notice: no track near, or `BLOCK_REFUSALS`' reason. With no calibration the first click is refused. A second click within the grab radius of the first does nothing ([#1897]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]). Under the zone tool a zone's point is grabbed and moved as one entry; while a zone chain is live nothing is ([#1889]) |
+| `dragging` | Whether a drag is in progress: from `beginDrag` to its `end` or `cancel` |
 | `rightClick(point, scale, checkedPointsDrawn?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checkedPointsDrawn`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]). Under the zone tool the zone under the pointer is `zone` (Delete zone), its index and the pixel of its first point ([#1889]) |
 | `placeReferencePoint`, `editReferencePoint`, `editSensor`, `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `setComplete` | The answers to a dialog, a menu row or the checkbox. `editSensor(id, { id, name })` writes a sensor's **both** fields as one entry, and writes nothing when `sensorId.ts` refuses the new id ([#335]). `deleteLine` takes a `track-click` subject and deletes its line; `markGap(subject, straight)` makes a `track` subject's gap straight or free. A `delete` or `markGap` the rule refuses writes nothing and sets `refusal` |
 | `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, moved inside the image, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |

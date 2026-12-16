@@ -1126,12 +1126,12 @@ files:
   occupied and 0 for clear. The file's scores are compared with the file's labels, not with the
   labels as they are now.
 * A classifier finding carries its track, its positions from the file, and the car labels under it:
-  those whose box, at the archive's DPT, holds one of its positions. `strike` compares those labels
-  with the manifest as it is now, for the findings in the queue and those a checked point hides
+  those whose box, at the archive's DPT, holds one of its positions. The stepper compares those
+  labels with the manifest as it is now, for the findings in the queue and those a checked point hides
   (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another class
   is struck: `findingsQueue` leaves it out for the session, even once the label is back.
 * No finding is raised in an exclusion zone of the layout (#1892). A detector finding whose
-  `findingCentre` is in one is left out: the middle of the label for a miss or a pose-off, the
+  centre is in one is left out: the middle of the label for a miss or a pose-off, the
   box's centre for a phantom. A scored position in one is left out before stretches are formed, so
   it ends a stretch as a gap in `along_g` does. A zone's points are image pixels, as a track's are.
   Nothing counts what a zone leaves out.
@@ -1144,23 +1144,30 @@ files:
 * Images go in order of their highest-scoring finding of either model, and findings within an image
   in order of score. The two models' findings are never merged with each other.
 
-A `QueuePlace` is the image on screen, its current finding, and the rank the image holds or last
-held in the queue. `settle` puts the place on the image on screen after the queue or the image
-changed: the same image keeps its finding, down to its last; another image starts at its first. A
-`step` past an image's last finding goes to the next image's first, and back before its first goes
-to the image before's last. From an image outside the queue, which is where an image whose last
-finding was fixed ends up, a step on goes to the image now at its old rank and a step back to the
-one before. `queuePosition` counts the place's finding among all of the queue's, and `sameFinding`
-tells whether two findings of queues made one after the other name the same place.
+The stepping rules live in `FindingsStepper`, in `findingsQueue.ts`, a plain class with no DOM,
+tested in `tests/findingsQueue.test.ts` by direct calls on an `EditSession`. It holds the queue,
+the place, the struck findings and the checked point the last check set. `rr-editor-view` makes one
+for each session and holds the zoom.
+
+The place is the image on screen, its current finding, and the rank the image holds or last held in
+the queue. After the queue or the image changed the place goes to the image on screen: the same
+image keeps its finding, down to its last; another image starts at its first. A step past an
+image's last finding goes to the next image's first, and back before its first goes to the image
+before's last. From an image outside the queue, which is where an image whose last finding was fixed
+ends up, a step on goes to the image now at its old rank and a step back to the one before. The
+position counts the place's finding among all of the queue's. `sameFinding` tells whether two
+findings of queues made one after the other name the same place. A step selects its image through
+`EditSession.selectImage`, and the stepper tells its listeners of every change, as the session does.
 
 `rr-app` holds at most one file of each model and passes them down to `rr-editor-view` as
 `findingsFiles`, with the last refusal as `findingsRefusal` (§ State: props down, events up). The
-editor holds the struck findings and the place. On every update it strikes against the last queue
-and makes the queue again, so an edit that ends a finding takes it out at once. While a drag is in
-progress it does neither: the place and the zoom stay, and the drag strikes on what it leaves when
-it ends, as § Checked points says for the points. A stretch a car only passed over, and one under a
-cancelled drag, stays in the queue. Whenever the current finding changes, by a step, an image chosen
-from the strip or an edit, the zoom is set to `queuedFindingBounds` of it: for a detector finding
+editor gives the files and the row picked to the stepper. While the editor listens to it, the
+stepper listens to the session, and after each change strikes against the last queue and makes the
+queue again, so an edit that ends a finding takes it out at once. While a drag is in progress
+(`EditSession.dragging`) it does neither: the place and the zoom stay, and the drag strikes on what
+it leaves when it ends, as § Checked points says for the points. A stretch a car only passed over,
+and one under a cancelled drag, stays in the queue. Whenever the current finding changes, by a step,
+an image chosen from the strip or an edit, the editor sets the zoom to `queuedFindingBounds` of it: for a detector finding
 `findingBounds`'s framing of label and box together, and for a classifier finding the same
 padding around the stretch's positions. The viewer draws the labels as usual, plus a detector
 finding's box in its kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a
@@ -1170,8 +1177,8 @@ each open file's r49 commit and its count for other archives, the finding's kind
 description, and steps with its buttons, `↓`/`j` and `↑`/`k`.
 
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
-checked point at `findingCentre` of the current finding, through `EditSession.addCheckedPoint`, and
-goes to the first finding after it that is still in the queue (`nextStillQueued`). The centre is the
+checked point at the centre of the current finding, through `EditSession.addCheckedPoint`, and
+goes to the first finding after it that is still in the queue. The centre is the
 label's middle for a miss or a pose-off, the box's centre for a phantom, and the stretch's middle
 position for a classifier finding, so the point covers the finding it was set on. It is one history
 entry; an undo takes the point away and the finding is back in the queue. After the check the bar
