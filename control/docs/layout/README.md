@@ -441,10 +441,12 @@ adds only a few millimetres to where it rests.
   `occupied` report in order since the move was acted on, this app counts how
   far the front has run past that sensor: each speed held for the train, as
   mm/s on the track at the installation's scale, times how long it stood, on
-  the run clock, summed from 0 at that report. In a far stop no sensor adds to
-  the count; a centered stop corrects it at the entry sensor's `clear`
-  (below). Nothing of it is on the bus. A train with no such report has no
-  count and does not creep: the arrival stops it.
+  the run clock, summed from 0 at that report. In a far stop the count adds
+  `v` × report delay, where `v` is the speed held at that report and the
+  report delay is the installation's `report_delay`; with a report delay of 0
+  it adds nothing. No sensor adds to it. A centered stop corrects the count at
+  the entry sensor's `clear` (below). Nothing of it is on the bus. A train
+  with no such report has no count and does not creep: the arrival stops it.
 - **The far stop.** It applies to a train this app drives whose front is
   short of the far sensor of the block its move enters while that sensor's
   signal shows `stop`. A train whose route goes on — its `move` says `last`
@@ -469,11 +471,12 @@ adds only a few millimetres to where it rests.
   the train goes to the passing speed from the speed it has. A train a
   throttle holds is written nothing.
 
-In N with a deceleration of 15 km/h per second and a stopping speed of 30, a
-train in a 1000 mm block starts to slow at about 924 mm and reaches 10 km/h by
-970 mm. Entered at 80 km/h, a 200 mm block slows it at about 32 km/h per
-second, and a 100 mm block at 45, the arrival stopping it from the speed it
-then has. Creep speed and creep point are constants in the code,
+In N with a deceleration of 15 km/h per second, a stopping speed of 30 and no
+report delay, a train in a 1000 mm block starts to slow at about 924 mm and
+reaches 10 km/h by 970 mm. A report delay of 0.5 s, the train entering at
+80 km/h, moves both 69 mm sooner. Entered at 80 km/h, a 200 mm block slows it
+at about 32 km/h per second, and a 100 mm block at 45, the arrival stopping it
+from the speed it then has. Creep speed and creep point are constants in the code,
 `CREEP_SPEED_KMH` and `CREEP_DISTANCE_MM`, beside the final braking rate,
 `FINAL_BRAKING_KMH_S`; none of the three is a setting or on a topic.
 
