@@ -32,18 +32,15 @@ import { promisify } from "node:util";
 import { run as downloading } from "./download.mjs";
 import {
   backTo,
-  CHECK,
   currentRelease,
   declared,
-  DOWNLOADING,
   inspected,
-  isDownloaded,
   manifestPath,
   message,
   named,
-  older,
   PROGRESS,
   RECORD,
+  releaseState,
   RELEASES,
   STACKS,
 } from "./status.mjs";
@@ -600,13 +597,11 @@ export async function start(action, env, io) {
   /** @type {string | null} */
   let to;
   if (action === "update") {
-    const text = await io.read(CHECK);
-    /** @type {string | null} */
-    const latest = text ? JSON.parse(text).latest : null;
-    if (!latest || latest === from) return "This box runs the latest release.";
-    if (from !== "-" && older(latest, from)) return `This box runs ${from}, newer than the latest release, ${latest}.`;
+    const { latest, available, newer, downloaded } = await releaseState(io.read);
+    if (newer) return `This box runs ${from}, newer than the latest release, ${latest}.`;
+    if (!available || latest === null) return "This box runs the latest release.";
     to = latest;
-    if (!isDownloaded(to, JSON.parse((await io.read(DOWNLOADING)) || "null"))) return `Release ${to} is not downloaded yet.`;
+    if (!downloaded) return `Release ${to} is not downloaded yet.`;
   } else {
     to = action === "back" ? await backTo(io.read) : await currentRelease(io.read);
     if (to === null) return action === "back" ? "There is no release to go back to." : NO_RELEASE;
