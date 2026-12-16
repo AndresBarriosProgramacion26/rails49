@@ -16,7 +16,7 @@ import pytest
 from fake_l1 import FakeScorer, FakeSource, running, wait_for, write_archive
 
 from occupancy_service.l1 import L1Loop, L1Settings
-from occupancy_service.live_check import check
+from occupancy_service.live_check import Failure, check
 from occupancy_service.server import LiveServer, ServerSettings
 
 CREATED = {
@@ -354,16 +354,24 @@ def test_a_body_cut_short_creates_nothing(tmp_path: Path, folder: Path) -> None:
 def test_the_checker_with_save_passes_with_no_archive_and_creates_nothing(
     folder: Path, name: str
 ) -> None:
-    with serving(folder, name, after_wait=0.1) as service:
-        service.source.show()
-        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=0.5, save=True) == []
+    with serving(folder, name, after_wait=0.1, comment_every=0.05) as service:
+        frame = service.source.show()
+        wait_for(lambda: service.loop.latest().frame == frame)
+        assert checked(service) == []
     assert files_in(folder) == set()
 
 
 def test_the_checker_with_save_passes_on_a_created_archive(tmp_path: Path, folder: Path) -> None:
-    with serving(folder, "{railroad}.r49", after_wait=0.1) as service:
+    with serving(folder, "{railroad}.r49", after_wait=0.1, comment_every=0.05) as service:
         service.railroad[0] = "Riverton"
         assert service.create(manifest(tmp_path))[0] == 204
         frame = service.source.show()
         wait_for(lambda: service.loop.latest().frame == frame)
-        assert check(f"http://127.0.0.1:{service.server.port}/live", timeout=0.5, save=True) == []
+        assert checked(service) == []
+
+
+def checked(service: Service) -> list[Failure]:
+    """The checker's failures, with saving. It waits 5 s for an answer, as ``wait_for`` does, and
+    reads ``events``, which has no sensor here, for 0.5 s."""
+    base = f"http://127.0.0.1:{service.server.port}/live"
+    return check(base, timeout=5, save=True, events_for=0.5)
