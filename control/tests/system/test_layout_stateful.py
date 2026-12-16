@@ -19,6 +19,7 @@ import unittest
 from copy import deepcopy
 from typing import cast
 
+import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
@@ -44,6 +45,7 @@ from tests.layout.railroad import (
     POWER_WANTED,
     SENSOR,
     SETTINGS_WANTED,
+    SPEEDS,
     TAKE_WANTED,
     THROTTLE_ALIVE,
     THROTTLE_WANTED,
@@ -388,6 +390,12 @@ def held_and_stopped_by_point_12(bus: InProcessBus) -> None:
         press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
 
 
+def running_at(bus: InProcessBus) -> float:
+    """`single`'s speed as `state/speeds` says it."""
+    rows = cast(dict[str, dict[str, float]], bus.last_values[SPEEDS]["speeds"])
+    return rows["single"]["speed"]
+
+
 def lever(bus: InProcessBus, speed: float) -> None:
     press(bus, THROTTLE_WANTED, {"train": "single", "speed": speed, "throttle": "t-1"})
 
@@ -424,6 +432,75 @@ def test_on_releasing_a_held_train_driven_in_after_its_point_bounced() -> None:
     lever(bus, 0.0)
     runs(bus, app, clock, 0.4)
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+
+@pytest.mark.parametrize("closed_first", [True, False])
+def test_on_releasing_a_train_still_slowing_to_a_levers_0_after_its_point_bounced(
+    closed_first: bool,
+) -> None:
+    """The same two runs, the train let go while it still coasts to the
+    lever's `0`. `layout` writes 0: a train asked 0 is taken up as a standing
+    one is, and the move gives no speed since the wrong report (ADR-0097,
+    decision 7). The invariants took the train for one still running and read
+    that 0 as a train stopped mid-move (#1909).
+    """
+    bus, app, clock = assembled()
+    held_and_stopped_by_point_12(bus)
+    closed = (f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    if closed_first:
+        press(bus, *closed)
+    lever(bus, 125.0)
+    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
+    settle(bus, app, clock)
+    if not closed_first:
+        press(bus, *closed)
+    runs(bus, app, clock, 3.0)
+    lever(bus, 0.0)
+    runs(bus, app, clock, 0.4)
+    assert running_at(bus) > 0.0
+
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+    assert running_at(bus) == 0.0
+
+
+@pytest.mark.parametrize("asked", [0.0, -125.0])
+@pytest.mark.parametrize("started_first", [True, False])
+def test_on_releasing_a_train_that_runs_the_other_way_from_its_move(
+    started_first: bool, asked: float
+) -> None:
+    """A throttle takes `single`, its move begun or not, runs it the other
+    way, and lets it go while its speed still changes. With the lever at `0`
+    `layout` takes the train up, through 0 and then the way of its move. With
+    the lever at 125 it lets the train run on, as a release does (ADR-0081,
+    decision 6). The invariants read the steps before that 0 as ones of the
+    move, with the wrong sign, and the 0 as a train stopped mid-move
+    (#1909).
+    """
+    bus, app, clock = assembled()
+    if started_first:
+        started(bus)
+        reported(bus)
+        press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+    else:
+        press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+        started(bus)
+        reported(bus)
+    lever(bus, 0.0)
+    runs(bus, app, clock, 1.0)
+    lever(bus, -125.0)
+    runs(bus, app, clock, 2.0)
+    lever(bus, asked)
+    runs(bus, app, clock, 0.4)
+    assert running_at(bus) < 0.0
+
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+    runs(bus, app, clock, 15.0)
+
+    if asked:
+        assert running_at(bus) == -125.0
+    else:
+        assert running_at(bus) > 0.0
 
 
 def test_a_run_without_sensors_ended_by_arrived() -> None:

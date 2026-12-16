@@ -1582,6 +1582,33 @@ def test_a_halted_train_driven_again_on_a_new_move_is_held_to_the_far_report_rul
     ) == ["single stopped on a far report that has not stood"]
 
 
+@pytest.mark.parametrize(
+    ("asked", "breach"), [(0.0, []), (125.0, ["single released mid-move and stopped"])]
+)
+def test_a_halted_train_released_running_may_be_stopped_only_with_its_lever_at_0(
+    asked: float, breach: list[str]
+) -> None:
+    """A wrong report stopped the train, its throttle drove it on, and it is
+    let go while it still runs. Slowing to the lever's `0` it is taken up as a
+    standing train is, and otherwise keeps its speed (ADR-0081, decision 6,
+    #1909)."""
+    turned: Payload = {"train": "single", "speed": asked, "throttle": "t-1"}
+    released: Messages = [
+        *REPORTED_INSIDE,
+        lies("12", "closed"),
+        wrote("3", 0.0),
+        TAKES,
+        wrote("3", 0.3),
+        ("tc49/layout/throttle_wanted", turned),
+        LET_GO,
+        wrote("3", 0.0),
+    ]
+    assert (
+        breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, released)
+        == breach
+    )
+
+
 @pytest.mark.parametrize("released", [False, True])
 def test_a_train_stopped_as_its_far_level_stands_after_an_entry_report_is_not_reported(
     released: bool,

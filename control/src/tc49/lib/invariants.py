@@ -150,6 +150,7 @@ from tc49.lib.payload import (
     taken,
     unknown_sensors,
     wanted_power,
+    wanted_throttle,
     withdrawal,
 )
 from tc49.lib.rejection import Reason
@@ -191,6 +192,7 @@ MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 RAILROAD = "tc49/layout/state/railroad"
 DRIVING = "tc49/layout/state/driving"
 TAKEN = "tc49/layout/state/taken"
+THROTTLE_WANTED = "tc49/layout/throttle_wanted"
 WANTED_TRACTION = "tc49/layout/state/wanted/traction"
 WANTED_POINT = "tc49/layout/state/wanted/point"
 WANTED_TRACK = "tc49/layout/state/wanted/track"
@@ -1360,6 +1362,9 @@ class Record:
         self.arrived: dict[str, str] = {}  # addr -> train at its sensor, owed a 0
         self.released: dict[str, str] = {}  # addr -> train let go of, owed a 0
         self.keeps: set[str] = set()  # trains let go of mid-move in automatic
+        # train let go of mid-move in automatic while it ran the other way from
+        # its move, until its next 0 or take -> whether its lever was at 0
+        self.backing: dict[str, bool] = {}
         # sensors whose last report said `occupied`, until their level stands
         self.counting: set[str] = set()
         # the last level each sensor reported, `occupied` True, `unknown` aside
@@ -1377,6 +1382,8 @@ class Record:
         self.zeroed: set[str] = set()
         self.lies: dict[str, str] = {}  # addr -> where `device/point` says
         self.halted: set[str] = set()  # trains a wrong report stopped
+        # train -> the speed the throttle that holds it last asked of it
+        self.levers: dict[str, float] = {}
         self.without_sensors = False  # what `state/settings` last said that read
         self.point_gap = 0.0  # likewise; none asked until the row says one
         # block -> its length as `state/block_lengths` last said it that read
@@ -1747,6 +1754,11 @@ class Record:
             self.starting.discard(WANTED_TRACK)
         elif topic == TAKEN:
             self._let_go(payload)
+        elif topic == THROTTLE_WANTED:
+            turned = wanted_throttle(payload)
+            holders = taken(self.rows.get(TAKEN))
+            if turned is not None and holders.get(turned.train) == turned.throttle:
+                self.levers[turned.train] = turned.speed
         elif topic == SENSOR:
             self._report(payload)
         elif topic == UNKNOWN_SENSORS:
@@ -2304,6 +2316,18 @@ class Record:
             and ends[1] == opposite_end(started.far)
         )
 
+    def _backs(self, train: str) -> bool:
+        """Whether the train runs the other way from its move under way."""
+        commanded, started = self.commanded.get(train), self.started.get(train)
+        signs = None if started is None else started.signs
+        if commanded is not None:
+            ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
+            signs = None if ends is None else self.composed(train, ends[1])
+        return any(
+            addr in self.signs and (self.signs[addr] > 0.0) != (sign > 0.0)
+            for addr, sign in (signs or {}).items()
+        )
+
     def composed(self, train: str, near: str) -> dict[str, float] | None:
         """The sign each addressed car of `train` is given by a move departing
         through `near`: positive where the movement is head first and the car
@@ -2392,6 +2416,8 @@ class Record:
             if any(self.at_far(train) for train in carried):
                 self.zeroed.add(addr)
             self.signs.pop(addr, None)
+            for train in carried:
+                self.backing.pop(train, None)
             self.keeps -= {
                 train
                 for train in self.keeps
@@ -2476,16 +2502,27 @@ class Record:
         for a reported point. It is also a train that stands after a wrong
         report stopped it (`_lies`): one whose move had started, and one a
         throttle held after its move was let through and before it left
-        (ADR-0097, #1644)."""
+        (ADR-0097, #1644). A train still slowing to its lever's `0` counts as
+        standing there, as `layout` takes it (#1909)."""
         before, after = taken(self.rows.get(TAKEN)), taken(payload)
+        levers = self.levers
+        self.levers = {
+            train: speed
+            for train, speed in levers.items()
+            if after.get(train) == before.get(train)
+        }
         self.keeps -= after.keys()
+        for train in after:
+            self.backing.pop(train, None)
         if driving(self.rows.get(DRIVING)) != AUTOMATIC:
             return
         live = power(self.rows.get(POWER)) != OFF
         for train in sorted(before.keys() - after.keys()):
             addrs = [addr for addr, _orientation in _addresses(self.roster, train)]
             speeds = _traction(self.rows)
-            standing = not any(speeds.get(addr, 0.0) != 0.0 for addr in addrs)
+            standing = levers.get(train) == 0.0 or not any(
+                speeds.get(addr, 0.0) != 0.0 for addr in addrs
+            )
             if (
                 addrs
                 and live
@@ -2494,6 +2531,8 @@ class Record:
                 and not (train in self.halted and standing)
             ):
                 self.keeps.add(train)
+                if self._backs(train):
+                    self.backing[train] = levers.get(train) == 0.0
             else:
                 self.released.update(dict.fromkeys(addrs, train))
 
@@ -2859,7 +2898,8 @@ def adr_0052_sign_composed(
 
     Read of the speeds a move gives a train no throttle holds: its start
     from rest, and each speed written before it arrives. A lever's sign is
-    the person's."""
+    the person's, and stays theirs after a release until the train's next
+    `0.0` (`Record.backing`, #1909)."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []
@@ -2875,7 +2915,9 @@ def adr_0052_sign_composed(
         expected = [
             (train, started.signs[addr])
             for train, started in sorted(record.started.items())
-            if addr in started.signs and train not in holders
+            if addr in started.signs
+            and train not in holders
+            and train not in record.backing
         ]
     return [
         f"{train}'s car {addr} is written {speed}, the move gives it {sign:+.0f}"
@@ -3338,7 +3380,11 @@ def adr_0081_release_in_automatic(
     then until the next speed `layout` gives it: a `0.0` in that time is no
     stop mid-move, and the train is not one left standing (`Record.at_far`). A train no throttle held at that report runs
     on until the level has stood, so a `0.0` before then is a stop
-    mid-move."""
+    mid-move.
+
+    Bar too the `0.0` of a train let go of with its lever at 0 while it ran
+    the other way from its move: `layout` takes it up through that `0.0`
+    (`Record.backing`, #1909)."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -3354,6 +3400,7 @@ def adr_0081_release_in_automatic(
             if speed == 0.0
             and record.under_way(train)
             and not record.at_far(train)
+            and not record.backing.get(train)
             and any(each == addr for each, _ in _addresses(view.roster, train))
         ]
     if topic != QUIET:
@@ -3730,7 +3777,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " `occupied` report, standing between that report and the next speed"
         " `layout` gives it.",
         (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
-        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE),
+        + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE)
+        + (THROTTLE_WANTED,),
         adr_0081_release_in_automatic,
     ),
     HistoryInvariant(
