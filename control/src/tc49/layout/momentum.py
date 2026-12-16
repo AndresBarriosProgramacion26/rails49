@@ -200,7 +200,7 @@ class _Held:
     that looks at a train running steady in a far stop (`Momentum._creep`).
     `zeroed` says the train's throttle sent `0` during the braking
     (`Momentum.lever_zero`): from then each step falls at the higher of
-    `down` and the train's deceleration as it stands at that step. A speed
+    `down` and the train's own deceleration as it stands at that step. A speed
     asked sets all three back, `down` to the rate it is asked with.
 
     `brake` is whether the brake of the train's throttle is held
@@ -491,7 +491,7 @@ class Momentum:
     def lever_zero(self, train: str) -> None:
         """A throttle's `0` during a braking for a target: from the next step
         the speed falls at the higher of the braking's rate and the train's
-        deceleration (`_Held.zeroed`)."""
+        own deceleration, in shunting too (`_Held.zeroed`)."""
         self._held[train] = replace(self._held[train], zeroed=True)
 
     def rest(self, addrs: list[str]) -> list[str]:
@@ -688,7 +688,8 @@ class Momentum:
         (`_Held.down`), or the higher of it and the deceleration once
         the throttle sent `0` during a braking (`_Held.zeroed`), each rate as it stands at this
         step (`rates`), times `part`, which is a half for the first step of a
-        change. With the throttle's brake held (`_Held.brake`) the magnitude
+        change. A braking falls at the train's own rates, in shunting too
+        (`_own_rates`). With the throttle's brake held (`_Held.brake`) the magnitude
         shrinks towards 0 at the deceleration, whatever is asked.
 
         The step that would pass the speed asked writes it. A step never
@@ -700,7 +701,8 @@ class Momentum:
         `braked` is called after it."""
         held = self._held[train]
         speed, asked = held.speed, held.asked
-        rates = self.rates(train)
+        braking = held.braking is not None
+        rates = self._own_rates(train) if braking else self.rates(train)
         onward = (speed > 0.0) == (asked > 0.0)
         if not held.brake and (speed == 0.0 or onward and abs(asked) > abs(speed)):
             reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
@@ -726,7 +728,7 @@ class Momentum:
             self._heading[train] = speed
         if speed == 0.0:
             self._zero(train)
-            if held.braking is not None:
+            if braking:
                 self._braked(train)
             return
         fractions = self._fractions(train, speed > 0.0, abs(speed), held.curves)

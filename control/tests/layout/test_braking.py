@@ -73,6 +73,19 @@ def test_a_levers_0_leaves_a_braking_that_falls_faster_than_the_train_as_it_is()
     assert kmh(taken) == kmh(quiet)
 
 
+def test_a_levers_0_with_shunting_leaves_a_braking_as_one_without_it_does() -> None:
+    """Below 30 km/h the frame puts the train in shunting, whose deceleration
+    the braking does not take (#1909)."""
+    plain, shunted = braking(taken=True), braking(taken=True)
+
+    turns(plain.bus, TRAIN, 0)
+    turns(shunted.bus, TRAIN, 0, shunting=True)
+    for rig in (plain, shunted):
+        rig.runs(30.0)
+
+    assert kmh(shunted) == kmh(plain)
+
+
 def test_the_stop_buttons_zero_ends_a_braking_at_once() -> None:
     """`at_once` with `0` ends the braking with `0.0` in that turn, and no
     step follows (#1851)."""

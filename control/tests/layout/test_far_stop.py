@@ -33,6 +33,7 @@ from tests.layout.railroad import (
     covered,
     energised,
     faces,
+    gives,
     move,
     reads,
     runs,
@@ -532,6 +533,28 @@ def test_a_held_train_is_written_nothing_at_the_creep_point() -> None:
     rig.runs(30.0)
 
     assert rig.kmh() == []
+
+
+def test_a_train_released_in_its_far_stop_creeps_the_same_after_shunting() -> None:
+    """A far stop is `layout`'s, and the release ends shunting first (#1914)."""
+
+    def released(shunting: bool) -> Rig:
+        rig = Rig(stopping_speed=30)
+        takes(rig.bus, TRAIN)
+        reads(rig.bus, "a.B", "occupied")
+        rig.moves("b")
+        turns(rig.bus, TRAIN, 30, shunting=shunting)
+        rig.runs(5.0)
+        rig.enters()
+        rig.runs(0.5)
+        gives(rig.bus, TRAIN)
+        rig.runs(30.0)
+        return rig
+
+    plain, shunted = released(False), released(True)
+
+    assert shunted.speed == 10.0
+    assert shunted.kmh() == plain.kmh()
 
 
 def test_with_the_entry_sensor_unknown_no_speed_changes_before_the_far_sensor() -> None:

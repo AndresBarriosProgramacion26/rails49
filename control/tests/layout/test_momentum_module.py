@@ -530,6 +530,20 @@ def test_a_levers_0_during_a_braking_falls_at_the_trains_deceleration_above_it()
     assert steps(falling)[:-1] == pytest.approx([6.0] * (len(falling) - 2))
 
 
+def test_shunting_leaves_a_braking_as_it_is_after_a_levers_0() -> None:
+    """Shunting's deceleration, 45 km/h per second, is above the braking's
+    rate and `express`'s own 15 (#1909)."""
+    plain, shunted = braking(), braking()
+
+    shunted.momentum.shunt(TRAIN, True)
+    for rig in (plain, shunted):
+        rig.momentum.lever_zero(TRAIN)
+        rig.runs(30.0)
+
+    assert shunted.momentum.shunting(TRAIN)
+    assert shunted.kmh() == plain.kmh()
+
+
 def lasts(rig: Rig, late: float, stalled: float = 0.0) -> float:
     """How long after now the braking's `0.0` is written, where `step` is
     called `late` seconds after each step is due, as a loop that waits for

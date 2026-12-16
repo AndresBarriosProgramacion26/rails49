@@ -2665,7 +2665,7 @@ class LayoutInterface:
         app braked it. Every nonzero frame is dropped until the step that
         writes its `0.0`, one of the other sign included. After a `0`, from
         the braking's next step the speed falls at the higher of the
-        braking's rate and the train's deceleration (`Momentum.rates`): the train
+        braking's rate and the train's own deceleration, in shunting too: the train
         stops no later than the lever's `0` asks, and no later than the
         braking would have.
 
