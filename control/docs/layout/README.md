@@ -457,6 +457,9 @@ sensor's report delay adds only a few millimetres to where it rests.
   it adds nothing. No sensor adds to it. A centered stop corrects the count at
   the entry sensor's `clear` (below). Nothing of it is on the bus. A train
   with no such report has no count and does not creep: the arrival stops it.
+  Such a train, one placed in the block or one whose entry sensor reported
+  out of order, is held to the block's stopping speed (*The speed limit*
+  above).
 - **The far stop.** It applies to a train this app drives whose front is
   short of the far sensor of the block its move enters while that sensor's
   signal shows `stop`. A train whose route goes on — its `move` says `last`

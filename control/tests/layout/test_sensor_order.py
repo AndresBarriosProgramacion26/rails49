@@ -143,6 +143,24 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
     assert rig.wrote() == given(SLOWING)
 
 
+def test_an_entry_report_out_of_order_leaves_the_train_at_the_stopping_speed() -> None:
+    """`y.A` reports with the head short of `x.B`, and `x.B` reports after.
+    Once the level at `y.A` has stood the front is in `y` with no count of
+    how far it has run there: its limit is the stopping speed of `y`, 30
+    km/h where `y` gives none, and not the 60 of its passing speed. It slows
+    from 60 at its deceleration, 1.5 km/h a step, the first a half step, and
+    with no count it does not creep."""
+    rig = through_x()
+    reads(rig.bus, "y.A", "occupied")
+    reads(rig.bus, FAR, "occupied")
+    assert rig.wrote() == []
+
+    rig.runs(10.0)
+
+    written = [speed for _addr, speed in rig.wrote()]
+    assert written == pytest.approx([0.237 - 0.006 * n for n in range(20)] + [0.12])
+
+
 # -- Y's far sensor before the head is in Y -----------------------------------
 
 
