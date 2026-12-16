@@ -406,17 +406,12 @@ the overdue stop, a release, a placement, a removal, a withdrawal, a wrong
 point report, a cut and the reverser's. A lever frame with `at_once` true, the
 throttle's stop button, is not reached under momentum (*The lever*, below).
 
-The first step from standstill goes to the train's **starting speed**, or to
-the speed asked where that is lower, so the motor turns at once. The steps
-after it go on at the train's rate at the speed each starts from. A locomotive's starting speed is the speed at
-the first point of its address's curve row, where that row has `measured`.
-The train's is the highest of its locomotives', so every motor turns, read
-off the rows the change began with. A train none of whose locomotives has such
-a row steps up from 0 with a half step of its acceleration: 1.5 km/h at the
-default 30 km/h per second.
-This holds for every start from 0: a grant's start, a speed given back, a
-lever's speed, and the start after a step that brought a change of direction
-to `0.0` (#1563).
+A train ramps up from 0: the first step from standstill is a half step of
+its acceleration, 1.5 km/h at the default 30 km/h per second, whatever its
+curve rows say. The steps after it go on at the train's rate at the speed
+each starts from. This holds for every start from 0: a grant's start, a speed
+given back, a lever's speed, and the start after a step that brought a change
+of direction to `0.0` (#1881).
 
 **At the far sensor** a train this app drives is written `0.0` at the
 arrival, at once, from the speed last written (*Arrival* below). A train may

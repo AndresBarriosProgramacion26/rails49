@@ -312,11 +312,8 @@ for a train with no locomotive the roster's defaults, 30 and 45 km/h per
 second and a `K` of 33 % of 60 km/h (`Momentum.rates`, #1564). The throttle holding a
 train may replace its acceleration, deceleration and `K` until the train is
 released (`_on_momentum_wanted`, #1566, #1577). A step
-from 0 goes to the train's starting speed, or to the speed asked where that is
-lower: the
-highest, among the curve rows the change holds that have `measured`, of the
-speed at a row's first point, so every motor turns at once. A train with no
-such row steps up from 0 at its acceleration (#1563). A step never passes 0:
+from 0 rises at the train's rate as any other does, whatever its curve rows
+say (#1881). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, a
 change of limit, a speed given back and a lever's speed are reached that way
 (`Momentum.ask`).
@@ -838,7 +835,7 @@ class LayoutInterface:
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
         traction write carries (ADR-0045). A car's kind is read for the
-        train's top speed and its starting speed (`Momentum.ask`), for
+        train's top speed (`Momentum.ask`), for
         its rates and maximum speed (`Momentum.rates`) and for whether it has one
         locomotive, whose pass is timed (`_one_locomotive`), and for nothing
         else.
@@ -1830,7 +1827,7 @@ class LayoutInterface:
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
         says a car can be told a speed. A kind counts only for the train's
-        top speed and its starting speed (`Momentum.ask`), its rates and
+        top speed (`Momentum.ask`), its rates and
         maximum speed (`Momentum.rates`) and for whether it has one locomotive
         (`_one_locomotive`).
 
