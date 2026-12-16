@@ -775,6 +775,7 @@ describe("the slider", () => {
     await taken(shell);
     await moved(shell, 125);
 
+    await running(shell, 0);
     await said(shell, ALLOCATION, PICTURE);
 
     expect(standing(lever(shell)!)).toBe(125);
@@ -833,10 +834,10 @@ describe("the slider", () => {
   it("has 21 marks, lit up to the value", async () => {
     const shell = await driving();
     await held(shell);
-    expect(parts(shell, ".track .tick")).toHaveLength(21);
     await said(shell, SPEEDS, {
       speeds: { goods: { ...RUNNING.speeds.goods, speed: 200, throttle_maximum: 250 } },
     });
+    expect(parts(shell, ".track .tick")).toHaveLength(21);
     await moved(shell, 90);
     expect(parts(shell, ".track .tick.lit")).toHaveLength(8);
   });
@@ -933,12 +934,12 @@ function reads(shell: TcApp, selector: string): string | null {
   return part(shell, selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
 }
 
-/**
 /** `layout`'s row for `goods` at `speed`, with the limit of `RUNNING`. */
 async function running(shell: TcApp, speed: number): Promise<void> {
   await said(shell, SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, speed } } });
 }
 
+/**
  * The train's speed is the large reading and the speed asked is in small type
  * under it (#1915), with *assumed* by them while no curve row has measured
  * the top speed the slider runs to (#1635).
@@ -957,7 +958,6 @@ describe("the speeds", () => {
     }
   });
 
-  /** The top is the train's throttle maximum, 250 km/h where `state/speeds`
   it("reads a negative speed without a sign", async () => {
     const shell = await driving();
     await held(shell);
@@ -973,6 +973,7 @@ describe("the speeds", () => {
     expect(reads(shell, ".asked")).toBe("asked 35");
   });
 
+  /** The top is the train's throttle maximum, 250 km/h where `state/speeds`
    *  has no entry for it, and a curve row's top where that is lower (#1633,
    *  #1852). */
   it("runs to the train's throttle maximum, and to a curve row's top below it", async () => {
@@ -1048,16 +1049,16 @@ describe("the speed limit", () => {
 
   it("puts the train's speed in amber only above the limit, wherever the slider is", async () => {
     const shell = await limited(40);
-    expect(above(shell)).toBe(false);
     await running(shell, 40);
+    expect(above(shell)).toBe(false);
     await running(shell, -40.2);
     expect(standing(lever(shell)!)).toBe(0);
     expect(above(shell)).toBe(true);
-  });
 
     await running(shell, 20);
     await moved(shell, 60);
     expect(above(shell)).toBe(false);
+  });
 
   it("draws the line at the top for a limit above the top speed", async () => {
     const shell = await limited(120);
@@ -1130,9 +1131,9 @@ describe("the maximum speed mark", () => {
 });
 
 /**
- * The one button under the slider (#968), which is STOP while the slider is
- * above 0 and the reverser at 0: a reverser moves only with the lever at 0
- * (ADR-0084), so the two never want the same press.
+ * The one button under the slider (#968), which is the reverser where the
+ * train stands and the slider is at 0, and the stop everywhere else (#1915).
+ * The train stands where its row's `speed` is 0 or it has no row.
  */
 describe("the button under the slider", () => {
   it("publishes 0 at once above 0 and leaves the reverser", async () => {
@@ -1157,9 +1158,10 @@ describe("the button under the slider", () => {
   });
 
   /** The next slider input carries the new sign, and nothing before it. */
-  it("flips the reverser at 0 and publishes nothing, the next move signed the other way", async () => {
+  it("flips the reverser of a standing train at 0 and publishes nothing, the next move signed the other way", async () => {
     const shell = await driving();
     await held(shell);
+    await running(shell, 0);
     const before = written().length;
 
     await pressed(shell, "button.go");
@@ -1179,13 +1181,51 @@ describe("the button under the slider", () => {
     ]);
   });
 
-  it("is the stop above 0 and the reverser at 0", async () => {
+  it("is the reverser for a train with no row and the slider at 0, and the stop above 0", async () => {
     const shell = await driving();
     await held(shell);
     expect(part(shell, "button.go.reverser")).not.toBeNull();
     await moved(shell, 50);
     expect(part(shell, "button.go.stop")).not.toBeNull();
     expect(part(shell, "button.go.reverser")).toBeNull();
+  });
+
+  /** A train still slowing after the slider went to 0. At 0.3 km/h it reads
+   *  0 and still runs. */
+  it.each([12, -12, 0.3])("is the stop with the slider at 0 and the train at %d km/h", async (speed) => {
+    const shell = await driving();
+    await held(shell);
+    await running(shell, speed);
+    expect(part(shell, "button.go.reverser")).toBeNull();
+
+    await pressed(shell, "button.go.stop");
+
+    expect(written().at(-1)).toEqual({
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed: 0, throttle: mine(), at_once: true },
+    });
+    expect(reverser(shell)).toBe("forward");
+
+    await running(shell, 0);
+    expect(part(shell, "button.go.reverser")).not.toBeNull();
+  });
+
+  /** `layout` stopped the train with the slider left up: the press sends the
+   *  `0` the train waits for (#1421). */
+  it("is the stop with the slider above 0 and the train standing", async () => {
+    const shell = await driving();
+    await held(shell);
+    await moved(shell, 50);
+    await running(shell, 0);
+
+    await pressed(shell, "button.go.stop");
+
+    expect(written().at(-1)).toEqual({
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed: 0, throttle: mine(), at_once: true },
+    });
+    expect(standing(lever(shell)!)).toBe(0);
+    expect(part(shell, "button.go.reverser")).not.toBeNull();
   });
 
   it("is Forward on every take", async () => {

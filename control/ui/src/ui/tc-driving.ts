@@ -176,7 +176,7 @@ export class TcDriving extends LitElement {
   @state() private slider = 0;
 
   /** The reverser: Reverse where `true`, Forward where not. Like the slider
-   *  it is the person's, and it sends nothing when it moves (ADR-0084). */
+   *  it is the person's, and it sends nothing when it moves. */
   @state() private reverse = false;
 
   /** The models whose photo did not load, drawn by the train's name. */
@@ -580,17 +580,18 @@ export class TcDriving extends LitElement {
    * keeps the km/h last sent and the thumb is drawn at the top of its
    * travel.
    *
-   * The button is two presses by where the slider is. Above 0 it is the
-   * stop: the slider to 0 in one press, what a person reaches for when
-   * something is wrong, the reverser left as it is. Its `0` goes with
-   * `at_once`, so the train stops at once rather than under momentum
-   * (#1851). At 0 it is the reverser, ▶ Forward or ◀ Reverse, and a press
-   * flips it and sends nothing; the next slider move carries the new sign
-   * (ADR-0084).
+   * The button is the reverser where the train stands and the slider is at
+   * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
+   * in one press, what a person reaches for when something is wrong, the
+   * reverser left as it is. Its `0` goes with `at_once`, so the train stops
+   * at once rather than under momentum (#1851), and a train `layout` stopped
+   * with the slider left up gets the `0` it waits for. The reverser is
+   * ▶ Forward or ◀ Reverse, and a press flips it and sends nothing; the next
+   * slider move carries the new sign.
    */
   private driving(cab: Cab) {
     const way = this.reverse ? "Reverse" : "Forward";
-    const moving = this.slider > 0;
+    const stops = this.slider > 0 || cab.speed > 0;
     const { limit, maximum } = cab;
     const above = limit !== null && cab.speed > limit;
     return html`
@@ -643,14 +644,14 @@ export class TcDriving extends LitElement {
       </div>
       <!-- // own control: the go/stop/reverse button -->
       <button
-        class=${moving ? "go stop" : "go reverser"}
-        aria-label=${moving
+        class=${stops ? "go stop" : "go reverser"}
+        aria-label=${stops
           ? "Stop"
           : `${way}: press for ${this.reverse ? "Forward" : "Reverse"}`}
         ?disabled=${!this.live}
-        @click=${() => this.going(cab.train)}
+        @click=${() => (stops ? this.drive(cab.train, 0, true) : this.flip())}
       >
-        ${moving ? SQUARE : this.reverse ? REVERSE : FORWARD}
+        ${stops ? SQUARE : this.reverse ? REVERSE : FORWARD}
       </button>
     `;
   }
@@ -708,11 +709,9 @@ export class TcDriving extends LitElement {
     if (value !== this.slider) this.drive(cab.train, value);
   }
 
-  /** The button under the slider: the stop above 0, the reverser at 0. */
-  private going(train: string): void {
-    if (!this.live) return;
-    if (this.slider > 0) this.drive(train, 0, true);
-    else this.reverse = !this.reverse;
+  /** The reverser pressed: it changes way and sends nothing. */
+  private flip(): void {
+    if (this.live) this.reverse = !this.reverse;
   }
 
   /** The slider moved: one `throttle_wanted` carrying the number now shown,

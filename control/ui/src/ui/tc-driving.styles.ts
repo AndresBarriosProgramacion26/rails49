@@ -436,8 +436,8 @@ export const drivingStyles = css`
     opacity: 0.7;
   }
 
-  /* The one button under the slider: the stop while it is above 0, the
-     reverser at 0. */
+  /* The one button under the slider: the reverser while the train stands and
+     the slider is at 0, the stop otherwise. */
   button.go {
     flex: none;
     height: 64px;
