@@ -113,15 +113,19 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/state/set": Topic((AT, "transits")),
     # Each train's speed now, from `layout`: `speeds` maps each train `layout`
     # holds a position for to `{speed, maximum, throttle_maximum,
-    # acceleration, deceleration, full_power_speed, limit}`. `speed` is the
+    # acceleration, deceleration, full_power_speed, limit, shunting,
+    # shunting_speed}`. `speed` is the
     # speed last written, in scale km/h rounded to 0.1, positive the way the
     # train faces as `throttle_wanted` signs it, 0 for a train standing;
     # `maximum` the train's maximum speed in scale km/h; `throttle_maximum`
     # 120% of it rounded up to a multiple of 5 km/h; `acceleration` and
-    # `deceleration` the rates in force, in scale km/h per second;
+    # `deceleration` the rates in force, shunting's while the train shunts, in
+    # scale km/h per second;
     # `full_power_speed` the train's full-power speed in force, in scale
     # km/h; `limit` the train's speed limit where its front is, in scale km/h
-    # rounded to 0.1, whoever drives it (#1565, #1576, #1660, #1852).
+    # rounded to 0.1, whoever drives it; `shunting` a boolean, whether `layout`
+    # holds the train in shunting; `shunting_speed` the shunting speed in
+    # scale km/h (#1565, #1576, #1660, #1852, #1914).
     "tc49/layout/state/speeds": Topic((AT, "speeds")),
     # Each block's length as the occupancy service measures it on its archive:
     # `lengths` maps a block's name to its length in whole mm. A block it does
@@ -159,8 +163,9 @@ TOPICS: dict[str, Topic] = {
     # A person's lever: `at_once`, optional, `true` where the speed is
     # written without momentum, the throttle's stop button (#1851).
     # `braking`, optional, `true` while the throttle's brake is held (#1913).
+    # `shunting`, optional, `true` where the throttle asks shunting (#1914).
     "tc49/layout/throttle_wanted": Topic(
-        ("train", "speed", "throttle", "at_once", "braking"), browser=True
+        ("train", "speed", "throttle", "at_once", "braking", "shunting"), browser=True
     ),
     # A throttle tuning the train it holds: `acceleration` and `deceleration`
     # in scale km/h per second and `full_power_speed` in scale km/h, each

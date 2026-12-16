@@ -168,6 +168,7 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
         "throttle",
         "at_once",
         "braking",
+        "shunting",
     )
 
 

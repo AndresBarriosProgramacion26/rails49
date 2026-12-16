@@ -801,6 +801,9 @@ class Throttle:
     braking: bool = False
     """Whether the throttle's brake is held (GLOSSARY.md, **Brake**); `False`
     where the frame says nothing (#1913)."""
+    shunting: bool = False
+    """Whether the throttle asks shunting (GLOSSARY.md, **Shunting**); `False`
+    where the frame says nothing (#1914)."""
 
 
 def wanted_throttle(payload: object) -> Throttle | None:
@@ -810,21 +813,24 @@ def wanted_throttle(payload: object) -> Throttle | None:
     its four names: a throttle *is* a speed, so a frame that states none turns
     nothing and there is nothing left to act on. The speed is signed scale
     km/h and no range is checked: `layout` runs a train asked for more than
-    its top speed at its top speed (rails49/.github#90). `at_once` and
-    `braking` may each be absent, and a value other than a boolean fails the
-    read (#1851, #1913).
+    its top speed at its top speed (rails49/.github#90). `at_once`,
+    `braking` and `shunting` may each be absent, and a value other than a
+    boolean fails the read (#1851, #1913, #1914).
     """
     if not isinstance(payload, dict):
         return None
     fields = cast(dict[str, object], payload)
     train, speed = fields.get("train"), _fraction(fields, "speed")
     at_once, braking = fields.get("at_once", False), fields.get("braking", False)
+    shunting = fields.get("shunting", False)
     if not isinstance(train, str) or speed is None:
         return None
     if not isinstance(at_once, bool) or not isinstance(braking, bool):
         return None
+    if not isinstance(shunting, bool):
+        return None
     throttle = _throttle_id(fields.get("throttle"))
-    return Throttle(train, speed, throttle, at_once, braking)
+    return Throttle(train, speed, throttle, at_once, braking, shunting)
 
 
 @dataclass(frozen=True)

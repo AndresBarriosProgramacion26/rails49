@@ -690,6 +690,21 @@ def test_a_throttle_gesture_whose_braking_is_not_a_boolean_reads_as_none() -> No
         assert wanted_throttle(payload) is None, payload
 
 
+def test_a_throttle_gesture_reads_shunting_false_where_absent() -> None:
+    """`shunting` is optional, `false` where absent (#1914)."""
+    frame = {"train": "freight_1", "speed": 20}
+    shunted = Throttle("freight_1", 20.0, shunting=True)
+    assert wanted_throttle(frame) == Throttle("freight_1", 20.0, shunting=False)
+    assert wanted_throttle({**frame, "shunting": True}) == shunted
+    assert wanted_throttle({**frame, "shunting": False}) == wanted_throttle(frame)
+
+
+def test_a_throttle_gesture_whose_shunting_is_not_a_boolean_reads_as_none() -> None:
+    for shunting in [None, 1, 0, "true", [True]]:
+        payload = {"train": "freight_1", "speed": 20, "shunting": shunting}
+        assert wanted_throttle(payload) is None, payload
+
+
 def test_a_payload_turning_no_throttle_reads_as_none() -> None:
     """A throttle is a speed, so a frame that states none turns nothing and
     there is nothing left to act on."""
