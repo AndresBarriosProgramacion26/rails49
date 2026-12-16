@@ -168,15 +168,6 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/throttle_wanted": Topic(
         ("train", "speed", "throttle", "at_once", "braking", "shunting"), browser=True
     ),
-    # A throttle tuning the train it holds: `acceleration` and `deceleration`
-    # in scale km/h per second and `full_power_speed` in scale km/h, each
-    # above 0 and at most 500. `layout` applies them until the train is
-    # released or the railroad built again, and drops a frame as it drops a
-    # `throttle_wanted` one (#1566, #1577).
-    "tc49/layout/momentum_wanted": Topic(
-        ("train", "throttle", "acceleration", "deceleration", "full_power_speed"),
-        browser=True,
-    ),
     # At most one throttle holds a train (control's ADR-0079). A throttle is
     # named by the id its page mints when it opens; `null` releases a train
     # whoever holds it. `throttle_alive` is said once a second while a throttle

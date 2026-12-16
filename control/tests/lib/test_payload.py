@@ -31,7 +31,6 @@ from tc49.lib.payload import (
     Throttle,
     TimedPass,
     TimetableWanted,
-    Tuning,
     alignment,
     alive_throttle,
     awaited_turns,
@@ -80,7 +79,6 @@ from tc49.lib.payload import (
     wanted_driving,
     wanted_entry,
     wanted_function,
-    wanted_momentum,
     wanted_power,
     wanted_record,
     wanted_rename,
@@ -719,35 +717,6 @@ def test_a_payload_turning_no_throttle_reads_as_none() -> None:
     ]
     for payload in refused:
         assert wanted_throttle(payload) is None, payload
-
-
-TUNED: dict[str, object] = {
-    "train": "freight_1",
-    "throttle": "k3x9",
-    "acceleration": 10,
-    "deceleration": 30,
-    "full_power_speed": 40,
-}
-"""A tuning of all three values by the throttle holding `freight_1`."""
-
-
-def test_a_tuning_reads_as_the_two_rates_and_the_full_power_speed() -> None:
-    assert wanted_momentum(TUNED) == Tuning("freight_1", "k3x9", 10.0, 30.0, 40.0)
-
-
-def test_a_tuning_without_a_good_full_power_speed_reads_as_none() -> None:
-    """The full-power speed is required, a number above 0 and at most
-    500 km/h, as the two rates are (#1577)."""
-    without = {key: value for key, value in TUNED.items() if key != "full_power_speed"}
-    refused: list[object] = [
-        without,
-        {**TUNED, "full_power_speed": 0},
-        {**TUNED, "full_power_speed": 501},
-        {**TUNED, "full_power_speed": True},
-        {**TUNED, "full_power_speed": "40"},
-    ]
-    for payload in refused:
-        assert wanted_momentum(payload) is None, payload
 
 
 def test_a_take_reads_as_the_train_and_the_throttle_taking_it() -> None:

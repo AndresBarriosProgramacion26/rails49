@@ -171,7 +171,6 @@ from tc49.lib.settings import (
     scale,
     sensor_silence,
     short_blocks,
-    speed,
     throttle_silence,
     without_sensors,
 )
@@ -866,38 +865,6 @@ def wanted_take(payload: object) -> Take | None:
     if stated is not None and throttle is None:
         return None
     return Take(train, throttle)
-
-
-@dataclass(frozen=True)
-class Tuning:
-    """A throttle tuning the train it holds: its acceleration and
-    deceleration, in scale km/h per second, and its full-power speed, in
-    scale km/h, until the train is released (#1566, #1577)."""
-
-    train: str
-    throttle: str
-    acceleration: float
-    deceleration: float
-    full_power_speed: float
-
-
-def wanted_momentum(payload: object) -> Tuning | None:
-    """The values a gesture tunes, or None where it tunes none: a train, a
-    throttle id, and each rate and the full-power speed a finite number above
-    0 and at most `SPEED_MAX_KMH`. Whether the throttle holds the train is
-    `layout`'s."""
-    if not isinstance(payload, dict):
-        return None
-    fields = cast(dict[str, object], payload)
-    train = fields.get("train")
-    throttle = _throttle_id(fields.get("throttle"))
-    up, down = speed(fields.get("acceleration")), speed(fields.get("deceleration"))
-    full_power = speed(fields.get("full_power_speed"))
-    if not isinstance(train, str) or throttle is None:
-        return None
-    if up is None or down is None or full_power is None:
-        return None
-    return Tuning(train, throttle, up, down, full_power)
 
 
 @dataclass(frozen=True)

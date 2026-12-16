@@ -14,8 +14,7 @@ relative to it:
 - a sensor's report where its level changed, in a block the train holds or
   occupies;
 - a change of the aspect of an end of such a block, the ends that changed;
-- the train's `move`, `throttle_wanted`, `momentum_wanted` and
-  `pass_timed`;
+- the train's `move`, `throttle_wanted` and `pass_timed`;
 - every curve row, whatever its address.
 
 A block bears on the train where the train holds it, occupies it or stands in
@@ -57,7 +56,6 @@ CURVE = "tc49/curves/state/curve/"
 OF_THE_TRAIN = (
     MOVE,
     "tc49/layout/throttle_wanted",
-    "tc49/layout/momentum_wanted",
     "tc49/layout/pass_timed",
 )
 

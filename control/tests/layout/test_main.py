@@ -38,7 +38,6 @@ from tc49.layout.interface import (
     DRIVING,
     DRIVING_WANTED,
     FACING,
-    MOMENTUM_WANTED,
     MOVE,
     OVERDUE,
     PLACED,
@@ -215,6 +214,19 @@ def rows(heard: list[tuple[str, Payload]], topic: str) -> list[Payload]:
     return [payload for said, payload in heard if said == topic]
 
 
+def built(heard: list[tuple[str, Payload]], topic: str, build: int) -> list[Payload]:
+    """The rows on `topic` said by the `build`th build, the first being 1: the
+    ones heard after its railroad row and before the next."""
+    seen = 0
+    said: list[Payload] = []
+    for at, payload in heard:
+        if at == RAILROAD:
+            seen += 1
+        elif at == topic and seen == build:
+            said.append(payload)
+    return said
+
+
 def test_a_cold_start_publishes_the_apps_own_rows(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -370,11 +382,9 @@ def test_a_train_made_after_it_came_up_is_driven(
     witness.close()
 
 
-def test_a_build_brings_a_tuned_train_back_to_its_locomotives_values(
+def test_a_build_says_the_speeds_again_and_no_throttle_holds_a_train(
     broker: Broker, store: Store, app: App
 ) -> None:
-    """A throttle's tuned rates and full-power speed are never saved, so the
-    railroad built again says the train's locomotives' (#1566, #1577)."""
     store.start()
     witness, heard = watching(broker)
     witness.publish(
@@ -382,37 +392,24 @@ def test_a_build_brings_a_tuned_train_back_to_its_locomotives_values(
     )
     app.start()
 
-    def rates() -> tuple[object, object] | None:
-        said = rows(heard, SPEEDS_NOW)
-        row = said[-1]["speeds"].get("freight_1") if said else None  # type: ignore[union-attr]
-        return (
-            (row["acceleration"], row["deceleration"], row["full_power_speed"])  # type: ignore[index]
-            if row
-            else None
-        )
+    def said(build: int) -> list[object]:
+        """The entry for the train in each row of the build that has one."""
+        each = [row["speeds"] for row in built(heard, SPEEDS_NOW, build)]
+        return [row["freight_1"] for row in each if "freight_1" in row]  # type: ignore[operator,index]
 
-    assert drained(witness, lambda: rates() is not None), "no speeds came"
-    own = rates()
+    assert drained(witness, lambda: said(1) != []), "no speeds came"
+    own = said(1)[-1]
     witness.publish(TAKE_WANTED, {"train": "freight_1", "throttle": "t-1"})
     assert drained(
         witness, lambda: rows(heard, TAKEN)[-1]["taken"] == {"freight_1": "t-1"}
     ), "the take was dropped"
-    witness.publish(
-        MOMENTUM_WANTED,
-        {
-            "train": "freight_1",
-            "throttle": "t-1",
-            "acceleration": 7,
-            "deceleration": 9,
-            "full_power_speed": 5,
-        },
-    )
-    assert drained(witness, lambda: rates() == (7, 9, 5)), "the tuning was dropped"
 
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
+    assert drained(witness, lambda: said(2) != []), "the next build said no speeds"
+    assert said(2)[-1] == own
     assert drained(
-        witness, lambda: len(rows(heard, RAILROAD)) >= 2 and rates() == own
-    ), "the next build kept the tuned values"
+        witness, lambda: rows(heard, TAKEN)[-1]["taken"] == {}
+    ), "the next build kept the throttle"
     witness.close()
 
 
@@ -720,19 +717,6 @@ DAY_3_10 = 3 * 86400 + 10 * 3600
 """3d10:00: ten in the morning of day 3, in seconds since midnight of day 0."""
 
 
-def built_clock(heard: list[tuple[str, Payload]], build: int) -> list[Payload]:
-    """The clock rows said by the `build`th build, the first being 1: the
-    ones heard after its railroad row and before the next."""
-    seen = 0
-    said: list[Payload] = []
-    for topic, payload in heard:
-        if topic == RAILROAD:
-            seen += 1
-        elif topic == CLOCK and seen == build:
-            said.append(payload)
-    return said
-
-
 def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     broker: Broker,
     store: Store,
@@ -758,17 +742,17 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
 
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
     assert drained(
-        witness, lambda: len(built_clock(heard, 2)) >= 2
+        witness, lambda: len(built(heard, CLOCK, 2)) >= 2
     ), "the rebuild said no clock"
-    assert {(row["time"], row["speed_up"]) for row in built_clock(heard, 2)} == {
+    assert {(row["time"], row["speed_up"]) for row in built(heard, CLOCK, 2)} == {
         (DAY_3_10, 8)
     }
 
     witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
     assert drained(
-        witness, lambda: built_clock(heard, 3) != []
+        witness, lambda: built(heard, CLOCK, 3) != []
     ), "the other railroad said no clock"
-    first = built_clock(heard, 3)[0]
+    first = built(heard, CLOCK, 3)[0]
     assert (first["time"], first["speed_up"]) == (3 * 3600 + 15 * 60, 4)
     witness.close()
 

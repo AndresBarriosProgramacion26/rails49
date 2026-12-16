@@ -133,18 +133,6 @@ def kmh(on_track: float, scale: str) -> float:
     return on_track * 3600 * SCALE_RATIOS[scale] / 1_000_000
 
 
-def speed(value: object) -> float | None:
-    """`value` as a speed, or None where it is not one: a finite number of
-    scale km/h above `0` and at most `SPEED_MAX_KMH` (#1131,
-    rails49/.github#90)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    # Written so that `nan`, which compares false with everything, fails.
-    if not 0 < value <= SPEED_MAX_KMH:
-        return None
-    return float(value)
-
-
 def throttle_silence(value: object) -> float | None:
     """`value` as a throttle silence, or None where it is not one: a finite
     number from `THROTTLE_SILENCE_MIN_S` to `THROTTLE_SILENCE_MAX_S`."""

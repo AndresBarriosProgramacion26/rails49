@@ -52,7 +52,6 @@ LINK = "tc49/layout/state/device/link"
 REFUSED = "tc49/layout/state/device/refused"
 MODE_WANTED = "tc49/layout/mode_wanted"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
-MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 MODE = "tc49/layout/state/mode"
 TAKE_WANTED = "tc49/layout/take_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
@@ -169,21 +168,6 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
         "at_once",
         "braking",
         "shunting",
-    )
-
-
-def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
-    """A throttle tunes the acceleration, deceleration and full-power speed
-    of the train it holds: a gesture any page may write, an event and no
-    state (#1566, #1577)."""
-    assert MOMENTUM_WANTED in INBOUND
-    assert not is_state_topic(MOMENTUM_WANTED)
-    assert TOPICS[MOMENTUM_WANTED].fields == (
-        "train",
-        "throttle",
-        "acceleration",
-        "deceleration",
-        "full_power_speed",
     )
 
 
@@ -405,7 +389,6 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         REORDER_WANTED,
         POINT_WANTED,
         THROTTLE_WANTED,
-        MOMENTUM_WANTED,
         POWER_WANTED,
         RAILROAD_WANTED,
         DRIVING_WANTED,

@@ -58,7 +58,6 @@ TAKE_WANTED = "tc49/layout/take_wanted"
 FUNCTION_WANTED = "tc49/layout/function_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
-MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 PLACED = "tc49/dispatch/train_placed"
 REMOVED = "tc49/dispatch/train_removed"
 ASPECTS = "tc49/dispatch/state/aspects"
@@ -547,30 +546,6 @@ def turns(
     if shunting is not None:
         payload["shunting"] = shunting
     bus.publish(THROTTLE_WANTED, payload)
-    bus.drain()
-
-
-def tunes(
-    bus: InProcessBus,
-    train: str,
-    up: float,
-    down: float,
-    full_power: float,
-    throttle: str = THROTTLE,
-) -> None:
-    """A person tuning the train's acceleration and deceleration on their
-    throttle, in scale km/h per second, and its full-power speed, in scale
-    km/h (#1566, #1577)."""
-    bus.publish(
-        MOMENTUM_WANTED,
-        {
-            "train": train,
-            "throttle": throttle,
-            "acceleration": up,
-            "deceleration": down,
-            "full_power_speed": full_power,
-        },
-    )
     bus.drain()
 
 

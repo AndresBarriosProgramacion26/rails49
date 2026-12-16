@@ -354,7 +354,6 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
-| `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and throttle maximum, the rates in force, its full-power speed, its speed limit, whether it shunts and the shunting speed ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660), [#1914](https://github.com/rails49/rails49/issues/1914)) |
 | `tc49/occupancy/state/block_lengths` | state | occupancy | each block's length the occupancy service measures on its archive, by block name ([#1898](https://github.com/rails49/rails49/issues/1898)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -421,7 +420,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Scheduler | `tc49/dispatch/#` **and** `tc49/schedule/#`, **and** `tc49/layout/state/clock` and `tc49/layout/state/power` where it keeps timetables |
 | Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
 | Curves | `tc49/layout/pass_timed`, `tc49/layout/state/settings`, `tc49/curves/decoder_wanted` **and** `tc49/layout/cv_answered` |
-| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/occupancy/state/block_lengths`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
+| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/occupancy/state/block_lengths`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/cv_asked` where it serves CV requests, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
 | Trace tap | `tc49/#` |
 
@@ -1033,21 +1032,6 @@ what a drop would cost:
   the way it was, so a frame of the other sign in that time is refused too
   ([control's control's ADR-0084](../../control/docs/adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
   [control's control's ADR-0088](../../control/docs/adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
-- `tc49/layout/momentum_wanted` — browser-writable — `train`; `throttle`: the
-  id of the throttle holding the train; `acceleration` and `deceleration`:
-  each a number above 0 and at most 500, in scale km/h per second;
-  `full_power_speed`: a number above 0 and at most 500, in scale km/h.
-  `layout` applies it where that throttle holds the train, and drops a frame
-  that `tc49.lib.payload.wanted_momentum` cannot read, one without
-  `full_power_speed`, a value out of range, and one from any other throttle,
-  as it drops a `throttle_wanted` frame. Applied, the three replace the
-  train's acceleration, deceleration and full-power speed until the train is
-  released by anybody or the railroad is built again; then the train is back
-  to its locomotives' values. Nothing saves them. A change applies from the
-  next step, to a change of speed under way included, and a `0` during a
-  centered stop's braking uses the higher of the braking's rate and the tuned
-  deceleration ([#1566](https://github.com/rails49/control/issues/1566),
-  [#1577](https://github.com/rails49/control/issues/1577)).
 - `tc49/layout/state/speeds` — `speeds`: map of train to `{speed, maximum,
   throttle_maximum, acceleration, deceleration, full_power_speed, limit,
   shunting, shunting_speed}`, one entry for each train
@@ -1061,15 +1045,12 @@ what a drop would cost:
   ([#1852](https://github.com/rails49/rails49/issues/1852)).
   `acceleration` and `deceleration` are the rates in force, in scale km/h per
   second: the lowest of the train's locomotives', as `throttle_wanted` says,
-  or a throttle's tuned rates while they hold (`momentum_wanted`), or
-  shunting's while the train shunts, tuned or not.
+  or shunting's while the train shunts.
   `full_power_speed` is the train's full-power speed in force, in scale
   km/h: the speed up to which it gains speed at `acceleration`, worked out
   from its locomotives' as [layout/README.md](../../control/docs/layout/README.md#the-traction-write)
-  says, or a throttle's tuned one while it holds (`momentum_wanted`). It may
-  be above `maximum`
-  ([#1576](https://github.com/rails49/control/issues/1576),
-  [#1577](https://github.com/rails49/control/issues/1577)).
+  says. It may be above `maximum`
+  ([#1576](https://github.com/rails49/control/issues/1576)).
   `limit` is the train's speed limit (GLOSSARY.md, **Speed limit**), in
   scale km/h rounded to 0.1: the limit `layout` drives a train to, by where
   its front is ([layout/README.md](../../control/docs/layout/README.md#the-traction-write),

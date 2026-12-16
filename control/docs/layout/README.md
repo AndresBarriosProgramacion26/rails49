@@ -405,7 +405,7 @@ then is the speed asked of it, and the train starts towards it once the brake
 is released ([#1913](https://github.com/rails49/rails49/issues/1913)). A train in
 shunting (*Who drives*, below) rises at 30 scale km/h per second, more slowly
 above its own full-power speed by the rule below, and falls at 45, the same
-for every train and at every scale, tuned or not. It does not coast and no
+for every train and at every scale. It does not coast and no
 brake slows it ([#1914](https://github.com/rails49/rails49/issues/1914)).
 Where it
 grows it rises at the train's rate at the speed the step
@@ -430,13 +430,7 @@ maximum speed 60 and `full_power` 33 reaches 19.8 km/h after 0.66 s and
 from its own copy, `ui/src/model/momentum.ts`
 ([#1636](https://github.com/rails49/control/issues/1636)). All of these are read off
 the roster at each step, so a train the roster is read again for runs at what
-it reads. The throttle holding a train may replace its acceleration,
-deceleration and full-power speed on `momentum_wanted`, from the next step, a
-change under way included, until the train is released by anybody or the
-railroad is built again; then the train is back to its locomotives' values.
-Tuned values are never saved
-([#1566](https://github.com/rails49/control/issues/1566),
-[#1577](https://github.com/rails49/control/issues/1577)). The first
+it reads. The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
 grant's start, a change of limit, a speed given back and a lever's speed, its

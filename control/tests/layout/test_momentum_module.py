@@ -15,7 +15,6 @@ from itertools import pairwise
 import pytest
 
 from tc49.layout.momentum import STEP_S, Ahead, Momentum, Rates
-from tc49.lib.payload import Tuning
 from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, speed_at
@@ -30,7 +29,7 @@ from tests.layout.momentum_rig import (
     rated_roster,
     starts_at,
 )
-from tests.layout.railroad import THROTTLE, line, stock
+from tests.layout.railroad import line, stock
 
 SINGLE = "single"
 """The bench's train of one locomotive at address `3` (`stock`)."""
@@ -427,7 +426,7 @@ def test_a_limit_above_the_top_speed_runs_the_train_at_its_top_speed() -> None:
         assert on_curve(rig, TOP_40)[-1] == 40.0
 
 
-# -- a throttle tunes its train's rates -----------------------------------------
+# -- a roster read again during a change of speed -------------------------------
 
 
 def on_the_way_up() -> Rig:
@@ -441,49 +440,42 @@ def on_the_way_up() -> Rig:
     return rig
 
 
-def tuned(up: float, down: float, full_power: float) -> Tuning:
-    return Tuning(RATED, THROTTLE, up, down, full_power)
-
-
 def said(rates: Rates) -> tuple[float, float, float]:
     """The acceleration, deceleration and full-power speed `state/speeds`
     says."""
     return (rates.acceleration, rates.deceleration, rates.full_power)
 
 
-def test_a_tuned_rate_applies_from_the_next_step_of_a_change_under_way() -> None:
+def test_a_rate_read_again_applies_from_the_next_step_of_a_change_under_way() -> None:
     rig = on_the_way_up()
 
-    rig.momentum.tune(tuned(10, 30, 19.8))
+    rig.roster = rated_roster(car("3", up=10, down=30))
     rig.runs(0.2)
 
     assert rig.kmh() == [6.0, 7.0]
     assert said(rig.momentum.rates(RATED)) == (10, 30, 19.8)
 
 
-def test_a_tuned_full_power_speed_applies_from_the_next_step_of_a_change_under_way() -> (
-    None
-):
-    """Tuned to 5 km/h at 5 km/h: 2 km/h a step to 7, then 20 × 5 ÷ 7 km/h
-    per second, where the train's own 19.8 km/h gives 2 km/h a step to 9
-    (#1577)."""
+def test_a_full_power_speed_read_again_applies_from_the_next_step_of_a_change() -> None:
+    """Read as 5 km/h at 5 km/h: 2 km/h a step to 7, then 20 × 5 ÷ 7 km/h
+    per second, where the 19.8 km/h read before gives 2 km/h a step to 9."""
     rig = on_the_way_up()
 
-    rig.momentum.tune(tuned(20, 40, 5))
+    rig.roster = rated_roster(car("3", up=20, down=40, maximum=100, full_power=5))
     rig.runs(0.2)
 
     assert rig.kmh() == near([7.0, 8.428571])
     assert said(rig.momentum.rates(RATED)) == (20, 40, 5)
 
 
-def test_a_tuned_deceleration_applies_to_a_slowing_under_way() -> None:
+def test_a_deceleration_read_again_applies_to_a_slowing_under_way() -> None:
     rig = Rig(rated_roster(car("3", up=20, down=40)))
     rig.momentum.ask(RATED, 60.0)
     rig.runs(6.0)
     rig.momentum.ask(RATED, 0.0)
     rig.written.clear()
 
-    rig.momentum.tune(tuned(20, 10, 19.8))
+    rig.roster = rated_roster(car("3", up=20, down=10))
     rig.runs(0.2)
 
     assert rig.kmh() == [57.0, 56.0]
@@ -995,9 +987,8 @@ def test_a_train_out_of_shunting_coasts_and_brakes_again() -> None:
     assert rig.kmh()[3:] == [27.25, 25.75]
 
 
-def test_shuntings_rates_stand_over_a_throttles_tuning_until_it_ends() -> None:
-    rig = Rig(rated_roster(car("3")))
-    rig.momentum.tune(tuned(10, 20, 19.8))
+def test_shuntings_rates_replace_the_locomotives_until_it_ends() -> None:
+    rig = Rig(rated_roster(car("3", up=10, down=20)))
 
     rig.momentum.shunt(RATED, True)
     assert said(rig.momentum.rates(RATED)) == (30, 45, 19.8)

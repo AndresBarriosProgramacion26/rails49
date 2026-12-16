@@ -29,7 +29,6 @@ from tc49.lib.layout import (
     SHUNTING_DECELERATION_KMH_S,
     SHUNTING_SPEED_KMH,
 )
-from tc49.lib.payload import Tuning
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, STEP_S, Colour, Roster, Train
 from tc49.lib.settings import kmh, mm_per_s
 from tc49.lib.speed_curve import ASSUMED_TOP_KMH, SpeedCurve, assumed, fraction_for
@@ -271,9 +270,6 @@ class Momentum:
         # The speed curve `curves` last said for each address, read when a
         # speed is asked of a train that stands.
         self._curves: dict[str, SpeedCurve] = {}
-        # The acceleration, deceleration and full-power speed a throttle
-        # tuned each train it holds to (#1566, #1577).
-        self._tuned: dict[str, Tuning] = {}
         # The trains in shunting (`shunt`, #1914).
         self._shunting: set[str] = set()
         # The last speed written on each address, a fraction, and how many
@@ -531,15 +527,6 @@ class Momentum:
         runs (`ask`)."""
         self._curves[row.addr] = row
 
-    def tune(self, tuning: Tuning) -> None:
-        """A throttle's tuning of the train it holds: its rates replace the
-        locomotives' from the next step (`rates`, #1566, #1577)."""
-        self._tuned[tuning.train] = tuning
-
-    def untune(self, train: str) -> None:
-        """The end of a throttle's tuning of the train, at a release."""
-        self._tuned.pop(train, None)
-
     def supply_off(self) -> None:
         """A change counted on every address written (`changes`): a train
         stands while the supply is off."""
@@ -571,8 +558,8 @@ class Momentum:
     def rates(self, train: str) -> Rates:
         """The rates in force: the train's own (`_own_rates`), with
         `SHUNTING_ACCELERATION_KMH_S` and `SHUNTING_DECELERATION_KMH_S` in
-        place of its acceleration and deceleration, tuned or not, while it is
-        in shunting (`shunt`, #1914)."""
+        place of its acceleration and deceleration, while it is in shunting
+        (`shunt`, #1914)."""
         own = self._own_rates(train)
         if train not in self._shunting:
             return own
@@ -587,10 +574,7 @@ class Momentum:
         full-power speed. The first three are the lowest of each among its
         cars whose kind is locomotive, with an address or not, as the roster
         holds them now, and the roster's defaults for a train with no such
-        car (#1564); the full-power speed is worked out below. The
-        acceleration, deceleration and full-power speed a throttle tuned the
-        train to replace its locomotives' while they hold (`tune`, #1566,
-        #1577).
+        car (#1564); the full-power speed is worked out below.
 
         Its full-power speed is the speed up to which it gains speed at its
         acceleration (`Rates.up`, #1575). A locomotive's is its `full_power`
@@ -616,14 +600,6 @@ class Momentum:
             full_power = pull / acceleration
         else:
             full_power = rosters.FULL_POWER_PERCENT / 100 * rosters.MAX_SPEED_KMH
-        tuned = self._tuned.get(train)
-        if tuned is not None:
-            return Rates(
-                tuned.acceleration,
-                tuned.deceleration,
-                maximum,
-                tuned.full_power_speed,
-            )
         return Rates(
             acceleration,
             min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),

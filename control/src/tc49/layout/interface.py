@@ -322,9 +322,7 @@ full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
 speed and above included (`Rates.up`, #1575). A train's rates are the lowest
 among its locomotives' at each speed, read off the roster at each step, and
 for a train with no locomotive the roster's defaults, 30 and 45 km/h per
-second and a `K` of 33 % of 60 km/h (`Momentum.rates`, #1564). The throttle holding a
-train may replace its acceleration, deceleration and `K` until the train is
-released (`_on_momentum_wanted`, #1566, #1577). A step
+second and a `K` of 33 % of 60 km/h (`Momentum.rates`, #1564). A step
 from 0 rises at the train's rate as any other does, whatever its curve rows
 say (#1881). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, a
@@ -546,7 +544,6 @@ from tc49.lib.payload import (
     supply,
     wanted_driving,
     wanted_function,
-    wanted_momentum,
     wanted_settings,
     wanted_take,
     wanted_throttle,
@@ -580,7 +577,6 @@ DRIVING_WANTED = "tc49/layout/driving_wanted"
 TAKE_WANTED = "tc49/layout/take_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
-MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 FUNCTION_WANTED = "tc49/layout/function_wanted"
 SETTINGS_WANTED = "tc49/layout/settings_wanted"
 PLACED = "tc49/dispatch/train_placed"
@@ -1128,7 +1124,6 @@ class LayoutInterface:
         self._subscribe(TAKE_WANTED, self._on_take_wanted)
         self._subscribe(THROTTLE_ALIVE, self._on_throttle_alive)
         self._subscribe(THROTTLE_WANTED, self._on_throttle_wanted)
-        self._subscribe(MOMENTUM_WANTED, self._on_momentum_wanted)
         self._subscribe(FUNCTION_WANTED, self._on_function_wanted)
         self._subscribe(CV_WANTED, self._on_cv_wanted)
         self._subscribe(SETTINGS_WANTED, self._on_settings_wanted)
@@ -2498,7 +2493,6 @@ class LayoutInterface:
         if self._taken.pop(train, None) is None:
             return
         self._wait_for_zero.discard(train)
-        self._momentum.untune(train)
         self._momentum.release_brake(train)
         self._momentum.shunt(train, False)
         self._publish_taken()
@@ -2730,23 +2724,6 @@ class LayoutInterface:
             self._momentum.lever(train, speed, brake=turned.braking)
         if speed != 0.0 and self._momentum.under_way(train):
             self._driven.add(train)
-
-    def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
-        """A person tuned the acceleration, deceleration and full-power speed
-        of the train their throttle holds, to feel the effect while driving
-        (#1566, #1577). The three replace the train's locomotives' (`Momentum.rates`)
-        from the next step, of a change of speed under way included, and a
-        `0` during a braking for a target reads the tuned deceleration. A
-        release by anybody ends them (`_let_go`), and so does a build, which
-        starts with none: they are never saved.
-
-        A frame that cannot be read, a rate or a full-power speed that is
-        not above 0 and at most `SPEED_MAX_KMH`, and a throttle that does not
-        hold the train are dropped, as `_on_throttle_wanted` drops them."""
-        tuning = wanted_momentum(payload)
-        if tuning is None or self._taken.get(tuning.train) != tuning.throttle:
-            return
-        self._momentum.tune(tuning)
 
     # -- a train's functions ------------------------------------------------
 
