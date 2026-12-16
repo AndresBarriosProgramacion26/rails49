@@ -1106,5 +1106,16 @@ describe('FindingsStepper', () => {
     session.selectImage('images/c.jpg');
     expect(where(stepper)).toEqual([0.6, 3, 4]);
   });
+
+  it('settles when a listener arrives, on what changed while none listened', async () => {
+    const { session } = await stepperOn();
+    const stepper = new FindingsStepper(session);
+    stepper.setFiles(files, null);
+    session.selectImage('images/a.jpg');
+
+    stepper.subscribe(() => {});
+
+    expect(where(stepper)).toEqual([0.6, 3, 4]);
+  });
 });
 

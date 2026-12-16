@@ -616,14 +616,19 @@ export class FindingsStepper {
 
   /**
    * Calls `listener` after every change. The stepper listens to the session
-   * while it has a listener. Returns a function that stops it.
+   * while it has a listener, and settles when the first one arrives. Returns
+   * a function that stops it.
    */
   subscribe(listener: StepperListener): () => void {
     this._listeners.add(listener);
-    this._unsubscribe ??= this._session.subscribe(() => {
+    if (this._unsubscribe === null) {
+      this._unsubscribe = this._session.subscribe(() => {
+        this._settle();
+        this._tell(false);
+      });
       this._settle();
       this._tell(false);
-    });
+    }
     return () => {
       this._listeners.delete(listener);
       if (this._listeners.size > 0) return;
