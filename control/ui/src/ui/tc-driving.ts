@@ -4,7 +4,7 @@
  * ([#968](https://github.com/rails49/control/issues/968)): the train's
  * picture across the top, and below it two columns — the clock, the blocks
  * the train is at and heading for, the signal it reads and its functions on
- * the left, and the speed asked, the slider and the one button under it on
+ * the left, and the train's speed, the slider and the one button under it on
  * the right, where a right thumb is. The same layout at every width a panel is
  * drawn at, 360–440 px (ADR-0089).
  *
@@ -557,12 +557,13 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as whole scale km/h, with no sign — under it `max <n>`,
-   * the train's speed limit to a whole km/h where its row on `state/speeds`
-   * gives one, then *assumed* while no curve row of the train's addresses
-   * says its top speed was measured (#1569, #1635), and under that which way
-   * the reverser is set. It is the one speed the panel shows, in amber while
-   * the slider stands above the limit. The limit is a line across the
+   * The large reading is the train's speed (`Cab.speed`) in whole scale
+   * km/h, with no sign, in amber while the train runs above its speed limit.
+   * Under it are `asked <n>`, the slider's value, and beside that `max <n>`,
+   * the speed limit to a whole km/h where the train's row on `state/speeds`
+   * gives one (#1915), then *assumed* while no curve row of the train's
+   * addresses says its top speed was measured (#1569), and under that which
+   * way the reverser is set. The limit is a line across the
    * slider, at the top where it is at or above the top speed; nothing holds
    * the slider or the train to it (#1661). A short mark at each edge of the
    * track marks the train's maximum speed, at the top where it is at or
@@ -575,7 +576,7 @@ export class TcDriving extends LitElement {
    * does not move it; a press anywhere else on the track puts it under the
    * pointer, and a drag from there follows the pointer (#996). The arrow
    * keys move it 1 km/h and PageUp and PageDown 10 km/h. A top that falls
-   * below where it stands moves nothing and sends nothing: the reading
+   * below where it stands moves nothing and sends nothing: `asked`
    * keeps the km/h last sent and the thumb is drawn at the top of its
    * travel.
    *
@@ -591,12 +592,15 @@ export class TcDriving extends LitElement {
     const way = this.reverse ? "Reverse" : "Forward";
     const moving = this.slider > 0;
     const { limit, maximum } = cab;
-    const above = limit !== null && this.slider > limit;
+    const above = limit !== null && cab.speed > limit;
     return html`
       <div class=${above ? "reading above" : "reading"}>
-        ${this.slider}<span class="unit">km/h</span>
+        ${Math.round(cab.speed)}<span class="unit">km/h</span>
       </div>
-      ${limit === null ? nothing : html`<div class="limit">max ${Math.round(limit)}</div>`}
+      <div class="under">
+        <span class="asked">asked ${this.slider}</span>
+        ${limit === null ? nothing : html`<span class="limit">max ${Math.round(limit)}</span>`}
+      </div>
       ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <!-- // own control: the throttle slider -->

@@ -305,21 +305,25 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
-  /* The speed asked while the slider stands above the speed limit. */
+  /* The train's speed while it is above the speed limit. */
   .reading.above {
     color: var(--amber);
   }
 
-  /* max <n>, the speed limit, under the speed asked. */
-  .limit {
+  /* asked <n>, the slider's value, and max <n>, the speed limit, side by
+     side under the train's speed. */
+  .under {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 8px;
     margin-top: -6px;
-    text-align: center;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--hint);
   }
 
-  /* *assumed*, under the speed asked, while no curve row measured the top
+  /* *assumed*, under the speeds, while no curve row measured the top
      speed. */
   .assumed {
     margin-top: -6px;

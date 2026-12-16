@@ -99,6 +99,10 @@ export interface Cab {
   /** Whether its speed curve is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
+  /** How fast it runs in scale km/h, whichever way: the magnitude of the
+   *  `speed` of its row on `state/speeds`, 0 where it has no row. At 0 the
+   *  train stands (#1915). */
+  speed: number;
   /** Its speed limit in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row (GLOSSARY.md, **Speed limit**, #1661). */
   limit: number | null;
@@ -180,6 +184,7 @@ export function cabs(driving: Driving): Cab[] {
         top: topKmh(addresses, tops, scale, speeds.get(train)?.throttle_maximum ?? null),
         maximum: speeds.get(train)?.maximum ?? null,
         assumed: !addresses.some((addr) => measured.has(addr)),
+        speed: Math.abs(speeds.get(train)?.speed ?? 0),
         limit: speeds.get(train)?.limit ?? null,
       };
     });

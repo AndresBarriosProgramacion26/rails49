@@ -828,26 +828,29 @@ describe("the slider", () => {
     expect(standing(lever(shell)!)).toBe(0);
   });
 
-  /** The marks every 5 % of the travel, those at or below the value lit:
-   *  every 12.5 km/h of 250. */
+  /** The marks every 5 % of the travel, those at or below the value lit,
+   *  whatever the train's speed: every 12.5 km/h of 250. */
   it("has 21 marks, lit up to the value", async () => {
     const shell = await driving();
     await held(shell);
     expect(parts(shell, ".track .tick")).toHaveLength(21);
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, speed: 200, throttle_maximum: 250 } },
+    });
     await moved(shell, 90);
     expect(parts(shell, ".track .tick.lit")).toHaveLength(8);
   });
 
-  it("reads as whole km/h and which way the reverser is set", async () => {
+  it("reads the speed asked as whole km/h and which way the reverser is set", async () => {
     const shell = await driving();
     await held(shell);
-    expect(part(shell, ".reading")!.textContent!.trim()).toBe("0km/h");
+    expect(reads(shell, ".asked")).toBe("asked 0");
     expect(reverser(shell)).toBe("forward");
 
     await reversed(shell);
     await moved(shell, 35);
     expect(written().at(-1)).toMatchObject({ payload: { speed: -35 } });
-    expect(part(shell, ".reading")!.textContent!.trim()).toBe("35km/h");
+    expect(reads(shell, ".asked")).toBe("asked 35");
     expect(lever(shell)!.getAttribute("aria-valuetext")).toBe("35 km/h Reverse");
     expect(reverser(shell)).toBe("reverse");
   });
@@ -896,7 +899,7 @@ describe("the slider", () => {
     const track = lever(shell)!;
     expect(written().length).toBe(before);
     expect(top(track)).toBe(120);
-    expect(part(shell, ".reading")!.textContent!.trim()).toBe("200km/h");
+    expect(reads(shell, ".asked")).toBe("asked 200");
     expect(track.getAttribute("style")).toContain("--value: 1");
 
     await key(shell, "ArrowDown");
@@ -931,23 +934,45 @@ function reads(shell: TcApp, selector: string): string | null {
 }
 
 /**
- * The speed asked is the one speed shown, with *assumed* by it while no
- * curve row has measured the top speed the slider runs to (#1635).
+/** `layout`'s row for `goods` at `speed`, with the limit of `RUNNING`. */
+async function running(shell: TcApp, speed: number): Promise<void> {
+  await said(shell, SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, speed } } });
+}
+
+ * The train's speed is the large reading and the speed asked is in small type
+ * under it (#1915), with *assumed* by them while no curve row has measured
+ * the top speed the slider runs to (#1635).
  */
 describe("the speeds", () => {
-  it("shows the speed asked and no speed now, maximum, top or tuning fields", async () => {
+  it("shows the train's speed and the speed asked, and no maximum, top or tuning fields", async () => {
     const shell = await driving();
     await held(shell);
-    await said(shell, SPEEDS, RUNNING);
-    await moved(shell, 35);
+    await running(shell, 37.4);
+    await moved(shell, 60);
 
-    expect(reads(shell, ".reading")).toBe("35km/h");
-    for (const gone of [".now", ".limits", ".maximum", ".top", ".tuning", "input"]) {
+    expect(reads(shell, ".reading")).toBe("37km/h");
+    expect(reads(shell, ".asked")).toBe("asked 60");
+    for (const gone of [".maximum", ".top", ".tuning", "input"]) {
       expect(part(shell, gone), gone).toBeNull();
     }
   });
 
   /** The top is the train's throttle maximum, 250 km/h where `state/speeds`
+  it("reads a negative speed without a sign", async () => {
+    const shell = await driving();
+    await held(shell);
+    await running(shell, -41.6);
+    expect(reads(shell, ".reading")).toBe("42km/h");
+  });
+
+  it("reads 0 for a train with no row, the speed asked shown all the same", async () => {
+    const shell = await driving();
+    await held(shell);
+    await moved(shell, 35);
+    expect(reads(shell, ".reading")).toBe("0km/h");
+    expect(reads(shell, ".asked")).toBe("asked 35");
+  });
+
    *  has no entry for it, and a curve row's top where that is lower (#1633,
    *  #1852). */
   it("runs to the train's throttle maximum, and to a curve row's top below it", async () => {
@@ -993,9 +1018,9 @@ describe("the speeds", () => {
 
 /**
  * The speed limit where the train's front is (GLOSSARY.md, **Speed limit**,
- * #1661): a line across the slider, `max <n>` under the speed asked, and the
- * speed asked in amber above it. Shown, never enforced. `goods` runs to a top
- * speed of 80 km/h.
+ * #1661): a line across the slider, `max <n>` under the train's speed, and
+ * the train's speed in amber above it (#1915). Shown, never enforced. `goods`
+ * runs to a top speed of 80 km/h.
  */
 describe("the speed limit", () => {
   /** `goods` held, with its row on `state/speeds` saying this limit. */
@@ -1021,16 +1046,18 @@ describe("the speed limit", () => {
     expect(reads(shell, ".limit")).toBe("max 40");
   });
 
-  it("puts the speed asked in amber only above the limit", async () => {
+  it("puts the train's speed in amber only above the limit, wherever the slider is", async () => {
     const shell = await limited(40);
     expect(above(shell)).toBe(false);
-    await moved(shell, 40);
-    expect(standing(lever(shell)!)).toBe(40);
-    expect(above(shell)).toBe(false);
-    await key(shell, "ArrowUp");
-    expect(standing(lever(shell)!)).toBe(41);
+    await running(shell, 40);
+    await running(shell, -40.2);
+    expect(standing(lever(shell)!)).toBe(0);
     expect(above(shell)).toBe(true);
   });
+
+    await running(shell, 20);
+    await moved(shell, 60);
+    expect(above(shell)).toBe(false);
 
   it("draws the line at the top for a limit above the top speed", async () => {
     const shell = await limited(120);
@@ -1280,6 +1307,7 @@ describe("the blocks", () => {
       top: 250,
       maximum: null,
       assumed: true,
+      speed: 0,
       limit: null,
       ...cab,
     };
