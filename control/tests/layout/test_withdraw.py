@@ -150,7 +150,7 @@ def test_a_throttle_before_the_move_was_acted_on_does_not_count() -> None:
     turns(bus, "single", 100)
     runs(bus, app, clock, 1.0)
     turns(bus, "single", 0.0)
-    runs(bus, app, clock, 1.0)
+    runs(bus, app, clock, 2.2)
     align(bus, "crossover", "to_dn")
     move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)

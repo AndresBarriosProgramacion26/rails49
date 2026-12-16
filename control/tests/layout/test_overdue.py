@@ -514,7 +514,12 @@ def test_a_release_of_a_standing_train_starts_the_allowance_at_its_speed() -> No
     turns(rig.bus, "single", 0.0)
     rig.to(20.0)
     gives(rig.bus, "single")
-    assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+    assert rig.wrote() == [
+        ("3", GRANTED),
+        ("3", 0.001),
+        ("3", 0.0),
+        ("3", GRANTED),
+    ]
     rig.to(20.0 + ALLOWANCE - 0.01)
     assert rig.listed() == []
     rig.to(20.0 + ALLOWANCE)

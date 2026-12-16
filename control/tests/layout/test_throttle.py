@@ -22,8 +22,8 @@ reversing a running train stops it instead, until the throttle has sent `0` or
 this app has stopped the train (ADR-0084, ADR-0088).
 
 A lever's speed is reached under momentum (rails49/.github#90), so a test
-reads it after its steps (`runs`): 0.1 s for each km/h up and a fifteenth of a
-second for each down. No sensor and no throttle here goes silent in that time.
+reads it after its steps (`runs`): 0.1 s for each km/h up and 0.2 s for each
+down, the coasting rate (#1912). No sensor and no throttle here goes silent in that time.
 """
 
 from collections.abc import Callable
@@ -188,12 +188,13 @@ def test_the_lever_says_which_way_and_the_facing_does_not() -> None:
     assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.5)]
 
 
-def test_a_lever_lowered_falls_at_the_deceleration_whatever_the_full_power_speed() -> (
+def test_a_lever_lowered_coasts_whatever_the_deceleration_and_the_full_power_speed() -> (
     None
 ):
     """A locomotive at 40 km/h per second down whose full-power speed is
-    20 km/h, 25 % of 80: from 60 km/h a lever's `0` takes off 4 km/h a step,
-    the first a half step, above that speed and below it (#1575)."""
+    20 km/h, 25 % of 80: from 60 km/h a lever's `0` takes off 0.5 km/h a
+    step, the first a half step, above that speed and below it (#1575,
+    #1912)."""
     bus, app, clock = wired(
         driving=MANUAL,
         reread=lambda: rated_roster(car("3", down=40, maximum=80, full_power=25)),
@@ -211,22 +212,22 @@ def test_a_lever_lowered_falls_at_the_deceleration_whatever_the_full_power_speed
     written.clear()
 
     turns(bus, "rated", 0)
-    runs(bus, app, clock, 2.0)
+    runs(bus, app, clock, 13.0)
 
     assert [round(speed * 250, 3) for _addr, speed in speeds(written)] == [
-        *(58.0 - 4.0 * step for step in range(15)),
+        *(59.75 - 0.5 * step for step in range(120)),
         0.0,
     ]
 
 
 def test_centring_the_lever_stops_every_car() -> None:
     """The control a person reaches for when something is wrong, and it reaches
-    the same addresses the driving did, at 15 km/h per second."""
+    the same addresses the driving did, at 5 km/h per second."""
     bus, app, clock, written = underway("topped", "up_w.A-to-B")
     turns(bus, "topped", 125)
     runs(bus, app, clock, 12.5)
     turns(bus, "topped", 0.0)
-    runs(bus, app, clock, 8.2)
+    runs(bus, app, clock, 24.9)
     assert all(speed != 0.0 for _addr, speed in speeds(written))
 
     runs(bus, app, clock, 0.1)
@@ -445,7 +446,7 @@ def test_a_held_train_standing_at_zero_on_the_first_report_waits_for_no_zero() -
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
     turns(bus, "single", 0.0)
-    runs(bus, app, clock, 6.7)
+    runs(bus, app, clock, 20.0)
     assert speeds(written)[-1:] == [("3", 0.0)]
     written.clear()
 
@@ -519,7 +520,7 @@ def test_a_train_coasting_on_a_zero_drives_on_after_its_far_sensor() -> None:
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
     turns(bus, "single", 0.0)
-    runs(bus, app, clock, 6.7)
+    runs(bus, app, clock, 20.0)
     assert speeds(written)[-1:] == [("3", 0.0)]
     written.clear()
     reads(bus, "dn_e.A", "occupied")
@@ -586,6 +587,29 @@ def test_a_flip_at_speed_writes_zero_until_the_lever_is_at_zero() -> None:
     assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", -FIRST_STEP)]
     runs(bus, app, clock, 10.0)
     assert speeds(written)[-1:] == [("3", -0.4)]
+
+
+def test_a_flip_late_in_a_long_coast_writes_zero_until_the_lever_sends_zero() -> None:
+    """A train coasting on its lever's `0` runs until its `0.0` is written: 19
+    s after the `0` it still runs at 4.75 km/h, and a frame of the other sign
+    stops it at once (ADR-0084, #1912)."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    turns(bus, "single", 0)
+    runs(bus, app, clock, 19.0)
+    assert speeds(written)[-1:] == [("3", 0.019)]
+    written.clear()
+
+    turns(bus, "single", -100)
+    assert speeds(written) == [("3", 0.0)]
+    runs(bus, app, clock, 2.0)
+    turns(bus, "single", -100)
+    assert speeds(written) == [("3", 0.0), ("3", 0.0)]
+
+    turns(bus, "single", 0)
+    turns(bus, "single", -100)
+    assert speeds(written)[2:] == [("3", -FIRST_STEP)]
 
 
 def test_an_arrival_lets_the_lever_drive_the_other_way() -> None:
@@ -907,7 +931,7 @@ def test_a_changed_leading_end_writes_nothing_with_the_lever_at_zero() -> None:
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
     turns(bus, "single", 0)
-    runs(bus, app, clock, 6.7)
+    runs(bus, app, clock, 20.0)
     assert speeds(written)[-1:] == [("3", 0.0)]
     written.clear()
 
@@ -1020,7 +1044,7 @@ def test_the_stop_buttons_zero_stops_every_car_in_that_turn() -> None:
     assert speeds(written) == [("8", 0.0), ("4", 0.0)]
 
 
-def test_a_zero_with_at_once_false_still_falls_at_the_deceleration() -> None:
+def test_a_zero_with_at_once_false_coasts() -> None:
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
@@ -1028,8 +1052,8 @@ def test_a_zero_with_at_once_false_still_falls_at_the_deceleration() -> None:
 
     turns(bus, "single", 0, at_once=False)
 
-    assert speeds(written) == [("3", 0.397)]
-    runs(bus, app, clock, 10.0)
+    assert speeds(written) == [("3", 0.399)]
+    runs(bus, app, clock, 20.0)
     assert speeds(written)[-1:] == [("3", 0.0)]
 
 

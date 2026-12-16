@@ -52,6 +52,7 @@ from tests.layout.railroad import (
     elapse,
     heard,
     report,
+    runs,
     settle,
     stock,
 )
@@ -406,7 +407,7 @@ def test_on_releasing_a_held_train_driven_on_after_its_point_bounced() -> None:
     settle(bus, app, clock)
     press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
     lever(bus, 0.0)
-    settle(bus, app, clock)
+    runs(bus, app, clock, 0.4)
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
 
 
@@ -421,7 +422,7 @@ def test_on_releasing_a_held_train_driven_in_after_its_point_bounced() -> None:
     press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
     settle(bus, app, clock)
     lever(bus, 0.0)
-    settle(bus, app, clock)
+    runs(bus, app, clock, 0.4)
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
 
 

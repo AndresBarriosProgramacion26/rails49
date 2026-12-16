@@ -307,7 +307,9 @@ while it runs (`Momentum.ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, the first step of a change half a step. Where the magnitude
-shrinks it falls at the train's deceleration. Where it grows it rises at the
+shrinks it falls at the train's deceleration, and where a throttle's lever
+asked the lower speed, `0` included, at the coasting rate, 5 km/h per second
+for every train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
 speed and above included (`Rates.up`, #1575). A train's rates are the lowest
@@ -2570,10 +2572,10 @@ class LayoutInterface:
         way it faces, whichever way round the locomotives are wired and
         however many of them there are.
 
-        **The lever's speed is reached under momentum** (`Momentum.ask`,
+        **The lever's speed is reached under momentum** (`Momentum.lever`,
         rails49/.github#90): in steps from the speed the train has, the first
-        written in this turn where no change was under way, and `0` like any
-        other speed. A frame asking the speed the train already has writes
+        written in this turn where no change was under way. The train coasts
+        to a lower speed, `0` like any other (#1912). A frame asking the speed the train already has writes
         nothing, a `0` to a standing train included, bar one with `at_once`.
 
         **A frame with `at_once` is written without momentum** (#1851): the
@@ -2694,7 +2696,7 @@ class LayoutInterface:
         if turned.at_once:
             self._momentum.at_once(train, speed)
         else:
-            self._momentum.ask(train, speed)
+            self._momentum.lever(train, speed)
 
     def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
         """A person tuned the acceleration, deceleration and full-power speed

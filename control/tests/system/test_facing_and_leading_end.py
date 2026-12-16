@@ -165,7 +165,7 @@ def test_in_manual_a_positive_lever_after_turn_around_writes_a_negative_speed() 
     ahead = nonzero(railroad)
     assert ahead and all(speed > 0 for speed in ahead)
     turns(railroad.bus, TRAIN, 0.0)
-    runs(railroad.bus, railroad.app, railroad.clock, 1.0)
+    runs(railroad.bus, railroad.app, railroad.clock, 2.2)
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     railroad.written.clear()
 

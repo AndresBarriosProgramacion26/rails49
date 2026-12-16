@@ -840,12 +840,12 @@ def test_a_curve_row_holds_from_the_next_start_of_its_train() -> None:
     assert speeds(written) == []
 
     turns(bus, "single", 30)
-    assert speeds(written) == [("3", 0.237)]
-    runs(bus, app, clock, 2.0)
+    assert speeds(written) == [("3", 0.239)]
+    runs(bus, app, clock, 6.0)
     assert speeds(written)[-1:] == [("3", 0.12)]
 
     turns(bus, "single", 0)
-    runs(bus, app, clock, 3.0)
+    runs(bus, app, clock, 6.0)
     assert speeds(written)[-1:] == [("3", 0.0)]
     turns(bus, "single", 30)
     runs(bus, app, clock, 4.0)
@@ -871,7 +871,7 @@ def test_a_curve_row_that_comes_while_a_speed_changes_moves_no_step_of_it() -> N
     assert speeds(written)[-1:] == [("3", 0.2)]
 
     turns(bus, "single", 30)
-    assert speeds(written)[-1:] == [("3", 0.197)]
+    assert speeds(written)[-1:] == [("3", 0.199)]
 
 
 def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:

@@ -597,6 +597,82 @@ def test_a_change_of_speed_rises_at_the_acceleration_and_falls_at_the_decelerati
     assert rig.momentum.changes("3") == 7
 
 
+# -- a throttle's lowered lever coasts ------------------------------------------
+#
+# Coasting takes off 0.5 km/h a step, 0.25 in the first.
+
+
+def levered(kmh: float, deceleration: float = 15) -> Rig:
+    """`express` with this deceleration, its throttle's lever at `kmh` and the
+    train running steady there, what was written taken out."""
+    rig = Rig(centered_roster(200, deceleration))
+    rig.momentum.lever(TRAIN, kmh)
+    rig.runs(20.0)
+    assert rig.kmh()[-1] == kmh
+    rig.written.clear()
+    return rig
+
+
+@pytest.mark.parametrize("deceleration", [3, 15, 45])
+def test_a_levers_0_coasts_the_train_to_a_stand_whatever_its_deceleration(
+    deceleration: float,
+) -> None:
+    rig = levered(80.0, deceleration)
+    lowered = rig.clock.now
+
+    rig.momentum.lever(TRAIN, 0.0)
+    rig.runs(20.0)
+
+    assert rig.kmh() == near([*(79.75 - 0.5 * step for step in range(160)), 0.0])
+    assert rig.written[-1][0] - lowered == pytest.approx(16.0)
+    assert not rig.momentum.under_way(TRAIN)
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_a_lever_lowered_to_a_lower_speed_coasts_the_train_to_it(way: int) -> None:
+    rig = levered(80.0 * way)
+
+    rig.momentum.lever(TRAIN, 40.0 * way)
+    rig.runs(20.0)
+
+    falling = [*(79.75 - 0.5 * step for step in range(80)), 40.0]
+    assert rig.kmh() == near([way * speed for speed in falling])
+    assert rig.momentum.speed(TRAIN) == 40.0 * way
+
+
+def test_a_lever_raised_while_the_train_coasts_gains_speed_at_the_acceleration() -> (
+    None
+):
+    """10 km/h per second up to the full-power speed, 40 km/h, and 10 × 40 ÷
+    `v` above it."""
+    rig = levered(40.0)
+    rig.momentum.lever(TRAIN, 0.0)
+    rig.runs(0.2)
+    assert rig.kmh() == [39.75, 39.25, 38.75]
+    rig.written.clear()
+
+    rig.momentum.lever(TRAIN, 80.0)
+    rig.runs(0.4)
+
+    assert rig.kmh() == near([39.75, 40.75, 41.731595, 42.690102])
+
+
+def test_a_limit_asked_of_a_train_that_coasts_falls_at_the_deceleration() -> None:
+    """The train's throttle released it as it coasted from 80 to 40 km/h, and
+    `LayoutInterface` drives it on."""
+    rig = levered(80.0)
+    rig.momentum.lever(TRAIN, 40.0)
+    rig.runs(0.2)
+    assert rig.kmh() == [79.75, 79.25, 78.75]
+    rig.written.clear()
+
+    rig.ahead = Ahead(None, "b.B", 1000.0, True, None)
+    rig.momentum.to_limit(TRAIN, 40.0)
+    rig.runs(0.2)
+
+    assert rig.kmh() == [77.25, 75.75]
+
+
 def test_a_step_is_written_at_a_rounded_clock_reading() -> None:
     """A clock that reads 0.1, 0.2 and 0.3 writes a step at each (#1846)."""
     rig = Rig()

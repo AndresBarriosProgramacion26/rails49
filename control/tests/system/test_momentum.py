@@ -3,8 +3,8 @@ on one bus (rails49/.github#90).
 
 `layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. A speed
-goes up at the bench locomotive's 10 km/h per second and down at its 15, in
-steps 0.1 s apart, the first
+goes up at the bench locomotive's 10 km/h per second and down at its 15, or at
+the coasting rate, 5, where a lever asks it, in steps 0.1 s apart, the first
 step of a change half a step. No curve row is published, so each row is the
 km/h over the 250 km/h assumed at full.
 """
@@ -35,11 +35,11 @@ def passes(railroad: Railroad, seconds: float) -> None:
 
 UP_TO_30 = [0.5, *(step + 0.5 for step in range(1, 30)), 30.0]
 """From rest to 30 km/h: half a step, then 1 km/h more each step."""
-DOWN_FROM_30 = [29.25, *(29.25 - 1.5 * step for step in range(1, 20)), 0.0]
-"""From 30 km/h to rest: half a step, then 1.5 km/h less each step."""
+COASTING_FROM_30 = [29.75, *(29.75 - 0.5 * step for step in range(1, 60)), 0.0]
+"""From 30 km/h to rest: half a step, then 0.5 km/h less each step."""
 
 
-def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_15_down() -> None:
+def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_5_down() -> None:
     railroad = Railroad()
     takes(railroad.bus, TRAIN)
 
@@ -54,13 +54,15 @@ def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_15_down() -> None:
 
     alive(railroad.bus)
     turns(railroad.bus, TRAIN, 0)
-    assert kmh(railroad) == [*UP_TO_30, 29.25]
-    passes(railroad, 1.9)
-    assert kmh(railroad) == [*UP_TO_30, *DOWN_FROM_30[:-1]]
+    assert kmh(railroad) == [*UP_TO_30, 29.75]
+    passes(railroad, 2.9)
+    alive(railroad.bus)
+    passes(railroad, 3.0)
+    assert kmh(railroad) == [*UP_TO_30, *COASTING_FROM_30[:-1]]
     passes(railroad, 0.1)
-    assert kmh(railroad) == [*UP_TO_30, *DOWN_FROM_30]
+    assert kmh(railroad) == [*UP_TO_30, *COASTING_FROM_30]
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30, *DOWN_FROM_30]
+    assert kmh(railroad) == [*UP_TO_30, *COASTING_FROM_30]
 
 
 def test_a_grants_start_goes_up_from_rest_to_the_limit() -> None:

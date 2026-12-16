@@ -162,7 +162,7 @@ def test_a_placement_in_the_turn_a_trains_speed_passes_0_stops_it() -> None:
     turns(rig.bus, rig.train, 0)
     gives(rig.bus, rig.train)
     passes(rig, 0.2)
-    assert kmh(rig)[-3:] == [-2.25, -0.75, 0.0]
+    assert kmh(rig)[-3:] == [-2.75, -1.25, 0.0]
     rig.takes_out()
 
     stand(rig.bus, rig.train, "w")
@@ -184,7 +184,7 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
     passes(rig, 2.0)
     turns(rig.bus, rig.train, 0)
     passes(rig, 0.2)
-    assert kmh(rig)[-1] == 16.25
+    assert kmh(rig)[-1] == 18.75
     rig.takes_out()
 
     reads(rig.bus, ENTRY, "occupied")
@@ -465,7 +465,7 @@ def test_a_tuning_of_a_train_no_throttle_holds_changes_nothing() -> None:
     takes(rig.bus, rig.train)
     rig.takes_out()
 
-    assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0])
+    assert ramps(rig) == ([1.0, 3.0, 5.0], [59.75, 59.25, 58.75])
     assert said_rates(rig) == OWN
 
 
@@ -485,4 +485,4 @@ def test_a_release_brings_the_train_back_to_its_locomotives_values() -> None:
         assert said_rates(rig) == OWN, release
         takes(rig.bus, rig.train)
         rig.takes_out()
-        assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0]), release
+        assert ramps(rig) == ([1.0, 3.0, 5.0], [59.75, 59.25, 58.75]), release

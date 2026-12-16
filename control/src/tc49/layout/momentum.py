@@ -22,7 +22,7 @@ from typing import Literal
 from bus.clock import Clock
 
 from tc49.lib import roster as rosters
-from tc49.lib.layout import CREEP_SPEED_KMH
+from tc49.lib.layout import COASTING_RATE_KMH_S, CREEP_SPEED_KMH
 from tc49.lib.payload import Tuning
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, STEP_S, Colour, Roster, Train
 from tc49.lib.settings import kmh, mm_per_s
@@ -188,7 +188,8 @@ class _Held:
     train brakes for, and None where it does not brake: a braking asks 0 and
     ends with `0.0` (`Momentum._brake_for_target`, #1663). `down` is the rate
     of that braking, in scale km/h per second, the rate that slows a train to
-    creep speed by the creep point (`Momentum._creeping`), and None where the
+    creep speed by the creep point (`Momentum._creeping`), the coasting rate
+    where a lever asked the speed (`Momentum.lever`), and None where the
     speed falls at the train's deceleration. `at` is moved on to the turn
     that looks at a train running steady in a far stop (`Momentum._creep`).
     `zeroed` says the train's throttle sent `0` during the braking
@@ -272,7 +273,7 @@ class Momentum:
         top speed (`_top`), so a change ends at the speed the train runs at.
         It is reached in steps (`_take_step`). `down` is the rate it slows
         at, in scale km/h per second, where that is not its deceleration
-        (`_Held.down`, `_creep`).
+        (`_Held.down`, `_creep`, `lever`).
 
         Where it is the speed last written, nothing is written. Otherwise a
         train that was at the speed asked of it, or stood with no entry, is
@@ -309,6 +310,13 @@ class Momentum:
         self._held[train] = replace(held, asked=asked, curves=curves)
         if not changing:
             self._take_step(train, self._clock.now, 0.5)
+
+    def lever(self, train: str, speed: float) -> None:
+        """The speed a throttle's lever asks of the train, reached as any
+        other is (`ask`), bar one lower than the train's, `0` included: the
+        train coasts to it, at `COASTING_RATE_KMH_S` whatever its
+        deceleration (GLOSSARY.md, **Coasting**, #1912)."""
+        self.ask(train, speed, down=COASTING_RATE_KMH_S)
 
     def at_once(self, train: str, speed: float) -> None:
         """A speed other than 0 written at once and held, with no steps: the
@@ -592,9 +600,9 @@ class Momentum:
         to each of its addressed cars and held as due at `at` (`_Held.at`):
         the train's rate at the speed it steps from × `STEP_S` where the
         magnitude grows (`Rates.up`) and its deceleration × `STEP_S` where it
-        shrinks, or the held `down` × `STEP_S` during a braking
-        (`_brake_for_target`), or the higher of it and the deceleration once
-        the throttle sent `0` (`_Held.zeroed`), each rate as it stands at this
+        shrinks, or the held `down` × `STEP_S` where there is one
+        (`_Held.down`), or the higher of it and the deceleration once
+        the throttle sent `0` during a braking (`_Held.zeroed`), each rate as it stands at this
         step (`rates`), times `part`, which is a half for the first step of a
         change.
 

@@ -638,8 +638,9 @@ def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() ->
     alive(railroad.bus)
     steps(railroad, 2.5)
     assert speeds(railroad.written)[-1] == ("3", 0.25)
+    alive(railroad.bus)
     turns(railroad.bus, TRAIN, 50)
-    steps(railroad, 1.0)
+    steps(railroad, 2.5)
     assert speeds(railroad.written)[-1] == ("3", 0.2)
     assert railroad.stops() == 1
 
