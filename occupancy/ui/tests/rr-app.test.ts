@@ -63,7 +63,7 @@ describe('rr-app', () => {
     expect(el).to.be.instanceOf(RRApp);
   });
 
-  // Live comes once the box's archive is open (#1903).
+  // Live comes once the service check answers that the box has an archive (#1903).
   it("holds Setup and Label in the rail's view group before the service check answers (#448, #458, #463, #1903)", async () => {
     const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
     const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
@@ -429,19 +429,16 @@ describe('rr-app', () => {
 
     /**
      * Mount, let the check settle, and hand back the app and its toasts. The
-     * page opens in Live where it finds the box's archive; `view` is the view a
-     * test starts in once the check has answered, kept as a view the person
-     * picked. With `view` null the page keeps the view it opened in.
+     * page opens in Live where it finds a service with an archive; `view` is
+     * the view a test starts in once the check has answered. With `view` null
+     * the page keeps the view it opened in.
      */
     async function mounted(view: string | null = 'setup') {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
       const notify = vi.spyOn(el as unknown as { _notify: () => void }, '_notify');
-      const app = el as unknown as { _viewMode: string; _viewChosen: boolean; _service: unknown; _noService: boolean };
+      const app = el as unknown as { _viewMode: string; _service: unknown; _noService: boolean };
       await vi.waitFor(() => expect(app._service !== null || app._noService).toBe(true));
-      if (view !== null) {
-        app._viewMode = view;
-        app._viewChosen = true;
-      }
+      if (view !== null) app._viewMode = view;
       await new Promise(resolve => setTimeout(resolve, 0));
       await el.updateComplete;
       return { el, notify };
@@ -556,15 +553,13 @@ describe('rr-app', () => {
     it('reads the ETag before it loads the manifest', async () => {
       const etags = ['"v1"', '"v2"'];
       serve(() => jsonManifest(etags.shift() ?? '"v3"'));
-      const { el } = await mounted(null);
+      const { el } = await mounted();
 
-      await vi.waitFor(() =>
-        expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
-          'GET /live/archive/manifest.json',
-          'GET /live/archive/manifest.json',
-          'GET /live/archive/manifest.json',
-        ])
-      );
+      expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
+        'GET /live/archive/manifest.json',
+        'GET /live/archive/manifest.json',
+        'GET /live/archive/manifest.json',
+      ]);
       expect(seen.indexOf('GET /live/archive/')).toBeGreaterThan(0);
       expect(files(el)!.etag).toBe('"v1"');
     });
@@ -591,8 +586,8 @@ describe('rr-app', () => {
       });
     }
 
-    // Found, but the archive did not load: that is a failed load like any
-    // other, and with no archive open there is no Live (#1903).
+    // Found, so the page opens in Live and the live view watches it; the
+    // archive did not load, and that is a failed load like any other.
     it('toasts a manifest that will not load the way it toasts any failed load', async () => {
       let first = true;
       serve(() => {
@@ -614,8 +609,8 @@ describe('rr-app', () => {
       await el.updateComplete;
 
       expect(session(el)).to.be.null;
-      expect(currentView(el)).toBe('Setup');
-      expect(viewLabels(el)).not.toContain('Live');
+      expect(currentView(el)).toBe('Live');
+      expect(el.shadowRoot!.querySelector('rr-live-view')!.sources).to.not.be.null;
     });
 
     const command = (el: RRApp, id: string) =>

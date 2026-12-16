@@ -219,6 +219,8 @@ export class RRApp extends LitElement {
    * sources.
    */
   @state() private _service: LiveSources | null = null;
+  /** Whether the service's last answer for the box's archive said it has one (#1903). */
+  @state() private _boxArchive = false;
   /** Whether the check at page start found no occupancy service. */
   @state() private _noService = false;
   /** What the service sent beyond L0 and L1 with the live view's last answer, or `null` (#1878). */
@@ -297,10 +299,11 @@ export class RRApp extends LitElement {
 
   /**
    * Ask whether this origin serves an occupancy service and, where it does,
-   * watch it and open the archive it serves (#331, #333), then go to Live
-   * unless a view was picked (#1873).
+   * watch it and open the archive it serves (#331, #333). Where it has one,
+   * go to Live unless a view was picked (#1873).
    * Where it has no archive, start a fresh one, or say that no railroad is
-   * loaded (#382), and stay on Setup (#1903).
+   * loaded (#382); the page stays in the view it is in, Setup unless one was
+   * picked, and the rail offers no Live (#1903).
    *
    * Only a 2xx with a JSON content type, or a JSON 404 saying `archive/none`,
    * is a service. Any other answer — a static host's HTML, another 404, a
@@ -325,10 +328,10 @@ export class RRApp extends LitElement {
     }
     const service = occupancyService();
     this._service = { frames: service, results: service };
+    if (!this._viewChosen && found.kind === 'archive') this._viewMode = 'live';
     this._camera = serviceCamera();
     void loadFindings().then(findings => (this._findings = findings));
     await this._openBox(found);
-    if (!this._viewChosen && this._boxOpen) this._viewMode = 'live';
   }
 
   /**
@@ -336,6 +339,7 @@ export class RRApp extends LitElement {
    * fresh one, or the sentence for no railroad loaded.
    */
   private async _openBox(found: Exclude<Awaited<ReturnType<typeof findService>>, null>) {
+    this._boxArchive = found.kind === 'archive';
     if (found.kind === 'no-archive') {
       await this._startFresh(found.railroad ?? '');
       return;
@@ -809,17 +813,19 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Whether the box's own archive is open: the service had one, or the first
-   * save created it, and no corpus archive is open (#463, #1903).
+   * Whether the rail offers Live: no corpus archive is open (#463), and the
+   * service answered that the box has an archive, or files are open that are
+   * not waiting for a first save to create them (#1903).
    */
-  private get _boxOpen(): boolean {
-    return this._files !== null && !this._files.creating && this._corpusOpen === null;
+  private get _liveOffered(): boolean {
+    if (this._corpusOpen !== null) return false;
+    return this._boxArchive || (this._files !== null && !this._files.creating);
   }
 
-  /** The rail's views: Review only with a findings file served, Live only while the box's own archive is open. */
+  /** The rail's views: Review only with a findings file served, Live only where {@link _liveOffered}. */
   private get _views() {
     return VIEW_MODES.filter(
-      ({ mode }) => (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._boxOpen)
+      ({ mode }) => (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._liveOffered)
     );
   }
 
