@@ -14,11 +14,11 @@
 # /usr/share/doc/rails49-detector-model with its model tag URL, is the one that
 # rails49-detector carries.
 #
-# The base images are pinned by digest, the tag kept beside it, so the
-# registry cache the release workflow writes serves the CI build until a pin
-# moves. A newer base is a change to each FROM line that names it, with the
-# `Digest:` that `docker buildx imagetools inspect <tag>` prints. The digests
-# here are the ones the release of 2026-12-15 was built on.
+# The base images are pinned by digest, the tag kept beside it. A newer base
+# is a change to each FROM line that names it, with the `Digest:` that
+# `docker buildx imagetools inspect <tag>` prints. After a pin moves, every
+# pull request builds the changed layers with no cache until the next release
+# writes one.
 ARG DETECTOR=yes
 ARG CLASSIFIER_ONNX=https://github.com/rails49/rails49/releases/download/classifier-model-2026-12-13/classifier.onnx#sha256=793ba63b47a5a3f557179bf5fa5b76898672aab4fcc78bdde65ae28410818e5b
 ARG CLASSIFIER_JSON=https://github.com/rails49/rails49/releases/download/classifier-model-2026-12-13/classifier.json#sha256=30655c3e1fa53c1e09471975dfa4e269b61b3361a33b630ccc756b2732cf2cbe
