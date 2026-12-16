@@ -23,7 +23,7 @@ const interval = (el: RRLiveRail) =>
   [...el.shadowRoot!.querySelectorAll<SlInput>('sl-input')].find(
     c => c.querySelector(':scope > [slot="label"]')?.textContent!.trim() === 'Detector interval in seconds'
   ) ?? null;
-const reset = (el: RRLiveRail) => el.shadowRoot!.querySelector<LookCommand>('look-command[label="Reset Delays"]');
+const reset = (el: RRLiveRail) => el.shadowRoot!.querySelector<LookCommand>('look-command[label="Reset delays"]');
 
 let written: { url: string; init: RequestInit }[];
 let answer: () => Response;

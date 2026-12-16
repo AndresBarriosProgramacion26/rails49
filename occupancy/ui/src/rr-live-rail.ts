@@ -225,7 +225,7 @@ export class RRLiveRail extends LitElement {
             </sl-input>`}
       <look-command
         icon="stopwatch"
-        label="Reset Delays"
+        label="Reset delays"
         @look-press=${this._resetDelays}
       ></look-command>
     </look-group>`;
