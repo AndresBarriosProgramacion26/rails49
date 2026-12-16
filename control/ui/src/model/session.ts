@@ -333,6 +333,15 @@ export class Session {
   /** The railroad a `railroad_wanted` pressed while the broker had gone was
    *  to name, `null` while no press is owed (#803). The last press wins. */
   private owed: string | null = null;
+  /** The railroad last joined, kept once the broker has gone. */
+  private last: string | null = null;
+  /** train → the throttle whose hold on its brake ended while the broker had
+   *  gone, and the railroad joined before that: the frame `unbrake` sends
+   *  (#1967). */
+  private readonly unbraked = new Map<string, { throttle: string; railroad: string }>();
+  /** Whether the panel model has read `state/taken` since this connection or
+   *  the model began. Until then no holder means not heard yet. */
+  private takenHeard = false;
   /** The railroad ON is waiting to see built, and the stamp of the row last
    *  heard when its save landed — `saving` while the save is still out —
    *  `null` while ON waits for nothing (ADR-0085, decision 2). */
@@ -468,6 +477,7 @@ export class Session {
       this.built = name;
       this.review = review;
       this.sensors.clear();
+      this.takenHeard = false;
       for (const event of this.held ?? []) this.applied(event);
       this.held = null;
     } else if (review !== this.review) {
@@ -508,6 +518,7 @@ export class Session {
       this.settings = null;
       this.lengths = new Map();
       this.allocated = false;
+      this.takenHeard = false;
       this.connected = true;
       this.trouble = null;
       // Armed here and not where the railroad is named: the broker replays
@@ -601,6 +612,7 @@ export class Session {
     }
     this.leave();
     this.session = railroad;
+    this.last = railroad;
     this.held = early ?? [];
     this.settle();
     this.hooks.named(railroad);
@@ -766,6 +778,7 @@ export class Session {
   /** One event applied to the model. */
   private applied(event: TraceEvent): void {
     this.panel!.apply(event);
+    if (event.event === "taken") this.takenHeard = true;
   }
 
   // --- the presses ----------------------------------------------------------
@@ -923,13 +936,20 @@ export class Session {
    *  shows and the panel's throttle id. One signed speed for the train — which
    *  locomotive it reaches, and which way round that one stands, is
    *  `layout`'s (GLOSSARY.md, **Throttle**). `extras` is what else the frame
-   *  says. */
+   *  says. A frame with `braking` false made while the broker has gone is
+   *  kept for `unbrake`, until the same throttle sends a later one for the
+   *  train. */
   pressThrottle(
     train: string,
     speed: number,
     throttle: string,
     extras?: ThrottleExtras,
   ): void {
+    if (this.connected) {
+      if (this.unbraked.get(train)?.throttle === throttle) this.unbraked.delete(train);
+    } else if (extras?.braking === false && this.last !== null) {
+      this.unbraked.set(train, { throttle, railroad: this.last });
+    }
     this.send(throttleWanted(train, speed, throttle, extras));
   }
 
@@ -954,7 +974,8 @@ export class Session {
    *  gestures the run view composes. `connected` and not merely a client:
    *  MQTT.js queues a publish made while it is reconnecting, and a gesture
    *  nobody heard must not look like one that landed — it is dropped, all
-   *  but a `pressRailroad`, which is owed instead (#803). */
+   *  but a `pressRailroad`, which is owed instead (#803), and the end of a
+   *  hold on the brake, which `pressThrottle` keeps (#1967). */
   send(frame: Frame): void {
     if (this.client === null || !this.connected) return;
     this.client.publish(frame.topic, JSON.stringify(frame.payload));
@@ -1067,6 +1088,7 @@ export class Session {
     const model = joined ? this.panel : null;
     const power = joined ? (model?.power ?? this.supplied) : null;
     this.repay(power);
+    this.unbrake();
     const settings = joined && this.connected ? this.settings : null;
     // Off wherever no row is held (#1322).
     if (this.panel !== null) this.panel.withoutSensors = settings?.withoutSensors === true;
@@ -1136,6 +1158,23 @@ export class Session {
     } else if (this.session === owed && power === "off") {
       this.owed = null;
       this.send(railroadWanted(owed));
+    }
+  }
+
+  /** Each brake let go of while the broker had gone, released: one
+   *  `throttle_wanted` with speed 0, where the new panel's slider stands, and
+   *  `braking` false. Sent once the row names the same railroad again and
+   *  `state/taken` names the same throttle for the train. Dropped where
+   *  either names another or none. */
+  private unbrake(): void {
+    if (!this.connected || (this.session === null && !this.nameless)) return;
+    for (const [train, { throttle, railroad }] of this.unbraked) {
+      const same = this.session === railroad;
+      if (same && !this.takenHeard) continue;
+      this.unbraked.delete(train);
+      if (same && this.panel?.taken().get(train) === throttle) {
+        this.send(throttleWanted(train, 0, throttle, { braking: false }));
+      }
     }
   }
 

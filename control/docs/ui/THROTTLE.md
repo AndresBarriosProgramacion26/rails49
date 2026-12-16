@@ -335,6 +335,15 @@ It is held, not latched:
   train then goes to the slider's value.
 - Space or Enter held on the focused button does the same, the key's repeat
   ignored.
+- A lost link to the broker removes the panel and so ends the hold, and the
+  frame that says so cannot be sent. The session keeps it. Once the link is
+  back, the same railroad is named and `state/taken` is heard, it sends one
+  frame with speed `0` and `braking: false` where `state/taken` still names
+  the panel's throttle for the train. The new panel's slider stands at 0, and
+  the train coasts to a stand. Where `state/taken` names another throttle or
+  none, or the railroad is another, nothing is sent. A frame the throttle
+  sends for the train first replaces it
+  ([#1967](https://github.com/rails49/rails49/issues/1967)).
 - When the train's `speed` on `state/speeds` reaches 0 while the brake is
   held, the slider goes to 0 and sends nothing, and a drag of it under way
   ends. The frame that ends the hold then carries `0`, and the train stays

@@ -7,10 +7,11 @@
  * (ADR-0078). `power.test.ts` keeps the presses end to end through the band.
  *
  * Beside them: nothing published
- * while the broker is not answering but the railroad press it owes (#803), the
- * rows held until the documents land, a row naming no railroad (#727), and
- * `status` and `cabs` keeping their identity across a frame that moves
- * neither — which is what keeps the app from redrawing on every frame.
+ * while the broker is not answering but the railroad press it owes (#803) and
+ * the end of a brake's hold (#1967), the rows held until the documents land,
+ * a row naming no railroad (#727), and `status` and `cabs` keeping their
+ * identity across a frame that moves neither — which is what keeps the app
+ * from redrawing on every frame.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -263,6 +264,193 @@ describe("a railroad press made while the broker has gone", () => {
     stood.broker.opens();
 
     expect(written(stood)).toEqual([]);
+  });
+});
+
+/**
+ * A link lost under a held brake: the throttle view ends the hold once the
+ * broker has gone, and `layout` still holds the brake where the link is back
+ * within the throttle's silence. The frame is kept, and sent with speed 0 once
+ * `state/taken` is heard again and names the same throttle (#1967).
+ */
+describe("a brake let go of while the broker has gone", () => {
+  const TAKEN = "tc49/layout/state/taken";
+
+  /** Joined, with `taken` as `state/taken`, and the broker gone. */
+  function lost(taken: (session: Session) => Record<string, string>): Stood {
+    const stood = joined();
+    stood.broker.says(TAKEN, { taken: taken(stood.session) });
+    stood.broker.closes();
+    return stood;
+  }
+
+  /** `goods` held by the first panel, whose brake is let go of at 50 km/h
+   *  after the broker has gone. */
+  function braked(): Stood {
+    const stood = lost((session) => ({ goods: session.throttleFor(0) }));
+    released(stood, "goods", 0);
+    return stood;
+  }
+
+  /** The frame the view sends as the hold on `train` ends. */
+  function released(stood: Stood, train: string, slot: number): void {
+    stood.session.pressThrottle(train, 50, stood.session.throttleFor(slot), {
+      braking: false,
+    });
+  }
+
+  function ending(stood: Stood, train = "goods", slot = 0): unknown {
+    return {
+      topic: "tc49/layout/throttle_wanted",
+      payload: {
+        train,
+        speed: 0,
+        throttle: stood.session.throttleFor(slot),
+        braking: false,
+      },
+    };
+  }
+
+  it("is sent once with speed 0 where state/taken names the same throttle", () => {
+    const stood = braked();
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.opens();
+    expect(written(stood)).toEqual([ending(stood)]);
+
+    stood.broker.closes();
+    stood.broker.opens();
+    expect(written(stood)).toEqual([ending(stood)]);
+  });
+
+  it("waits for state/taken, after the railroad row", () => {
+    const stood = braked();
+    stood.broker.retained.delete(TAKEN);
+    stood.broker.opens();
+    expect(stood.session.status.joined).toBe(true);
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.says(TAKEN, { taken: { goods: stood.session.throttleFor(0) } });
+
+    expect(written(stood)).toEqual([ending(stood)]);
+  });
+
+  it("waits for the railroad row, after state/taken", () => {
+    const stood = braked();
+    stood.broker.retained.delete(RAILROAD);
+    stood.broker.opens();
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.says(RAILROAD, { name: "toy", built: true });
+
+    expect(written(stood)).toEqual([ending(stood)]);
+  });
+
+  it.each([
+    ["another throttle", { goods: "another-page" }],
+    ["none", {}],
+  ])("is dropped where state/taken names %s", (_, taken) => {
+    const stood = braked();
+    stood.broker.retains(TAKEN, { taken });
+    stood.broker.opens();
+    stood.broker.says(TAKEN, { taken: { goods: stood.session.throttleFor(0) } });
+
+    expect(written(stood)).toEqual([]);
+  });
+
+  it("is kept through a second loss before state/taken is heard", () => {
+    const stood = braked();
+    const taken = stood.broker.retained.get(TAKEN)!;
+    stood.broker.retained.delete(TAKEN);
+    stood.broker.opens();
+    stood.broker.closes();
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.saysRaw(TAKEN, taken);
+    stood.broker.opens();
+
+    expect(written(stood)).toEqual([ending(stood)]);
+  });
+
+  it("is kept for each train, and sent for those still held", () => {
+    const stood = lost((session) => ({
+      goods: session.throttleFor(0),
+      express: session.throttleFor(0),
+      shunter: session.throttleFor(1),
+    }));
+    released(stood, "goods", 0);
+    released(stood, "express", 0);
+    released(stood, "shunter", 1);
+    stood.broker.retains(TAKEN, {
+      taken: {
+        goods: stood.session.throttleFor(0),
+        express: stood.session.throttleFor(0),
+        shunter: "another-page",
+      },
+    });
+    stood.broker.opens();
+
+    expect(written(stood)).toEqual([ending(stood), ending(stood, "express")]);
+  });
+
+  it("is replaced by a later frame of the same throttle for the train", () => {
+    const stood = braked();
+    stood.broker.retained.delete(TAKEN);
+    stood.broker.opens();
+    const first = stood.session.throttleFor(0);
+    stood.session.pressThrottle("goods", 20, first);
+    stood.broker.says(TAKEN, { taken: { goods: first } });
+
+    expect(written(stood)).toEqual([
+      {
+        topic: "tc49/layout/throttle_wanted",
+        payload: { train: "goods", speed: 20, throttle: first },
+      },
+    ]);
+  });
+
+  it("is not replaced by a frame of another throttle or for another train", () => {
+    const stood = braked();
+    stood.broker.retained.delete(TAKEN);
+    stood.broker.opens();
+    stood.session.pressThrottle("goods", 20, stood.session.throttleFor(1));
+    stood.session.pressThrottle("express", 20, stood.session.throttleFor(0));
+    stood.broker.says(TAKEN, { taken: { goods: stood.session.throttleFor(0) } });
+
+    expect(written(stood).slice(2)).toEqual([ending(stood)]);
+  });
+
+  /** A press that could not be sent replaces nothing. */
+  it("is kept where a later frame was dropped with the broker gone", () => {
+    const stood = braked();
+    stood.session.pressThrottle("goods", 20, stood.session.throttleFor(0));
+    stood.broker.opens();
+
+    expect(written(stood)).toEqual([ending(stood)]);
+  });
+
+  it.each(["other", ""])("is dropped where the row names the railroad %j", (name) => {
+    const stood = braked();
+    stood.broker.retains(RAILROAD, { name, built: true });
+    stood.broker.opens();
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.says(RAILROAD, { name: "toy", built: true });
+    stood.broker.says(TAKEN, { taken: { goods: stood.session.throttleFor(0) } });
+
+    expect(written(stood)).toEqual([]);
+  });
+
+  it("waits for the panel model where the documents come later", () => {
+    const stood = braked();
+    stood.session.documents(null, null, {});
+    stood.answering = false;
+    stood.broker.opens();
+    expect(written(stood)).toEqual([]);
+
+    answer(stood, "toy");
+
+    expect(written(stood)).toEqual([ending(stood)]);
   });
 });
 

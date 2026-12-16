@@ -2335,6 +2335,16 @@ describe("the brake", () => {
     };
   }
 
+  async function linkLost(shell: TcApp): Promise<void> {
+    Broker.last!.closes();
+    await settled(shell);
+  }
+
+  async function linkBack(shell: TcApp): Promise<void> {
+    Broker.last!.opens();
+    await settled(shell);
+  }
+
   it("is left of the stop, in one row as high as the one button was", async () => {
     const { shell } = await ready();
     const row = [...part(shell, ".foot")!.children];
@@ -2419,6 +2429,55 @@ describe("the brake", () => {
     pointer(brake, "pointerdown");
     await said(shell, TAKEN, { taken: {} });
     expect(columns(shell)).toEqual([]);
+
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(-50, { braking: false }),
+    ]);
+  });
+
+  /** The panel goes as the link does, so the frame that ends the hold waits
+   *  for the link and for `state/taken`, and says the new panel's 0 (#1967). */
+  it("ends with 0 once a lost link is back, and once only", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await linkLost(shell);
+    expect(columns(shell)).toEqual([]);
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+    await linkBack(shell);
+
+    expect(standing(lever(shell)!)).toBe(0);
+    expect(part(shell, "button.brake")!.getAttribute("aria-pressed")).toBe("false");
+    const ended = [frame(-50, { braking: true }), frame(0, { braking: false })];
+    expect(written().slice(before)).toEqual(ended);
+
+    await linkLost(shell);
+    await linkBack(shell);
+    expect(written().slice(before)).toEqual(ended);
+  });
+
+  it.each([
+    ["another throttle", { goods: "another-page" }],
+    ["none", {}],
+  ])("sends nothing once the link is back where %s holds the train", async (_, taken) => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await linkLost(shell);
+    Broker.last!.retains(TAKEN, { taken });
+    await linkBack(shell);
+
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+  });
+
+  it("sends nothing once a lost link is back where it was not held", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    pointer(brake, "pointerup");
+    await linkLost(shell);
+    await linkBack(shell);
 
     expect(written().slice(before)).toEqual([
       frame(-50, { braking: true }),
