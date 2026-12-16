@@ -127,7 +127,7 @@ export interface RunStatus {
    *  shows a locomotive's own. */
   decoders: DecoderSnapshot;
   /** Each block's length in mm that occupancy measures, as
-   *  `tc49/layout/state/block_lengths` last said, by block name; empty while
+   *  `tc49/occupancy/state/block_lengths` last said, by block name; empty while
    *  the broker is not answering or before the row is heard (#1900). The
    *  layout editor shows a block's read-only. */
   blockLengths: ReadonlyMap<string, number>;

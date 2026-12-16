@@ -15,7 +15,7 @@ import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.j
 import { editing, inside, session, settled, shows } from "./support/shell.js";
 import { brokering, joined, loads, said, unbrokered } from "./support/session.js";
 
-const BLOCK_LENGTHS = "tc49/layout/state/block_lengths";
+const BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths";
 
 beforeEach(brokering);
 

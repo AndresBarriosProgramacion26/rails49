@@ -885,7 +885,7 @@ describe("the layout's settings", () => {
  *  `state/block_lengths` as `layout` reads them (`published_lengths` in
  *  `tc49.lib.payload`), and held while the broker answers. */
 describe("the published block lengths", () => {
-  const BLOCK_LENGTHS = "tc49/layout/state/block_lengths";
+  const BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths";
 
   it("reads the row off state/block_lengths", () => {
     const stood = joined();
