@@ -59,7 +59,7 @@ def test_a_train_run_the_other_way_starts_at_the_same_fraction_negative() -> Non
     assert speeds(railroad.written)[-1] == ("3", -0.25)
 
 
-def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
+def test_a_curve_row_that_comes_while_the_train_runs_moves_no_fraction() -> None:
     railroad = Railroad(fields={"b": {"stopping_speed": 20}})
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
@@ -71,16 +71,13 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
     steps(railroad, 1.0)
     assert speeds(railroad.written) == [("3", 0.12)]
 
-    # The entry report asks the 20 km/h stopping speed of `b`, the next speed
-    # asked of the train, and its first step is on the new curve: 29.25 km/h,
-    # then down to 20.
+    # The entry report asks the 20 km/h stopping speed of `b`. The train
+    # slows on the assumed curve it started with: 29.25 km/h, then down to
+    # 20.
     reads(railroad.bus, "b.A", "occupied")
-    assert speeds(railroad.written) == [
-        ("3", 0.12),
-        ("3", pytest.approx(0.24375, abs=1e-6)),
-    ]
+    assert speeds(railroad.written) == [("3", 0.12), ("3", 0.117)]
     steps(railroad, 1.0)
-    assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.1667, abs=1e-4))
+    assert speeds(railroad.written)[-1] == ("3", 0.08)
 
 
 def test_a_curve_row_that_comes_at_the_far_report_holds_from_the_next_start() -> None:

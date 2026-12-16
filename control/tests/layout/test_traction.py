@@ -21,7 +21,6 @@ unless they say so, so every end reads `stop` and a train started out of
 
 from dataclasses import replace
 
-import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC
@@ -822,10 +821,11 @@ def test_an_addressed_car_of_another_kind_runs_on_its_curve_and_sets_no_top() ->
     assert speeds(written)[-2:] == [("3", 1.0), ("13", 1.0)]
 
 
-def test_a_curve_row_holds_from_the_next_speed_asked_of_its_train() -> None:
-    """A row arriving writes nothing, so a pass being timed keeps its speed,
-    and the next speed asked is reached through it: each step down to 30
-    km/h, a quarter of the 120 the row gives at full."""
+def test_a_curve_row_holds_from_the_next_start_of_its_train() -> None:
+    """A row arriving writes nothing, so a pass being timed keeps its speed.
+    The next speed asked is still on the assumed curve the train started
+    with, down to 30 km/h at 0.12. Once the train has stood, its next start
+    is on the row: 30 km/h, a quarter of the 120 the row gives at full."""
     bus, app, clock = ready("single", "up_w.A-to-B")
     takes(bus, "single")
     written = commanded(bus)
@@ -838,14 +838,22 @@ def test_a_curve_row_holds_from_the_next_speed_asked_of_its_train() -> None:
     assert speeds(written) == []
 
     turns(bus, "single", 30)
-    assert speeds(written) == [("3", 0.49375)]
+    assert speeds(written) == [("3", 0.237)]
     runs(bus, app, clock, 2.0)
+    assert speeds(written)[-1:] == [("3", 0.12)]
+
+    turns(bus, "single", 0)
+    runs(bus, app, clock, 3.0)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+    turns(bus, "single", 30)
+    runs(bus, app, clock, 4.0)
     assert speeds(written)[-1:] == [("3", 0.25)]
 
 
 def test_a_curve_row_that_comes_while_a_speed_changes_moves_no_step_of_it() -> None:
     """A second into a start to 60 km/h the row comes. The start goes on up
-    the assumed curve to 0.24, and the speed asked after it is on the row."""
+    the assumed curve, and so does each speed asked after it while the train
+    runs."""
     bus, app, clock = ready("single", "up_w.A-to-B")
     takes(bus, "single")
     written = commanded(bus)
@@ -861,7 +869,7 @@ def test_a_curve_row_that_comes_while_a_speed_changes_moves_no_step_of_it() -> N
     assert speeds(written)[-1:] == [("3", 0.2)]
 
     turns(bus, "single", 30)
-    assert speeds(written)[-1:] == [("3", pytest.approx(0.410417, abs=1e-6))]
+    assert speeds(written)[-1:] == [("3", 0.197)]
 
 
 def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:

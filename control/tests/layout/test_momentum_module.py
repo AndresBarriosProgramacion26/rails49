@@ -223,6 +223,63 @@ def test_a_start_after_a_change_of_direction_through_0_ramps_from_0() -> None:
     assert written[written.index(0.0) + 1 :][:3] == [1.0, 2.0, 3.0]
 
 
+# -- a train holds the curves it started with until it stands ------------------
+
+
+def at_30() -> Rig:
+    """`single` started with no curve row and running steady at 30 km/h,
+    fraction 0.12 on the assumed curve, what was written taken out."""
+    rig = Rig(stock())
+    rig.momentum.ask(SINGLE, 30.0)
+    rig.runs(4.0)
+    assert rig.kmh()[-1] == 30.0
+    rig.written.clear()
+    return rig
+
+
+def test_a_curve_row_that_comes_while_the_train_runs_moves_no_fraction() -> None:
+    """A line to 100 km/h at full gives 30 km/h as fraction 0.3. Asked 20
+    km/h, the train slows on the assumed curve it started with: a half step,
+    then 1.5 km/h a step, each 0.006 of full."""
+    rig = at_30()
+
+    rig.momentum.curve(row("3", line(100)))
+    rig.momentum.ask(SINGLE, 20.0)
+    rig.runs(1.0)
+
+    assert rig.kmh() == near([29.25, 27.75, 26.25, 24.75, 23.25, 21.75, 20.25, 20.0])
+    written = [0.12] + [fraction for _addr, fraction in fractions(rig)]
+    assert all(
+        round(abs(after - before), 6) <= 0.006 for before, after in pairwise(written)
+    )
+
+
+def test_a_curve_row_that_comes_while_the_train_runs_moves_no_top_speed() -> None:
+    """The row's top is 40 km/h. Asked 60 km/h, the train runs up to it on
+    the assumed curve, whose top is 250 km/h."""
+    rig = at_30()
+
+    rig.momentum.curve(row("3", TOP_40, measured=False))
+    rig.momentum.ask(SINGLE, 60.0)
+    rig.runs(5.0)
+
+    assert rig.kmh()[-1] == 60.0
+
+
+def test_the_start_after_the_train_stood_reads_the_row_that_came_while_it_ran() -> None:
+    rig = at_30()
+    rig.momentum.curve(row("3", line(100)))
+    rig.momentum.ask(SINGLE, 0.0)
+    rig.runs(3.0)
+    assert rig.kmh()[-1] == 0.0
+    rig.written.clear()
+
+    rig.momentum.ask(SINGLE, 30.0)
+    rig.runs(0.2)
+
+    assert on_curve(rig, line(100)) == near([0.5, 1.5, 2.5])
+
+
 # -- a train's rates are its locomotives' --------------------------------------
 
 

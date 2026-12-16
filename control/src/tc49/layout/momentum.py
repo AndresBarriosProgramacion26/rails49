@@ -187,9 +187,9 @@ class _Held:
     asked sets all three back, `down` to the rate it is asked with.
 
     `curves` is the speed curve row held for each of the train's addresses
-    when the change of speed began, an address with no row left out: every
-    step of the change and of a braking that follows it is read off these
-    (`Momentum._take_step`)."""
+    when it started from standstill, an address with no row left out: every
+    step and every speed asked until it stands again is read off these
+    (`Momentum.ask`, `Momentum._take_step`)."""
 
     speed: float
     asked: float
@@ -239,7 +239,7 @@ class Momentum:
         # 0 and is asked 0, and a train with no addressed car has none.
         self._held: dict[str, _Held] = {}
         # The speed curve `curves` last said for each address, read when a
-        # speed is asked of a train that stands or runs at a steady speed.
+        # speed is asked of a train that stands.
         self._curves: dict[str, SpeedCurve] = {}
         # The acceleration, deceleration and full-power speed a throttle
         # tuned each train it holds to (#1566, #1577).
@@ -274,25 +274,18 @@ class Momentum:
         A speed asked ends a braking (`_brake_for_target`): the train goes on
         from the speed it has, at the rates of any other change.
 
-        **Which curves.** A speed asked of a train that stands, or that runs
-        at the speed last asked of it, is read off the speed curve rows held
-        now, its top speed included, and so is every step of the change it
-        starts and of a braking that follows. A speed asked while a change or
-        a braking is under way goes on with the rows that change began with.
-        So a row takes effect on a train at the next speed asked of it, never
-        at a step of a change or a braking under way."""
+        **Which curves.** A speed asked of a train that stands with no entry
+        is read off the speed curve rows held now, its top speed included,
+        and so is every step and every speed asked until it stands again
+        (`_Held.curves`). A change that writes `0.0` on its way to the other
+        direction keeps them. So a row takes effect on a train at its next
+        start from standstill, never while it runs."""
         wheels = addressed(self._roster(), train)
         if not wheels:
             return
         held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
         changing = held.speed != held.asked
-        curves = held.curves
-        if not changing:
-            curves = {
-                addr: self._curves[addr]
-                for addr, _orientation in wheels
-                if addr in self._curves
-            }
+        curves = self._curves_of(self._held.get(train), wheels)
         top = self._top(train, curves)
         asked = max(-top, min(top, speed))
         held = replace(held, braking=None, down=down, zeroed=False)
@@ -310,18 +303,15 @@ class Momentum:
     def at_once(self, train: str, speed: float) -> None:
         """A speed other than 0 written at once and held, with no steps: the
         throttle's `at_once` (#1851). Its magnitude is held to the train's
-        top speed, read off the speed curve rows held now, and any change of
+        top speed, read off the speed curve rows the train holds, or those
+        held now where it stands with no entry (`ask`), and any change of
         speed under way ends, a braking included. It is held as the sign a
         reversing lever is refused against. A train with no addressed car
         has nothing to write and gets no entry."""
         wheels = addressed(self._roster(), train)
         if not wheels:
             return
-        curves = {
-            addr: self._curves[addr]
-            for addr, _orientation in wheels
-            if addr in self._curves
-        }
+        curves = self._curves_of(self._held.get(train), wheels)
         top = self._top(train, curves)
         speed = max(-top, min(top, speed))
         self._held[train] = _Held(speed, speed, self._clock.now, curves=curves)
@@ -439,8 +429,8 @@ class Momentum:
 
     def curve(self, row: SpeedCurve) -> None:
         """A speed curve row for its address, held until the next. It takes
-        effect on a train at the next speed asked of it, never at a step of a
-        change or of a braking under way (`ask`)."""
+        effect on a train at its next start from standstill, never while it
+        runs (`ask`)."""
         self._curves[row.addr] = row
 
     def tune(self, tuning: Tuning) -> None:
@@ -676,7 +666,7 @@ class Momentum:
         (ADR-0045).
 
         Each car's fraction is read off the speed curve for its own address
-        in `curves`, the rows the change of speed began with, the same
+        in `curves`, the rows the train started from standstill with, the same
         either way the car runs, and rounded to six decimal places. A train
         asked for more than its top speed runs at it (`_top`). The scale is
         read at each call."""
@@ -687,6 +677,21 @@ class Momentum:
             fraction = round(fraction_for(self._curve(addr, curves), on_track), 6)
             fractions.append((addr, fraction if forward else -fraction))
         return tuple(fractions)
+
+    def _curves_of(
+        self, held: _Held | None, wheels: tuple[tuple[str, str], ...]
+    ) -> Mapping[str, SpeedCurve]:
+        """The speed curve rows a speed asked of a train is read off: the
+        rows `held` holds, and the rows held now for its addresses `wheels`
+        where the train stands with no entry, an address with no row left
+        out."""
+        if held is not None:
+            return held.curves
+        return {
+            addr: self._curves[addr]
+            for addr, _orientation in wheels
+            if addr in self._curves
+        }
 
     def _curve(self, addr: str, curves: Mapping[str, SpeedCurve]) -> SpeedCurve:
         """The speed curve for the address: the one `curves` holds for it, or
