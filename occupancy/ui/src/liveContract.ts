@@ -751,13 +751,27 @@ function knownNumbers<T>(value: unknown, keys: readonly string[]): T | undefined
   return out as T;
 }
 
+/**
+ * Only `state`, `rate_fps` and `frame_age_ms` are read. Any `model` and
+ * `usb_id` are non-empty, and any `mode_asked` and `mode_got` a mode.
+ */
 function parseCamera(value: unknown): LiveCamera | undefined {
   if (!isRecord(value)) return undefined;
+  if (['model', 'usb_id'].some(key => key in value && !isText(value[key]))) return undefined;
+  if ('mode_asked' in value && !isMode(value.mode_asked, true)) return undefined;
+  if ('mode_got' in value && !isMode(value.mode_got, false)) return undefined;
   const numbers = knownNumbers<LiveCamera>(value, ['rate_fps', 'frame_age_ms']);
   if (numbers === undefined) return undefined;
   if (value.state === undefined) return numbers;
   if (value.state !== 'ok' && value.state !== 'lost') return undefined;
   return { state: value.state, ...numbers };
+}
+
+/** A `width` and `height` in whole pixels, and with `withRate` a `rate_fps` from 0. */
+function isMode(value: unknown, withRate: boolean): boolean {
+  if (!isRecord(value)) return false;
+  const size = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
+  return size(value.width) && size(value.height) && (!withRate || nonNegative(value.rate_fps));
 }
 
 function parseDrift(value: unknown): LiveDrift | undefined {
