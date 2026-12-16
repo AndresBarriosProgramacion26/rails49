@@ -54,7 +54,9 @@ Rules:
   twice its target, and the root gate prints the seconds each folder took.
   `occupancy-service-images` has a timeout of 16 min, the other jobs 8 min.
 - No gate reads GitHub or any other network service.
-- A test sets the period, timeout or grace it waits on to 0.5 s or less.
+- A period, timeout or grace that a passing test waits out is 0.5 s or less. A
+  limit on waiting for a condition, which a passing test does not reach, may be
+  longer.
 - No test asserts how much happened in a stretch of real time.
 - Every folder's gate fails on a stale lock file.
 - Run one gate at a time on one machine. Implementers under `/implement-spec`,
