@@ -488,13 +488,14 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
     """A speed is written as the same fraction in every scale: a layout in G
     drives a move as one in N does (rails49/.github#90). How far the train
     has run into its block is on the track at the scale, so the far stop in
-    `dn_e` slows it at a rate of its own in each scale (#1662, #1885): the
-    speed it reached before the entry report and the stop at the arrival
-    are the same."""
+    `dn_e` slows it from 30 km/h at a rate of its own in each scale (#1662,
+    #1885): 0.755 km/h per second in N and 5.37 in G, to 29.21 and 24.36
+    km/h a second after the entry report. The speed it reached before that
+    report and the stop at the arrival are the same."""
 
     def driven(scale: str) -> list[tuple[str, float]]:
-        """The speed the train reached, after its steps, and its stop at the
-        arrival."""
+        """The speeds the train reached, each after its steps, and its stop
+        at the arrival."""
         bus, app, clock = wired(scale=scale, sensor_silence_s=NEVER_SILENT_S)
         energised(bus)
         stand(bus, "topped", "up_w")
@@ -506,13 +507,27 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
         reached = speeds(written)[-2:]
         reads(bus, "dn_e.A", "occupied")
         runs(bus, app, clock, 1.0)
+        reached += speeds(written)[-2:]
         reads(bus, "dn_e.B", "occupied")
         arrives(bus, app, clock)
         return reached + speeds(written)[-2:]
 
-    in_n = driven("N")
-    assert in_n == [("8", 0.12), ("4", -0.12), ("8", 0.0), ("4", 0.0)]
-    assert driven("G") == in_n
+    assert driven("N") == [
+        ("8", 0.12),
+        ("4", -0.12),
+        ("8", 0.11683),
+        ("4", -0.11683),
+        ("8", 0.0),
+        ("4", 0.0),
+    ]
+    assert driven("G") == [
+        ("8", 0.12),
+        ("4", -0.12),
+        ("8", 0.097456),
+        ("4", -0.097456),
+        ("8", 0.0),
+        ("4", 0.0),
+    ]
 
 
 def test_a_throttle_silence_set_is_the_one_trains_are_let_go_of_on() -> None:

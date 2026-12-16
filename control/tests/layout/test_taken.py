@@ -20,7 +20,9 @@ after its steps (`runs`): 0.1 s for each km/h up.
 """
 
 from collections.abc import Callable
+from itertools import pairwise
 
+import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
@@ -302,7 +304,9 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     held it, it is this app's from the release and stands on: it is given
     its speed limit when the sensor has read `clear` for the clear hold
     (rails49/.github#88). It starts from standstill in `dn_e`, whose far
-    signal shows `stop`, so it is held to the stopping speed, 30 km/h."""
+    signal shows `stop`, so it is held to the stopping speed, 30 km/h. It
+    rises 1 km/h a step to 30, then slows at one rate toward creep speed at
+    the creep point: 0.083 km/h a step after the first, which is half."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -327,7 +331,15 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     settle(bus, app, clock, after=0.05)
     assert speeds(written) == [("3", FIRST_STEP)]
     runs(bus, app, clock, 15.0)
-    assert max(speed for _addr, speed in speeds(written)) == 0.12
+    said = [speed for _addr, speed in speeds(written)]
+    top = said.index(0.12)
+    assert said[: top + 1] == pytest.approx(
+        [0.002 + 0.004 * n for n in range(30)] + [0.12]
+    )
+    slowing = [before - after for before, after in pairwise(said[top:])]
+    assert slowing == pytest.approx(
+        [0.000166] + [0.000332] * (len(slowing) - 1), abs=2e-6
+    )
 
 
 def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once() -> (

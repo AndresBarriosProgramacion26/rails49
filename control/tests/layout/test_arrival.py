@@ -1174,12 +1174,14 @@ SLOWING = 0.23934
 step, 59.83 km/h."""
 
 
-def slows(written: list[tuple[str, float]]) -> None:
-    """The last speed written to each car, 2 s into that slowing, is between
-    50 and 60 km/h: the train slows toward creep speed, and not to the
-    stopping speed."""
+def slows(written: list[tuple[str, float]], fraction: float) -> None:
+    """The last speed written to each car, 2 s into that slowing, is
+    `fraction`, 51 to 54 km/h as the count put the train when the slowing
+    began: the train slows toward creep speed, and not to the stopping
+    speed. From the entry report it is 60 − 0.165 − 20 × 0.330 = 53.23 km/h,
+    0.21292."""
     assert written
-    assert all(0.2 < abs(speed) < CLEAR for _addr, speed in written)
+    assert all(abs(speed) == pytest.approx(fraction) for _addr, speed in written)
 
 
 def slowed(train: str = "single") -> Rig:
@@ -1207,7 +1209,7 @@ def test_the_head_in_with_the_far_end_at_stop_slows_each_car_toward_creep_speed(
     rig = slowed("topped")
     rig.read(ENTRY)
     reached = rig.reaches(2.0)
-    slows(reached)
+    slows(reached, 0.211599)
     assert [addr for addr, _speed in reached] == ["8", "4"]
     assert reached[0][1] == -reached[1][1]
 
@@ -1218,7 +1220,7 @@ def test_the_entry_sensors_first_occupied_report_slows_it_in_the_same_turn() -> 
     rig = slowed("topped")
     reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote() == [("8", SLOWING), ("4", -SLOWING)]
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.21292)
 
 
 def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_limit() -> None:
@@ -1230,7 +1232,7 @@ def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_limit() 
     settle(rig.bus, rig.app, rig.clock, after=0.2)
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.210279)
     assert settled == []
 
 
@@ -1255,7 +1257,7 @@ def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
     assert rig.wrote() == []
     aspects(rig, "stop")
     assert rig.wrote() == given(SLOWING)
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.21292)
 
 
 def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it() -> (
@@ -1266,7 +1268,7 @@ def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it()
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
     aspects(rig, "stop")
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.209463)
 
 
 def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
@@ -1337,7 +1339,7 @@ def test_the_far_end_going_to_stop_after_the_head_is_in_writes_it() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     aspects(rig, "stop")
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.209463)
 
 
 def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
@@ -1345,7 +1347,7 @@ def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
     rig.read(ENTRY)
     rig.read(ENTRY, "clear")
     aspects(rig, "stop")
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.204993)
 
 
 def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> None:
@@ -1353,7 +1355,7 @@ def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> Non
     aspects(rig, "stop")
     assert rig.wrote() == []
     rig.read(ENTRY)
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.211599)
 
 
 def test_a_far_end_with_no_signal_counts_as_stop() -> None:
@@ -1363,7 +1365,7 @@ def test_a_far_end_with_no_signal_counts_as_stop() -> None:
     rig.crosses()
     assert rig.reaches() == given()
     rig.read(ENTRY)
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.211599)
 
 
 def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
@@ -1397,7 +1399,7 @@ def test_a_release_in_a_far_stop_slows_it_toward_creep_speed() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     gives(rig.bus, "single")
-    slows(rig.reaches(2.0))
+    slows(rig.reaches(2.0), 0.209463)
     rig.read(FAR)
     rig.arrives()
     assert rig.wrote() == stopped()
