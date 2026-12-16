@@ -4,7 +4,7 @@
  * A closed union rather than a string, because the editor dispatches on it and
  * a new tool must be a case to add rather than a fall-through.
  */
-export type EditorTool = 'calibration' | 'sensor' | 'car' | 'track' | 'ruler';
+export type EditorTool = 'calibration' | 'sensor' | 'car' | 'track' | 'ruler' | 'zone';
 
 /**
  * One tool's presentation, and whether calibration gates it.
@@ -40,6 +40,7 @@ export const TOOLS: readonly ToolSpec[] = [
   { tool: 'sensor', icon: 'broadcast-pin', label: 'Sensor', needsDpt: true },
   { tool: 'car', icon: 'train-front', label: 'Car', needsDpt: true },
   { tool: 'ruler', icon: 'rulers', label: 'Ruler', needsDpt: true },
+  { tool: 'zone', icon: 'pentagon', label: 'Exclusion zone', needsDpt: false },
 ];
 
 /**
@@ -49,7 +50,7 @@ export const TOOLS: readonly ToolSpec[] = [
 export type EditView = 'setup' | 'label' | 'review';
 
 const VIEW_TOOLS: Readonly<Record<EditView, readonly EditorTool[]>> = {
-  setup: ['calibration', 'track', 'sensor', 'ruler'],
+  setup: ['calibration', 'track', 'sensor', 'ruler', 'zone'],
   label: ['car'],
   review: ['car'],
 };

@@ -1,4 +1,4 @@
-import type { CarLabel, Image, ManifestData, Point, ReferencePoint, Sensor, Track, WorldPoint } from '@rails49/r49';
+import type { CarLabel, ExclusionZone, Image, ManifestData, Point, ReferencePoint, Sensor, Track, WorldPoint } from '@rails49/r49';
 import type { Refusal } from './trackFit.js';
 import type { HitScene, HitTolerance } from './geometry.js';
 import { DEFAULT_GRAB_RADIUS_SCREEN_PX } from './geometry.js';
@@ -40,7 +40,7 @@ export const NO_TRACK = 'No track here — sensors and cars sit on a track.';
 
 export const NO_TRACK_NOTICE: ClickResult = { kind: 'notice', message: NO_TRACK };
 
-/** A live chain as the editor draws it: the dot the next segment starts from, and a track's trace. */
+/** A live chain as the editor draws it: the dot the next segment starts from, a track's trace, and a zone's points. */
 export type ChainView =
   | { readonly tool: 'car'; readonly end: Point }
   | {
@@ -54,11 +54,19 @@ export type ChainView =
        * from, says a double-click asked for the next gap to be straight.
        */
       readonly trace: Track;
+    }
+  | {
+      readonly tool: 'zone';
+      readonly end: Point;
+      /** The exclusion zone the chain writes, which the editor draws from `points`; null before the third click. */
+      readonly zone: number | null;
+      /** The zone's points, in the order clicked. */
+      readonly points: readonly Point[];
     };
 
 /** A chain in progress. */
 export interface Chain {
-  readonly tool: 'car' | 'track';
+  readonly tool: 'car' | 'track' | 'zone';
   view(): ChainView;
   /** Whether nothing it wrote is still in the manifest. */
   atStart(): boolean;
@@ -94,10 +102,13 @@ export interface ChainContext {
   refuse(reason: Refusal): void;
   /** Shows `message` in a toast: what to do instead of a click that did nothing. */
   notify(message: string): void;
+  /** Tells the listeners the chain changed where it wrote nothing. */
+  changed(): void;
   writeLayout(changes: {
     calibrationPoints?: readonly ReferencePoint[];
     sensors?: readonly Sensor[];
     tracks?: readonly Track[];
+    zones?: readonly ExclusionZone[];
   }): void;
   writeImage(filename: string, changes: { labels?: readonly CarLabel[] }): void;
 }

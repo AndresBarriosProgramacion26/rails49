@@ -219,6 +219,8 @@ function itemsFor(subject: MenuSubject): readonly ContextMenuItem[] {
         { id: 'delete', label: 'Delete click' },
         { id: 'delete-line', label: 'Delete line' },
       ];
+    case 'zone':
+      return [{ id: 'delete', label: 'Delete zone' }];
     case 'checked':
       return [
         { id: 'delete', label: 'Remove checked point' },

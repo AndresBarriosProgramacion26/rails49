@@ -193,9 +193,9 @@ describe('EditSession', () => {
       expect(new EditSession(archive).view).toBe('setup');
     });
 
-    it('offers the calibration point, track, sensor and ruler tools in Setup, and no car tool', async () => {
+    it('offers the calibration point, track, sensor, ruler and zone tools in Setup, and no car tool', async () => {
       const s = await session({ view: 'setup' });
-      expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'ruler']);
+      expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'ruler', 'zone']);
 
       s.selectTool('car');
       expect(s.tool).toBe('calibration');
@@ -203,7 +203,7 @@ describe('EditSession', () => {
 
     it('offers no sensor tool in Setup on a corpus archive (#463)', async () => {
       const s = await session({ view: 'setup', corpus: true });
-      expect(offered(s)).toEqual(['calibration', 'track', 'ruler']);
+      expect(offered(s)).toEqual(['calibration', 'track', 'ruler', 'zone']);
 
       s.selectTool('sensor');
       expect(s.tool).toBe('calibration');
@@ -4789,5 +4789,217 @@ describe('EditSession checked points (#438)', () => {
     ]);
     expect('checked' in images[1]).toBe(false);
     expect('checked' in images[2]).toBe(false);
+  });
+});
+
+describe('EditSession zone tool (#1889)', () => {
+  /** A calibrated session in Setup with the zone tool, on the {@link ROWS} of track. */
+  async function zoneTool(): Promise<EditSession> {
+    return await session({ tool: 'zone' });
+  }
+
+  function zones(s: EditSession) {
+    return s.archive.getManifest().layout.exclusion_zones;
+  }
+
+  /** A live zone chain's points and the zone it writes, or null when none is live. */
+  function zoneChain(s: EditSession) {
+    const chain = s.chain;
+    return chain?.tool === 'zone' ? { zone: chain.zone, points: chain.points } : null;
+  }
+
+  const A = { x: 100, y: 150 };
+  const B = { x: 500, y: 150 };
+  const C = { x: 500, y: 450 };
+  const D = { x: 100, y: 450 };
+
+  it('comes after the ruler in Setup, and is offered nowhere else', async () => {
+    expect(toolsFor('setup').map(spec => spec.tool)).toEqual(['calibration', 'track', 'sensor', 'ruler', 'zone']);
+    expect(TOOLS.find(spec => spec.tool === 'zone')).toMatchObject({ icon: 'pentagon', label: 'Exclusion zone' });
+    for (const view of ['label', 'review'] as const) {
+      const s = await session({ view });
+      s.selectTool('zone');
+      expect(s.tool, view).toBe('car');
+    }
+  });
+
+  it('writes nothing for the first two clicks, then the zone with the third, one layout entry per click', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B);
+    expect(zones(s)).toBeUndefined();
+    expect(s.history.size).toBe(0);
+    expect(zoneChain(s)).toEqual({ zone: null, points: [A, B] });
+
+    await clicks(s, C);
+    expect(zones(s)).toEqual([{ points: [A, B, C] }]);
+    expect(s.history.undoLabel).toBe('place zone');
+    await clicks(s, D);
+    expect(zones(s)).toEqual([{ points: [A, B, C, D] }]);
+    expect(s.history.undoLabel).toBe('extend zone');
+    expect(s.history.size).toBe(2);
+    expect(zoneChain(s)).toEqual({ zone: 0, points: [A, B, C, D] });
+  });
+
+  it('ignores a click within the grab radius of the last point', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B, C, { x: C.x + 5, y: C.y });
+    expect(zones(s)).toEqual([{ points: [A, B, C] }]);
+  });
+
+  it('closes the zone on right-click, opening no menu, and the next click starts another', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B, C);
+    expect(s.rightClick({ x: 900, y: 900 }, SCALE)).toBeNull();
+    expect(zoneChain(s)).toBeNull();
+
+    const E = { x: 1000, y: 1000 };
+    await clicks(s, E, { x: 1200, y: 1000 }, { x: 1200, y: 1200 });
+    expect(zones(s)).toEqual([{ points: [A, B, C] }, { points: [E, { x: 1200, y: 1000 }, { x: 1200, y: 1200 }] }]);
+  });
+
+  it('writes nothing for a zone closed before its third point', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B);
+    s.endChain();
+    expect(zones(s)).toBeUndefined();
+    expect(s.history.size).toBe(0);
+  });
+
+  it('takes undo point by point while drawing, back to its first two points, then ends', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B, C, D);
+    await s.undo();
+    expect(zones(s)).toEqual([{ points: [A, B, C] }]);
+    expect(zoneChain(s)).toEqual({ zone: 0, points: [A, B, C] });
+    await s.undo();
+    expect(zones(s)).toBeUndefined();
+    expect(zoneChain(s)).toEqual({ zone: null, points: [A, B] });
+    await s.undo();
+    expect(zoneChain(s)).toBeNull();
+    expect(s.history.canUndo).toBe(false);
+  });
+
+  it('ends the chain on redo, then redoes', async () => {
+    const s = await zoneTool();
+    await clicks(s, A, B, C, D);
+    await s.undo();
+    await s.redo();
+    expect(zoneChain(s)).toBeNull();
+    expect(zones(s)).toEqual([{ points: [A, B, C, D] }]);
+  });
+
+  it('starts a zone on a sensor rather than opening it', async () => {
+    const s = await zoneTool();
+    sensors(s).push({ id: 'S1abcdefghi', x: 300, y: 300 });
+    expect(await s.click({ x: 300, y: 300 }, SCALE)).toEqual({ kind: 'none' });
+    expect(zoneChain(s)).toEqual({ zone: null, points: [{ x: 300, y: 300 }] });
+  });
+
+  it('leaves a traced track through the zone as it is', async () => {
+    const s = await zoneTool();
+    const before = structuredClone(s.tracks);
+    await clicks(s, A, B, C, D);
+    s.endChain();
+    expect(s.tracks).toEqual(before);
+  });
+
+  it('needs no DPT', async () => {
+    const s = await session({ calibrated: false, rows: false });
+    s.selectTool('zone');
+    expect(s.tool).toBe('zone');
+    await clicks(s, A, B, C);
+    expect(zones(s)).toEqual([{ points: [A, B, C] }]);
+  });
+
+  describe('a drawn zone', () => {
+    async function drawn(): Promise<EditSession> {
+      const s = await zoneTool();
+      await clicks(s, A, B, C, D);
+      s.endChain();
+      return s;
+    }
+
+    it('moves a point by a drag, as one entry, which undo takes back', async () => {
+      const s = await drawn();
+      const entries = s.history.size;
+      expect(await drag(s, [{ x: C.x + 3, y: C.y }, { x: 520, y: 470 }, { x: 600, y: 500 }])).toBe(true);
+      expect(zones(s)).toEqual([{ points: [A, B, { x: 597, y: 500 }, D] }]);
+      expect(s.history.size).toBe(entries + 1);
+      expect(s.history.undoLabel).toBe('move zone point');
+
+      await s.undo();
+      expect(zones(s)).toEqual([{ points: [A, B, C, D] }]);
+    });
+
+    it('puts a dragged point back and writes nothing when the drag is cancelled', async () => {
+      const s = await drawn();
+      const entries = s.history.size;
+      const d = s.beginDrag(C, SCALE)!;
+      d.move({ x: 700, y: 700 });
+      await d.cancel();
+      expect(zones(s)).toEqual([{ points: [A, B, C, D] }]);
+      expect(s.history.size).toBe(entries);
+    });
+
+    it('names the zone as the subject of a right-click inside it or on a point, and deletes it as one entry, which undo restores', async () => {
+      const s = await drawn();
+      const subject = { kind: 'zone', index: 0, px: A };
+      expect(s.rightClick({ x: 300, y: 300 }, SCALE)).toEqual(subject);
+      expect(s.rightClick({ x: C.x + 5, y: C.y + 5 }, SCALE)).toEqual(subject);
+      expect(s.rightClick({ x: 900, y: 900 }, SCALE)).toBeNull();
+
+      await s.delete(subject as MenuSubject);
+      expect(zones(s)).toBeUndefined();
+      expect(s.history.undoLabel).toBe('delete zone');
+
+      await s.undo();
+      expect(zones(s)).toEqual([{ points: [A, B, C, D] }]);
+    });
+
+    it('does nothing for a delete of a zone that has changed since the menu opened', async () => {
+      const s = await drawn();
+      await s.delete({ kind: 'zone', index: 0, px: B });
+      expect(zones(s)).toHaveLength(1);
+    });
+
+    it('grabs nothing while a zone is being drawn', async () => {
+      const s = await drawn();
+      await clicks(s, { x: 1000, y: 1000 });
+      expect(s.beginDrag(C, SCALE)).toBeNull();
+    });
+
+    it('is reached by no other tool, so a sensor in it is placed and moved as anywhere', async () => {
+      const s = await drawn();
+      s.selectTool('sensor');
+      await clicks(s, { x: 300, y: 210 });
+      expect(sensors(s)).toMatchObject([{ x: 300, y: 200 }]);
+      expect(s.rightClick({ x: 400, y: 400 }, SCALE)).toBeNull();
+      expect(s.beginDrag(C, SCALE)).toBeNull();
+    });
+
+    it('is reached in neither Label nor Review', async () => {
+      const s = await drawn();
+      for (const view of ['label', 'review'] as const) {
+        s.setView(view);
+        expect(s.rightClick({ x: 300, y: 300 }, SCALE), view).toBeNull();
+        expect(s.beginDrag(C, SCALE), view).toBeNull();
+        await clicks(s, { x: 300, y: 300 });
+        expect(zones(s), view).toEqual([{ points: [A, B, C, D] }]);
+      }
+    });
+
+    it('is saved in the archive, and opening it again gives the zone back', async () => {
+      const s = await drawn();
+      const reopened = new EditSession(await reopen(s.archive));
+      expect(reopened.zones).toEqual([{ points: [A, B, C, D] }]);
+    });
+
+    it('keeps the archive id: a zone is not part of the layout an id names', async () => {
+      const s = await zoneTool();
+      const sent = s.prepareSave();
+      s.layoutSaved(sent);
+      await clicks(s, A, B, C);
+      expect(s.prepareSave().id).toBe(sent.id);
+    });
   });
 });

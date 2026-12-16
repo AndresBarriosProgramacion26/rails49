@@ -3,6 +3,7 @@ import type {
   ReferencePoint,
   CarLabel,
   CheckedPoint,
+  ExclusionZone,
   Image,
   Layout,
   ManifestData,
@@ -51,11 +52,13 @@ import type { TrackHover, TrackPreview } from './trackChain.js';
 import { fitOptions } from './trackFit.js';
 import type { Refusal } from './trackFit.js';
 import { nearestGap, nearestOnTrack, positionOnTrack, SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
-import type { ClickHit, Track, TrackHit, TrackNode } from './track.js';
+import type { ClickHit, Track, TrackHit } from './track.js';
 import type { EditorTool, EditView, ToolSpec } from './tools.js';
 import { refusalText } from './trackHint.js';
 import { sensorId, sensorIdRefusal } from './sensorId.js';
 import type { SensorFields } from './sensorId.js';
+import { ZoneChain, withPointAt, writeZone, zoneAt, zonePointAt, zoneTool, zones } from './zoneChain.js';
+import type { ZonePointHit } from './zoneChain.js';
 
 export type { ChainView, ClickResult } from './chain.js';
 export type { SensorFields } from './sensorId.js';
@@ -142,7 +145,9 @@ export type MenuSubject =
   /** Click `index` of a track; `px` is where it was. */
   | { readonly kind: 'track-click'; readonly line: number; readonly index: number; readonly px: Point }
   /** A checked point of the image on screen, at `px`. */
-  | { readonly kind: 'checked'; readonly px: Point };
+  | { readonly kind: 'checked'; readonly px: Point }
+  /** Exclusion zone `index`; `px` is where its first point was. */
+  | { readonly kind: 'zone'; readonly index: number; readonly px: Point };
 
 /**
  * The menu hit-tests the objects drawn over the cars first. Car ends are left
@@ -241,6 +246,7 @@ export class EditSession {
     record: (label, target, mutate) => this._record(label, target, mutate),
     refuse: reason => this._refuse(reason),
     notify: message => this._notify(message),
+    changed: () => this._changed(),
     writeLayout: changes => this._writeLayout(changes),
     writeImage: (filename, changes) => this._writeImage(filename, changes),
   };
@@ -455,6 +461,11 @@ export class EditSession {
     return trackHover(this._context, at, scale);
   }
 
+  /** The layout's exclusion zones, the one a zone chain is drawing included. */
+  get zones(): readonly ExclusionZone[] {
+    return zones(this._context);
+  }
+
   /** The line a drag of one of its clicks, or an insert into it, is changing, or null. */
   get heldLine(): number | null {
     return this._held;
@@ -582,6 +593,7 @@ export class EditSession {
         return this._placeSensor(px);
       case 'car':
       case 'track':
+      case 'zone':
         return NONE;
     }
   }
@@ -620,19 +632,24 @@ export class EditSession {
    * Starts a drag of whatever is under `at`, or returns null when nothing is.
    * A second drag while one is open is refused. A drag goes on while a chain
    * is live, and ends one still at its start. While a track chain is live
-   * only a click of its line is grabbed. Otherwise the track tool grabs a
-   * line's click before anything else, and a press within the start distance
-   * of a line, on nothing else, inserts a click there (`_grabInsert`).
+   * only a click of its line is grabbed, and while a zone chain is live
+   * nothing is. Otherwise the track tool grabs a line's click before
+   * anything else, and a press within the start distance of a line, on
+   * nothing else, inserts a click there (`_grabInsert`). The zone tool grabs
+   * a zone's point.
    */
   beginDrag(at: Point, scale: number): Drag | null {
     if (this._drag) return null;
     if (this._chain instanceof TrackChain) return this._grabTraced(this._chain, at, scale);
+    if (this._chain instanceof ZoneChain) return null;
     const drag = this._grab(at, scale);
     if (drag && this._chain?.atStart()) this._chain = null;
     return drag;
   }
 
   private _grab(at: Point, scale: number): Drag | null {
+    const point = this._zonePointHit(at, scale);
+    if (point) return this._grabZonePoint(point, at);
     const click = this._clickHit(at, scale);
     if (click) return this._grabClick(click, at);
     const scene = this._scene();
@@ -671,6 +688,24 @@ export class EditSession {
   private _grabClick(hit: ClickHit, at: Point): Drag {
     const clicks = tracks(this._context)[hit.line].clicks!;
     return this._dragLine(hit.line, 'move click', clicks[hit.index], at, to => withClickAt(clicks, hit.index, to));
+  }
+
+  /** A drag of a point of a zone, as one entry on release. */
+  private _grabZonePoint(hit: ZonePointHit, at: Point): Drag {
+    const points = zones(this._context)[hit.zone].points;
+    const gesture = this.history.beginGesture('move zone point', { kind: 'layout' });
+    return this._dragClick(
+      points[hit.index],
+      at,
+      to => {
+        writeZone(this._context, hit.zone, withPointAt(points, hit.index, to));
+        return null;
+      },
+      async to => {
+        writeZone(this._context, hit.zone, to ? withPointAt(points, hit.index, to) : points);
+        await gesture.commit();
+      }
+    );
   }
 
   /**
@@ -797,7 +832,7 @@ export class EditSession {
    * than the last, it returns that click and the chain goes on; anywhere else
    * a live chain ends and nothing else happens. Otherwise returns what a menu
    * would act on: under the track tool a line's click, else the line and the
-   * gap under the pointer; then a
+   * gap under the pointer; under the zone tool the zone under it; then a
    * sensor or reference point under `at`, else the car whose body is under
    * it, else null. With `checkedPointsDrawn`, a checked point within the grab
    * radius comes before all of these.
@@ -824,6 +859,8 @@ export class EditSession {
       const index = nearestGap(line, at);
       return { kind: 'track', line: trackHit.line, px, gap: { index, straight: line.clicks[index].straight === true } };
     }
+    const zone = this._zoneHit(at, scale);
+    if (zone !== null) return { kind: 'zone', index: zone, px: pointOf(zones(this._context)[zone].points[0]) };
     const scene = this._scene();
     const hit = hitTest(scene, at, grab(scale), MENU_HIT_KINDS);
     switch (hit?.kind) {
@@ -939,6 +976,14 @@ export class EditSession {
       case 'checked':
         await this.removeCheckedPoint(subject.px);
         return;
+      case 'zone': {
+        const { index } = subject;
+        const first = zones(this._context)[index]?.points[0];
+        if (!first || !samePoint(first, subject.px)) return;
+        const rest = zones(this._context).filter((_, i) => i !== index);
+        await this._record('delete zone', { kind: 'layout' }, () => this._writeLayout({ zones: rest }));
+        return;
+      }
       case 'car': {
         // Deleting a car clears labeled_complete in the same entry (ADR 0011).
         const { id } = subject;
@@ -1345,14 +1390,15 @@ export class EditSession {
     this._changed();
   }
 
-  /** Replaces the parts of `layout` and the sensors given, by value. */
+  /** Replaces the parts of `layout` and the sensors given, by value. No zones removes the key. */
   private _writeLayout(changes: {
     calibrationPoints?: readonly ReferencePoint[];
     sensors?: readonly Sensor[];
     tracks?: readonly Track[];
+    zones?: readonly ExclusionZone[];
   }) {
     if (changes.sensors) this.archive.setSensors([...changes.sensors]);
-    if (!changes.calibrationPoints && !changes.tracks) return;
+    if (!changes.calibrationPoints && !changes.tracks && !changes.zones) return;
     const manifest = this.archive.getManifest();
     manifest.layout = {
       ...manifest.layout,
@@ -1360,7 +1406,9 @@ export class EditSession {
         ? { calibration: { ...manifest.layout.calibration, points: [...changes.calibrationPoints] } }
         : {}),
       ...(changes.tracks ? { tracks: [...changes.tracks] } : {}),
+      ...(changes.zones ? { exclusion_zones: [...changes.zones] } : {}),
     };
+    if (changes.zones?.length === 0) delete manifest.layout.exclusion_zones;
   }
 
   /**
@@ -1460,6 +1508,16 @@ export class EditSession {
     return clickHitAt(tracks(this._context), at, scale);
   }
 
+  /** The zone point under the zone tool's pointer. Null under another tool. */
+  private _zonePointHit(at: Point, scale: number): ZonePointHit | null {
+    return this._tool === 'zone' ? zonePointAt(zones(this._context), at, scale) : null;
+  }
+
+  /** The zone under the zone tool's pointer (`zoneAt`). Null under another tool. */
+  private _zoneHit(at: Point, scale: number): number | null {
+    return this._tool === 'zone' ? zoneAt(zones(this._context), at, scale) : null;
+  }
+
   /** The line under the track tool's pointer. Null under another tool, or while the tool is gated. */
   private _trackHit(at: Point, scale: number): TrackHit | null {
     if (this._tool !== 'track' || this._gated('track')) return null;
@@ -1516,7 +1574,7 @@ export class EditSession {
 }
 
 /** The tools whose clicks lay a chain. */
-const CHAIN_TOOLS: Partial<Record<EditorTool, ChainTool>> = { car: carTool, track: trackTool };
+const CHAIN_TOOLS: Partial<Record<EditorTool, ChainTool>> = { car: carTool, track: trackTool, zone: zoneTool };
 
 /**
  * The labels of either side whose id the other side lacks or whose span
@@ -1530,6 +1588,6 @@ function changedLabels(before: readonly CarLabel[], after: readonly CarLabel[]):
   return [...before.filter(car => moved(car, after)), ...after.filter(car => moved(car, before))];
 }
 
-function pointOf(node: TrackNode): Point {
+function pointOf(node: Point): Point {
   return { x: node.x, y: node.y };
 }
