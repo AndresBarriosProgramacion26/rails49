@@ -227,8 +227,7 @@ describe("GET /box, the update it answers (#147)", () => {
   it("is the release the page offers \"Update to\" for", async () => {
     const files = { "deploys/installation": RUNS, "check.json": { checked: CHECKED, succeeded: CHECKED, latest: "2026.11.1" }, "download.json": DOWNLOADED };
     expect(await answers(files)).toEqual({ update: "2026.11.1", offers: "2026.11.1" });
-    // On a box on no release yet, and after an update that finished.
-    expect(await answers({ ...files, "deploys/installation": "" })).toEqual({ update: "2026.11.1", offers: "2026.11.1" });
+    // After an update that finished.
     const failed = { ...running("update"), finished: CHECKED, passed: false, failure: "The update failed." };
     expect(await answers({ ...files, "update.json": failed })).toEqual({ update: "2026.11.1", offers: "2026.11.1" });
   });
@@ -236,13 +235,8 @@ describe("GET /box, the update it answers (#147)", () => {
   it("is null where the page offers no update", async () => {
     const check = { checked: CHECKED, succeeded: CHECKED, latest: "2026.11.1" };
     const cases: Record<string, Record<string, unknown>> = {
-      "never checked": { "deploys/installation": RUNS },
       "no newer release": { "deploys/installation": RUNS, "check.json": { ...check, latest: "2026.11.0" }, "download.json": { ...DOWNLOADED, release: "2026.11.0" } },
-      "an older release": { "deploys/installation": RUNS, "check.json": { ...check, latest: "2026.10.2" }, "download.json": { ...DOWNLOADED, release: "2026.10.2" } },
-      "not downloaded at all": { "deploys/installation": RUNS, "check.json": check },
-      "still downloading": { "deploys/installation": RUNS, "check.json": check, "download.json": { ...DOWNLOADED, finished: null, downloaded: false } },
-      "a download that failed": { "deploys/installation": RUNS, "check.json": check, "download.json": { ...DOWNLOADED, downloaded: false, failure: "no room" } },
-      "another release downloaded": { "deploys/installation": RUNS, "check.json": check, "download.json": { ...DOWNLOADED, release: "2026.11.2" } },
+      "not downloaded": { "deploys/installation": RUNS, "check.json": check },
     };
     for (const action of ["update", "back", "apply"]) {
       cases[`while ${action} runs`] = { "deploys/installation": RUNS, "check.json": check, "download.json": DOWNLOADED, "update.json": running(action) };

@@ -19,16 +19,14 @@
 
 import {
   backTo,
-  CHECK,
   currentRelease,
   declared,
   DOWNLOADING,
   gb,
-  isDownloaded,
   manifestPath,
   message,
-  older,
   PROGRESS,
+  releaseState,
   RELEASES,
 } from "./status.mjs";
 import { boxImage, composed, counted, download, DOWNLOAD, oneShot, pinned, pull, sentence, stateOf, tally, toPull, updater } from "./update.mjs";
@@ -204,12 +202,8 @@ export async function offered(read) {
   /** @type {{ finished: string | null } | null} */
   const progress = JSON.parse((await read(PROGRESS)) || "null");
   if (progress !== null && progress.finished === null) return null;
-  /** @type {{ latest?: string | null }} */
-  const check = JSON.parse((await read(CHECK)) || "{}");
-  const latest = check.latest ?? null;
-  const runs = await currentRelease(read);
-  if (latest === null || (runs !== null && !older(runs, latest))) return null;
-  return isDownloaded(latest, JSON.parse((await read(DOWNLOADING)) || "null")) ? latest : null;
+  const { latest, available, downloaded } = await releaseState(read);
+  return available && downloaded ? latest : null;
 }
 
 /**
@@ -224,15 +218,10 @@ export async function offered(read) {
  * @returns {Promise<string | null>}
  */
 export async function wanted(read) {
-  /** @type {{ latest?: string | null, checked?: string | null }} */
-  const check = JSON.parse((await read(CHECK)) || "{}");
-  const latest = check.latest ?? null;
-  const runs = await currentRelease(read);
-  if (latest === null || (runs !== null && !older(runs, latest))) return null;
-  /** @type {Download | null} */
-  const last = JSON.parse((await read(DOWNLOADING)) || "null");
+  const { latest, available, downloaded, check, download: last } = await releaseState(read);
+  if (!available) return null;
   if (last === null || last.release !== latest) return latest;
-  if (isDownloaded(latest, last)) return (await read(manifestPath(latest))) === null ? latest : null;
+  if (downloaded) return (await read(manifestPath(latest))) === null ? latest : null;
   if (last.finished !== null && !(check.checked && check.checked > last.finished)) return null;
   return latest;
 }

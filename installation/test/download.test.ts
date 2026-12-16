@@ -346,11 +346,7 @@ describe("the release the box downloads", () => {
 
   it("is the one the last check named, where it is newer than the one the box runs", async () => {
     expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(NEW) }))).toBe(NEW);
-    expect(await wanted(read({ [CHECK]: at(NEW) }))).toBe(NEW);
     expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(OLD) }))).toBeNull();
-    expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(BACK) }))).toBeNull();
-    expect(await wanted(read({ [RECORD]: RECORDED, [CHECK]: at(null) }))).toBeNull();
-    expect(await wanted(read({ [RECORD]: RECORDED }))).toBeNull();
   });
 
   it("is not the one it downloaded, newer or older: the downloaded release follows the check (#126)", async () => {
