@@ -211,6 +211,34 @@ export function isDownloaded(latest, download) {
 }
 
 /**
+ * What the box's files say of its release: `runs`, the release the box runs,
+ * or null; `latest`, the latest release the last check found, or null;
+ * `available`, there is a latest and the box runs none or an older one;
+ * `newer`, the box runs a release newer than the latest; `downloaded`, the
+ * latest is downloaded. `check` is what `CHECK` holds, `{}` where there is
+ * none, and `download` what `DOWNLOADING` holds, or null.
+ *
+ * @param {(path: string) => Promise<string | null>} read
+ */
+export async function releaseState(read) {
+  const runs = await currentRelease(read);
+  /** @type {{ checked?: string | null, succeeded?: string | null, latest?: string | null, prerelease?: boolean }} */
+  const check = parse(await read(CHECK)) ?? {};
+  /** @type {import("./download.mjs").Download | null} */
+  const download = parse(await read(DOWNLOADING));
+  const latest = check.latest ?? null;
+  return {
+    runs,
+    latest,
+    available: latest !== null && (runs === null || older(runs, latest)),
+    newer: latest !== null && runs !== null && older(latest, runs),
+    downloaded: isDownloaded(latest, download),
+    check,
+    download,
+  };
+}
+
+/**
  * Every container on the box, as `docker inspect` writes it. One that goes
  * between `docker ps` and `docker inspect`, as when an update recreates the
  * stacks, is left out: the CLI then says "no such object" for it, writes
@@ -249,7 +277,7 @@ export async function status(env, io) {
   /** @type {string[]} */
   const notes = [];
 
-  const release = await currentRelease(io.read);
+  const { runs: release, latest, available, newer, downloaded, check, download: downloading } = await releaseState(io.read);
   const manifest = release === null ? null : parse(await io.read(manifestPath(release)));
 
   // Before the containers, so a start that ends between the two still reads
@@ -302,26 +330,19 @@ export async function status(env, io) {
     return { stack, state, commit, local_build, memory, disk };
   }));
 
-  /** @type {{ checked?: string | null, succeeded?: string | null, latest?: string | null, prerelease?: boolean }} */
-  const check = parse(await io.read(CHECK)) ?? {};
   const succeeded = check.succeeded ?? null;
   const could_not_check = Boolean(check.checked) && check.checked !== succeeded;
-  const latest = check.latest ?? null;
-  /** @type {import("./download.mjs").Download | null} */
-  const downloaded = parse(await io.read(DOWNLOADING));
-  // A box on no release yet is offered the latest; a box on a pre-release
-  // newer than the latest full release is offered nothing (#88).
   const update = {
     latest,
     prerelease: check.prerelease ?? false,
     prereleases: await prereleases(io.read),
     download: await downloads(io.read),
-    available: latest !== null && (release === null || older(release, latest)),
-    newer: latest !== null && release !== null && older(latest, release),
+    available,
+    newer,
     checked: check.checked ?? null,
     succeeded,
     could_not_check,
-    downloaded: isDownloaded(latest, downloaded),
+    downloaded,
   };
   if (could_not_check) {
     failures.push(
@@ -355,7 +376,7 @@ export async function status(env, io) {
   // did is said on the page beside the release, and is no failure of the
   // box's.
   const downloader = containers.find((c) => c.Name === "/rails49-download");
-  const download = downloaded && { ...downloaded, running: starting || downloader?.State.Status === "running" };
+  const download = downloading && { ...downloading, running: starting || downloader?.State.Status === "running" };
 
   const disk = await io.disk();
   if (disk.free < disk.total / 10) failures.push(`The disk has ${gb(disk.free)} free of ${gb(disk.total)}.`);

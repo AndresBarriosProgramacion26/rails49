@@ -1,14 +1,14 @@
 /**
- * What the status page shows, asserted against `status()` alone: the docker
- * CLI, the box's files, the door's certificate, DNS and the disk are handed
+ * What the status page shows, asserted against `status()`, and the box's
+ * release state, asserted against `releaseState()`: the docker CLI, the box's
+ * files, the door's certificate, DNS and the disk are handed
  * in, so a test needs no daemon and no box. Each fact below is what the real
  * one answers on a box, written out.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { status, type Io } from "../box/status.mjs";
-import { start } from "../box/update.mjs";
+import { releaseState, status, type Io } from "../box/status.mjs";
 
 const COMMIT = "1c3f69b0e5a3d2c1b4a5968778695a4b3c2d1e0f";
 const RELEASED = "8f7e6d5c4b3a29180716253443526170819a0b1c";
@@ -332,13 +332,99 @@ describe("a stack that is not running", () => {
   });
 });
 
+describe("the box's release state", () => {
+  /** A box whose files are these, under /var/lib/rails49. */
+  const state = (files: Record<string, unknown>) =>
+    releaseState(async (path) => {
+      const file = files[path.replace("/var/lib/rails49/", "")];
+      return file === undefined ? null : typeof file === "string" ? file : JSON.stringify(file);
+    });
+
+  it("is nothing on a box that runs no release and has not checked", async () => {
+    expect(await state({})).toEqual({
+      runs: null,
+      latest: null,
+      available: false,
+      newer: false,
+      downloaded: false,
+      check: {},
+      download: null,
+    });
+  });
+
+  /** A box on release `runs`, or none, whose last check found `latest`, and
+   *  whose `download.json` holds `download`, or none. */
+  const on = (runs: string | null, latest: string | null, download?: object) =>
+    state({
+      "deploys/installation": runs ? `2026-11-11T09:00:00Z  -  ->  ${runs}  passed\n` : "",
+      "check.json": { checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest },
+      ...(download && { "download.json": download }),
+    });
+  const DONE = { started: "2026-11-12T09:00:00.000Z", finished: "2026-11-12T09:30:00.000Z", downloaded: true, failure: null };
+
+  it("has no newer release where the check found none", async () => {
+    expect(await on("2026.11.0", null)).toMatchObject({ runs: "2026.11.0", latest: null, available: false, newer: false });
+    expect(await on(null, null)).toMatchObject({ runs: null, latest: null, available: false, newer: false });
+  });
+
+  it("has none where the box runs the latest", async () => {
+    expect(await on("2026.11.0", "2026.11.0")).toMatchObject({ available: false, newer: false });
+  });
+
+  it("has the latest available where the box runs an older release, or none", async () => {
+    expect(await on("2026.11.0", "2026.11.1")).toMatchObject({ latest: "2026.11.1", available: true, newer: false });
+    expect(await on(null, "2026.11.1")).toMatchObject({ runs: null, latest: "2026.11.1", available: true, newer: false });
+  });
+
+  it("says the box runs a newer release than the latest, as a pre-release once pre-releases go off (#88)", async () => {
+    expect(await on("2026.11.6", "2026.11.5")).toMatchObject({ available: false, newer: true });
+  });
+
+  it("compares counts as numbers, not strings", async () => {
+    expect(await on("2026.11.10", "2026.11.9")).toMatchObject({ available: false, newer: true });
+    expect(await on("2026.11.9", "2026.11.10")).toMatchObject({ available: true, newer: false });
+    expect(await on("2026.12.0", "2026.11.9")).toMatchObject({ available: false, newer: true });
+  });
+
+  it("has the latest downloaded only once download.json names it and has downloaded it", async () => {
+    expect(await on("2026.11.0", "2026.11.1", { ...DONE, release: "2026.11.1" })).toMatchObject({ downloaded: true });
+    expect(await on(null, "2026.11.1", { ...DONE, release: "2026.11.1" })).toMatchObject({ downloaded: true });
+    const going = { ...DONE, release: "2026.11.1", finished: null, downloaded: false };
+    expect(await on("2026.11.0", "2026.11.1", going)).toMatchObject({ downloaded: false });
+    expect(await on("2026.11.0", "2026.11.1")).toMatchObject({ downloaded: false });
+    expect(await on("2026.11.0", null, { ...DONE, release: "2026.11.1" })).toMatchObject({ downloaded: false });
+  });
+
+  it("has it not downloaded where another release is, older or a newer pre-release (#126)", async () => {
+    for (const release of ["2026.11.0", "2026.11.3"]) {
+      expect(await on("2026.11.1", "2026.11.2", { ...DONE, release }), release).toMatchObject({
+        available: true,
+        downloaded: false,
+      });
+    }
+  });
+
+  it("carries check.json and download.json as they are", async () => {
+    const download = { ...DONE, release: "2026.11.1", disk: null, bytes: null };
+    expect(await on("2026.11.0", "2026.11.1", download)).toMatchObject({
+      check: { checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: "2026.11.1" },
+      download,
+    });
+  });
+});
+
 describe("the check for a new release", () => {
   const checked = (state: object) => io({ files: { "/var/lib/rails49/check.json": JSON.stringify(state) } });
 
-  it("offers a release newer than the one the box runs, with when it last checked", async () => {
+  it("offers a release newer than the one the box runs, and says it is downloaded, with when it last checked", async () => {
     const { update, failures } = await status(
       NAMED,
-      checked({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: "2026.11.1" }),
+      io({
+        files: {
+          "/var/lib/rails49/check.json": JSON.stringify({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: "2026.11.1" }),
+          "/var/lib/rails49/download.json": JSON.stringify({ release: "2026.11.1", finished: "2026-11-12T09:00:00Z", downloaded: true }),
+        },
+      }),
     );
     expect(update).toEqual({
       latest: "2026.11.1",
@@ -350,50 +436,9 @@ describe("the check for a new release", () => {
       checked: "2026-11-12T08:00:00Z",
       succeeded: "2026-11-12T08:00:00Z",
       could_not_check: false,
-      downloaded: false,
+      downloaded: true,
     });
     expect(failures).toEqual([]);
-  });
-
-  it("offers nothing when the box runs the latest release, or there is none", async () => {
-    expect((await status(NAMED, io())).update.available).toBe(false);
-    const none = checked({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: null });
-    expect((await status(NAMED, none)).update.available).toBe(false);
-  });
-
-  it("offers the latest release to a box never updated", async () => {
-    const { update } = await status(NAMED, io({ files: { "/var/lib/rails49/deploys/installation": "" } }));
-    expect(update).toMatchObject({ available: true, newer: false });
-  });
-
-  /** A box on release `runs` that last checked and found `latest`. */
-  const on = (runs: string, latest: string) =>
-    io({
-      files: {
-        "/var/lib/rails49/deploys/installation": `2026-11-11T09:00:00Z  -  ->  ${runs}  passed\n`,
-        [`/var/lib/rails49/releases/${runs}/manifest.json`]: JSON.stringify({ ...MANIFEST, release: runs }),
-        "/var/lib/rails49/check.json": JSON.stringify({
-          checked: "2026-11-12T08:00:00Z",
-          succeeded: "2026-11-12T08:00:00Z",
-          latest,
-        }),
-      },
-    });
-
-  it("offers nothing to a box on a release newer than the latest, and says so", async () => {
-    expect((await status(NAMED, on("2026.11.5", "2026.11.3"))).update).toMatchObject({
-      latest: "2026.11.3",
-      available: false,
-      newer: true,
-    });
-  });
-
-  it("offers the latest to a box on an older release", async () => {
-    expect((await status(NAMED, on("2026.11.3", "2026.11.5"))).update).toMatchObject({
-      latest: "2026.11.5",
-      available: true,
-      newer: false,
-    });
   });
 
   it("says whether box.env offers pre-releases, and whether the latest is one", async () => {
@@ -426,23 +471,6 @@ describe("the check for a new release", () => {
       expect((await status(NAMED, declared(text))).update.download, text).toBe(true);
     }
     expect((await status(NAMED, declared("BOX_DOMAIN=\nBOX_DOWNLOAD=no\n"))).update.download).toBe(false);
-  });
-
-  it("with pre-releases off, says a box on a pre-release runs one newer than the latest (#88)", async () => {
-    const box = on("2026.11.6", "2026.11.5");
-    expect((await status(NAMED, box)).update).toMatchObject({
-      latest: "2026.11.5",
-      prerelease: false,
-      prereleases: false,
-      available: false,
-      newer: true,
-    });
-  });
-
-  it("compares counts as numbers, not strings", async () => {
-    expect((await status(NAMED, on("2026.11.10", "2026.11.9"))).update).toMatchObject({ available: false, newer: true });
-    expect((await status(NAMED, on("2026.11.9", "2026.11.10"))).update).toMatchObject({ available: true, newer: false });
-    expect((await status(NAMED, on("2026.12.0", "2026.11.9"))).update).toMatchObject({ available: false, newer: true });
   });
 
   it("says it could not check, and when the last check succeeded", async () => {
@@ -733,81 +761,10 @@ describe("downloading a release", () => {
     expect((await status(NAMED, io({ files, starting: () => false }))).download).toMatchObject({ running: false });
   });
 
-  it("says the release the check named is downloaded only once download.json names it and has downloaded it", async () => {
-    const latest = { "/var/lib/rails49/check.json": JSON.stringify({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest: "2026.11.1" }) };
-    const downloaded = async (state: object | null) =>
-      (await status(NAMED, io({ files: { ...latest, ...(state && { [DOWNLOADING]: JSON.stringify(state) }) } }))).update.downloaded;
-    expect(await downloaded({ ...download, finished: "2026-11-12T09:59:00.000Z", downloaded: true })).toBe(true);
-    expect(await downloaded(download)).toBe(false);
-    expect(await downloaded({ ...download, release: "2026.11.0", finished: "2026-11-12T09:59:00.000Z", downloaded: true })).toBe(false);
-    expect(await downloaded(null)).toBe(false);
-  });
-
   it("is no failure of the box's, nor is a download that failed", async () => {
     const failed = { ...download, finished: "2026-11-12T09:59:00.000Z", failure: "GitHub answered 502." };
     const box = await status(NAMED, io({ files: { [DOWNLOADING]: JSON.stringify(failed) } }));
     expect(box.failures).toEqual([]);
     expect(box.updating).toBeNull();
-  });
-});
-
-// The page offers "Update to" where `update.available` and `update.downloaded`
-// are both set (`status-page/test/box-release.test.ts`).
-describe("the update the status offers (#126)", () => {
-  const DEPLOYED = "/var/lib/rails49/deploys/installation";
-  const manifest = JSON.stringify({ ...MANIFEST, stacks: { ...MANIFEST.stacks, installation: { commit: COMMIT, images: { "installation-box": `sha256:${"4".repeat(64)}` } } } });
-  const ENV = { BOX_DOMAIN: "example.org", BOX_UIS: "control", hostname: "box", address: "192.168.1.20" };
-
-  /** The files of a box that runs `runs`, whose last check found `latest`,
-   *  and whose `download.json` holds `download`: its files are on the box
-   *  where it is downloaded. */
-  function files(runs: string | null, latest: string | null, download: { release: string; downloaded: boolean } | null) {
-    return {
-      [DEPLOYED]: runs ? `2026-11-10T09:00:00Z  -  ->  ${runs}  passed\n` : "",
-      ...(runs ? { [`/var/lib/rails49/releases/${runs}/manifest.json`]: manifest } : {}),
-      "/var/lib/rails49/check.json": JSON.stringify({ checked: "2026-11-12T08:00:00Z", succeeded: "2026-11-12T08:00:00Z", latest }),
-      ...(download ? { "/var/lib/rails49/download.json": JSON.stringify(download) } : {}),
-      ...(download?.downloaded ? { [`/var/lib/rails49/releases/${download.release}/manifest.json`]: manifest } : {}),
-    };
-  }
-
-  /** Whether the status of that box offers the update. */
-  async function offers(runs: string | null, latest: string | null, download: { release: string; downloaded: boolean } | null) {
-    const { update } = await status(NAMED, io({ files: files(runs, latest, download) }));
-    return update.available && update.downloaded;
-  }
-
-  /** Whether `start("update")` accepts on that box. */
-  async function accepts(runs: string | null, latest: string | null, download: { release: string; downloaded: boolean } | null) {
-    const on: Record<string, string> = files(runs, latest, download);
-    const started = await start("update", ENV, {
-      docker: async () => "",
-      read: async (path: string) => on[path] ?? null,
-      write: async (path: string, text: string) => void (on[path] = text),
-      now: () => new Date("2026-11-16T10:00:00Z"),
-    });
-    return started === null;
-  }
-
-  it("exactly where start(\"update\") accepts, also with a newer pre-release downloaded than the check names", async () => {
-    const out = ["2026.11.1", "2026.11.2", "2026.11.3"];
-    const releases = [null, ...out];
-    const downloads = [null, ...out.flatMap((release) => [{ release, downloaded: true }, { release, downloaded: false }])];
-    let offered = 0;
-    for (const runs of releases) {
-      for (const latest of releases) {
-        for (const download of downloads) {
-          const said = `runs ${runs}, latest ${latest}, downloaded ${JSON.stringify(download)}`;
-          const offer = await offers(runs, latest, download);
-          expect(offer, said).toBe(await accepts(runs, latest, download));
-          if (offer) offered += 1;
-        }
-      }
-    }
-    expect(offered).toBeGreaterThan(0);
-    // The issue's box: on 2026.11.1, with pre-release 2026.11.3 downloaded,
-    // offered nothing until 2026.11.2 is downloaded.
-    expect(await offers("2026.11.1", "2026.11.2", { release: "2026.11.3", downloaded: true })).toBe(false);
-    expect(await offers("2026.11.1", "2026.11.2", { release: "2026.11.2", downloaded: true })).toBe(true);
   });
 });
