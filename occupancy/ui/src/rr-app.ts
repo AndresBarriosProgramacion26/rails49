@@ -66,10 +66,10 @@ setBasePath('/shoelace');
  * only while the box's own archive is open (#463).
  */
 const VIEW_MODES = [
+  { mode: 'live', icon: 'camera-video-fill', label: 'Live' },
   { mode: 'setup', icon: 'sliders', label: 'Setup' },
   { mode: 'label', icon: 'image-fill', label: 'Label' },
   { mode: 'review', icon: 'list-check', label: 'Review' },
-  { mode: 'live', icon: 'camera-video-fill', label: 'Live' },
 ] as const;
 
 export type ViewMode = (typeof VIEW_MODES)[number]['mode'];
@@ -301,8 +301,9 @@ export class RRApp extends LitElement {
 
   /**
    * Ask whether this origin serves an occupancy service and, where it does,
-   * watch it and open the archive it serves (#331, #333). Where it has no
-   * archive, start a fresh one, or say that no railroad is loaded (#382).
+   * watch it, go to Live (#1873) and open the archive it serves (#331, #333).
+   * Where it has no archive, start a fresh one, or say that no railroad is
+   * loaded (#382).
    *
    * Only a 2xx with a JSON content type, or a JSON 404 saying `archive/none`,
    * is a service. Any other answer — a static host's HTML, another 404, a
@@ -327,6 +328,7 @@ export class RRApp extends LitElement {
     }
     const service = occupancyService();
     this._service = { frames: service, results: service };
+    this._viewMode = 'live';
     this._camera = serviceCamera();
     void loadFindings().then(findings => (this._findings = findings));
     await this._openBox(found);

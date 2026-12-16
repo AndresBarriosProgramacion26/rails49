@@ -63,10 +63,10 @@ describe('rr-app', () => {
     expect(el).to.be.instanceOf(RRApp);
   });
 
-  it("holds Setup, Label and Live in the rail's view group before any findings file is served (#448, #458, #463)", async () => {
+  it("holds Live, Setup and Label in the rail's view group before any findings file is served (#448, #458, #463, #1873)", async () => {
     const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
     const views = [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')];
-    expect(views.map(view => view.label)).toEqual(['Setup', 'Label', 'Live']);
+    expect(views.map(view => view.label)).toEqual(['Live', 'Setup', 'Label']);
   });
 
   it('keeps a toast inside the app, so removing the app removes it (#376)', async () => {
@@ -507,11 +507,17 @@ describe('rr-app', () => {
     /** A service serving a writable archive. */
     const writable = () => serve();
 
-    /** Mount, let the check settle, and hand back the app and its toasts. */
+    /**
+     * Mount, let the check settle, and hand back the app and its toasts. The
+     * page opens in Live where it finds a service; `view` is the view a test
+     * starts in once the check has answered.
+     */
     async function mounted(view = 'setup') {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as unknown as { _viewMode: string })._viewMode = view;
       const notify = vi.spyOn(el as unknown as { _notify: () => void }, '_notify');
+      const app = el as unknown as { _viewMode: string; _service: unknown; _noService: boolean };
+      await vi.waitFor(() => expect(app._service !== null || app._noService).toBe(true));
+      app._viewMode = view;
       await new Promise(resolve => setTimeout(resolve, 0));
       await el.updateComplete;
       return { el, notify };
@@ -537,14 +543,24 @@ describe('rr-app', () => {
       expect(view.sources!.frames).toBe(view.sources!.results);
     });
 
-    // The page still opens in the editor; the check only decides what Live
-    // shows when the person presses it.
-    it('still starts in the editor', async () => {
+    it('opens in Live once it finds a service, and the live view reads it (#1873)', async () => {
+      const streams: string[] = [];
+      vi.stubGlobal(
+        'EventSource',
+        class {
+          constructor(url: string) {
+            streams.push(url);
+          }
+          close() {}
+        }
+      );
       writable();
-      const { el } = await mounted();
+      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
 
-      expect(el.shadowRoot!.querySelector('rr-editor-view')).to.exist;
-      expect(el.shadowRoot!.querySelector('rr-live-view')).to.be.null;
+      await vi.waitFor(() => expect(streams).toEqual(['/live/events']));
+      await el.updateComplete;
+      expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe('Live');
+      expect(el.shadowRoot!.querySelector('rr-editor-view')).to.be.null;
     });
 
     it('opens the archive the service serves, writable, and says so', async () => {
@@ -579,13 +595,15 @@ describe('rr-app', () => {
     // The version is read from the answer the check already has, and the load
     // reads the manifest again. A save landing between the two leaves this page
     // holding the older version — and its own save refused, rather than
-    // overwriting work it never saw.
+    // overwriting work it never saw. The live view, which the page opens in,
+    // reads it a third time.
     it('reads the ETag before it loads the manifest', async () => {
       const etags = ['"v1"', '"v2"'];
       serve(() => jsonManifest(etags.shift() ?? '"v3"'));
       const { el } = await mounted();
 
       expect(seen.filter(call => call.includes('manifest.json'))).toEqual([
+        'GET /live/archive/manifest.json',
         'GET /live/archive/manifest.json',
         'GET /live/archive/manifest.json',
       ]);
@@ -1342,7 +1360,7 @@ describe('rr-app', () => {
         writable();
         const { el } = await mounted();
 
-        await vi.waitFor(() => expect(views(el)).toEqual(['Setup', 'Label', 'Review', 'Live']));
+        await vi.waitFor(() => expect(views(el)).toEqual(['Live', 'Setup', 'Label', 'Review']));
       });
 
       it('has no Review where the service serves no findings file', async () => {
@@ -1354,7 +1372,7 @@ describe('rr-app', () => {
 
         expect(seen).toContain('GET /live/corpus/predictions.json');
         expect(seen).toContain('GET /live/corpus/scored-positions.json');
-        expect(views(el)).toEqual(['Setup', 'Label', 'Live']);
+        expect(views(el)).toEqual(['Live', 'Setup', 'Label']);
       });
 
       it('lists each corpus archive with its count of findings, most first', async () => {
@@ -1535,7 +1553,7 @@ describe('rr-app', () => {
         await el.updateComplete;
 
         expect(files(el)!.folder).toBe('archive');
-        expect(views(el)).toEqual(['Setup', 'Label', 'Review', 'Live']);
+        expect(views(el)).toEqual(['Live', 'Setup', 'Label', 'Review']);
         expect(command(el, 'corpus-back')).toBeNull();
         expect(readings(el)).toContain('occupancy service');
       });

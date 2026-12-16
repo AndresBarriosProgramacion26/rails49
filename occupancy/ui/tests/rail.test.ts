@@ -91,19 +91,19 @@ function calibrate() {
 }
 
 describe('the views', () => {
-  it('offers four views, Setup, Label, Review and Live, so none is two clicks away (#87, #458)', async () => {
+  it('offers four views, Live, Setup, Label and Review, so none is two clicks away (#87, #458, #1873)', async () => {
     const el = await mount(null);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
-    expect(labels).toEqual(['Setup', 'Label', 'Review', 'Live']);
+    expect(labels).toEqual(['Live', 'Setup', 'Label', 'Review']);
   });
 
   it('offers no Review with no findings file served (#463)', async () => {
     const el = await mount(null, 'setup', false);
     const labels = [...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label);
-    expect(labels).toEqual(['Setup', 'Label', 'Live']);
+    expect(labels).toEqual(['Live', 'Setup', 'Label']);
   });
 
-  it('marks the current view, on exactly one, and opens on Setup', async () => {
+  it('marks the current view, on exactly one, and is on Setup until a service answers (#1873)', async () => {
     const el = await mount(null);
     const current = el.renderRoot.querySelectorAll<LookView>('look-view[current]');
     expect(current).toHaveLength(1);
