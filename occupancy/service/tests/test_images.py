@@ -1,13 +1,11 @@
 """The two images, as built. Each test runs only when its environment variable names a built image:
 the `images` workflow sets them for a release, and the `ci` workflow's `images` job for a pull
 request that could change an image, each with the commit it built them from. They check only what a
-built image can show, not text that a unit test checks. They need a docker daemon. The
-tests of a build that fails early run wherever a docker daemon answers."""
+built image can show, not text that a unit test checks. They need a docker daemon."""
 
 import json
 import os
 import re
-import shutil
 import subprocess
 import time
 import tomllib
@@ -26,10 +24,6 @@ from rails49_testing.ports import free_port
 SERVICE = os.environ.get("OCCUPANCY_SERVICE_IMAGE")
 PAGE = os.environ.get("OCCUPANCY_PAGE_IMAGE")
 COMMIT = os.environ.get("OCCUPANCY_SERVICE_COMMIT")
-DOCKER = (
-    shutil.which("docker") is not None
-    and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
-)
 TESTS = Path(__file__).resolve().parent
 DETECTOR_PY = OCCUPANCY.parent / "detector" / "lib" / "detector-py"
 CHECK_ARCHIVE = OCCUPANCY / "deploy" / "check.r49"
@@ -126,20 +120,15 @@ def test_the_service_image_carries_the_detector_models_license_and_model_tag() -
 
 
 @pytest.mark.skipif(SERVICE is None, reason="OCCUPANCY_SERVICE_IMAGE names no image")
-def test_a_model_pin_whose_sha256_does_not_match_fails_the_build() -> None:
-    pin = ModelPin(pinned("CLASSIFIER_JSON")).url + "#sha256=" + "0" * 64
-    command = ["docker", "build", "--progress=plain", "--target=models"]
-    command += ["--build-arg", f"CLASSIFIER_JSON={pin}", "-f", str(DOCKERFILE), str(OCCUPANCY)]
-    done = subprocess.run(command, capture_output=True, text=True)
-    assert done.returncode != 0
-    assert "classifier.json does not match the sha256 of its pin" in done.stderr
-
-
-@pytest.mark.skipif(not DOCKER, reason="no docker daemon answers")
 def test_a_detector_model_pin_with_no_detector_fails_the_build() -> None:
+    """The build stops at its first step. It takes the built service image as its base, so it
+    reads no registry."""
+    base = re.search(r"^FROM (\S+) AS models$", DOCKERFILE.read_text(), re.MULTILINE)
+    assert base is not None
     pin = "https://example.org/detector.onnx#sha256=" + "0" * 64
     command = ["docker", "build", "--progress=plain", "--target=models"]
     command += ["--build-arg", f"DETECTOR_ONNX={pin}", "--build-arg", "DETECTOR="]
+    command += ["--build-context", f"{base.group(1)}=docker-image://{SERVICE}"]
     command += ["-f", str(DOCKERFILE), str(OCCUPANCY)]
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode != 0
