@@ -6,8 +6,8 @@ import { SNAP_TRACK_WIDTHS, wayAlong } from './track.js';
 
 /**
  * Blocks in Setup (#1897): a block is a name in the archive's list, and its
- * two sensors are `<name>.A` and `<name>.B` on one track (r49 FORMAT § Block).
- * The block tool makes one from two clicks and a name.
+ * two sensors are `<name>.A` and `<name>.B` on one track (r49 FORMAT § The
+ * sensors file). The block tool makes one from two clicks and a name.
  */
 
 /**

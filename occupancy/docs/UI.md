@@ -172,9 +172,9 @@ the zone tool, and the zone being drawn in blue. Setup, Label and Review all dra
 editor shows `zoneHint`'s sentence above the image while the zone tool is selected.
 
 The **block tool** (#1897) makes a [block](../GLOSSARY.md#occupancy): the two sensors `<name>.A`
-and `<name>.B` on one track, and the name in the archive's list of blocks (r49 FORMAT § Block). It
-comes after the sensor tool in Setup and in no other view, and not on a corpus archive. Its first
-click holds end `A` (`EditSession.blockStart`) and writes nothing; right-click, Escape or another
+and `<name>.B` on one track, and the name in the archive's list of blocks (r49 FORMAT § The sensors
+file). It comes after the sensor tool in Setup and in no other view, and not on a corpus archive.
+Its first click holds end `A` (`EditSession.blockStart`) and writes nothing; right-click, Escape or another
 tool drops it, and a second click within the grab radius of it does nothing. Each click lands on
 the sensor under the pointer, or on the nearest track within `SNAP_TRACK_WIDTHS` track widths, as a
 sensor is placed; anywhere else it notifies `NO_TRACK`. The second click judges the two ends with

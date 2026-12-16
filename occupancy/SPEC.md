@@ -342,7 +342,7 @@ The editor has undo and redo ([ADR 0012](docs/adr/0012-undo-is-scoped-snapshots.
 
 ### Blocks
 
-A [block](GLOSSARY.md#occupancy) in an archive is a name in the list of blocks in `sensors.json`, and its two sensors `<name>.A` and `<name>.B` on one track ([r49 FORMAT § Block](https://github.com/rails49/r49/blob/main/FORMAT.md), [spec #1895](https://github.com/rails49/rails49/issues/1895)). The occupancy service publishes each listed block's length for rails49/control.
+A [block](GLOSSARY.md#occupancy) in an archive is a name in the list of blocks in `sensors.json`, and its two sensors `<name>.A` and `<name>.B` on one track ([r49 FORMAT § The sensors file](https://github.com/rails49/r49/blob/main/FORMAT.md#the-sensors-file), [spec #1895](https://github.com/rails49/rails49/issues/1895)). The occupancy service publishes each listed block's length for rails49/control.
 
 * The block tool comes after the sensor tool in Setup. Its first click is end `A` and its second end `B`. Each lands on an existing sensor, or on the nearest track within `SNAP_TRACK_WIDTHS` track widths, as a sensor does.
 * It then asks for the block's name, as the sensor dialog asks for a sensor's id. Two existing sensors named `x.A` and `x.B`, clicked in that order, offer `x`. The name is refused blank, with a character a sensor id refuses, or where another sensor holds `<name>.A` or `<name>.B`.
