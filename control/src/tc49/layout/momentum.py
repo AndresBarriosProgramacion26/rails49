@@ -294,7 +294,7 @@ class Momentum:
         brake: bool = False,
     ) -> None:
         """The speed the train is to reach, its magnitude held to the train's
-        top speed, and to the shunting speed in shunting (`_most`), so a
+        top speed, and to the shunting speed in shunting (`_hold`), so a
         change ends at the speed the train runs at.
         It is reached in steps (`_take_step`). `down` is the rate it slows
         at, in scale km/h per second, where that is not its deceleration
@@ -324,8 +324,7 @@ class Momentum:
         held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
         changing = held.changing()
         curves = self._curves_of(self._held.get(train), wheels)
-        most = self._most(train, curves)
-        asked = max(-most, min(most, speed))
+        asked = self._hold(train, speed, curves)
         held = replace(held, braking=None, down=down, zeroed=False, brake=brake)
         if asked == held.speed and not (brake and asked != 0.0):
             if asked == 0.0:
@@ -368,7 +367,7 @@ class Momentum:
         `SHUNTING_SPEED_KMH`, and changes nothing elsewhere. False takes it
         out at any speed, as a release does.
 
-        In shunting a speed asked is held to the shunting speed (`_most`),
+        In shunting a speed asked is held to the shunting speed (`_hold`),
         and the train gains and loses speed at shunting's two rates
         (`rates`). Nothing is written here and the speed asked stands: the
         next step is at the rates in force then."""
@@ -396,8 +395,7 @@ class Momentum:
         if not wheels:
             return
         curves = self._curves_of(self._held.get(train), wheels)
-        most = self._most(train, curves)
-        speed = max(-most, min(most, speed))
+        speed = self._hold(train, speed, curves)
         self._held[train] = _Held(speed, speed, self._clock.now, curves=curves)
         self._count(train)
         self._heading[train] = speed
@@ -806,12 +804,15 @@ class Momentum:
         the assumed curve at the scale where it holds none."""
         return curves.get(addr) or assumed(addr, self._scale())
 
-    def _most(self, train: str, curves: Mapping[str, SpeedCurve]) -> float:
-        """The most a speed asked of the train may be, in scale km/h: its top
-        speed (`_top`), or the shunting speed where that is lower and the
-        train is in shunting (`shunt`)."""
-        top = self._top(train, curves)
-        return min(top, SHUNTING_SPEED_KMH) if train in self._shunting else top
+    def _hold(
+        self, train: str, speed: float, curves: Mapping[str, SpeedCurve]
+    ) -> float:
+        """A speed asked of the train, its magnitude held to the train's top
+        speed (`_top`), and to the shunting speed in shunting (`shunt`)."""
+        most = self._top(train, curves)
+        if train in self._shunting:
+            most = min(most, SHUNTING_SPEED_KMH)
+        return max(-most, min(most, speed))
 
     def _top(self, train: str, curves: Mapping[str, SpeedCurve]) -> float:
         """The train's top speed: the lowest `top` among the speed curves of
