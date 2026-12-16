@@ -73,7 +73,8 @@ tokens, so use those rather than hardcoding new colors.
 The panes' surfaces and inks are `--sl-*` neutrals, in the vocabulary already in use: `neutral-0` a
 pane, `neutral-50` a raised card, `neutral-100` a bar, `neutral-200` a hairline,
 `neutral-500`/`600`/`700` graded ink, `neutral-900` the primary ink. Warning is
-`--sl-color-warning-100`/`-800` and a refusal `--sl-color-danger-100`/`-800`. `tests/theme.test.ts`
+`--sl-color-warning-100`/`-800` and a refusal `--sl-color-danger-100`/`-800`, the pairs for a
+filled bar. Refusal text in a dialog, under its fields, is `--sl-color-danger-600`. `tests/theme.test.ts`
 fails on a hex literal in a pane module, template included. The reasons, and the three colours a
 pane still states outright: [`../docs/UI.md`](../docs/UI.md) § The panes follow the theme.
 

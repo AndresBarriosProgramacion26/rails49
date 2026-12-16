@@ -1263,6 +1263,8 @@ the primary ink.
 — the pair `rr-editor-view`'s readout bars already used. They invert like the neutrals, so neither
 needs a second amber written for one theme; and both ends of those scales sit clear of the marker
 inks, which are saturated mid-tones stroked onto the photograph rather than a filled bar in a pane.
+Refusal text in a dialog has no bar: the block, sensor and calibration dialogs set the reason under
+their fields in `--sl-color-danger-600`, beside the pairs for bars.
 
 **A finding's colour is text in one place** — the kind on `rr-findings-queue`'s bar — and
 `diagnostics.ts`'s `KIND_COLOR` is one vocabulary shared with the boxes drawn on the photograph,
