@@ -696,7 +696,10 @@ def covered(
     return run
 
 
-ARRIVAL_S = CONFIRM_TIME_S
+# A step more than the confirm time: `LayoutInterface.settle` compares
+# `count.since + confirm_time <= clock.now` unrounded, and three unrounded
+# steps from a report can sum short of the confirm time.
+ARRIVAL_S = CONFIRM_TIME_S + STEP_S
 """How long after a far sensor's `occupied` report the arrival has been."""
 
 
