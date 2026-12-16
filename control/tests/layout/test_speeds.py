@@ -226,9 +226,12 @@ def test_past_the_far_sensor_and_in_a_block_at_stop_it_is_the_maximum_speed(
 ) -> None:
     """`b` gives no passing speed and a stopping speed of 25, and `b.B`
     shows `stop`: the stopping speed does not limit a train that enters `b`
-    (#1885)."""
+    at 40 km/h, above creep speed (#1885)."""
     rig = on_a_move(held, a={"passing_speed": 40}, b={"stopping_speed": 25})
     rig.shows(a="clear")
+    if held:
+        turns(rig.bus, block_speeds.TRAIN, 40)
+    rig.runs(5.0)
 
     rig.reads("a.B")
     assert limit(rig) == 80.0

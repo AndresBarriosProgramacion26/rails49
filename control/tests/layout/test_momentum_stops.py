@@ -307,6 +307,29 @@ def test_where_the_far_signal_goes_to_stop_it_slows_at_one_rate_from_where_it_is
     assert rig.run_at(10.0) == pytest.approx(540.0, abs=one_step(10.9))
 
 
+def test_entering_below_creep_speed_and_held_to_30_it_rises_to_30_then_slows() -> None:
+    """At 8 km/h, below creep speed, `layout` holds the train to the
+    stopping speed, 30 (#1885). It rises at 1 km/h a step, the first half,
+    and reaches 30 at 72.6 mm. Its next look, a step's run later at 77.8 mm,
+    has it slow at one rate: (52.083² − 17.361²) ÷ (2 × 462.2) = 2.609
+    mm/s², 1.5025 km/h per second, 0.15025 km/h a step after the first,
+    which is half, to 10 km/h at the creep point, 540 mm."""
+    rig = Entering(speed=8.0)
+    rig.enters("far", 600.0, 30.0)
+    rig.runs(30.0)
+
+    kmh = rig.kmh()
+    top = kmh.index(30.0)
+    assert kmh[: top + 1] == [8.5 + n for n in range(22)] + [30.0]
+    assert max(kmh) == 30.0
+    assert rig.run_at(30.0) == pytest.approx(72.6, abs=0.1)
+    falling = steps(kmh[top : kmh.index(10.0) + 1])
+    assert falling[0] == pytest.approx(0.075, abs=0.001)
+    assert falling[1:-1] == pytest.approx([0.15025] * len(falling[1:-1]), abs=0.001)
+    assert rig.run_at(10.0) == pytest.approx(540.0, abs=one_step(10.2))
+    assert kmh[-1] == 10.0
+
+
 # -- a far stop in a 1000 mm block, entered above the limit --------------------
 #
 # From 80 to 30 km/h at 15 km/h per second takes (138.889² − 52.083²) ÷

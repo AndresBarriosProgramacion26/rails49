@@ -340,6 +340,31 @@ def test_entering_while_still_speeding_up_it_slows_from_the_speed_it_has() -> No
     assert 10.0 < written[-1] < 10.5
 
 
+def test_entering_at_or_below_creep_speed_it_is_held_to_the_stopping_speed() -> None:
+    """0.8 s into its start the train runs at 8.5 km/h, below creep speed.
+    `b.B` reads `stop`: from the entry report its limit is the 25 km/h of
+    `b`'s stopping speed, not the 60 of its passing speed. It goes on up at
+    1 km/h a step to 25, about 52 mm in, then slows at one rate to creep
+    speed at the creep point, 920 mm in: (43.403² − 17.361²) ÷ (2 × 868) =
+    0.912 mm/s², 0.525 km/h per second, 0.0525 km/h a step."""
+    rig = Rig(b={"passing_speed": 60, "stopping_speed": 25})
+    rig.reads("a.B")
+    rig.moves("b")
+    rig.runs(0.8)
+    assert rig.kmh()[-1] == 8.5
+
+    rig.reads("b.A")
+    rig.runs(40.0)
+
+    written = rig.kmh()
+    top = written.index(25.0)
+    assert written[: top + 1] == [9.5 + n for n in range(16)] + [25.0]
+    assert max(written) == 25.0
+    falling = [before - after for before, after in pairwise(written[top:])][1:-1]
+    assert falling == pytest.approx([0.0525] * len(falling), abs=0.001)
+    assert written[-1] == 10.0
+
+
 # -- at the far sensor's first report, with a further move ---------------------
 
 

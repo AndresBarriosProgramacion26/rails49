@@ -24,8 +24,9 @@ _Avoid_: through speed, line speed
 
 **Stopping speed**:
 The fastest a train runs in a block whose far signal shows `stop` where it
-started from standstill in that block, has no count of how far it has run in
-it, or is on its way to a centered stop there; given per block, and 30 km/h
+started from standstill in that block, entered it at or below creep speed,
+has no count of how far it has run in it, or is on its way to a centered
+stop there; given per block, and 30 km/h
 where the block gives none. It holds until the train's front comes into
 another block, and not where the far signal shows another aspect. Any other
 train that enters such a block is not held to it.

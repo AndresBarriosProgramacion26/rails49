@@ -272,8 +272,9 @@ Y's far sensor's first `occupied` report in order, the front is short of the
 far sensor, and the limit is Y's passing speed whatever the signal at Y's
 far end shows. Where it shows `stop`, Y's stopping speed
 (`STOPPING_SPEED_KMH` where Y gives none) takes its place for a train this
-app started from standstill in Y, for one with no count in Y and for one
-whose move ends in a centered stop in Y (#1885). Y's
+app started from standstill in Y, for one whose front came into Y at or
+below creep speed, for one with no count in Y and for one whose move ends
+in a centered stop in Y (#1885). Y's
 far end is the end the train leaves Y by. A block that gives no passing speed sets no limit. Past the far
 sensor, until the next block's entry sensor reports, the limit is the next
 block's passing speed, and the train's maximum speed where that block gives
@@ -482,7 +483,13 @@ from bus.inventory import (
     split_device,
 )
 
-from tc49.layout.momentum import Ahead, Momentum, addressed, target
+from tc49.layout.momentum import (
+    CREEP_SPEED_KMH,
+    Ahead,
+    Momentum,
+    addressed,
+    target,
+)
 from tc49.layout.points import Points
 from tc49.lib import settings
 from tc49.lib.cv_request import (
@@ -1019,10 +1026,11 @@ class LayoutInterface:
         # end it does not name reads `stop` (#1169).
         self._aspects: Mapping[str, str] = {}
         # The far sensor each train's front was short of when this app last
-        # started it from standstill (`_give`), until its front comes into
-        # another block: its limit is the stopping speed while that sensor's
-        # signal shows `stop` (`_limit`, #1885).
-        self._started: dict[str, str] = {}
+        # started it from standstill (`_give`), or when its front came into
+        # the block at or below creep speed (`_came_in`), until its front
+        # comes into another block: its limit is the stopping speed while
+        # that sensor's signal shows `stop` (`_limit`, #1885).
+        self._slow: dict[str, str] = {}
         # What a `withdraw_wanted` is judged on (#1068): the trains driven
         # since their last move was acted on — running when it was acted on,
         # or given a non-zero speed after (#1076) — and the move each train is
@@ -1984,7 +1992,7 @@ class LayoutInterface:
         self._driven.add(crossing.train)
         far = self._short_of(crossing.train)
         if far is not None and not self._momentum.running(crossing.train):
-            self._started[crossing.train] = far
+            self._slow[crossing.train] = far
         limit = self._limit(crossing.train)
         self._momentum.ask(crossing.train, limit if crossing.head_first else -limit)
 
@@ -2073,7 +2081,8 @@ class LayoutInterface:
         that block's passing speed, whatever the signal at that sensor shows.
         Where it shows `stop`, the block's stopping speed in place of it,
         `STOPPING_SPEED_KMH` where the block gives none, for a train this app
-        started from standstill short of that sensor (`_started`, #1885) and
+        started from standstill short of that sensor or whose front came
+        into the block at or below creep speed (`_slow`, #1885),
         for one with no count in the block (`_Crossing.ran_at_entry`): the
         block it stands in, a move out of it included, and one whose entry
         sensor gave no report in order. And for one whose move ends in a
@@ -2096,7 +2105,7 @@ class LayoutInterface:
             block, aspect = block_of(far), self._aspects.get(far, Aspect.STOP)
             entered, _onward = self._front(train)
             stopping = (
-                self._started.get(train) == far
+                self._slow.get(train) == far
                 or entered is None
                 or entered.ran_at_entry is None
                 or entered.centered
@@ -2139,6 +2148,17 @@ class LayoutInterface:
         where it stops is asked 0 instead. A train braking for its target is
         otherwise written nothing here."""
         self._momentum.to_limit(train, self._limit(train))
+
+    def _came_in(self, train: str) -> None:
+        """The train's front come into a block at its entry sensor's first
+        report: held to the block's stopping speed under `stop` where it runs
+        at or below creep speed, `CREEP_SPEED_KMH`, and not otherwise
+        (`_slow`, `_limit`, #1885)."""
+        far = self._short_of(train)
+        if far is not None and abs(self._momentum.speed(train)) <= CREEP_SPEED_KMH:
+            self._slow[train] = far
+        else:
+            self._slow.pop(train, None)
 
     def _stopping(self, train: str) -> tuple[str, _Crossing] | None:
         """The crossing this app drives the train to a stop in: its move
@@ -3595,7 +3615,7 @@ class LayoutInterface:
         self._crossing[block] = replace(crossing, entry_said=True)
         self._blocked(block)
         if first:
-            self._started.pop(crossing.train, None)
+            self._came_in(crossing.train)
             self._to_limit(crossing.train)
 
     def _far_reported(self, end: str) -> None:
@@ -3932,7 +3952,7 @@ class LayoutInterface:
         elif end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
             self._blocked(block)
             if facts.head_in and not crossing.entry_said:
-                self._started.pop(crossing.train, None)
+                self._came_in(crossing.train)
                 self._to_limit(crossing.train)
         elif facts.whole_in and crossing.outstanding and crossing.centered:
             self._arrived_centered(block, crossing)
