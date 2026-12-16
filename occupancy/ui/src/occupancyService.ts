@@ -259,10 +259,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       // No L0, which differs from an empty L0: no boxes and no car count.
       return { sensorStates: states };
     }
-    return {
-      ...(l0.detections === undefined ? {} : { detections: l0.detections }),
-      sensorStates: states,
-    };
+    return { detections: l0.detections, sensorStates: states };
   }
 
   /**

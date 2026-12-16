@@ -35,16 +35,13 @@ export type LiveSensorState =
 
 /**
  * L0 for the newest frame the service inferred, which may be earlier than the
- * frame served. Both times are the service's clock.
- *
- * `detections` is `Detection`, in `camera.resolution` pixels. `LIVE.md` leaves
- * everything in `l0` but its id and time to rails49/occupancy-service#8, so
- * `detections` may be absent; then no boxes are drawn and no cars counted.
+ * frame served. Both times are the service's clock. `detections` is
+ * `Detection`, in `camera.resolution` pixels.
  */
 export interface LiveL0 {
   readonly frame_id: string;
   readonly captured_at: string;
-  readonly detections?: readonly Detection[];
+  readonly detections: readonly Detection[];
 }
 
 /**
@@ -943,13 +940,13 @@ function parseSensorState(id: string, entry: unknown): LiveSensorState {
 function parseL0(data: unknown): LiveL0 {
   if (!isRecord(data)) throw new LiveError('`l0` is not an object');
   if (typeof data.frame_id !== 'string') throw new LiveError('`l0.frame_id` is not a string');
-  if (typeof data.captured_at !== 'string') {
-    throw new LiveError('`l0.captured_at` is not a string');
-  }
-  const ids = { frame_id: data.frame_id, captured_at: data.captured_at };
-  if (data.detections === undefined) return ids;
+  if (!isTime(data.captured_at)) throw new LiveError('`l0.captured_at` is not a time');
   if (!Array.isArray(data.detections)) throw new LiveError('`l0.detections` is not a list');
-  return { ...ids, detections: data.detections.map((entry, index) => parseDetection(entry, index)) };
+  return {
+    frame_id: data.frame_id,
+    captured_at: data.captured_at,
+    detections: data.detections.map((entry, index) => parseDetection(entry, index)),
+  };
 }
 
 function parseDetection(data: unknown, index: number): Detection {
@@ -958,10 +955,14 @@ function parseDetection(data: unknown, index: number): Detection {
   if (!isRecord(centre) || !finite(centre.x) || !finite(centre.y)) {
     throw new LiveError(`detection ${index} has no centre`);
   }
-  for (const field of ['length', 'width', 'angle', 'confidence'] as const) {
-    if (!finite(data[field])) throw new LiveError(`detection ${index}'s \`${field}\` is not a number`);
+  if (!finite(data.angle)) throw new LiveError(`detection ${index}'s \`angle\` is not a number`);
+  for (const field of ['length', 'width'] as const) {
+    if (!nonNegative(data[field])) throw new LiveError(`detection ${index}'s \`${field}\` is not a number from 0`);
   }
-  if (typeof data.class !== 'string') throw new LiveError(`detection ${index} has no class`);
+  if (fraction(data.confidence) === undefined) {
+    throw new LiveError(`detection ${index}'s \`confidence\` is not a number from 0 to 1`);
+  }
+  if (typeof data.class !== 'string' || data.class === '') throw new LiveError(`detection ${index} has no class`);
   return {
     centre: { x: centre.x as number, y: centre.y as number },
     length: data.length as number,
