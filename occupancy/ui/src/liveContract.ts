@@ -764,9 +764,13 @@ function isHomography(value: unknown): value is Homography {
   return Array.isArray(value) && value.length === 9 && value.every(finite) && value[8] === 1;
 }
 
+/** The most frames `delays` lists in `slowest`. */
+const SLOWEST = 10;
+
 /**
- * Every field of `delays` is required, and each time must read as one. A
- * `by_load` row other than `LOADS` is dropped.
+ * Every field of `delays` is required, and each time must read as one.
+ * `slowest` holds at most {@link SLOWEST} frames, slowest first. `by_load`
+ * has no row other than `LOADS`, and each row has a frame.
  */
 function parseDelays(value: unknown): LiveDelays | undefined {
   if (!isRecord(value)) return undefined;
@@ -774,16 +778,16 @@ function parseDelays(value: unknown): LiveDelays | undefined {
   const all = parseLoadRow(value);
   const { since, mean_ms: mean } = value;
   if (all === undefined || !isTime(since) || !nonNegative(mean)) return undefined;
-  if (!Array.isArray(value.slowest)) return undefined;
+  if (!Array.isArray(value.slowest) || value.slowest.length > SLOWEST) return undefined;
   const slowest = value.slowest.map(parseSlowFrame);
   if (!slowest.every(frame => frame !== undefined)) return undefined;
+  if (slowest.some((frame, i) => i > 0 && frame.service_delay_ms > slowest[i - 1].service_delay_ms)) return undefined;
   if (!isRecord(value.by_load)) return undefined;
   const byLoad: Partial<Record<LiveLoad, LiveLoadRow>> = {};
-  for (const load of LOADS) {
-    if (value.by_load[load] === undefined) continue;
-    const row = parseLoadRow(value.by_load[load]);
-    if (row === undefined) return undefined;
-    byLoad[load] = row;
+  for (const [load, sent] of Object.entries(value.by_load)) {
+    const row = parseLoadRow(sent);
+    if (!LOADS.includes(load as LiveLoad) || row === undefined || row.count < 1) return undefined;
+    byLoad[load as LiveLoad] = row;
   }
   return { since, ...all, mean_ms: mean, slowest, by_load: byLoad };
 }
