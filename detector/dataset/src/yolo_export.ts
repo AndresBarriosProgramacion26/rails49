@@ -7,7 +7,7 @@ import { DETECTOR_CANVAS, DETECTOR_DPT } from '@detector/config';
 import { R49Archive } from '@rails49/r49';
 import { folderFiles } from '@rails49/r49/folder';
 import { fetchCorpus, R49_REMOTE } from './r49_corpus.ts';
-import { decodeResampled } from './yolo_pixels.ts';
+import { blackOut, decodeResampled } from './yolo_pixels.ts';
 import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo_rules.ts';
 
 /**
@@ -20,9 +20,10 @@ import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo
  *     r49-commit        the rails49/r49 commit read; absent with --in
  *
  * Each labeled-complete image is resampled to `--dpt` (`detector.dpt` when
- * absent) and cut into `detector.canvas` tiles at the positions `inputLayout`
- * gives, the same ones `detect` cuts at run time. No image is assigned to a
- * split: `train.py` splits by the held-out list. `tiles.json` names the
+ * absent), has its exclusion zones blacked out, and is cut into
+ * `detector.canvas` tiles at the positions `inputLayout` gives, the same ones
+ * `detect` cuts at run time. No image is assigned to a split: `train.py`
+ * splits by the held-out list. `tiles.json` names the
  * archives directory read and, for every image, its archive id and its path in
  * the archive,
  * where each of its tiles sits in its frame, and the frame's cars, so the
@@ -157,6 +158,7 @@ interface Tally {
   tiles: number;
   imagesSkipped: number;
   cars: number;
+  carsInZone: number;
   emptyFrames: number;
   cornersClamped: number;
   readonly warnings: string[];
@@ -194,7 +196,9 @@ async function exportArchive(
 
     // Decoded once to raw pixels at the target size; each tile is cut from that.
     const bytes = (await archive.getImage(image.filename))!;
-    const { data, ...raw } = await decodeResampled(bytes, image.size);
+    const resampled = await decodeResampled(bytes, image.size);
+    blackOut(resampled, image.zones);
+    const { data, ...raw } = resampled;
 
     for (const tile of image.tiles) {
       const { width, height } = tile;
@@ -229,6 +233,7 @@ async function exportArchive(
 
     tally.warnings.push(...image.warnings);
     tally.cars += image.cars.length;
+    tally.carsInZone += image.carsInZone;
     if (image.cars.length === 0) tally.emptyFrames++;
     tally.imagesExported++;
   }
@@ -259,6 +264,7 @@ async function main(): Promise<void> {
     tiles: 0,
     imagesSkipped: 0,
     cars: 0,
+    carsInZone: 0,
     emptyFrames: 0,
     cornersClamped: 0,
     warnings: [],
@@ -285,6 +291,7 @@ async function main(): Promise<void> {
       `Exported ${tally.imagesExported} images (${tally.cars} cars) from ${tally.archives} archives.`,
       `  ${tally.tiles} tiles`,
       `  ${tally.imagesSkipped} images skipped: not labeled complete, or no label file`,
+      `  ${tally.carsInZone} cars left out: their centre is in an exclusion zone`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
       corpus ? `  from rails49/r49 at ${corpus.commit}` : `  from ${inDir}, at no r49 commit`,

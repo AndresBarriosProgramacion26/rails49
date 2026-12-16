@@ -7,7 +7,7 @@ import {
   spanToPolygon,
   inputLayout,
 } from '@rails49/detector';
-import { getDPT, type Image, type ManifestData, type Point } from '@rails49/r49';
+import { getDPT, inExclusionZone, type ExclusionZone, type Image, type ManifestData, type Point } from '@rails49/r49';
 
 /**
  * The rules of the YOLO OBB export, with no filesystem in it.
@@ -21,7 +21,8 @@ import { getDPT, type Image, type ManifestData, type Point } from '@rails49/r49'
  *
  * Each image is resampled to the target DPT and cut into canvas-sized tiles
  * (ADR 0014); every tile carries the cars whose box reaches into it, clamped
- * to the tile.
+ * to the tile. A car whose centre is in an exclusion zone is left out, and the
+ * plan carries the zones for the export to black out.
  *
  * The one hard gate is `labeled_complete`: an image whose labeling a human has
  * not vouched for is skipped whole, because a single unlabeled car in an
@@ -83,8 +84,12 @@ export type ImagePlan =
       readonly dpt: number;
       /** The resampled frame, `camera.resolution` scaled from native to `dpt`. */
       readonly size: ImageSize;
-      /** Every car, in the resampled frame. */
+      /** Every car whose centre is in no exclusion zone, in the resampled frame. */
       readonly cars: readonly Span[];
+      /** The cars left out because the centre of their span is in an exclusion zone. */
+      readonly carsInZone: number;
+      /** The archive's exclusion zones in the resampled frame, blacked out before the image is cut into tiles. */
+      readonly zones: readonly ExclusionZone[];
       readonly tiles: readonly TilePlan[];
       readonly warnings: readonly string[];
     }
@@ -149,6 +154,10 @@ export async function planArchive(
   const frame = manifest.camera.resolution;
   const layout = inputLayout(frame, dpt, outDpt);
   const { scale, size } = layout;
+  const zones = manifest.layout.exclusion_zones ?? [];
+  const resampledZones = zones.map(zone => ({
+    points: zone.points.map(p => ({ x: p.x * scale, y: p.y * scale })),
+  }));
 
   const images: ImagePlan[] = [];
   for (const image of archiveImages) {
@@ -177,7 +186,14 @@ export async function planArchive(
     }
 
     const cars: { span: Span; classIndex: number; corners: readonly Point[] }[] = [];
+    let carsInZone = 0;
     for (const label of image.labels) {
+      // Zones are positions in the reference image, which every image shares.
+      const centre = { x: (label.p0.x + label.p1.x) / 2, y: (label.p0.y + label.p1.y) / 2 };
+      if (inExclusionZone(zones, centre)) {
+        carsInZone++;
+        continue;
+      }
       const classIndex = detectorClassIndex(label.class);
       if (classIndex === null) {
         reasons.push(
@@ -237,6 +253,8 @@ export async function planArchive(
       dpt: outDpt,
       size,
       cars: cars.map(car => car.span),
+      carsInZone,
+      zones: resampledZones,
       tiles,
       warnings,
     });

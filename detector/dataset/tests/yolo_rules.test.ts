@@ -64,6 +64,7 @@ async function build(
     calibration?: typeof CALIBRATED;
     decodesAs?: { width: number; height: number };
     frame?: { width: number; height: number };
+    zones?: { points: { x: number; y: number }[] }[];
   } = {}
 ): Promise<Built> {
   const filenames = images.map((spec, i) => {
@@ -77,7 +78,11 @@ async function build(
   const manifest: unknown = {
     version: 5,
     id: 'arch1',
-    layout: { scale: 'HO', calibration: { points: opts.calibration ?? CALIBRATED } },
+    layout: {
+      scale: 'HO',
+      calibration: { points: opts.calibration ?? CALIBRATED },
+      ...(opts.zones && { exclusion_zones: opts.zones }),
+    },
     camera: { resolution: opts.frame ?? FRAME },
     reference: filenames[0],
   };
@@ -221,6 +226,57 @@ describe('an exported image', () => {
       'a/image-0.jpeg: camera.resolution is 1920x1080 but the image decodes as 1x1; ' +
         'labels were normalized against camera.resolution',
     ]);
+  });
+});
+
+describe('an exclusion zone', () => {
+  /** A square from (150, 500) to (250, 580) in the reference image. */
+  const SQUARE = {
+    points: [
+      { x: 150, y: 500 },
+      { x: 250, y: 500 },
+      { x: 250, y: 580 },
+      { x: 150, y: 580 },
+    ],
+  };
+
+  it('leaves out a car whose centre is in it, and keeps one whose centre is outside it', async () => {
+    // The first car's centre is (200, 540); the second's box reaches into the
+    // zone, but its centre (400, 540) is outside it.
+    const built = await build(
+      [{ labels: [car(), car({ id: 'car-2', p0: { x: 240, y: 540 }, p1: { x: 560, y: 540 } })] }],
+      { zones: [SQUARE] }
+    );
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars.map(c => c.id)).toEqual(['car-2']);
+    expect(image.tiles[0]!.lines).toHaveLength(1);
+    expect(image.carsInZone).toBe(1);
+  });
+
+  it('leaves out a car in it whatever its class, so a class no entry prefixes is not fatal there', async () => {
+    const built = await build([{ labels: [car({ class: 'tree' })] }], { zones: [SQUARE] });
+    const image = exported((await plan('a', built))[0]);
+    expect(image.cars).toEqual([]);
+    expect(image.carsInZone).toBe(1);
+  });
+
+  it('is carried to an image other than the reference image, and to the target DPT', async () => {
+    const built = await build([{}, { labels: [car()] }], { zones: [SQUARE] });
+    const scale = 10 / getDPT(built.manifest)!;
+    const image = exported((await plan('a', built, { dpt: 10 }))[1]);
+    expect(image.filename).toBe('images/image-1.jpeg');
+    expect(image.cars).toEqual([]);
+    expect(image.carsInZone).toBe(1);
+    expect(image.zones).toHaveLength(1);
+    expect(image.zones[0]!.points[2]!.x).toBeCloseTo(250 * scale, 10);
+    expect(image.zones[0]!.points[2]!.y).toBeCloseTo(580 * scale, 10);
+  });
+
+  it('counts no car when the archive has no zone', async () => {
+    const image = exported((await plan('a', await build([{ labels: [car()] }])))[0]);
+    expect(image.cars).toHaveLength(1);
+    expect(image.carsInZone).toBe(0);
+    expect(image.zones).toEqual([]);
   });
 });
 

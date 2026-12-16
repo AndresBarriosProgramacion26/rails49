@@ -33,7 +33,8 @@ async function writeArchive(
   folder: string,
   id: string,
   images: ImageSpec[],
-  bytes: (path: string) => Promise<Buffer>
+  bytes: (path: string) => Promise<Buffer>,
+  zones?: { points: { x: number; y: number }[] }[]
 ): Promise<void> {
   // 60 px over 40 mm at HO is a DPT of about 25, above detector.dpt.
   const points = [
@@ -43,7 +44,7 @@ async function writeArchive(
   const manifest: unknown = {
     version: 5,
     id,
-    layout: { scale: 'HO', calibration: { points } },
+    layout: { scale: 'HO', calibration: { points }, ...(zones && { exclusion_zones: zones }) },
     camera: { resolution: FRAME },
     reference: 'ref.jpg',
   };
@@ -122,6 +123,39 @@ describe('export:yolo', () => {
     expect(written.frames.map((f: { archive: string; filename: string }) => `${f.archive}/${f.filename}`)).toEqual([
       'east-id/ref.jpg',
     ]);
+  }, 30_000);
+
+  it('blacks out an exclusion zone in the tiles, and counts the cars left out for it', async () => {
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
+    const corpus = path.join(tmp, 'corpus');
+    // The left half of the frame. One car's centre, (16, 24), is in it; CAR's, (30, 24), is not.
+    const left = { points: [{ x: -1, y: -1 }, { x: 24, y: -1 }, { x: 24, y: 49 }, { x: -1, y: 49 }] };
+    const inZone: CarLabel = { ...CAR, id: 'car-2', p0: { x: 6, y: 24 }, p1: { x: 26, y: 24 } };
+    await writeArchive(
+      path.join(corpus, 'example', 'west.r49'),
+      'west-id',
+      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [CAR, inZone] }],
+      () => jpeg(200),
+      [left]
+    );
+
+    const out = path.join(tmp, 'yolo');
+    const { stdout } = await exportYolo('--in', corpus, '--out', out);
+    expect(stdout).toContain('Exported 1 images (1 cars) from 1 archives.');
+    expect(stdout).toContain('  1 cars left out: their centre is in an exclusion zone');
+
+    const lines = (await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).trim().split('\n');
+    expect(lines).toHaveLength(1);
+
+    const { frames } = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
+    const { width, height } = frames[0];
+    const { data, info } = await sharp(path.join(out, 'images', 'west__images-a__0_0.jpg'))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const red = (x: number, y: number) => data[(Math.round(y) * info.width + Math.round(x)) * info.channels]!;
+    // JPEG blurs the edge, so each pixel is read well inside its half.
+    expect(red(width * 0.1, height / 2)).toBeLessThan(20);
+    expect(red(width * 0.9, height / 2)).toBeGreaterThan(180);
   }, 30_000);
 
   it('exports a commit the r49 cache holds, and records the commit', async () => {
