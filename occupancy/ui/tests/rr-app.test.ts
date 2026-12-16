@@ -1939,8 +1939,8 @@ describe('rr-app', () => {
       const SINCE = '2026-11-05T09:58:12.500Z';
       const DELAYS = { since: SINCE, count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5, slowest: [], by_load: {} };
 
-      /** A service whose every `latest` carries `fields`. */
-      function serveLatest(fields: Record<string, unknown>) {
+      /** A service whose every `latest` carries `fields`, or what `fields` gives for that answer's number. */
+      function serveLatest(fields: Record<string, unknown> | ((frame: number) => Record<string, unknown>)) {
         let frames = 0;
         serve();
         const archive = global.fetch;
@@ -1952,7 +1952,7 @@ describe('rr-app', () => {
             frame_id: `f-${++frames}`,
             captured_at: '2026-11-09T10:00:01.500Z',
             l1: {},
-            ...fields,
+            ...(typeof fields === 'function' ? fields(frames) : fields),
           });
         }) as unknown as typeof fetch;
       }
@@ -1997,16 +1997,19 @@ describe('rr-app', () => {
           ],
           camera_height_mm: 1150,
         };
-        serveLatest({ delays: DELAYS });
+        // Each answer's median is its number, so the band changes with each one.
+        serveLatest(frame => ({ delays: { ...DELAYS, median_ms: frame } }));
         const asked = () => vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes('/latest')).length;
         const { el } = await mounted('live');
         await vi.waitFor(() => expect(delay(el)).toBeDefined(), { timeout: 500 });
         const fits = vi.mocked(calibrationFit).mock.calls.length;
+        const shown = delay(el)!.textContent!.trim();
         const answered = asked();
 
         await vi.waitFor(() => expect(asked()).toBeGreaterThan(answered + 3), { timeout: 500 });
         await el.updateComplete;
 
+        expect(delay(el)!.textContent!.trim()).not.toBe(shown);
         expect(vi.mocked(calibrationFit).mock.calls.length).toBe(fits);
         expect(readings(el)[0]).toBe('DPT 14.2');
       });
