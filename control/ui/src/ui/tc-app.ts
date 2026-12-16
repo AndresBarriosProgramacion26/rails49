@@ -435,7 +435,7 @@ export class TcApp extends LitElement {
         .review=${this.filing.reviewed}
         .netlist=${this.netlist}
         .frozen=${still}
-        .lengths=${this.status.blockLengths}
+        .lengths=${this.status.railroad === "" ? QUIET.blockLengths : this.status.blockLengths}
         @edit=${this.edited}
         @picked=${() => this.redraw()}
       ></tc-editor>

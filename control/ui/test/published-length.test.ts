@@ -13,7 +13,7 @@ import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcProperties } from "../src/ui/tc-properties.js";
 import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import { editing, inside, session, settled, shows } from "./support/shell.js";
-import { brokering, joined, said, unbrokered } from "./support/session.js";
+import { brokering, joined, loads, said, unbrokered } from "./support/session.js";
 
 const BLOCK_LENGTHS = "tc49/layout/state/block_lengths";
 
@@ -78,5 +78,21 @@ describe("a published block length", () => {
     const field = length(shell);
     expect(field.readonly).toBe(false);
     expect(field.value).toBe("0");
+  });
+
+  it("is not shown on a drawing open while no railroad is loaded", async () => {
+    const shell = await editor();
+    await loads(shell, "");
+    session(shell).reset({
+      drawing: "unsaved",
+      symbols: { a: { kind: "block", at: [0, 0], length: 900 } },
+      wires: [],
+    });
+    await said(shell, BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
+
+    await open(shell);
+
+    expect(length(shell).readonly).toBe(false);
+    expect(length(shell).value).toBe("900");
   });
 });
