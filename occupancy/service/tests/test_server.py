@@ -2010,6 +2010,7 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
             seen = answer.fields["frame_id"]
             time.sleep(0.05)
         ran = detector.runs > runs and checks.reads > reads
+        assert check(service.base, timeout=0.5) == []
 
     for frame, answer in answers:
         assert answer.parts.keys() == {"json", "frame"}

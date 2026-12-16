@@ -122,6 +122,27 @@ def test_accepts_every_sensor_unknown_with_a_frame() -> None:
     assert failures(Stub(latest=latest)) == []
 
 
+def paused_l1(reason: str) -> dict[str, Any]:
+    return {sensor: {"state": "unknown", "reason": reason} for sensor in SENSORS}
+
+
+@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
+def test_accepts_a_frame_not_scored_while_paused(reason: str) -> None:
+    assert failures(Stub(latest=latest_with(l1=paused_l1(reason), scores={}))) == []
+
+
+@pytest.mark.parametrize("reason", ["track power off", "classifier paused"])
+def test_refuses_a_score_for_a_sensor_not_scored_while_paused(reason: str) -> None:
+    latest = latest_with(l1=paused_l1(reason), scores={"C3.A": 0.9})
+    assert failures(Stub(latest=latest)) == ["latest/unscored"]
+
+
+def test_refuses_a_patch_for_a_sensor_not_scored_while_paused() -> None:
+    latest = latest_with(l1=paused_l1("classifier paused"), patches={"C3.A": "patch-0"})
+    stub = Stub(latest=latest, patch_parts=[Part("patch-0", jpeg(), "patch-0.jpg")])
+    assert failures(stub) == ["latest/unscored"]
+
+
 def test_refuses_a_frame_part_with_no_filename() -> None:
     assert failures(Stub(frame_filename=None)) == ["frame/no-filename"]
 
