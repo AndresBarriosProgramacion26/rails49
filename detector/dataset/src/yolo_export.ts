@@ -28,8 +28,7 @@ import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo
  * the archive,
  * where each of its tiles sits in its frame, and the frame's cars, so the
  * evaluation can join tile detections without recomputing the tiling. The
- * frame's cars are those the plan keeps: in no exclusion zone, and with a box
- * that overlaps the image.
+ * frame's cars are those `planArchive` keeps.
  *
  * See SPEC.md § YOLO annotations. What goes where, and what is fatal, is
  * decided by `planArchive` in `yolo_rules.ts`, and how an image is decoded and

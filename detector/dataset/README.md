@@ -83,7 +83,8 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   `inExclusionZone` from `@rails49/r49` decides both.
 * A car whose box does not overlap the image is in no tile and not in
   `tiles.json`. A box that only touches the image's edge does not overlap it.
-  Its class is still checked first. The run reports how many cars it left out.
+  Its class is checked before the overlap. The run reports how many cars it
+  left out.
   A box that reaches past the image's edge is kept, clipped at the edge.
 * An image's cars in `tiles.json` are its labels less those left out for a
   zone or for being outside the image, as spans in the resampled frame,
