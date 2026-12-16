@@ -7,8 +7,8 @@ settings:
 catalogs:
   default:
     '@rails49/r49':
-      specifier: 0.7.0
-      version: 0.7.0
+      specifier: 0.8.0
+      version: 0.8.0
 
 overrides:
   lit: ^3.3.2
@@ -19,7 +19,7 @@ importers:
     devDependencies:
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.7.0
+        version: 0.8.0
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(supports-color@7.2.0)
@@ -40,7 +40,7 @@ importers:
         version: file:../look(@shoelace-style/shoelace@2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14))(lit@3.3.2)
       '@rails49/r49':
         specifier: 'catalog:'
-        version: 0.7.0
+        version: 0.8.0
       '@shoelace-style/shoelace':
         specifier: ^2.20.1
         version: 2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14)
@@ -564,8 +564,8 @@ packages:
       '@shoelace-style/shoelace': ^2.20.1
       lit: ^3.3.2
 
-  '@rails49/r49@0.7.0':
-    resolution: {integrity: sha512-T/qMjonnCoYGdT7FVV+Ao5SkVO5Y3caLeCY0wiaX2TtntLPg96L9YRfBp0z9TXFWX4hwCUMEhEhcwiM8OQf0sw==}
+  '@rails49/r49@0.8.0':
+    resolution: {integrity: sha512-eA581jN4Kgt+1P9sNM/F8SDo8P8PAK3sXMz0Sx7xR5+rW2rydAHOzlyhjFBjktj/sY0p7qq4MIwJhUy65sMYag==}
 
   '@rollup/rollup-android-arm-eabi@4.60.3':
     resolution: {integrity: sha512-x35CNW/ANXG3hE/EZpRU8MXX1JDN86hBb2wMGAtltkz7pc6cxgjpy1OMMfDosOQ+2hWqIkag/fGok1Yady9nGw==}
@@ -2702,7 +2702,7 @@ snapshots:
       '@shoelace-style/shoelace': 2.20.1(@floating-ui/utils@0.2.11)(@types/react@19.2.14)
       lit: 3.3.2
 
-  '@rails49/r49@0.7.0':
+  '@rails49/r49@0.8.0':
     dependencies:
       zod: 3.25.76
 

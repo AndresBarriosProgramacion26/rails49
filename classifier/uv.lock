@@ -1089,7 +1089,7 @@ requires-dist = [
     { name = "onnxscript", marker = "extra == 'train'", specifier = ">=0.7.2" },
     { name = "openvino", marker = "extra == 'openvino'", specifier = ">=2026.4" },
     { name = "pillow", marker = "extra == 'train'", specifier = ">=12.0" },
-    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.7.0" },
+    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.8.0" },
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.15.0" },
     { name = "torchvision", marker = "extra == 'train'", specifier = ">=0.29.2" },
 ]
@@ -1106,15 +1106,15 @@ dev = [
 
 [[package]]
 name = "rails49-r49"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/32/6d/9babdde63c91dea0f5e53ba4ac13b315327972d64f0e85032bbbb4c85ee9/rails49_r49-0.7.0.tar.gz", hash = "sha256:1ccc950b239d512a72779749abe8c6b83108525d5407c66cf677d56629c7a7a9", size = 78917, upload-time = "2026-12-16T09:49:24.52Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/a2/a823e21304ddf1c810759a337bf61a929fb37469188ce561933d0f2a6312/rails49_r49-0.8.0.tar.gz", hash = "sha256:0a6835b9f687217b0bb89f878e5ca709394231d69beb46b860c2b8f37d356c01", size = 81599, upload-time = "2026-12-16T11:18:13.98Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9d/f3/9c4dedd9fed28919d0d6c58d75392e85d8a66a8c8555bd941b6ac2b6318a/rails49_r49-0.7.0-py3-none-any.whl", hash = "sha256:ca1dcd19d00683a70ffd3d118d3ff52f90a8da39df13c81bcef972b4e5ccd7ab", size = 21200, upload-time = "2026-12-16T09:49:23.274Z" },
+    { url = "https://files.pythonhosted.org/packages/83/28/db3632631cbd8d525b44ce9b957a9295ea027059777f2eb1349ce2ed10ea/rails49_r49-0.8.0-py3-none-any.whl", hash = "sha256:7f8b95efa028b9c48ea471166e0a3409b1ccddd776e582598c178e636eacd1bf", size = 23515, upload-time = "2026-12-16T11:18:12.942Z" },
 ]
 
 [[package]]

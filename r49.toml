@@ -1,5 +1,5 @@
 # The one version of each rails49/r49 package that every folder takes.
 # `uv run scripts/r49_pin.py check` fails where a file names another;
 # `uv run scripts/r49_pin.py move <version>` moves them all.
-"@rails49/r49" = "0.7.0"
-"rails49-r49" = "0.7.0"
+"@rails49/r49" = "0.8.0"
+"rails49-r49" = "0.8.0"
