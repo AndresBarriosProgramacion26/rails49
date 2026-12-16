@@ -50,6 +50,7 @@ rr-app                          ← shell: owns the editing session and the view
 │       └── rr-live-rail        ← Live: the Details, Classifier and Detector switches, the interval, Reset delays
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
+├── serviceSave.ts              ← module: saves the archive open to the occupancy service
 ├── rr-editor-view              ← editor mode; drives editSession.ts, the rules for one archive
 │   ├── rr-viewer               ← SHARED: media + SVG overlay; reports pointer gestures
 │   │   ├── calibrationMarker.ts ← module, not an element: the labelled crosshair
@@ -230,7 +231,8 @@ rr-app ─────────── rr-editor-view ────────
    └─────────────── rr-live-rail
 ```
 
-* **`rr-app` owns:** the session, the view mode, the band and the rail, the save to the service,
+* **`rr-app` owns:** the session, the view mode, the band and the rail, the `ServiceSave` that
+  saves the session to the service (`serviceSave.ts`) and the toasts of its outcomes,
   the findings files the service serves, with their model tags and the last refusal, the box's
   copy of the corpus and the corpus archive open ([#463], `serviceCorpus.ts`), and the occupancy
   service it found on this origin ([#331], [#333],
@@ -275,7 +277,7 @@ reaching into the archive directly leaves an undo stack that is wrong rather tha
 Application shell. Owns the editing session and routes between the views.
 
 **Internal state** (no public properties): `_session`, `_viewMode` (`'setup' | 'label' | 'review' | 'live'`),
-`_files` (the archive's `ServiceFiles`), `_service`, `_noService`, `_liveDetails`, `_liveDetailsOpen`,
+`_files` (the archive's `ServiceFiles`), `_serviceSave` (its `ServiceSave`), `_service`, `_noService`, `_liveDetails`, `_liveDetailsOpen`,
 `_liveRefusal` (what the live view and its rail share, cleared each time the view changes), `_camera`, `_cameraReady`, `_findings`
 (the findings files the service serves, `ServedFindings`), `_corpus`, `_corpusRows`, `_corpusOpen` (the
 path of the corpus archive open, or `null`), `_unsent`, `_bringing`. Starts with no session and no files; both arrive from the occupancy service
@@ -325,16 +327,13 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   beside the keydown one, permanently, with `isDirty` checked at fire time. It calls
   `preventDefault()` *and* sets the legacy `returnValue`; all it may do is cancel and let the
   browser ask, in wording nobody can set.
-* Save marks the history position saved rather than clearing it — undoing past a save is
-  legitimate, because the bytes on disk are unaffected.
 * Undo and redo call `session.undo()` and `session.redo()`, which select the image the entry is on,
   apply it, and tell the editor what to highlight ([#37]). A live chain takes every undo ([#33]).
 
-* A save hands the **archive** to `serviceArchive.ts`'s `saveToService` ([#333]). A
-  refusal from the service says what the service said, up until it is closed, and marks nothing.
-* **The history position is taken before the first request** and that position is marked, so an
-  edit made while the save was in flight leaves the archive dirty. A save asked for while one is
-  running runs once more when it ends. A save says nothing unless it fails ([#381]).
+* **Saving is `serviceSave.ts`'s `ServiceSave`** ([#333], [#381]). `rr-app` makes one for each
+  archive it opens and stops the one before. It asks it to save, and to save before it leaves the
+  archive, and toasts each outcome: a refusal says what the service said, up until it is closed, a
+  network failure is the `Save failed` toast, and a 412 reloads. A save says nothing unless it fails.
 * The band names "occupancy service" in a `look-reading` where the archive took an `ETag`. A
   read-only service names nothing and stays quiet.
 * In Live, while the live view's last answer brought `delays`, the band's last `look-reading` is the
@@ -1955,6 +1954,35 @@ if it changed, then the removals. What is left here is how this page reaches a s
 * **With no archive (`creating`)**, every write is held until the manifest's. Then the reference
   image goes, then the manifest, each with `If-None-Match: *`, then the rest with the `ETag` the
   manifest's answer gave. A refused create keeps what it held for the next save.
+
+---
+
+### `serviceSave.ts`
+
+Saves one session's archive to the occupancy service it was opened from ([#333], [#381]). No DOM.
+
+| Export | Description |
+|---|---|
+| `ServiceSave` | `new ServiceSave(session, files, listener, settingsOpen)`. `saveNow()` saves where there is something to save, and resolves when the save is done; `leave()` saves, and resolves to whether the archive may be left; `stop()` ends saving and clears the autosave |
+| `SaveOutcome` | What `listener` is called with: `{ kind: 'saved' }`, `{ kind: 'stale', creating }` on a 412, `{ kind: 'refused', message }` or `{ kind: 'failed', error }` |
+| `AUTOSAVE_MS` | 10 s: how long after the last edit it saves |
+
+* **It saves where the archive takes writes**: the `ServiceFiles` holds an `ETag`, or the first
+  save creates the archive ([#382]). It saves `AUTOSAVE_MS` after the last edit, and on `saveNow()`.
+  An edit is a change of the history's position, so an undo or a redo counts and a selection or a
+  tool change does not.
+* **One save runs at a time.** A `saveNow()` while one runs makes it run once more when it ends,
+  and resolves at once.
+* **A save is five calls in one order**: the history position, `EditSession.prepareSave`, which
+  gives the archive a new id where the layout changed ([#460]), `saveToService`, then
+  `history.markSaved` with that position and `EditSession.layoutSaved` with what was sent. An edit
+  made while the requests were in flight leaves the archive dirty. Saving marks the position rather
+  than clearing the stack, so undoing past a save is legitimate. A refused or failed save marks
+  nothing.
+* **An archive the first save creates** is not saved while `settingsOpen()` is true or its layout's
+  metadata is incomplete.
+* **After a 412 nothing saves.** A save running when `stop()` is called goes on and tells its
+  outcome.
 
 ---
 

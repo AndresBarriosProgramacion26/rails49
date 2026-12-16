@@ -264,6 +264,12 @@ display: dialogs and menus and what they are open on, zoom and pan, highlights a
 Add an editing rule to the session and test it in `tests/editSession.test.ts`, without mounting
 anything.
 
+Saving lives beside the session, in `src/serviceSave.ts` (§ Saving goes to the occupancy service).
+`rr-app` makes one `ServiceSave` for each archive it opens, on the session and its `ServiceFiles`,
+and stops the one before. It hands it a listener and a function that says whether the settings
+dialog is open, asks it to save, and shows each save's outcome. Test saving in
+`tests/serviceSave.test.ts`, without mounting anything.
+
 Lit does not observe mutations *inside* `R49Archive`. The session calls its listeners after every
 change, and `rr-app` and the editor re-render on that. The settings dialog's edits go through the
 session too (`editLayout`, `setCameraHeight`), so nothing edits the manifest outside it.
@@ -274,9 +280,10 @@ The page runs only as an occupancy service's page. Where no service answers at `
 says that it found no occupancy service and offers nothing else: no rail, no gear, no editor. The
 archive is written back to the service a file at a time. It needs no file handle, so it works in
 every supported browser and on a phone. There is no Save button and no command that opens, saves or
-downloads an archive file: `rr-app` saves by itself (§ The service page saves by itself).
+downloads an archive file: the page saves by itself (§ The service page saves by itself).
 
-`serviceArchive.ts` holds the archive's files on the service. **The archive saves itself**:
+`serviceArchive.ts` holds the archive's files on the service, and `serviceSave.ts` the save of one
+session. **The archive saves itself**:
 `saveToService` calls `R49Archive.save()`, which writes only the files that changed, through a
 `ServiceFiles` that speaks the routes of `LIVE.md` (version 5). A label edit is one `PUT` of that
 image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touches the manifest.
@@ -301,7 +308,7 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   refused keeps what it held, and the next save sends it all again.
 * **A layout change gets a new id** (#460). An archive id names one reference image with its
   calibration, tracks, scale and resolution, and the service refuses a manifest that changes one of
-  them under the same id (`layout/same-id`, `LIVE.md`). Before each save `rr-app` calls
+  them under the same id (`layout/same-id`, `LIVE.md`). Before each save `ServiceSave` calls
   `EditSession.prepareSave`, which compares the manifest with the one the last save sent. Where one of
   those five changed and the id is still the one that save sent, it mints a new id with `make_id`.
   Two layout edits in one save mint one id, and a save that fails keeps the minted id for the next.
@@ -324,10 +331,10 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
   check's answer *before* the manifest is loaded, so a save landing between the two leaves this page
   holding the older version and **this page's** save refused — which is the right way round. A 412
-  comes back as `stale`, and `rr-app` says the archive was changed on another page and reloads after
-  a few seconds, losing what it had not saved and raising no leave prompt (#381). Any other refusal
-  is reported and nothing else: the archive stays dirty and stays bound to the service, and the page
-  merges nothing. 422 quotes the rule in the answer's `error`, any other status is named, and a
+  comes back as `stale`. `ServiceSave` saves nothing after it, and `rr-app` says the archive was
+  changed on another page and reloads after a few seconds, losing what it had not saved and raising
+  no leave prompt (#381). Any other refusal is reported and nothing else: the archive stays dirty
+  and stays bound to the service, and the page merges nothing. 422 quotes the rule in the answer's `error`, any other status is named, and a
   network failure is the ordinary `Save failed` toast.
 * **No `ETag` means read-only**: a service that cannot write its archive. The
   page turns editing off and says this service does not accept changes (#381), so nothing is saved.
@@ -342,12 +349,14 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
 
 ### The service page saves by itself (#381)
 
-`rr-app` saves a writable service page's archive `AUTOSAVE_MS` (10 s) after the last edit, and at
-once on a view switch, on `visibilitychange` to hidden, and when the settings dialog closes. An edit is a change of the history's
-position, so an undo or a redo counts and a selection or a tool change does not. Each save is the
-service route above, with `If-Match`; a trigger while a save runs makes it run once more when it
-ends. The service reloads on each save, so an edit reaches the live view and MQTT within seconds, a
-half-finished one included. While an edit has not reached the service, `beforeunload` still asks.
+`ServiceSave` saves a writable service page's archive `AUTOSAVE_MS` (10 s) after the last edit,
+and at once when `rr-app` asks: on Cmd/Ctrl+S, a view switch, `visibilitychange` to hidden, and
+when the settings dialog closes. Before it opens another archive, brings the copy of the corpus to
+`main` or asks for a new reference image, `rr-app` saves and goes on only where the edits landed.
+An edit is a change of the history's position, so an undo or a redo counts and a selection or a
+tool change does not. Each save is the service route above, with `If-Match`; a trigger while a save
+runs makes it run once more when it ends. The service reloads on each save, so an edit reaches the
+live view and MQTT within seconds, a half-finished one included. While an edit has not reached the service, `beforeunload` still asks.
 
 ## An image is read when it is needed, and a read can fail (#333)
 
