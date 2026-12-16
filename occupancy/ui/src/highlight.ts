@@ -4,11 +4,11 @@ import type { CSSResult } from 'lit';
 /**
  * The transient glow a reveal puts on the object an undo or redo just changed.
  *
- * One module for all three marker types, because it is **one signal**: "this is
+ * One module for every marker type, because it is **one signal**: "this is
  * what moved". Each object has its own ink by design — cyan crosshair, amber
  * diamond, magenta car (`SPEC.md` § Reference points) — so a highlight drawn in
- * any of those colours would read as a fourth kind of object rather than as an
- * annotation on the three. It is white and it is a *glow*, outside the symbol,
+ * any of those colours would read as another kind of object rather than as an
+ * annotation on one. It is white and it is a *glow*, outside the symbol,
  * so nothing about the symbol's own shape or colour changes: a car that is red
  * because its class is unknown stays visibly red while it is lit.
  *

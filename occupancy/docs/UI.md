@@ -425,7 +425,7 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
   user; it may never change something they cannot see. `revealView` in `history.ts` names the view
   (#1905): an image's entry from Setup, which draws no cars, goes to Label, and so does an entry on
   the image list, since Setup has no thumbnail bar (#1948). An entry that
-  changes the list of blocks (`changesBlocks`) from Label or Review, which draw no blocks, goes to
+  makes, renames or removes a block or swaps its ends (`changesBlocks`) from Label or Review, which draw no blocks, goes to
   Setup. Any other entry stays in the view on screen. The move is `setView`'s, with the view's
   first tool and the chain and the ruler's marks ended, and the listeners hear once, after the
   apply. The ordering keeps the snapshot from landing while the session still points at the frame
@@ -435,7 +435,8 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
   `changedObjects` in `history.ts`. The editor holds those candidates as the history gave them and
   **resolves them on every render** — by `id` for a car or sensor, by name for a block (#1948), by
   pixel for a calibration point, which has no id. A renamed block is a candidate under both names,
-  and the one on the list after the step is lit. So an undone **add** lights nothing rather than throwing, and an edit arriving
+  and the one on the list after the step is lit. A block whose two sensors changed places is one too;
+  a block with a sensor dragged is not. So an undone **add** lights nothing rather than throwing, and an edit arriving
   while the glow is up cannot leave it on a renumbered crosshair. The glow is `highlight.ts`,
   transient by a timer, and view state: it is written nowhere and survives no image change.
 * The rail's Undo and Redo tooltips are **qualified with the view and the image** when the entry
@@ -728,7 +729,7 @@ README table:
   findings' colours, and no other marker draws a tick.
 * `highlight.ts` spans them all: one white glow, on the group, for whichever object a reveal
   points at. Its class and its styles are used together like every other pair here. White because
-  each type's own ink is a requirement, so a coloured highlight would read as a fourth kind of
+  each type's own ink is a requirement, so a coloured highlight would read as another kind of
   object.
 
 ## Absolute asset paths

@@ -2231,6 +2231,18 @@ describe('EditSession', () => {
         ['made', async () => {}, []],
         ['renamed', s => s.renameBlock('c3', 'c4'), ['c3']],
         ['removed', s => s.removeBlock('c3'), ['c3']],
+        [
+          'made again with its ends swapped',
+          s =>
+            s.makeBlock(
+              [
+                { at: { x: 900, y: 200 }, sensor: 'c3.B' },
+                { at: { x: 300, y: 200 }, sensor: 'c3.A' },
+              ],
+              'c3'
+            ),
+          ['c3'],
+        ],
       ];
 
       for (const [step, edit, undone] of blockSteps) {

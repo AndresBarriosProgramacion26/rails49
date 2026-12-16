@@ -1,4 +1,6 @@
 import type { Block, Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, Sensor } from '@rails49/r49';
+import { blockSensorIds } from './block.js';
+import { samePoint } from './geometry.js';
 import type { EditView } from './tools.js';
 
 /**
@@ -99,7 +101,7 @@ export interface HistoryEntry {
    * sub-image geometry to point at — a completeness toggle, a rename, a scale.
    */
   readonly highlights: readonly HistoryHighlight[];
-  /** Whether the entry changes the list of blocks: made, renamed or removed. */
+  /** Whether the entry makes, renames or removes a block, or swaps its ends. */
   readonly changesBlocks: boolean;
 }
 
@@ -147,10 +149,11 @@ interface MutableEntry extends HistoryEntry {
  * two cars, or when a delete takes a `labeled_complete` with it.
  *
  * Identity is `id` for cars and sensors, the name for blocks and the **whole
- * point** for calibration points, which carry no id. A renamed block therefore
- * appears under both its names (#1948). A moved object therefore appears twice, once at
- * each end of the move; the consumer resolves both against the manifest as it
- * stands after the apply, and exactly one of them is there.
+ * point** for calibration points, which carry no id. A moved calibration point
+ * therefore appears twice, once at each end of the move; the consumer resolves
+ * both against the manifest as it stands after the apply, and exactly one of
+ * them is there. A renamed block appears under both its names, and a block
+ * whose ends were swapped under its one name (#1948).
  *
  * An `images` entry yields nothing, and a `layout.scale` edit yields nothing:
  * neither changes an object the overlay draws. What an images entry changed is
@@ -181,21 +184,28 @@ export function changedObjects(
         ...changedClicks(b.layout.tracks ?? [], a.layout.tracks ?? []).map(
           px => ({ kind: 'track-click', px }) as const
         ),
-        ...changedIds(named(b.blocks), named(a.blocks)).map(name => ({ kind: 'block', name }) as const),
+        ...changedBlocks(b, a).map(name => ({ kind: 'block', name }) as const),
       ];
     }
   }
 }
 
-/** `blocks` under their names as ids, for {@link changedIds}. */
-function named(blocks: readonly Block[]): { readonly id: string }[] {
-  return blocks.map(({ name }) => ({ id: name }));
-}
-
-/** Whether a layout entry's two snapshots hold different lists of blocks. */
-function changedBlocks(before: string, after: string): boolean {
-  const blocks = (json: string) => JSON.stringify((JSON.parse(json) as LayoutSnapshot).blocks);
-  return blocks(before) !== blocks(after);
+/**
+ * The names of the blocks on one side's list alone, and of those whose two
+ * sensors changed places. A block with a sensor moved is not one of them.
+ */
+function changedBlocks(before: LayoutSnapshot, after: LayoutSnapshot): string[] {
+  const names = ({ blocks }: LayoutSnapshot) => blocks.map(block => block.name);
+  const ends = ({ sensors }: LayoutSnapshot, name: string) =>
+    blockSensorIds(name).map(id => sensors.find(sensor => sensor.id === id)!);
+  const swapped = (name: string) => {
+    const [a, b] = ends(before, name);
+    const [newA, newB] = ends(after, name);
+    return !samePoint(a, b) && samePoint(a, newB) && samePoint(b, newA);
+  };
+  const b = names(before);
+  const a = names(after);
+  return [...new Set([...b, ...a])].filter(name => !b.includes(name) || !a.includes(name) || swapped(name));
 }
 
 /** The pixels of the clicks one side has and the other does not, by value like {@link changedPoints}. */
@@ -569,6 +579,12 @@ export class EditHistory {
     let bytes = before.length + after.length;
     for (const data of blobs.values()) bytes += data.byteLength;
 
+    // Diffed once, here, rather than on every reveal: the snapshots are
+    // immutable from this point, so the answer cannot change, and a reveal is
+    // on the keystroke path where an undo of a fully labeled image would
+    // otherwise re-parse both snapshots.
+    const highlights = changedObjects(target, before, after);
+
     // Linear redo: any new edit discards the abandoned branch.
     this._drop(this._entries.splice(this._index));
     this._entries.push({
@@ -578,12 +594,8 @@ export class EditHistory {
       after,
       blobs,
       bytes,
-      // Diffed once, here, rather than on every reveal: the snapshots are
-      // immutable from this point, so the answer cannot change, and a reveal is
-      // on the keystroke path where an undo of a fully labeled image would
-      // otherwise re-parse both snapshots.
-      highlights: changedObjects(target, before, after),
-      changesBlocks: target.kind === 'layout' && changedBlocks(before, after),
+      highlights,
+      changesBlocks: highlights.some(highlight => highlight.kind === 'block'),
     });
     this._index = this._entries.length;
     this._bytes += bytes;

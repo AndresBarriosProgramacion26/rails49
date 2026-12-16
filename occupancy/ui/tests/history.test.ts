@@ -484,6 +484,22 @@ describe('EditHistory highlights', () => {
     expect(history.undoEntry!.highlights).toEqual([{ kind: 'block', name: 'c4' }]);
   });
 
+  it('names a block whose ends were swapped, and not one whose sensor moved (#1948)', async () => {
+    const archive = await makeArchive();
+    const history = attached(archive);
+    const ends = (a: number, b: number) =>
+      archive.setSensors([{ id: 'c3.A', x: a, y: 0 }, { id: 'c3.B', x: b, y: 0 }], [{ name: 'c3' }]);
+    ends(0, 100);
+
+    await history.record('make block', { kind: 'layout' }, () => ends(100, 0));
+    expect(history.undoEntry!.highlights).toContainEqual({ kind: 'block', name: 'c3' });
+    expect(history.undoEntry!.changesBlocks).toBe(true);
+
+    await history.record('move sensor', { kind: 'layout' }, () => ends(50, 0));
+    expect(history.undoEntry!.highlights).toEqual([{ kind: 'sensor', id: 'c3.A' }]);
+    expect(history.undoEntry!.changesBlocks).toBe(false);
+  });
+
   it('offers nothing to point at for an edit with no geometry', async () => {
     // A completeness toggle, a rename, a scale change: each is
     // a real entry that reveals its image, and none of them has a sub-image

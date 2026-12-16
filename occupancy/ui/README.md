@@ -2103,7 +2103,7 @@ and the styles are **used together**, like every other marker pair.
 | `HIGHLIGHT_DURATION_MS` | 1400. Shared by the fade and by the timer in `rr-editor-view` that removes the class |
 
 **White, and a glow rather than a colour change.** Each object type has its own ink by requirement
-(`../SPEC.md` § Reference points), so a highlight in any of those colours would read as a fourth kind
+(`../SPEC.md` § Reference points), so a highlight in any of those colours would read as another kind
 of object; and a car drawn red because its class is unknown has to stay visibly red while it is lit.
 `drop-shadow` follows the rendered shape, so there is nothing per-symbol to author.
 
@@ -2145,7 +2145,7 @@ exporter.
 |---|---|
 | `EditHistory` | `attach`, `record`, `beginGesture`, `undo`, `redo`, `markSaved(position?)`; `position`/`canUndo`/`canRedo`/`undoEntry`/`redoEntry`/`undoLabel`/`redoLabel`/`isDirty`/`size`/`bytes` |
 | `HistoryTarget` | `{ kind: 'layout' }`, `{ kind: 'image', filename }`, or `{ kind: 'images' }` |
-| `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights`, and `changesBlocks` for an entry that changes the list of blocks |
+| `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights`, and `changesBlocks` for an entry that makes, renames or removes a block or swaps its ends |
 | `HistoryHighlight` | One object an entry changed: `{ kind: 'car' \| 'sensor', id }`, `{ kind: 'calibration' \| 'track-click', px }` or `{ kind: 'block', name }` |
 | `changedObjects(target, before, after)` | The diff behind `highlights`. Pure, and exported for its own tests |
 | `revealTarget(entry)` | The image an entry must bring into view before it lands, or `undefined`. `EditSession` reads it before an undo or redo. Takes `null` too, since it is asked of a *pending* entry |

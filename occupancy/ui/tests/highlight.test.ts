@@ -16,7 +16,7 @@ describe('highlightStyles', () => {
     expect(highlightStyles.cssText).toContain('@keyframes');
     expect(highlightStyles.cssText).toContain('drop-shadow');
     // No fill, stroke or colour of its own: an ink change would make the glow
-    // read as a fourth kind of object rather than as an annotation on three.
+    // read as another kind of object rather than as an annotation on one.
     expect(highlightStyles.cssText).not.toContain('fill:');
     expect(highlightStyles.cssText).not.toContain('stroke:');
   });
