@@ -227,7 +227,11 @@ describe('the answers of the live contract\'s files', () => {
       try {
         read = await readLatest(latestAnswer(entry.answer, brokenJson(entry)));
       } catch (err) {
+        // A refusal names the field it refuses, so it is not one thrown for another reason.
         expect(err).toBeInstanceOf(LiveError);
+        const { message } = err as LiveError;
+        const changed = [...Object.keys(entry.fields ?? {}), ...(entry.removed ?? [])];
+        expect(changed.some(field => message.includes(`\`${field}`)), message).toBe(true);
         return;
       }
       for (const field of [...Object.keys(entry.fields ?? {}), ...(entry.removed ?? [])]) {

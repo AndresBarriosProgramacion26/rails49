@@ -651,7 +651,7 @@ export async function readLatest(response: Response): Promise<LiveAnswer> {
     );
   }
   if (frame === null && Object.values(payload.l1).some(entry => entry.state !== 'unknown')) {
-    throw new LiveError('an answer with no frame has a sensor that is not `unknown`');
+    throw new LiveError('an answer with no frame has a sensor in `l1` that is not `unknown`');
   }
   return { payload, frame, details: parseDetails(data as Record<string, unknown>, form, payload, frame !== null) };
 }
@@ -964,7 +964,7 @@ export function parsePayload(data: unknown): LivePayload {
   if (!isRecord(data)) throw new LiveError('the answer is not an object');
   if (data.version !== LIVE_VERSION) {
     throw new LiveError(
-      `the service speaks version ${JSON.stringify(data.version)}, and this page reads ${LIVE_VERSION}`
+      `the service speaks \`version\` ${JSON.stringify(data.version)}, and this page reads ${LIVE_VERSION}`
     );
   }
 
@@ -997,25 +997,25 @@ function nullableString(data: Record<string, unknown>, field: string): string | 
 }
 
 function parseSensorState(id: string, entry: unknown): LiveSensorState {
-  if (!isRecord(entry)) throw new LiveError(`sensor \`${id}\` is not an object`);
+  if (!isRecord(entry)) throw new LiveError(`\`l1\` sensor \`${id}\` is not an object`);
   if (entry.state !== 'occupied' && 'confidence' in entry) {
-    throw new LiveError(`sensor \`${id}\` is ${JSON.stringify(entry.state)} with a confidence`);
+    throw new LiveError(`\`l1\` sensor \`${id}\` is ${JSON.stringify(entry.state)} with a confidence`);
   }
   switch (entry.state) {
     case 'occupied':
       if (fraction(entry.confidence) === undefined) {
-        throw new LiveError(`sensor \`${id}\` is occupied with no confidence from 0 to 1`);
+        throw new LiveError(`\`l1\` sensor \`${id}\` is occupied with no confidence from 0 to 1`);
       }
       return { state: 'occupied', confidence: entry.confidence as number };
     case 'clear':
       return { state: 'clear' };
     case 'unknown':
       if (typeof entry.reason !== 'string' || entry.reason === '') {
-        throw new LiveError(`sensor \`${id}\` is unknown with no reason`);
+        throw new LiveError(`\`l1\` sensor \`${id}\` is unknown with no reason`);
       }
       return { state: 'unknown', reason: entry.reason };
     default:
-      throw new LiveError(`sensor \`${id}\` reads ${JSON.stringify(entry.state)}`);
+      throw new LiveError(`\`l1\` sensor \`${id}\` reads ${JSON.stringify(entry.state)}`);
   }
 }
 
@@ -1032,19 +1032,19 @@ function parseL0(data: unknown): LiveL0 {
 }
 
 function parseDetection(data: unknown, index: number): Detection {
-  if (!isRecord(data)) throw new LiveError(`detection ${index} is not an object`);
+  if (!isRecord(data)) throw new LiveError(`\`l0\` detection ${index} is not an object`);
   const centre = data.centre;
   if (!isRecord(centre) || !finite(centre.x) || !finite(centre.y)) {
-    throw new LiveError(`detection ${index} has no centre`);
+    throw new LiveError(`\`l0\` detection ${index} has no centre`);
   }
-  if (!finite(data.angle)) throw new LiveError(`detection ${index}'s \`angle\` is not a number`);
+  if (!finite(data.angle)) throw new LiveError(`\`l0\` detection ${index}'s \`angle\` is not a number`);
   for (const field of ['length', 'width'] as const) {
-    if (!nonNegative(data[field])) throw new LiveError(`detection ${index}'s \`${field}\` is not a number from 0`);
+    if (!nonNegative(data[field])) throw new LiveError(`\`l0\` detection ${index}'s \`${field}\` is not a number from 0`);
   }
   if (fraction(data.confidence) === undefined) {
-    throw new LiveError(`detection ${index}'s \`confidence\` is not a number from 0 to 1`);
+    throw new LiveError(`\`l0\` detection ${index}'s \`confidence\` is not a number from 0 to 1`);
   }
-  if (!isText(data.class)) throw new LiveError(`detection ${index} has no class`);
+  if (!isText(data.class)) throw new LiveError(`\`l0\` detection ${index} has no class`);
   return {
     centre: { x: centre.x as number, y: centre.y as number },
     length: data.length as number,
