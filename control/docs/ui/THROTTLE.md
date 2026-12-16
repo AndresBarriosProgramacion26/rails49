@@ -116,7 +116,8 @@ layout at every panel width, 360–440 px
 - **Below it, two columns**: the left `minmax(0, 1fr)`, the right
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
 - **Left, at the top**: the clock in the first row, the blocks in the second,
-  and the signal beside both. Under them **the functions**.
+  and the signal beside both. Under them **the shunting switch and the
+  functions**.
 - **Right**: the train's speed, `asked <n>` and `max <n>` under it, *assumed*
   under those while the top speed is a guess, then the reverser's way, the slider filling the height left,
   and under the slider a row of two 64 px buttons, the brake and the stop or
@@ -287,7 +288,8 @@ speed, each rounded down to a whole km/h (#1480, #1633, #1691, #1852). The
 throttle maximum is the train's `throttle_maximum` from
 `tc49/layout/state/speeds`, 120% of its maximum speed rounded up to a
 multiple of 5 km/h as `layout` works it out, and 250 km/h where it has no
-entry there. The top speed is the lowest top speed of the
+entry there. While the train shunts, the top is no more than the shunting speed
+(below). The top speed is the lowest top speed of the
 curve rows `tc49/curves/state/curve/<addr>` for the train's addresses, turned
 into km/h at the scale `tc49/layout/state/settings` says, and 250 km/h where
 none of its addresses has a row. The slider's top is 250 km/h where the scale
@@ -338,6 +340,8 @@ It is held, not latched:
   slider's value, and the train starts towards it.
 - It is drawn pressed (`aria-pressed`) while it is held, and is dead wherever
   the slider is.
+- It is disabled while the train shunts (below). A hold under way as the
+  train's row starts to say `shunting` ends there.
 
 **The button beside it** is the reverser where the train stands and the
 slider is at 0, and the stop everywhere else. The train stands where the
@@ -362,15 +366,42 @@ slider is at 0, and the stop everywhere else. The train stands where the
   reverse a rolling train, and behind a long one cars can leave the rails,
   which is why it is offered only here. It is Forward on every take.
 
+**The shunting switch**, labelled *Shunting*, is the first button of the
+function area for every train the panel's throttle holds, one with no function
+included (GLOSSARY.md, **Shunting**, [#1917](https://github.com/rails49/rails49/issues/1917)).
+It is drawn as a latching function's button and is not a function: it sends no
+`function_wanted`, has no decoder key and is not in the catalogue. A decoder's
+own shunting key is `off` and on no throttle.
+
+- It is pressed (`aria-pressed`) where the train's row on
+  `tc49/layout/state/speeds` says `shunting`, and changes only when the row
+  does. A train with no row is not shunting.
+- A press sends one `throttle_wanted` with `shunting` the opposite of what the
+  row says and the slider's signed value. Where shunting is asked for, the
+  slider first goes down to the shunting speed if it is above it. With the
+  brake held the frame carries `braking: true` too.
+- While the row says `shunting`, every frame the panel sends for the train
+  carries `shunting: true`: the slider's, the brake's and the stop's. While it
+  does not, they carry no `shunting`, which `layout` reads as `false`.
+- It is disabled where the row says the train is not shunting and the
+  magnitude of its `speed` is above `shunting_speed`. It can be switched off
+  at any speed.
+- While the row says `shunting`, the slider's top is the lower of
+  `shunting_speed` and the top it has otherwise, and the brake is disabled.
+
+The shunting speed is the row's `shunting_speed`, and this view holds no copy
+of it.
+
 **The speed is one signed number for the train.** Each slider input publishes
 one `tc49/layout/throttle_wanted` `{train, speed}`, with `braking: true` while
-the brake is held: the slider's value, signed
+the brake is held and `shunting: true` while the train shunts: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
 **Momentum**): `layout` raises its speed at the train's acceleration, more
 slowly above its full-power speed, and lowers it at the coasting rate, the
-slider's `0` included, so the train's speed follows the speed asked
+slider's `0` included, so the train's speed follows the speed asked. A
+shunting train speeds up and slows down at shunting's two rates
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
@@ -418,16 +449,16 @@ route leaves it out, and `layout` keeps it off
 is the whole of what a function is: it is one bit on the wire, so there is no
 value list to draw a chooser from
 ([ADR-0063](../adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
-A train whose cars declare none shows none,
+A train whose cars declare none shows the shunting switch alone,
 which is most of the stock a railroad owns.
 
 All of them show, two across, every button at least 50 px high, in the left
-column under the blocks. They run down the left column first and then down
-the right, the left taking the odd one
+column under the blocks, the shunting switch first among them. They run down
+the left column first and then down the right, the left taking the odd one
 ([#1031](https://github.com/rails49/control/issues/1031)). Where they do not
 fit, the function area scrolls and nothing else does.
 
-**Each button shows what `layout` says**: on or off is read from
+**Each function's button shows what `layout` says**: on or off is read from
 `tc49/layout/state/functions`, which maps train to function name to boolean
 ([#849](https://github.com/rails49/control/issues/849)). A name the row does
 not give for the train reads off, and so does every function before the row
@@ -530,13 +561,14 @@ what it holds. The picture sends `selector-wanted` and the close button
 the train of each `take-wanted` its selector sends, and closes the selector
 once `state/taken` names its throttle for that train. The selector sends
 `take-wanted` `{train, throttle}`, carried to the session's `pressTake`, and
-`release-wanted`, the train its detail, carried to `pressRelease`; the slider, the stop and the brake send `throttle-wanted` `{train,
-speed, throttle}`, the stop with `atOnce` and the brake with `braking`, carried to `pressThrottle`, and a function button
+`release-wanted`, the train its detail, carried to `pressRelease`; the slider, the stop, the brake and the shunting switch send `throttle-wanted` `{train,
+speed, throttle}`, the stop with `atOnce`, the brake with `braking` and the switch with `shunting`, carried to `pressThrottle`, and a function button
 `function-wanted` `{train, throttle, function, on}`, carried to
 `pressFunction`. Neither works anything out: every train offered, the id of the
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
 end each points at, the aspects at both ends of its block, the road ahead, the
-functions, its first locomotive's model, and the slider's top and whether its
+functions, whether it shunts and the shunting speed, its first locomotive's
+model, and the slider's top and whether its
 speed curve is assumed arrive as `Cab`s from
 `ui/src/model/throttle.ts`, which is a pure function over the apps' answers,
 compares no ids, and holds no state of its own. A panel compares `cab.holder`
@@ -698,7 +730,7 @@ fake clock asks again under a new `try`, but not once the train is released,
 that a release, taking another train, the train leaving the layout and the run
 view each abort the read and leave no picture, that releasing writes
 `null` and shows the selector alone, that a train with no
-functions shows no button, and five show all five with no `>>`, that a press on a held train, with
+functions shows the shunting switch alone, and five show all five after it with no `>>`, that a press on a held train, with
 or without a move granted, writes one `function_wanted` asking for the
 opposite of what the button shows while the button waits for
 `state/functions`, that a press on a train held elsewhere or by nobody, with
@@ -711,7 +743,14 @@ and when the panel is removed. The brake sends one frame with `braking: true`
 at a press and one with `braking: false` at each of its ends, every slider
 input between them carries `braking: true` and the stop's `0` does not, a row
 whose `speed` is 0 under the hold puts the slider to 0 and publishes nothing,
-and over dead rails a press publishes nothing and a hold ends.
+and over dead rails a press publishes nothing and a hold ends. The shunting
+switch is pressed as the row says and not as it was last pressed; a press
+sends one `throttle_wanted` asking for the opposite, at the row's
+`shunting_speed` where the slider is above it, and no `function_wanted`; the
+slider's, the brake's and the stop's frames carry `shunting: true` while the
+row says it; above the shunting speed it is disabled and publishes nothing
+unless the train shunts; and in shunting the slider's top is the lower of the
+two and the brake is disabled.
 With `ResizeObserver` stood in for to report the view's size, it checks that
 at 758 px there are two selectors, a card in the second writing `take_wanted` under
 slot 1's id and the first's card for that train then faded, *held by another
