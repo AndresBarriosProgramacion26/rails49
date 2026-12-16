@@ -514,6 +514,61 @@ describe("a block's speeds and stop position", () => {
   });
 });
 
+/** A block's length that occupancy measures and publishes on
+ *  `state/block_lengths` (#1900). The dialog shows it and takes no typing;
+ *  the drawing keeps the length it holds. */
+describe("a block with a published length", () => {
+  const MEASURES = "Occupancy measures this block.";
+
+  async function measured(spec: SymbolSpec, published: number | null): Promise<TcProperties> {
+    const dialog = document.createElement("tc-properties");
+    dialog.published = published;
+    dialog.editing = { name: "b1", spec };
+    dialog.taken = ["b1"];
+    document.body.append(dialog);
+    await dialog.updateComplete;
+    return dialog;
+  }
+
+  it("shows the published length read-only and says occupancy measures it", async () => {
+    const dialog = await measured({ kind: "block", length: 1000 }, 1240);
+    expect(field(dialog, "Length").value).toBe("1240");
+    expect(field(dialog, "Length").readonly).toBe(true);
+    expect(field(dialog, "Length").helpText).toBe(MEASURES);
+  });
+
+  it("writes back the drawing's length, not the published one", async () => {
+    const dialog = await measured({ kind: "block", length: 1000 }, 1240);
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
+  });
+
+  /** Nothing was typed, so there is nothing to refuse beside the field. */
+  it("refuses no drawing's length it shows no field for", async () => {
+    const dialog = await measured({ kind: "block" }, 1240);
+    expect(refused(dialog, "Length")).toBe(false);
+    expect(applying(dialog).map((one) => one.spec)).toEqual([{ kind: "block" }]);
+  });
+
+  it("leaves a block without one its typed field", async () => {
+    const dialog = await measured({ kind: "block", length: 1000 }, null);
+    expect(field(dialog, "Length").value).toBe("1000");
+    expect(field(dialog, "Length").readonly).toBe(false);
+    await typed(dialog, "Length", "1200");
+    expect(applying(dialog).map((one) => one.spec.length)).toEqual([1200]);
+  });
+
+  it("is typed again, showing the drawing's length, once the published one goes", async () => {
+    const dialog = await measured({ kind: "block", length: 1000 }, 1240);
+    dialog.published = null;
+    await dialog.updateComplete;
+    expect(field(dialog, "Length").value).toBe("1000");
+    expect(field(dialog, "Length").readonly).toBe(false);
+    expect(field(dialog, "Length").helpText).toBe("");
+    await typed(dialog, "Length", "1200");
+    expect(applying(dialog).map((one) => one.spec.length)).toEqual([1200]);
+  });
+});
+
 describe("a portal", () => {
   it("is asked for the label that pairs it with its mate", async () => {
     expect(fields(await opened("p1", { kind: "portal" }))).toEqual([

@@ -88,6 +88,11 @@ export class TcProperties extends LitElement {
    *  starts from, for the address the symbol wears and for any typed. */
   @property({ attribute: false }) reported: readonly string[] = [];
 
+  /** The length in mm that occupancy publishes for the block being edited,
+   *  `null` where it publishes none. The Length field shows it and takes no
+   *  typing; the drawing keeps the length it holds. */
+  @property({ attribute: false }) published: number | null = null;
+
   @state() private draft: SymbolSpec = { kind: "block" };
   @state() private name = "";
   @state() private checked = false;
@@ -146,8 +151,9 @@ export class TcProperties extends LitElement {
   }
 
   /**
-   * Why a block's length will not do, or `null` where it will and for a kind
-   * that has no length. Shown beside the Length field, which is where it was
+   * Why a block's length will not do, or `null` where it will, for a kind
+   * that has no length and for a block with a published length, whose field
+   * takes no typing. Shown beside the Length field, which is where it was
    * typed (ADR-0023).
    *
    * The store refuses one that is not a positive whole number, so a `0` typed
@@ -159,6 +165,7 @@ export class TcProperties extends LitElement {
    */
   private get lengthTrouble(): string | null {
     if (this.editing === null || this.draft.kind !== "block") return null;
+    if (this.published !== null) return null;
     return lengthTrouble(this.draft.length ?? 0);
   }
 
@@ -212,21 +219,8 @@ export class TcProperties extends LitElement {
   }
 
   private block() {
-    const trouble = this.lengthTrouble;
     return html`
-      <sl-input
-        type="number"
-        class=${trouble === null ? "" : "refused"}
-        label="Length"
-        help-text=${trouble ?? nothing}
-        value=${String(this.draft.length ?? 0)}
-        @sl-input=${(event: Event) => {
-          this.draft = {
-            ...this.draft,
-            length: Number((event.target as HTMLInputElement).value),
-          };
-        }}
-      ></sl-input>
+      ${this.length()}
       ${PINS.block.map((end) => this.signal(end))}
       ${PINS.block.map((end) => this.sensor(end))}
       ${this.speed("passing_speed", "Passing speed", "no limit")}
@@ -244,6 +238,38 @@ export class TcProperties extends LitElement {
         <sl-option value="far">At the far sensor</sl-option>
         <sl-option value="centered">Centered</sl-option>
       </sl-select>
+    `;
+  }
+
+  /** A block's length in mm: the published one, read-only, where occupancy
+   *  measures the block, and the drawing's, typed, everywhere else. */
+  private length() {
+    if (this.published !== null) {
+      return html`
+        <sl-input
+          type="number"
+          label="Length"
+          help-text="Occupancy measures this block."
+          readonly
+          value=${String(this.published)}
+        ></sl-input>
+      `;
+    }
+    const trouble = this.lengthTrouble;
+    return html`
+      <sl-input
+        type="number"
+        class=${trouble === null ? "" : "refused"}
+        label="Length"
+        help-text=${trouble ?? nothing}
+        value=${String(this.draft.length ?? 0)}
+        @sl-input=${(event: Event) => {
+          this.draft = {
+            ...this.draft,
+            length: Number((event.target as HTMLInputElement).value),
+          };
+        }}
+      ></sl-input>
     `;
   }
 
