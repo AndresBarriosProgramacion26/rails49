@@ -563,6 +563,36 @@ describe('rr-app', () => {
       expect(el.shadowRoot!.querySelector('rr-editor-view')).to.be.null;
     });
 
+    // Pressing the view that is current fires nothing, so Setup is chosen
+    // after another view.
+    for (const [names, label] of [
+      [['label'], 'Label'],
+      [['label', 'setup'], 'Setup'],
+    ] as const) {
+      it(`stays in ${label} where it was chosen before the check answered (#1873)`, async () => {
+        let answer!: () => void;
+        const held = new Promise<void>(resolve => (answer = resolve));
+        let first = true;
+        standInFor(servedFiles(), async key => {
+          if (key !== 'GET /live/archive/manifest.json' || !first) return undefined;
+          first = false;
+          await held;
+          return undefined;
+        });
+        const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
+
+        for (const name of names) {
+          pressCommand(el.renderRoot.querySelector<LookView>(`look-view[name="${name}"]`)!);
+          await el.updateComplete;
+        }
+        answer();
+        await vi.waitFor(() => expect(session(el)).to.not.be.null);
+        await el.updateComplete;
+
+        expect(el.renderRoot.querySelector<LookView>('look-view[current]')!.label).toBe(label);
+      });
+    }
+
     it('opens the archive the service serves, writable, and says so', async () => {
       writable();
       const { el, notify } = await mounted();

@@ -162,7 +162,8 @@ The rail has four views, in this order: Live, Setup, Label and Review. A person 
 occupancy reports uses Live and Setup and never sees a car tool. Review is in the rail only where
 the service serves a findings file, and Live only while the box's own archive is open (§ Review
 lists the box's copy of the corpus). The page is on Setup until the service check answers, and
-opens in Live once it finds a service; where Live is not offered it stays on Setup.
+opens in Live once it finds a service, unless a view was picked before then; where Live is not
+offered it stays on Setup.
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |

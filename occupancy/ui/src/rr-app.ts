@@ -160,6 +160,8 @@ export class RRApp extends LitElement {
   /** The archive being edited, with its rules and history. */
   @state() private _session: EditSession | null = null;
   @state() private _viewMode: ViewMode = 'setup';
+  /** Whether the person has picked a view, which the page then does not change (#1873). */
+  private _viewChosen = false;
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
   @query('rr-reference-dialog') private _referenceDialog!: RRReferenceDialog;
@@ -301,7 +303,8 @@ export class RRApp extends LitElement {
 
   /**
    * Ask whether this origin serves an occupancy service and, where it does,
-   * watch it, go to Live (#1873) and open the archive it serves (#331, #333).
+   * watch it, go to Live unless a view was picked (#1873) and open the
+   * archive it serves (#331, #333).
    * Where it has no archive, start a fresh one, or say that no railroad is
    * loaded (#382).
    *
@@ -328,7 +331,7 @@ export class RRApp extends LitElement {
     }
     const service = occupancyService();
     this._service = { frames: service, results: service };
-    this._viewMode = 'live';
+    if (!this._viewChosen) this._viewMode = 'live';
     this._camera = serviceCamera();
     void loadFindings().then(findings => (this._findings = findings));
     await this._openBox(found);
@@ -876,6 +879,7 @@ export class RRApp extends LitElement {
    */
   private _onViewChange(e: CustomEvent<LookViewDetail>) {
     this._viewMode = e.detail.name as ViewMode;
+    this._viewChosen = true;
     if (this._viewMode !== 'live') this._session?.setView(this._viewMode);
     const saved = this._saveNow();
     if (this._viewMode === 'review') void saved.then(() => this._refreshCorpus());
