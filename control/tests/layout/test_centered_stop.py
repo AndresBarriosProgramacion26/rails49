@@ -663,8 +663,9 @@ def test_the_entry_sensors_clear_leaves_the_creep_point_of_a_move_that_goes_on()
     None
 ):
     """`last` false: the far stop, whose count the `clear` at 300 mm does not
-    touch. The train reaches creep speed at the creep point, 920 mm in,
-    within a step's run at 30 km/h, 5.2 mm."""
+    touch. From 80 km/h the train slows at one rate, 0.594 km/h a step, and
+    reaches creep speed at the creep point, 920 mm in, within a step's run
+    at 10.6 km/h, the most it runs at in the step before, 1.8 mm."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum(last=False)
     rig.enters()
@@ -673,7 +674,7 @@ def test_the_entry_sensors_clear_leaves_the_creep_point_of_a_move_that_goes_on()
     rig.runs(30.0)
     creeps = next(at for at, speed in rig.written if speed == 10.0)
 
-    assert covered(rig.written, creeps) == pytest.approx(920.0, abs=5.2)
+    assert covered(rig.written, creeps) == pytest.approx(920.0, abs=1.8)
 
 
 def test_a_held_train_is_written_nothing_at_the_clear() -> None:
