@@ -309,12 +309,14 @@ while it runs (`Momentum.ask`).
 wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, the first step of a change half a step. Where the magnitude
 shrinks it falls at the train's deceleration, and where a throttle's lever
-asked the lower speed, `0` included, at the coasting rate, 5 km/h per second
-for every train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). While the
+asked the lower speed, `0` included, at the coasting rate, the same for every
+train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). While the
 throttle's brake is held it falls at the deceleration towards 0, whatever
 speed is asked, and never grows (#1913). While a throttle's train shunts it
-changes at shunting's two rates, 30 km/h per second up and 45 down, with no
-coasting and no brake (`Momentum.shunt`, #1914). Where it grows it rises at the
+changes at shunting's two rates (`SHUNTING_ACCELERATION_KMH_S`,
+`SHUNTING_DECELERATION_KMH_S`), with no coasting and no brake
+(`Momentum.shunt`, #1914). `docs/layout/README.md`, *How soon*, states these
+rates. Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
 speed and above included (`Rates.up`, #1575). A train's rates are the lowest

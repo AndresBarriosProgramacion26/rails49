@@ -972,9 +972,9 @@ what a drop would cost:
   lever's speed is reached under momentum, `0` included: `layout`
   writes `wanted/traction` every 0.1 s while the train's speed changes, at
   the train's acceleration up, the lowest of its locomotives', and at the
-  coasting rate down, 5 scale km/h per second for every train: a lowered lever
-  coasts
-  ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
+  coasting rate down, the same for every train: a lowered lever coasts
+  ([layout/README.md](../../control/docs/layout/README.md#the-traction-write),
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1564](https://github.com/rails49/control/issues/1564),
   [#1912](https://github.com/rails49/rails49/issues/1912)). With
   `at_once` true the speed is written at once: a `0` is `layout`'s own stop,
@@ -997,12 +997,14 @@ what a drop would cost:
   boolean, optional, `false` where absent; a value other than a boolean drops
   the frame. Each frame states it. `true` puts the train in shunting where the
   magnitude of the speed `layout` last wrote for it is at or below the
-  shunting speed, 30 scale km/h, or where the train is already shunting;
+  shunting speed, or where the train is already shunting;
   elsewhere it is ignored and the rest of the frame is acted on. `false` takes
   the train out of shunting at any speed. While a train shunts, `speed` is
   held to the shunting speed in magnitude, `at_once` or not; the train gains
-  speed at 30 scale km/h per second, more slowly above its full-power speed,
-  and loses speed at 45, with no coasting; and `braking` has no effect. Out of
+  speed at shunting's acceleration, more slowly above its full-power speed,
+  and loses speed at shunting's deceleration, with no coasting
+  ([layout/README.md](../../control/docs/layout/README.md#the-traction-write));
+  and `braking` has no effect. Out of
   shunting it goes on from the speed it has, at its own rates. A take starts
   with shunting off, and a release ends it. Shunting works in both driving
   modes ([#1914](https://github.com/rails49/rails49/issues/1914)). On
@@ -1060,7 +1062,7 @@ what a drop would cost:
   `acceleration` and `deceleration` are the rates in force, in scale km/h per
   second: the lowest of the train's locomotives', as `throttle_wanted` says,
   or a throttle's tuned rates while they hold (`momentum_wanted`), or
-  shunting's, 30 and 45, while the train shunts, tuned or not.
+  shunting's while the train shunts, tuned or not.
   `full_power_speed` is the train's full-power speed in force, in scale
   km/h: the speed up to which it gains speed at `acceleration`, worked out
   from its locomotives' as [layout/README.md](../../control/docs/layout/README.md#the-traction-write)
