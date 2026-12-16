@@ -821,13 +821,11 @@ def wanted_throttle(payload: object) -> Throttle | None:
         return None
     fields = cast(dict[str, object], payload)
     train, speed = fields.get("train"), _fraction(fields, "speed")
-    at_once, braking = fields.get("at_once", False), fields.get("braking", False)
-    shunting = fields.get("shunting", False)
+    at_once, braking = _flag(fields, "at_once"), _flag(fields, "braking")
+    shunting = _flag(fields, "shunting")
     if not isinstance(train, str) or speed is None:
         return None
-    if not isinstance(at_once, bool) or not isinstance(braking, bool):
-        return None
-    if not isinstance(shunting, bool):
+    if at_once is None or braking is None or shunting is None:
         return None
     throttle = _throttle_id(fields.get("throttle"))
     return Throttle(train, speed, throttle, at_once, braking, shunting)
@@ -1527,6 +1525,13 @@ def desired_speed(payload: object) -> float | None:
     there is nothing above a locomotive's maximum to ask for.
     """
     return _fraction(payload, "speed")
+
+
+def _flag(fields: dict[str, object], field: str) -> bool | None:
+    """One optional boolean field of a payload, `False` where it is absent,
+    or None where it holds anything else."""
+    stated = fields.get(field, False)
+    return stated if isinstance(stated, bool) else None
 
 
 def _fraction(payload: object, field: str) -> float | None:
