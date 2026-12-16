@@ -385,11 +385,12 @@ opens `rr-settings-dialog`. There is no source link and no unsaved mark.
 
 The rail's first group is the four views — Live, Setup, Label and Review — each one click away and
 the current one marked ([#87], [#458]). Review is there only where the service serves a findings
-file, and Live only while the box's own archive is open ([#463]). The page is on Setup until the
-service check answers, and opens in Live once the box's own archive is open; a view picked before
-then stays ([#1873]). With no railroad loaded or no archive on the service it stays on Setup, and Live
-comes once the first save creates the archive, with the page left in the view on screen ([#1903]). A
-`look-view` event switches, and hands Setup, Label or Review
+file, and Live only where the service has an archive for the box and no corpus archive is open
+([#463]). The page is on Setup until the service check answers, and opens in Live once the check
+answers that the box has an archive; a view picked before then stays ([#1873]). With no railroad
+loaded, the page stays in its view, Setup unless one was picked, and offers no Live. With no
+archive, it does the same until the first save creates the fresh archive; Live then comes, with the
+page left in the view on screen ([#1903]). A `look-view` event switches, and hands Setup, Label or Review
 to the session (`EditSession.setView`). Live adds `rr-live-rail`'s Live group while a service is
 found ([#1878], § `rr-live-rail`). Setup, Label and Review show `rr-editor-view` and add these
 command groups (`docs/UI.md` § The four views):

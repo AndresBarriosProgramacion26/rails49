@@ -217,12 +217,15 @@ what the archive holds (#256).
 
 The rail has four views, in this order: Live, Setup, Label and Review. A person who wants only
 occupancy reports uses Live and Setup and never sees a car tool. Review is in the rail only where
-the service serves a findings file, and Live only while the box's own archive is open (§ Review
-lists the box's copy of the corpus). The page is on Setup until the service check answers, and
-opens in Live once the box's own archive is open, unless a view was picked before then. Where the
-service has no railroad loaded or no archive, Live is not offered and the page stays on Setup, which
-shows the editor's sentence for it or, over a fresh archive, the settings dialog (#1903). Once the
-first save creates that archive, Live is offered and the page stays in the view on screen.
+the service serves a findings file, and Live only where the service has an archive for the box and
+no corpus archive is open (§ Review lists the box's copy of the corpus). The page is on Setup until
+the service check answers, and opens in Live once the check answers that the box has an archive,
+unless a view was picked before then; an archive that then fails to load leaves it in Live (§ An
+occupancy service is found at `/live`). Elsewhere Live is not offered and the page stays in its view,
+Setup unless one was picked (#1903). With no railroad loaded, Setup shows the editor's sentence for
+it. With no archive, Setup shows the editor's sentence where the camera sends no picture, and
+otherwise the settings dialog opens over a fresh archive; once the first save creates that archive,
+Live is offered and the page stays in the view on screen.
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |
