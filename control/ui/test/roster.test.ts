@@ -7,8 +7,8 @@
  *
  * Three parts. The pane itself works nothing out, so what is asked of it is
  * what it draws for the rows it is handed. Then that the run view hands it
- * the rows of the session's picture: what those rows hold is
- * `run-view.test.ts`'s. Then its two drags — a row onto a block places a
+ * the rows of the session's picture, and a press on a row reaches the
+ * session: what those rows hold is `run-view.test.ts`'s. Then its two drags — a row onto a block places a
  * train, a marker onto the pane takes one off the layout — which are the
  * whole point of listing trains that are not on the rails.
  */
@@ -417,6 +417,27 @@ describe("what fills it in a live session", () => {
       ["goods", "400", "a"],
       ["shunter", "200", "off the layout"],
     ]);
+  });
+
+  /** A row pressed reaches the session, which drops the train's refusal
+   *  (#1011). */
+  it("drops a refusal when its row is pressed", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/placement_refused", {
+      train: "shunter",
+      block: null,
+      reason: "unknown_train",
+    });
+    const where = () => rows(paneOf(shell)).find(([name]) => name === "shunter")![2];
+    expect(where()).toBe("not on the roster");
+
+    const index = paneOf(shell).trains.findIndex((one) => one.train === "shunter");
+    [...paneOf(shell).renderRoot.querySelectorAll("tbody tr")][index]!.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, composed: true }),
+    );
+    await settled(shell);
+
+    expect(where()).toBe("off the layout");
   });
 });
 
