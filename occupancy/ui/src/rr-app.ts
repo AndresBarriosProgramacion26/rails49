@@ -562,10 +562,6 @@ export class RRApp extends LitElement {
     return this._files !== null && this._files.etag === null && !this._files.creating;
   }
 
-  /**
-   * Watch the service's camera while its button is on screen: on a writable
-   * service page, in Label, with the box's own archive open (#381, #458, #463).
-   */
   /** Live opens with its Details panel closed, no refusal, and nothing from the service yet. */
   protected willUpdate(changed: PropertyValues) {
     if (changed.has('_viewMode')) {
@@ -575,6 +571,10 @@ export class RRApp extends LitElement {
     }
   }
 
+  /**
+   * Watch the service's camera while its button is on screen: on a writable
+   * service page, in Label, with the box's own archive open (#381, #458, #463).
+   */
   protected updated() {
     const want =
       this._camera !== null && this._writable && this._viewMode === 'label' && this._corpusOpen === null;
