@@ -68,8 +68,9 @@ _Avoid_: emergency braking, stopping rate
 
 **Speed limit**:
 The fastest a train may run where its front is: in a block, the block's
-passing speed or stopping speed; past the block's far sensor, the train's
-maximum speed. The app keeps a train it drives to it. A throttle shows it and
+passing speed or stopping speed; past the block's far sensor, the next
+block's passing speed, or the train's maximum speed where that block gives
+none. The app keeps a train it drives to it. A throttle shows it and
 does not enforce it.
 _Avoid_: allowed speed, max speed
 

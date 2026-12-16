@@ -301,7 +301,10 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   `tc49/dispatch/state/aspects` does not name reads `stop`, which covers an end
   with no signal and the time before the first value. A block that gives no
   passing speed sets no limit, and the limit is the train's maximum speed.
-  Past the far sensor the limit is the train's maximum speed. Every limit is
+  Past the far sensor, short of the next block's entry sensor, the limit is
+  the one the train will have at that entry: the next block's passing speed,
+  and the train's maximum speed where that block gives none
+  ([#1884](https://github.com/rails49/rails49/issues/1884)). Every limit is
   held to the train's maximum speed, and a speed asked to its top speed
   (*How fast*).
 - **When it is asked.** A train this app drives is asked its limit when a
@@ -678,7 +681,8 @@ waits for its way out at the far signal.
   stays until that sensor settles `occupied`. On the train's next move out
   by that end, this app reads that sensor's report as this train, and the
   next block's entry sensor counts only after it. The train starts at the
-  block's passing speed and goes to its maximum speed at that sensor's report.
+  block's passing speed and goes to the next block's limit at that sensor's
+  report (*The speed limit*).
 
 **A move's sensors count in the order the train reaches them**, as the
 dispatcher counts them ([GOALS.md](../GOALS.md#dispatching),
