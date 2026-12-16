@@ -151,6 +151,11 @@ export interface RunStatus {
    *  before one. The stock view's CV section takes the one whose `id` it
    *  waits for (#1614). */
   cvAnswer: CvAnswer | null;
+  /** Each block's length in mm that occupancy measures, as
+   *  `tc49/layout/state/block_lengths` last said, by block name; empty while
+   *  the broker is not answering or before the row is heard (#1900). The
+   *  layout editor shows a block's read-only. */
+  blockLengths: ReadonlyMap<string, number>;
 }
 
 /** What the session says about itself before it has said anything. */
@@ -174,6 +179,7 @@ export const QUIET: RunStatus = {
   makes: null,
   settingUp: false,
   cvAnswer: null,
+  blockLengths: new Map(),
 };
 
 /**
@@ -376,6 +382,8 @@ export class Session {
   /** The row `state/settings` last said, read whether or not a panel model
    *  is built, as `supplied` is. */
   private settings: LayoutSettings | null = null;
+  /** The lengths `state/block_lengths` last said, by block name. */
+  private lengths: ReadonlyMap<string, number> = new Map();
   private connected = false;
   private trouble: string | null = null;
   /** The railroad the model was built for, so it is rebuilt when the app loads
@@ -523,6 +531,7 @@ export class Session {
       this.supplied = null;
       this.ticked = null;
       this.settings = null;
+      this.lengths = new Map();
       this.allocated = false;
       this.connected = true;
       this.trouble = null;
@@ -675,6 +684,13 @@ export class Session {
       // The Settings dialog's, and the panel model's `withoutSensors`, which
       // `settle` hands over.
       this.settings = settingsOf(event);
+      this.changed();
+      return;
+    }
+    if (event.event === "block_lengths") {
+      // The layout editor's (#1900). A row that cannot be read leaves the
+      // last one standing.
+      this.lengths = publishedLengths(event) ?? this.lengths;
       this.changed();
       return;
     }
@@ -1102,6 +1118,7 @@ export class Session {
       makes: model?.makes() ?? null,
       settingUp: [...setups.values()].some(({ state }) => state === "running"),
       cvAnswer: this.answer,
+      blockLengths: this.connected ? this.lengths : QUIET.blockLengths,
     };
     if (!sameStatus(this.status, now)) this.status = now;
     const clock = joined && this.connected ? this.ticked : null;
@@ -1204,14 +1221,16 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     sameByAddress(was.setups, now.setups) &&
     was.makes === now.makes &&
     was.settingUp === now.settingUp &&
-    was.cvAnswer === now.cvAnswer
+    was.cvAnswer === now.cvAnswer &&
+    sameByAddress(was.blockLengths, now.blockLengths)
   );
 }
 
 /** Whether two maps of a value an address say the same thing, entry by
  *  entry with `===`: the top speeds, the highest speeds measured, the counts
  *  of measurements, the estimates, and the setup rows, of which the panel
- *  keeps each object until another row for that address is read. */
+ *  keeps each object until another row for that address is read. The block
+ *  lengths are compared the same way, by block name. */
 function sameByAddress<Value>(
   was: ReadonlyMap<string, Value>,
   now: ReadonlyMap<string, Value>,
@@ -1239,4 +1258,19 @@ function sameSettings(was: LayoutSettings | null, now: LayoutSettings | null): b
  *  afresh on every frame. */
 function same(was: readonly string[], now: readonly string[]): boolean {
   return was.length === now.length && was.every((train, at) => train === now[at]);
+}
+
+/** Each block's length in mm that a `state/block_lengths` row names, or
+ *  `null` for a row that cannot be read. All of it or none, as `layout` reads
+ *  it (`published_lengths` in `tc49.lib.payload`): one entry whose name is
+ *  empty or whose length is no whole number above 0 drops the row. */
+function publishedLengths(row: TraceEvent): Map<string, number> | null {
+  const { lengths } = row as { lengths?: unknown };
+  if (typeof lengths !== "object" || lengths === null || Array.isArray(lengths)) return null;
+  const read = new Map<string, number>();
+  for (const [block, length] of Object.entries(lengths)) {
+    if (block === "" || !Number.isInteger(length) || (length as number) <= 0) return null;
+    read.set(block, length as number);
+  }
+  return read;
 }

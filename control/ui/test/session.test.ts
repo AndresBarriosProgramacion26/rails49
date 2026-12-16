@@ -956,6 +956,79 @@ describe("the layout's settings", () => {
   });
 });
 
+/** The block lengths occupancy measures (#1900): read off
+ *  `state/block_lengths` as `layout` reads them (`published_lengths` in
+ *  `tc49.lib.payload`), and held while the broker answers. */
+describe("the published block lengths", () => {
+  const BLOCK_LENGTHS = "tc49/layout/state/block_lengths";
+
+  it("reads the row off state/block_lengths", () => {
+    const stood = joined();
+    expect(stood.session.status.blockLengths).toEqual(new Map());
+
+    stood.broker.says(BLOCK_LENGTHS, { at: 1, lengths: { a: 1240, b: 2380 } });
+
+    expect(stood.session.status.blockLengths).toEqual(
+      new Map([
+        ["a", 1240],
+        ["b", 2380],
+      ]),
+    );
+  });
+
+  it("drops a block a new row leaves out", () => {
+    const stood = joined();
+    stood.broker.says(BLOCK_LENGTHS, { at: 1, lengths: { a: 1240, b: 2380 } });
+
+    stood.broker.says(BLOCK_LENGTHS, { at: 2, lengths: { b: 2380 } });
+
+    expect(stood.session.status.blockLengths).toEqual(new Map([["b", 2380]]));
+  });
+
+  it("takes the same row again as no change", () => {
+    const stood = joined();
+    stood.broker.says(BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
+    const heard = stood.session.status;
+
+    stood.broker.says(BLOCK_LENGTHS, { at: 2, lengths: { a: 1240 } });
+
+    expect(stood.session.status).toBe(heard);
+  });
+
+  /** All of it or none: one entry that cannot be read drops the row, and the
+   *  last row stands. */
+  it.each([
+    ["no lengths", { at: 2 }],
+    ["lengths that are no object", { at: 2, lengths: [1240] }],
+    ["a length of 0", { at: 2, lengths: { a: 900, b: 0 } }],
+    ["a length that is no whole number", { at: 2, lengths: { a: 900, b: 12.5 } }],
+    ["a length that is no number", { at: 2, lengths: { a: 900, b: "1240" } }],
+    ["a length that is a boolean", { at: 2, lengths: { a: 900, b: true } }],
+    ["an empty name", { at: 2, lengths: { a: 900, "": 1240 } }],
+  ])("drops a row with %s", (_, row) => {
+    const stood = joined();
+    stood.broker.says(BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
+
+    stood.broker.says(BLOCK_LENGTHS, row);
+
+    expect(stood.session.status.blockLengths).toEqual(new Map([["a", 1240]]));
+  });
+
+  it("has none once the broker has gone, until the row comes again", () => {
+    const stood = joined();
+    stood.broker.says(BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
+
+    stood.broker.closes();
+    expect(stood.session.status.blockLengths).toEqual(new Map());
+    stood.broker.retained.delete(BLOCK_LENGTHS);
+    stood.broker.opens();
+    expect(stood.session.status.blockLengths).toEqual(new Map());
+
+    stood.broker.says(BLOCK_LENGTHS, { at: 2, lengths: { a: 1240 } });
+    expect(stood.session.status.blockLengths).toEqual(new Map([["a", 1240]]));
+  });
+});
+
 describe("what it answers", () => {
   /** The app redraws only where one of the two is a different object, so a
    *  frame that moves neither must leave both as they were. */

@@ -128,6 +128,11 @@ export class TcEditor extends LitElement {
    *  `tc-editor.styles.ts` can read. */
   @property({ type: Boolean, reflect: true }) frozen = false;
 
+  /** Each block's length in mm that occupancy publishes, by block name
+   *  (`RunStatus.blockLengths`). The properties dialog shows a block's
+   *  read-only. */
+  @property({ attribute: false }) lengths: ReadonlyMap<string, number> = new Map();
+
   /** What a press on the canvas means here (model/gesture.ts), bound to the
    *  document it is about. The canvas drives it and decides none of it — the
    *  freeze included, which the machine answers rather than the surface. */
@@ -228,6 +233,7 @@ export class TcEditor extends LitElement {
         .editing=${this.editing}
         .taken=${Object.keys(this.editor.drawing.symbols)}
         .reported=${this.editor.drawing.reported ?? []}
+        .published=${this.editing === null ? null : (this.lengths.get(this.editing.name) ?? null)}
         @properties=${this.applied}
         @properties-closed=${() => {
           this.editing = null;
