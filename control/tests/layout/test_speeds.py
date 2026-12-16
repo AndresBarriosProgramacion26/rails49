@@ -1,7 +1,7 @@
 """`tc49/layout/state/speeds`: each train's speed now, its maximum speed and
-throttle maximum, the rates in force, its full-power speed and its speed
-limit, one entry for each train `layout` holds a position for (#1565, #1576,
-#1660, #1852).
+throttle maximum, the rates in force, its full-power speed, its speed limit,
+whether it shunts and the shunting speed, one entry for each train `layout`
+holds a position for (#1565, #1576, #1660, #1852, #1914).
 
 Run on the line of `test_arrival.py`, a throttle holding the train `rated`
 standing in `w` with its nose to `w.B`, its locomotive's rates and maximum
@@ -53,6 +53,8 @@ def test_a_standing_train_has_speed_0_its_maximum_speed_rates_and_full_power() -
             "deceleration": 40,
             "full_power_speed": 20,
             "limit": 30,
+            "shunting": False,
+            "shunting_speed": 30,
         }
     }
 
@@ -103,6 +105,8 @@ def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
         "deceleration": 40,
         "full_power_speed": 30,
         "limit": 30,
+        "shunting": False,
+        "shunting_speed": 30,
     }
 
 
@@ -152,6 +156,8 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
         "deceleration": BENCH_DOWN_KMH_S,
         "full_power_speed": BENCH_MAX_KMH,
         "limit": 30,
+        "shunting": False,
+        "shunting_speed": 30,
     }
 
     stand(rig.bus, "topped", "y")
@@ -162,6 +168,24 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
 
     removed(rig.bus, "topped")
     assert now(rig) == {}
+
+
+def test_a_shunting_trains_row_says_shunting_and_shuntings_rates() -> None:
+    """The frame that puts a standing train in shunting changes its row with
+    its speed at 0. The one that takes it out gives its own rates back."""
+    rig = rated(car("3", up=20, down=40, maximum=80, full_power=25))
+    own = now(rig)["rated"]
+
+    turns(rig.bus, rig.train, 0, shunting=True)
+    assert now(rig)["rated"] == {
+        **own,  # type: ignore[dict-item]
+        "acceleration": 30,
+        "deceleration": 45,
+        "shunting": True,
+    }
+
+    turns(rig.bus, rig.train, 0, shunting=False)
+    assert now(rig)["rated"] == own
 
 
 # -- the speed limit -----------------------------------------------------------

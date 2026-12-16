@@ -74,7 +74,8 @@ the list.
 **Each train's speed now** is said on `state/speeds` (#1565): for each train
 this app holds a position for, the speed it last wrote, signed as a lever
 signs it, with the train's maximum speed, throttle maximum, rates,
-full-power speed and speed limit (`_publish_speeds`, #1660, #1852). The row is published at the end of each frame handled
+full-power speed and speed limit, whether it shunts and the shunting speed
+(`_publish_speeds`, #1660, #1852, #1914). The row is published at the end of each frame handled
 and of each `settle` that changed it, so each step of a change of speed is
 said.
 
@@ -311,7 +312,9 @@ shrinks it falls at the train's deceleration, and where a throttle's lever
 asked the lower speed, `0` included, at the coasting rate, 5 km/h per second
 for every train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). While the
 throttle's brake is held it falls at the deceleration towards 0, whatever
-speed is asked, and never grows (#1913). Where it grows it rises at the
+speed is asked, and never grows (#1913). While a throttle's train shunts it
+changes at shunting's two rates, 30 km/h per second up and 45 down, with no
+coasting and no brake (`Momentum.shunt`, #1914). Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
 speed and above included (`Rates.up`, #1575). A train's rates are the lowest
@@ -507,6 +510,7 @@ from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.layout import (
     FACINGS,
     HEAD,
+    SHUNTING_SPEED_KMH,
     STOPPING_SPEED_KMH,
     Layout,
     block_of,
@@ -2486,13 +2490,15 @@ class LayoutInterface:
 
         In either mode its momentary functions that are on are written off
         (`_unhold`) and its brake is released (`Momentum.release_brake`,
-        #1913): nobody holds their buttons any more.
+        #1913): nobody holds their buttons any more. Its shunting ends
+        (`Momentum.shunt`, #1914), so a take starts with it off.
         """
         if self._taken.pop(train, None) is None:
             return
         self._wait_for_zero.discard(train)
         self._momentum.untune(train)
         self._momentum.release_brake(train)
+        self._momentum.shunt(train, False)
         self._publish_taken()
         self._unhold(train)
         if self._driving != AUTOMATIC:
@@ -2598,6 +2604,17 @@ class LayoutInterface:
         and held (`Momentum.at_once`), after the same refusals as a speed
         under momentum. Its `braking` is not read.
 
+        **A frame with `shunting` asks shunting** (#1914, GLOSSARY.md,
+        **Shunting**): it puts the train in shunting where the speed last
+        written is at or below the shunting speed, and is ignored above it,
+        the rest of the frame acted on (`Momentum.shunt`). Each frame states
+        it, so one without it takes the train out at any speed. A frame whose
+        lever is refused as a reversal, or that reaches a train braking for
+        its target or waiting for a `0`, states it too. While the train
+        shunts, the frame's speed is held to the shunting speed, with
+        `at_once` too, the train does not coast and `braking` has no effect
+        on it.
+
         **A throttle drives the train it holds at any time,** granted move or
         not, in either driving mode (ADR-0081, decision 1). A person backs a
         train up a few centimetres at a platform with no request made. Leaving
@@ -2687,6 +2704,7 @@ class LayoutInterface:
             return
         # Head first positive, read with the leading end held now (`Momentum`).
         speed = turned.speed if self._head_first(train, True) else -turned.speed
+        self._momentum.shunt(train, turned.shunting)
         if turned.at_once and speed == 0.0:
             self._wait_for_zero.discard(train)
             self._stop(train)
@@ -3875,8 +3893,9 @@ class LayoutInterface:
         train faces, as a lever signs it (`_on_throttle_wanted`), 0 for a
         train with no momentum held; its maximum speed, rates and full-power
         speed (`Momentum.rates`, #1576); its throttle maximum
-        (`throttle_maximum`, #1852); and its speed limit (`_limit`), rounded to
-        0.1, whoever drives it (#1660)."""
+        (`throttle_maximum`, #1852); its speed limit (`_limit`), rounded to
+        0.1, whoever drives it (#1660); whether it is in shunting
+        (`Momentum.shunt`), and the shunting speed (#1914)."""
         speeds: dict[str, dict[str, float]] = {}
         for train in self._position:
             speed = self._momentum.speed(train)
@@ -3892,6 +3911,8 @@ class LayoutInterface:
                 "deceleration": rates.deceleration,
                 "full_power_speed": rates.full_power,
                 "limit": round(self._limit(train), 1),
+                "shunting": self._momentum.shunting(train),
+                "shunting_speed": SHUNTING_SPEED_KMH,
             }
         if speeds == self._speeds_said:
             return

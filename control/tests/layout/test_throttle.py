@@ -38,6 +38,7 @@ from tc49.lib.settings import mm_per_s
 from tests.layout.railroad import (
     NEVER_SILENT_S,
     POWER_WANTED,
+    SPEEDS,
     THROTTLE,
     THROTTLE_WANTED,
     align,
@@ -1240,4 +1241,143 @@ def test_a_frame_whose_braking_is_not_a_boolean_writes_nothing() -> None:
     bus.drain()
     runs(bus, app, clock, 1.0)
 
+    assert speeds(written) == []
+
+
+# -- shunting: `shunting` (#1914) ---------------------------------------------------
+#
+# The shunting speed, 30 km/h, is 0.12 of full. A shunting train gains 3 km/h a
+# step, 1.5 in the first, and loses 4.5, 2.25 in the first. `single` gains 1 by
+# its own rate.
+
+
+def shunts(bus: InProcessBus) -> bool:
+    """Whether `state/speeds` says `single` is in shunting."""
+    row: Payload = bus.last_values[SPEEDS]["speeds"]  # type: ignore[assignment]
+    return row["single"]["shunting"]  # type: ignore[index, return-value]
+
+
+@pytest.mark.parametrize("driving", [MANUAL, AUTOMATIC])
+def test_a_frame_with_shunting_brings_a_standing_train_to_the_shunting_speed(
+    driving: str,
+) -> None:
+    """The speed asked is 80 km/h. The move is granted, in either mode."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B", driving)
+
+    turns(bus, "single", 80, shunting=True)
+    assert shunts(bus)
+    assert speeds(written) == [("3", 0.006)]
+    runs(bus, app, clock, 0.2)
+    assert speeds(written) == [("3", 0.006), ("3", 0.018), ("3", 0.03)]
+    runs(bus, app, clock, 2.0)
+
+    assert speeds(written)[-1:] == [("3", 0.12)]
+
+
+def shunting_at_30(driving: str | None = None) -> Rig:
+    """`single` held, in shunting and running steady at 30 km/h, with no
+    traction write kept."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B", driving)
+    turns(bus, "single", 30, shunting=True)
+    runs(bus, app, clock, 2.0)
+    assert speeds(written)[-1:] == [("3", 0.12)]
+    written.clear()
+    return bus, app, clock, written
+
+
+@pytest.mark.parametrize("braking", [None, True])
+def test_a_shunting_trains_lowered_lever_slows_it_without_coasting(
+    braking: bool | None,
+) -> None:
+    bus, app, clock, written = shunting_at_30()
+
+    turns(bus, "single", 0, braking=braking, shunting=True)
+    runs(bus, app, clock, 1.0)
+
+    assert [round(speed * 250, 3) for _addr, speed in speeds(written)] == [
+        *(27.75 - 4.5 * step for step in range(7)),
+        0.0,
+    ]
+
+
+def test_shunting_is_ignored_on_a_train_above_the_shunting_speed() -> None:
+    """At 100 km/h the frame's speed, 80, is acted on: the train coasts."""
+    bus, app, clock, written = at_100()
+
+    turns(bus, "single", 80, shunting=True)
+    runs(bus, app, clock, 5.0)
+
+    assert not shunts(bus)
+    assert speeds(written)[:2] == [("3", 0.399), ("3", 0.397)]
+    assert speeds(written)[-1:] == [("3", 0.32)]
+
+
+def test_a_train_at_the_shunting_speed_is_put_in_shunting() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 30)
+    runs(bus, app, clock, 4.0)
+    assert speeds(written)[-1:] == [("3", 0.12)]
+    assert not shunts(bus)
+    written.clear()
+
+    turns(bus, "single", 80, shunting=True)
+    runs(bus, app, clock, 1.0)
+
+    assert shunts(bus)
+    assert speeds(written) == []
+
+
+@pytest.mark.parametrize("shunting", [None, False])
+def test_a_frame_without_shunting_takes_the_train_out_at_the_speed_it_has(
+    shunting: bool | None,
+) -> None:
+    bus, app, clock, written = shunting_at_30()
+
+    turns(bus, "single", 30, shunting=shunting)
+    runs(bus, app, clock, 1.0)
+    assert not shunts(bus)
+    assert speeds(written) == []
+
+    turns(bus, "single", 80, shunting=shunting)
+    runs(bus, app, clock, 0.1)
+    assert speeds(written) == [("3", 0.122), ("3", 0.126)]
+
+
+def test_a_release_ends_shunting_and_a_take_starts_with_it_off() -> None:
+    """In `automatic`, released on its move: the train keeps its speed and
+    `layout` drives it on."""
+    bus, app, clock, written = shunting_at_30(AUTOMATIC)
+
+    gives(bus, "single")
+    assert not shunts(bus)
+    runs(bus, app, clock, 1.0)
+    assert speeds(written) == []
+
+    takes(bus, "single")
+    assert not shunts(bus)
+
+
+def test_a_refused_reversal_still_takes_the_train_out_of_shunting() -> None:
+    """The lever is refused (ADR-0084), and the frame states no shunting."""
+    bus, _app, _clock, written = shunting_at_30()
+
+    turns(bus, "single", -20)
+
+    assert speeds(written) == [("3", 0.0)]
+    assert not shunts(bus)
+
+
+def test_a_dropped_frame_changes_no_shunting() -> None:
+    """One from another throttle, and one whose `shunting` is no boolean."""
+    bus, app, clock, written = shunting_at_30()
+
+    turns(bus, "single", 0, throttle="t-2", shunting=False)
+    bus.publish(
+        THROTTLE_WANTED,
+        {"train": "single", "speed": 0, "throttle": THROTTLE, "shunting": 0},
+    )
+    bus.drain()
+    runs(bus, app, clock, 1.0)
+
+    assert shunts(bus)
     assert speeds(written) == []

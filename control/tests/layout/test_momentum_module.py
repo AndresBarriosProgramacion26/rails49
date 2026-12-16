@@ -802,6 +802,166 @@ def test_a_limit_asked_of_a_braked_train_ends_the_brake() -> None:
     assert rig.kmh() == near([*(25.25 + step for step in range(15)), 40.0])
 
 
+# -- a train in shunting --------------------------------------------------------
+#
+# A shunting train gains 3 km/h a step, 1.5 in the first, and loses 4.5, 2.25
+# in the first. `express` gains 1 and loses 1.5 by its own rates, up to its
+# full-power speed, 40 km/h.
+
+
+UP_TO_SHUNTING_SPEED = [*(1.5 + 3 * step for step in range(10)), 30.0]
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_a_shunting_train_is_brought_to_the_shunting_speed_at_shuntings_acceleration(
+    way: int,
+) -> None:
+    rig = Rig()
+
+    rig.momentum.shunt(TRAIN, True)
+    rig.momentum.lever(TRAIN, 80.0 * way)
+    rig.runs(3.0)
+
+    assert rig.kmh() == near([way * speed for speed in UP_TO_SHUNTING_SPEED])
+    assert rig.momentum.asked(TRAIN) == 30.0 * way
+
+
+def shunting(kmh: float) -> Rig:
+    """`express` in shunting, its throttle's lever at `kmh` and the train
+    running steady there, what was written taken out."""
+    rig = Rig()
+    rig.momentum.shunt(TRAIN, True)
+    rig.momentum.lever(TRAIN, kmh)
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == kmh
+    rig.written.clear()
+    return rig
+
+
+@pytest.mark.parametrize("braking", [False, True])
+def test_a_shunting_train_whose_lever_is_lowered_slows_at_shuntings_deceleration(
+    braking: bool,
+) -> None:
+    rig = shunting(30.0)
+
+    rig.momentum.lever(TRAIN, 0.0, braking=braking)
+    rig.runs(2.0)
+
+    assert rig.kmh() == near([*(27.75 - 4.5 * step for step in range(7)), 0.0])
+    assert not rig.momentum.running(TRAIN)
+
+
+@pytest.mark.parametrize("braking", [False, True])
+def test_a_shunting_train_slows_to_a_lower_speed_asked_and_runs_there(
+    braking: bool,
+) -> None:
+    rig = shunting(30.0)
+
+    rig.momentum.lever(TRAIN, 20.0, braking=braking)
+    rig.runs(2.0)
+
+    assert rig.kmh() == [27.75, 23.25, 20.0]
+
+
+def test_a_held_brake_holds_no_standing_train_in_shunting() -> None:
+    rig = Rig()
+
+    rig.momentum.shunt(TRAIN, True)
+    rig.momentum.lever(TRAIN, 80.0, braking=True)
+    rig.runs(3.0)
+
+    assert rig.kmh() == near(UP_TO_SHUNTING_SPEED)
+
+
+def test_a_shunting_train_gains_speed_more_slowly_above_its_own_full_power_speed() -> (
+    None
+):
+    """Full-power speed 20 km/h: above it 30 × 20 ÷ `v` km/h per second,
+    `v` the speed the step starts from."""
+    rig = Rig(rated_roster(car("3", up=10, maximum=80, full_power=25)))
+
+    rig.momentum.shunt(RATED, True)
+    rig.momentum.lever(RATED, 80.0)
+    rig.runs(2.0)
+
+    assert rig.kmh() == near([*FROM_STANDSTILL, 27.550773, 29.72857, 30.0])
+
+
+def test_a_train_above_the_shunting_speed_is_not_put_in_shunting() -> None:
+    rig = levered(60.0)
+
+    rig.momentum.shunt(TRAIN, True)
+    rig.momentum.lever(TRAIN, 40.0)
+    rig.runs(0.2)
+
+    assert not rig.momentum.shunting(TRAIN)
+    assert rig.momentum.asked(TRAIN) == 40.0
+    assert rig.kmh() == [59.75, 59.25, 58.75]
+
+
+@pytest.mark.parametrize("way", [1, -1])
+def test_a_train_at_the_shunting_speed_is_put_in_shunting(way: int) -> None:
+    rig = levered(30.0 * way)
+
+    rig.momentum.shunt(TRAIN, True)
+    assert rig.momentum.shunting(TRAIN)
+    rig.momentum.lever(TRAIN, 0.0)
+    rig.runs(0.1)
+
+    assert rig.kmh() == [27.75 * way, 23.25 * way]
+
+
+def test_a_train_taken_out_of_shunting_goes_on_at_its_own_acceleration() -> None:
+    """Out of shunting at 13.5 km/h on its way to 30: the speed asked stands,
+    and the steps after it gain 1 km/h."""
+    rig = Rig()
+    rig.momentum.shunt(TRAIN, True)
+    rig.momentum.lever(TRAIN, 30.0)
+    rig.runs(0.4)
+    assert rig.kmh()[-1] == 13.5
+    rig.written.clear()
+
+    rig.momentum.shunt(TRAIN, False)
+    assert rig.momentum.speed(TRAIN) == 13.5
+    assert rig.momentum.asked(TRAIN) == 30.0
+    rig.runs(0.2)
+
+    assert rig.kmh() == [14.5, 15.5]
+
+
+def test_a_train_out_of_shunting_coasts_and_brakes_again() -> None:
+    rig = shunting(30.0)
+
+    rig.momentum.shunt(TRAIN, False)
+    rig.momentum.lever(TRAIN, 0.0)
+    rig.runs(0.2)
+    assert rig.kmh() == [29.75, 29.25, 28.75]
+
+    rig.momentum.lever(TRAIN, 0.0, braking=True)
+    rig.runs(0.2)
+    assert rig.kmh()[3:] == [27.25, 25.75]
+
+
+def test_shuntings_rates_stand_over_a_throttles_tuning_until_it_ends() -> None:
+    rig = Rig(rated_roster(car("3")))
+    rig.momentum.tune(tuned(10, 20, 19.8))
+
+    rig.momentum.shunt(RATED, True)
+    assert said(rig.momentum.rates(RATED)) == (30, 45, 19.8)
+
+    rig.momentum.shunt(RATED, False)
+    assert said(rig.momentum.rates(RATED)) == (10, 20, 19.8)
+
+
+def test_a_speed_written_at_once_in_shunting_is_held_to_the_shunting_speed() -> None:
+    rig = shunting(20.0)
+
+    rig.momentum.at_once(TRAIN, 80.0)
+    rig.runs(1.0)
+
+    assert rig.kmh() == [30.0]
+
+
 def test_a_step_is_written_at_a_rounded_clock_reading() -> None:
     """A clock that reads 0.1, 0.2 and 0.3 writes a step at each (#1846)."""
     rig = Rig()

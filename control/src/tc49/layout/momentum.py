@@ -22,7 +22,13 @@ from typing import Literal
 from bus.clock import Clock
 
 from tc49.lib import roster as rosters
-from tc49.lib.layout import COASTING_RATE_KMH_S, CREEP_SPEED_KMH
+from tc49.lib.layout import (
+    COASTING_RATE_KMH_S,
+    CREEP_SPEED_KMH,
+    SHUNTING_ACCELERATION_KMH_S,
+    SHUNTING_DECELERATION_KMH_S,
+    SHUNTING_SPEED_KMH,
+)
 from tc49.lib.payload import Tuning
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, STEP_S, Colour, Roster, Train
 from tc49.lib.settings import kmh, mm_per_s
@@ -264,6 +270,8 @@ class Momentum:
         # The acceleration, deceleration and full-power speed a throttle
         # tuned each train it holds to (#1566, #1577).
         self._tuned: dict[str, Tuning] = {}
+        # The trains in shunting (`shunt`, #1914).
+        self._shunting: set[str] = set()
         # The last speed written on each address, a fraction, and how many
         # times it has changed, each `supply_off` counted as one.
         self._wrote: dict[str, float] = {}
@@ -286,7 +294,8 @@ class Momentum:
         brake: bool = False,
     ) -> None:
         """The speed the train is to reach, its magnitude held to the train's
-        top speed (`_top`), so a change ends at the speed the train runs at.
+        top speed, and to the shunting speed in shunting (`_most`), so a
+        change ends at the speed the train runs at.
         It is reached in steps (`_take_step`). `down` is the rate it slows
         at, in scale km/h per second, where that is not its deceleration
         (`_Held.down`, `_creep`, `lever`), and `brake` whether its throttle's
@@ -315,8 +324,8 @@ class Momentum:
         held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
         changing = held.changing()
         curves = self._curves_of(self._held.get(train), wheels)
-        top = self._top(train, curves)
-        asked = max(-top, min(top, speed))
+        most = self._most(train, curves)
+        asked = max(-most, min(most, speed))
         held = replace(held, braking=None, down=down, zeroed=False, brake=brake)
         if asked == held.speed and not (brake and asked != 0.0):
             if asked == 0.0:
@@ -340,10 +349,33 @@ class Momentum:
         towards 0 and never gains speed, and `speed` is held as the speed
         asked. A lever without it releases the brake, and the train goes on
         to `speed` from the speed it has. A train that stands is written
-        nothing and stays asked 0."""
+        nothing and stays asked 0.
+
+        A train in shunting does not coast, and `braking` has no effect on
+        it: it slows to a lower speed at shunting's deceleration (`shunt`,
+        #1914)."""
+        if train in self._shunting:
+            self.ask(train, speed)
+            return
         if braking and speed != 0.0 and train not in self._held:
             return
         self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=braking)
+
+    def shunt(self, train: str, wanted: bool) -> None:
+        """Whether a throttle asks shunting of the train it holds
+        (GLOSSARY.md, **Shunting**, #1914). True puts the train in shunting
+        where the magnitude of the speed last written is at or below
+        `SHUNTING_SPEED_KMH`, and changes nothing elsewhere. False takes it
+        out at any speed, as a release does.
+
+        In shunting a speed asked is held to the shunting speed (`_most`),
+        and the train gains and loses speed at shunting's two rates
+        (`rates`). Nothing is written here and the speed asked stands: the
+        next step is at the rates in force then."""
+        if not wanted:
+            self._shunting.discard(train)
+        elif abs(self.speed(train)) <= SHUNTING_SPEED_KMH:
+            self._shunting.add(train)
 
     def release_brake(self, train: str) -> None:
         """The end of a throttle's brake on the train, at a release: the
@@ -354,8 +386,8 @@ class Momentum:
 
     def at_once(self, train: str, speed: float) -> None:
         """A speed other than 0 written at once and held, with no steps: the
-        throttle's `at_once` (#1851). Its magnitude is held to the train's
-        top speed, read off the speed curve rows the train holds, or those
+        throttle's `at_once` (#1851). Its magnitude is held as `ask` holds
+        it, the top speed read off the speed curve rows the train holds, or those
         held now where it stands with no entry (`ask`), and any change of
         speed under way ends, a braking included. It is held as the sign a
         reversing lever is refused against. A train with no addressed car
@@ -364,8 +396,8 @@ class Momentum:
         if not wheels:
             return
         curves = self._curves_of(self._held.get(train), wheels)
-        top = self._top(train, curves)
-        speed = max(-top, min(top, speed))
+        most = self._most(train, curves)
+        speed = max(-most, min(most, speed))
         self._held[train] = _Held(speed, speed, self._clock.now, curves=curves)
         self._count(train)
         self._heading[train] = speed
@@ -518,7 +550,25 @@ class Momentum:
             default=None,
         )
 
+    def shunting(self, train: str) -> bool:
+        """Whether the train is in shunting (`shunt`)."""
+        return train in self._shunting
+
     def rates(self, train: str) -> Rates:
+        """The rates in force: the train's own (`_own_rates`), with
+        `SHUNTING_ACCELERATION_KMH_S` and `SHUNTING_DECELERATION_KMH_S` in
+        place of its acceleration and deceleration, tuned or not, while it is
+        in shunting (`shunt`, #1914)."""
+        own = self._own_rates(train)
+        if train not in self._shunting:
+            return own
+        return replace(
+            own,
+            acceleration=SHUNTING_ACCELERATION_KMH_S,
+            deceleration=SHUNTING_DECELERATION_KMH_S,
+        )
+
+    def _own_rates(self, train: str) -> Rates:
         """The train's acceleration, deceleration, maximum speed and
         full-power speed. The first three are the lowest of each among its
         cars whose kind is locomotive, with an address or not, as the roster
@@ -753,6 +803,13 @@ class Momentum:
         """The speed curve for the address: the one `curves` holds for it, or
         the assumed curve at the scale where it holds none."""
         return curves.get(addr) or assumed(addr, self._scale())
+
+    def _most(self, train: str, curves: Mapping[str, SpeedCurve]) -> float:
+        """The most a speed asked of the train may be, in scale km/h: its top
+        speed (`_top`), or the shunting speed where that is lower and the
+        train is in shunting (`shunt`)."""
+        top = self._top(train, curves)
+        return min(top, SHUNTING_SPEED_KMH) if train in self._shunting else top
 
     def _top(self, train: str, curves: Mapping[str, SpeedCurve]) -> float:
         """The train's top speed: the lowest `top` among the speed curves of

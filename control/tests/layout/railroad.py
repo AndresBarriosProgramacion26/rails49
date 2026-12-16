@@ -534,15 +534,18 @@ def turns(
     throttle: str = THROTTLE,
     at_once: bool | None = None,
     braking: bool | None = None,
+    shunting: bool | None = None,
 ) -> None:
     """A person's lever, signed for the train — positive is the way the train
-    points, whichever way round its locomotives are wired. `at_once` (#1851)
-    and `braking` (#1913) go in the frame where given."""
+    points, whichever way round its locomotives are wired. `at_once` (#1851),
+    `braking` (#1913) and `shunting` (#1914) go in the frame where given."""
     payload: Payload = {"train": train, "speed": speed, "throttle": throttle}
     if at_once is not None:
         payload["at_once"] = at_once
     if braking is not None:
         payload["braking"] = braking
+    if shunting is not None:
+        payload["shunting"] = shunting
     bus.publish(THROTTLE_WANTED, payload)
     bus.drain()
 

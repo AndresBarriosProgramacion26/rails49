@@ -368,6 +368,15 @@ COASTING_RATE_KMH_S = 5.0
 """The coasting rate, in scale km/h per second: what every train slows at
 towards a lower speed its throttle's lever asks (GLOSSARY.md, **Coasting
 rate**, `tc49.layout.momentum`, #1912)."""
+SHUNTING_SPEED_KMH = 30.0
+"""The shunting speed, in scale km/h: the fastest a throttle runs a train in
+shunting (GLOSSARY.md, **Shunting speed**, `tc49.layout.momentum`, #1914)."""
+SHUNTING_ACCELERATION_KMH_S = 30.0
+"""Shunting's acceleration, in scale km/h per second, the same for every train
+(GLOSSARY.md, **Shunting**, #1914)."""
+SHUNTING_DECELERATION_KMH_S = 45.0
+"""Shunting's deceleration, in scale km/h per second, the same for every train
+(GLOSSARY.md, **Shunting**, #1914)."""
 BLOCK_SPEED_MAX_KMH = 500.0
 FAR = "far"
 CENTERED = "centered"
