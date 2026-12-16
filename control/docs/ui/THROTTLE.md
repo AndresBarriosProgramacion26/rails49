@@ -117,8 +117,8 @@ layout at every panel width, 360–440 px
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
 - **Left, at the top**: the clock in the first row, the blocks in the second,
   and the signal beside both. Under them **the functions**.
-- **Right**: the speed asked, `max <n>` under it, *assumed* under that while
-  the top speed is a guess, then the reverser's way, the slider filling the height left,
+- **Right**: the train's speed, `asked <n>` and `max <n>` under it, *assumed*
+  under those while the top speed is a guess, then the reverser's way, the slider filling the height left,
   and one 64 px button under the slider, where a right thumb holding a phone
   is.
 
@@ -149,13 +149,17 @@ none ([ADR-0025](../adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md
 The housing is near-black and its rim follows the theme; the lamps keep their
 colours in either.
 
-**The speed** asked in whole scale km/h, 36 px, with no sign. It is the one
-speed the panel shows. Directly under it `max <n>` in small type: the train's
-speed limit (GLOSSARY.md, **Speed limit**), the `limit` of its row on
-`tc49/layout/state/speeds` rounded to a whole km/h. While the slider stands
-above the limit the speed asked is drawn in amber, the colour the UI gives a
-disputed block and an overdue train. A train with no row there has no `max`
-and its speed is never amber. Under that *assumed* in small type while none of the
+**The speed** is the train's, 36 px, in whole scale km/h with no sign: the
+magnitude of the `speed` of its row on `tc49/layout/state/speeds`, and 0 for a
+train with no row there. Directly under it, in small type side by side, are
+`asked <n>`, the speed asked, which is the slider's value, and `max <n>`, the
+train's speed limit (GLOSSARY.md, **Speed limit**), the `limit` of its row
+rounded to a whole km/h
+([#1915](https://github.com/rails49/rails49/issues/1915)). While the train's
+speed is above the limit it is drawn in amber, the colour the UI gives a
+disputed block and an overdue train. The slider standing above the limit does
+not change the colour. A train with no row has no `max` and its speed is never
+amber. Under that *assumed* in small type while none of the
 train's addresses has a curve row that gives `measured`: the km/h the
 slider shows (below) is then a guess (GLOSSARY.md, **Speed curve**). Under
 that ▶ *Forward* or ◀ *Reverse*, the way the reverser is set
@@ -296,7 +300,7 @@ speed is the one `layout` holds the train to whatever
 the slider sends. A row `curves` clears, as it does for every address when a
 railroad is built again, is no row from then on. A row that lowers the top
 below where the slider stands
-moves nothing and sends nothing: the reading keeps the km/h last sent, the
+moves nothing and sends nothing: `asked` keeps the km/h last sent, the
 handle is drawn at the top of its travel, and the next input sends a value
 within the new range.
 
@@ -311,17 +315,21 @@ measured or not.
 maximum speed and full power are set and saved there ([STOCK.md](STOCK.md)).
 The throttle shows none of them and changes none.
 
-**The button under the slider** is the stop and the reverser, by where the
-slider stands, since the reverser moves only with the slider at 0
-([ADR-0084](../adr/0084-a-reverser-moves-only-with-the-lever-at-0.md)):
+**The button under the slider** is the reverser where the train stands and the
+slider is at 0, and the stop everywhere else. The train stands where the
+`speed` of its row on `tc49/layout/state/speeds` is 0 or it has no row
+([#1915](https://github.com/rails49/rails49/issues/1915)):
 
-- **Above 0**, a white square on red: the stop. One press puts the slider to 0
+- **The stop**, a white square on red, while the train runs or the slider is
+  above 0. A train still slowing with the slider at 0 has it, and so does a
+  train `layout` stopped with the slider left up, whose press sends the `0`
+  that train waits for. One press puts the slider to 0
   and publishes `0` with `at_once: true`, and leaves the reverser where it is,
   because it is the control a person reaches for when something is wrong and
   sliding back through every speed between is not that. `layout` writes the
   train `0.0` at once, without momentum
   ([#1851](https://github.com/rails49/rails49/issues/1851)).
-- **At 0**, ▶ with the reverser at Forward and ◀ at Reverse: a press flips the
+- **The reverser**, ▶ at Forward and ◀ at Reverse: a press flips the
   reverser (GLOSSARY.md, **Reverser**) and sends nothing; the next slider
   input carries the new sign. Forward drives the train the way it faces,
   Reverse against it; it turns neither the facing nor any car. A positive
@@ -337,9 +345,7 @@ train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
 **Momentum**): `layout` raises its speed at the train's acceleration, more
 slowly above its full-power speed, and lowers it at its deceleration, the
-slider's `0` included, so the reading
-above the slider
-is the speed asked and the train follows it
+slider's `0` included, so the train's speed follows the speed asked
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
@@ -364,7 +370,7 @@ writes the train `0.0` at once on the far sensor's first `occupied` report
 ([layout/README.md](../layout/README.md#the-traction-write)).
 
 What is on screen is what went on the bus: the slider publishes the value it
-is now showing, and the km/h above it is that value.
+is now showing, and `asked <n>` is that value.
 
 **The throttle does not turn a train round.** Facing is the scheduler's, set
 where requests are composed, in the run view's menu
@@ -634,17 +640,21 @@ the arrows and 10 km/h on
 PageUp and PageDown, that it stays where it was when a granted move ends or
 the head enters the next block, that it goes to rest when power reads off and
 stays put on a frame that ends no move, that 21 marks
-light up to the value, that the speed asked is the one speed shown, with no
-speed now, maximum speed, top speed or tuning field, that *assumed* shows
-under it until a curve row of one of the train's addresses gives `measured`,
+light up to the value whatever the train's speed, that the large reading is
+the magnitude of the train's speed, 0 with no row, and the small type the
+speed asked, with no maximum speed, top speed or tuning field, that the
+reading is amber only where the train's speed is above its limit, wherever the
+slider is, that *assumed* shows under them until a curve row of one of the train's addresses gives `measured`,
 the slider running to the train's throttle maximum from `state/speeds` before
 then, that the maximum speed mark sits at the train's `maximum`, at the top
-where a curve row's top is below it, and is not drawn with no row, that the speed reads as whole km/h and which way the
+where a curve row's top is below it, and is not drawn with no row, that the speed asked reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
-the new top, that the button under the slider publishes 0 above 0 and
-leaves the reverser and at 0 flips the reverser, publishes nothing and signs
-the next slider input the other way, and is Forward on every take, that the
+the new top, that the button under the slider is the stop with the
+slider above 0 or the train running, publishes 0 at once and leaves the
+reverser, and with the train standing or without a row and the slider at 0
+flips the reverser, publishes nothing and signs the next slider input the
+other way, and is Forward on every take, that the
 signal has two main lamps, green over red, and four distant lamps, that
 `caution` lights the main green and both ambers, `clear` the main green and
 both greens and `stop` the main red and no distant lamp, read off `aspect` at
