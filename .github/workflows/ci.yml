@@ -5,8 +5,7 @@
 # with the first, `control-part-2` the second. `occupancy-service-images`
 # builds occupancy's images beside them. The last job, `gate`, always
 # runs, fails if any job before it failed, and is the one required check. Each
-# job stops after 8 min, `occupancy-service-images` after 16 min: twice its
-# slowest measured run, a build of the service image with no cache.
+# job stops after 8 min, `occupancy-service-images` after 16 min.
 name: ci
 
 on:

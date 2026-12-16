@@ -52,8 +52,7 @@ Rules:
 
 - Nothing fails because a gate was slow. Each CI job has a timeout of about
   twice its target, and the root gate prints the seconds each folder took.
-  The CI workflow's header comment gives each timeout: 8 min, and 16 min for
-  `occupancy-service-images`, twice its slowest run with no build cache.
+  `occupancy-service-images` has a timeout of 16 min, the other jobs 8 min.
 - No gate reads GitHub or any other network service.
 - A test sets the period, timeout or grace it waits on to 0.5 s or less.
 - No test asserts how much happened in a stretch of real time.
