@@ -512,6 +512,52 @@ describe('a row of the statistics table picked', () => {
   });
 });
 
+describe('an exclusion zone', () => {
+  /** A test archive with one zone over x 1000 to 2000 of the cars' line y = 500. */
+  function zoned(images: Image[]): TestArchive {
+    const { manifest: plain } = manifest(images);
+    const points = [
+      { x: 1000, y: 400 },
+      { x: 2000, y: 400 },
+      { x: 2000, y: 600 },
+      { x: 1000, y: 600 },
+    ];
+    return { manifest: { ...plain, layout: { ...plain.layout, exclusion_zones: [{ points }] } }, images };
+  }
+
+  it('raises no detector finding whose car has its centre in the zone, and one outside', () => {
+    // Misses centred at 1500 and 3500, phantoms at 1950 and 2150: the second phantom only
+    // reaches into the zone.
+    const archive = zoned([image('images/a.jpg', [car('in', 1400, 1600), car('out', 3400, 3600)])]);
+    const queue = queueOf(archive, {
+      scoredPositions: null,
+      predictions: predictions([predicted('images/a.jpg', [box(1850, 2050, 0.9), box(2050, 2250, 0.8)])]),
+    });
+
+    expect(summary(queue)).toEqual([
+      { filename: 'images/a.jpg', findings: [['missed', 0.95], ['phantom', 0.8]] },
+    ]);
+    expect(detectorFinding(queue).match.label?.id).toBe('out');
+  });
+
+  it('raises no classifier finding on a position in the zone, and one outside', () => {
+    const archive = zoned([image('images/a.jpg', [])]);
+    const queue = queueOf(archive, {
+      predictions: null,
+      scoredPositions: scored([
+        scoredImage('images/a.jpg', [
+          {
+            track: 0,
+            positions: [at(98, 'clear', 0.9), at(99, 'clear', 0.9), at(100, 'clear', 0.9), at(150, 'clear', 0.8)],
+          },
+        ]),
+      ]),
+    });
+
+    expect(stretches(queue)).toEqual([['images/a.jpg', 'false-occupied', 0.9, [98, 99]]]);
+  });
+});
+
 describe('checked points', () => {
   const dpt = getDPT(manifest([]).manifest)!;
   /** Half a label's box across the track, in pixels. */

@@ -10,7 +10,7 @@
  * findings file says how the editor uses it.
  */
 
-import { getDPT } from '@rails49/r49';
+import { getDPT, inExclusionZone } from '@rails49/r49';
 import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection, Frame } from './detection.js';
 import { polygonIoU } from './detection.js';
@@ -183,8 +183,10 @@ function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'tra
  * listed side by side, never merged with each other.
  *
  * An entry of this archive for an image it no longer holds gives nothing.
- * An archive whose DPT does not resolve gives no findings. A finding that a
- * checked point of its image covers ({@link covers}) is left out and counted.
+ * An archive whose DPT does not resolve gives no findings. A detector finding
+ * whose {@link findingCentre} is in one of the layout's exclusion zones is left
+ * out, and so is a scored position in one. A finding that a checked point of
+ * its image covers ({@link covers}) is left out and counted.
  *
  * @param struck Keys of classifier findings struck for the session, from
  *               {@link strike}. They are left out.
@@ -232,14 +234,21 @@ export function findingsQueue(
     if (findings) findings.push(finding);
     else findingsOf.set(finding.filename, [finding]);
   };
+  const zones = manifest.layout.exclusion_zones ?? [];
   if (files.predictions && row === null) {
-    detectorFindings(files.predictions, predicted, imageOf, dpt).forEach(add);
+    detectorFindings(files.predictions, predicted, imageOf, dpt)
+      .filter(finding => !inExclusionZone(zones, findingCentre(finding)))
+      .forEach(add);
   }
   if (files.scoredPositions) {
     for (const entry of scored) {
       const image = imageOf.get(entry.filename);
       if (!image) continue;
-      for (const finding of classifierFindings(files.scoredPositions.threshold, entry.tracks)) {
+      const tracks = entry.tracks.map(({ track, positions }) => ({
+        track,
+        positions: positions.filter(position => !inExclusionZone(zones, position.point)),
+      }));
+      for (const finding of classifierFindings(files.scoredPositions.threshold, tracks)) {
         const found = { ...finding, filename: image.filename };
         if (struck.has(stretchKey(found))) continue;
         if (row !== null && !inRow(row, manifest.id, found)) continue;

@@ -1060,6 +1060,11 @@ files:
   with the manifest as it is now, for the findings in the queue and those a checked point hides
   (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another class
   is struck: `findingsQueue` leaves it out for the session, even once the label is back.
+* No finding is raised in an exclusion zone of the layout (#1892). A detector finding whose
+  `findingCentre` is in one is left out: the middle of the label for a miss or a pose-off, the
+  box's centre for a phantom. A scored position in one is left out before stretches are formed, so
+  it ends a stretch as a gap in `along_g` does. A zone's points are image pixels, as a track's are.
+  Nothing counts what a zone leaves out.
 * A finding covered by a checked point of its image is left out and counted (`hiddenByChecked`,
   #441). A point covers a miss or a pose-off when it lies in the label's box at the archive's DPT
   (`carCovering`), a phantom when it lies in the box the model gave, at the model's width, and a
