@@ -136,9 +136,10 @@ class L1Result:
     """Everything from one frame, with its L1 entries from one manifest.
 
     ``frame`` is None with no frame to serve, and then ``scores`` and ``patches`` are empty. While
-    every sensor reads ``track power off`` or ``classifier paused``, ``frame`` is the camera's
-    newest, not scored, ``unscored`` is True, and ``scores`` and ``patches`` are empty too. A
-    sensor with no score or no patch has no entry in them. A patch is height × width × RGB, 8 bits.
+    every sensor reads ``track power off`` or ``classifier paused``, ``frame`` is not scored: the
+    camera's newest while scoring is stopped, and the last of those from a resume until the first
+    result. ``unscored`` is then True, and ``scores`` and ``patches`` are empty too. A sensor with
+    no score or no patch has no entry in them. A patch is height × width × RGB, 8 bits.
     ``wrong_frame_size`` says ``frame`` is not at ``camera.resolution``. ``drift`` is the newest
     reading, from a frame of its own, and None with the check turned off. ``l0`` is the newest L0,
     however old, from a frame of its own, and None with none.
@@ -521,6 +522,8 @@ class L1Loop:
         self._classifier_paused = False
         # From a classifier pause until the first result after it, L1 reads ``classifier paused``.
         self._classifier_shown = False
+        # The newest frame served while nothing is scored.
+        self._unscored: Frame | None = None
         self._frames = _Unpaused(source, lambda: self._paused)
         self._scoring_frames = _Unpaused(source, lambda: self._paused or self._classifier_paused)
         self._drift = (
@@ -1040,6 +1043,7 @@ class L1Loop:
         if self._source.status().state == "lost":
             # Nothing from before the loss is served once the camera is back.
             self._camera_ok_since, self._scored, self._taken = None, None, None
+            self._unscored = None
             if self._l0_loop is not None:
                 self._l0_loop.clear()
         elif self._camera_ok_since is None:
@@ -1075,8 +1079,11 @@ class L1Loop:
         if drift is not None and drift.past:
             l1 = {id: L1Entry("unknown", reason=_DRIFT) for id in geometry.sensor_ids}
         if scored is None and live_reason in (_POWER_OFF, _CLASSIFIER_PAUSED):
-            # Nothing is scored, and the camera's newest frame is served unscored.
-            frame = self._source.latest()
+            # Nothing is scored, and the camera's newest frame is served unscored. From a resume
+            # until the first result it stands, so that result is not of an older frame.
+            if self._paused or self._classifier_paused:
+                self._unscored = self._source.latest()
+            frame = self._unscored
             wrong_size = (
                 frame is not None
                 and geometry.size is not None

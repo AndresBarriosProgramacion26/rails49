@@ -2029,6 +2029,34 @@ def test_while_nothing_is_scored_latest_carries_each_new_frame_unscored(
     assert len({answer.fields["frame_id"] for _, answer in answers}) == 3
 
 
+@pytest.mark.parametrize("stop", ["power", "classifier"])
+def test_after_scoring_resumes_the_frame_id_does_not_go_back(tmp_path: Path, stop: str) -> None:
+    with live(folder_archive(tmp_path)) as service:
+        wait_until_served(service, service.source.show())
+        _stop_scoring(service, stop)
+        service.source.show()
+        served = [read_latest(service).fields["frame_id"]]
+        service.scorer.gate = threading.Event()
+        calls = service.scorer.calls
+        if stop == "power":
+            service.loop.pause(False)
+        else:
+            assert service.put("/live/classify-paused", {"paused": False}) == (204, None)
+        wait_for(lambda: service.scorer.calls > calls)  # A frame is in hand, and it stalls.
+        service.source.show()
+        served.append(read_latest(service, f"?after={served[-1]}").fields["frame_id"])
+        # The frame in hand is scored, and the next one waits, so its result is the one served.
+        in_hand, service.scorer.gate = service.scorer.gate, threading.Event()
+        in_hand.set()
+        try:
+            scored = wait_for(lambda: (answer := read_latest(service)).fields["scores"] and answer)
+        finally:
+            service.scorer.gate.set()
+
+    numbers = [int(id.rpartition("-")[2]) for id in [*served, scored.fields["frame_id"]]]
+    assert numbers == sorted(numbers)
+
+
 @pytest.mark.parametrize("stop", ["power", "classifier", "both"])
 def test_while_nothing_is_scored_no_camera_frame_or_one_of_the_wrong_size_has_no_frame_part(
     tmp_path: Path, stop: str

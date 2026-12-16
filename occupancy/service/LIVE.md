@@ -58,7 +58,7 @@ A frame part can also come with every sensor `unknown`, for example when the cam
 
 ### A frame that was not scored
 
-While nothing is scored because track power is off or the classifier is [paused](#put-baseclassify-paused), and the camera delivers frames, the frame part is the camera's newest frame. Its `frame_id`, `captured_at` and the wait on `after` work as for a scored frame. It has no `scores`, no `patches` and no `timings`, and it adds nothing to `times` or `delays`. Each sensor is `unknown`, with the reason `track power off` or `classifier paused` where no other reason applies, until the first frame scored after both have ended. With no frame from the camera there is no frame part.
+While nothing is scored because track power is off or the classifier is [paused](#put-baseclassify-paused), and the camera delivers frames, the frame part is the camera's newest frame. Its `frame_id`, `captured_at` and the wait on `after` work as for a scored frame. It has no `scores`, no `patches` and no `timings`, and it adds nothing to `times` or `delays`. Each sensor is `unknown`, with the reason `track power off` or `classifier paused` where no other reason applies, until the first frame scored after both have ended. From the end of both until that frame, the frame part stays the one it was at the end. With no frame from the camera there is no frame part.
 
 ### The JSON part
 
