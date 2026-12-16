@@ -5,7 +5,7 @@ import math
 import secrets
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -55,8 +55,9 @@ class Connection(Protocol):
     """One connection to the broker, which keeps itself up and reconnects. Its client id and log
     label are fixed when it is made."""
 
-    def publish(self, topic: str, body: bytes) -> bool:
-        """Sends unretained at qos 0. False when it is down or the message is refused."""
+    def publish(self, topic: str, body: bytes, retain: bool = False) -> bool:
+        """Sends at qos 0, unretained unless ``retain``. False when it is down or the message is
+        refused."""
         ...
 
     def take_fresh(self) -> bool:
@@ -105,10 +106,10 @@ class _Connection:
         # paho 2.2 has no public handle on its thread: ``_thread`` is it, until it ends.
         self._thread: threading.Thread | None = client._thread
 
-    def publish(self, topic: str, body: bytes) -> bool:
+    def publish(self, topic: str, body: bytes, retain: bool = False) -> bool:
         if not self._client.is_connected():
             return False
-        sent = self._client.publish(topic, body, qos=0, retain=False)
+        sent = self._client.publish(topic, body, qos=0, retain=retain)
         return sent.rc == MQTTErrorCode.MQTT_ERR_SUCCESS
 
     def take_fresh(self) -> bool:
@@ -183,22 +184,31 @@ def paho_connect(settings: PublisherSettings) -> Connect:
 
 
 class Sender:
-    """Each pass of the publisher, with no thread: what a new connection carries, a new L0, and
-    each active profile's step, all on ``connection``. A profile's ``send`` fails while that is
-    down or None. One thread calls everything but ``last_messages``, which any thread may call."""
+    """Each pass of the publisher, with no thread: what a new connection carries, a new L0, new
+    block lengths, and each active profile's step, all on ``connection``. A profile's ``send``
+    fails while that is down or None. One thread calls everything but ``last_messages``, which
+    any thread may call."""
 
     def __init__(self, profiles: Sequence[Profile], connection: Connection | None) -> None:
         self._connection = connection
         self._active = {profile.name: ActiveProfile(profile, self._send) for profile in profiles}
         self._l0_profiles = [profile for profile in profiles if profile.l0_topic is not None]
         self._l0_seen: L0 | None = None  # The newest L0 this has sent, or passed over.
+        self._lengths_topics = [
+            profile.block_lengths_topic
+            for profile in profiles
+            if profile.block_lengths_topic is not None
+        ]
+        self._lengths_seen: Mapping[str, int] | None = None  # The newest this has sent, or not.
 
     def step(self, changes: Sequence[L1Change], newest: L1Result, now: float) -> None:
         """``changes`` and ``now`` are those of ``ActiveProfile.step``."""
-        if self._connection is not None and self._connection.take_fresh():
+        fresh = self._connection is not None and self._connection.take_fresh()
+        if fresh:
             for active in self._active.values():
                 active.fresh(newest)
         self._send_l0(newest)
+        self._send_block_lengths(newest, fresh)
         for active in self._active.values():
             active.step(changes, newest, now)
 
@@ -234,6 +244,21 @@ class Sender:
             topic = profile.l0_topic_for(result.archive_id)
             if topic is not None:
                 connection.publish(topic, body)
+
+    def _send_block_lengths(self, result: L1Result, fresh: bool) -> None:
+        """The block lengths, retained, on each profile with a ``block_lengths_topic``: on a new
+        connection, and when they change. Lengths that change while the connection is down go
+        out with the next connection."""
+        lengths = result.block_lengths
+        if not fresh and lengths == self._lengths_seen:
+            return
+        self._lengths_seen = lengths
+        connection = self._connection
+        if connection is None or not connection.is_connected():
+            return
+        body = encode({"at": time.time(), "lengths": dict(lengths)})
+        for topic in self._lengths_topics:
+            connection.publish(topic, body, retain=True)
 
     def _send(self, topic: str, body: bytes) -> bool:
         """The ``send`` of every ``ActiveProfile``: only while the connection is up. When it is

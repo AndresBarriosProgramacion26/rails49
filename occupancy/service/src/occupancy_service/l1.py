@@ -143,7 +143,8 @@ class L1Result:
     no score or no patch has no entry in them. A patch is height × width × RGB, 8 bits.
     ``wrong_frame_size`` says ``frame`` is not at ``camera.resolution``. ``drift`` is the newest
     reading, from a frame of its own, and None with the check turned off. ``l0`` is the newest L0,
-    however old, from a frame of its own, and None with none.
+    however old, from a frame of its own, and None with none. ``block_lengths`` is the length in mm
+    of each block the manifest lists that has one, by block name.
     """
 
     frame: Frame | None
@@ -156,6 +157,7 @@ class L1Result:
     drift: DriftReading | DriftUnmeasured | None = None
     l0: L0 | None = None
     unscored: bool = False
+    block_lengths: Mapping[str, int] = field(default_factory=dict[str, int])
 
 
 @dataclass(frozen=True)
@@ -301,10 +303,22 @@ class _Geometry:
     to_score: tuple[classifier.Sensor, ...]
     unknown: Mapping[str, str]
     zones: tuple[r49.ExclusionZone, ...] = ()
+    block_lengths: Mapping[str, int] = field(default_factory=dict[str, int])
 
 
 def _no_geometry() -> _Geometry:
     return _Geometry((), {}, "", None, None, (), {})
+
+
+def _block_lengths(archive: r49.R49Archive) -> dict[str, int]:
+    """The length of each listed block that has one, by name."""
+    at = {sensor.id: sensor for sensor in archive.sensors}
+    lengths: dict[str, int] = {}
+    for block in archive.blocks:
+        length = r49.block_length(archive.manifest, at[f"{block.name}.A"], at[f"{block.name}.B"])
+        if isinstance(length, int):
+            lengths[block.name] = length
+    return lengths
 
 
 def _geometry_of(archive: r49.R49Archive, no_track_limit_g: float, has_model: bool) -> _Geometry:
@@ -334,6 +348,7 @@ def _geometry_of(archive: r49.R49Archive, no_track_limit_g: float, has_model: bo
         to_score=tuple(to_score),
         unknown=unknown,
         zones=tuple(manifest.layout.exclusion_zones),
+        block_lengths=_block_lengths(archive),
     )
 
 
@@ -1094,10 +1109,30 @@ class L1Loop:
                 and jpeg_size(frame.jpeg) != geometry.size
             )
             return L1Result(
-                frame, l1, {}, threshold, {}, geometry.archive_id, wrong_size, drift, l0, True
+                frame,
+                l1,
+                {},
+                threshold,
+                {},
+                geometry.archive_id,
+                wrong_size,
+                drift,
+                l0,
+                True,
+                geometry.block_lengths,
             )
         if scored is None:
-            return L1Result(None, l1, {}, threshold, {}, geometry.archive_id, drift=drift, l0=l0)
+            return L1Result(
+                None,
+                l1,
+                {},
+                threshold,
+                {},
+                geometry.archive_id,
+                drift=drift,
+                l0=l0,
+                block_lengths=geometry.block_lengths,
+            )
         return L1Result(
             scored.frame,
             l1,
@@ -1108,4 +1143,5 @@ class L1Loop:
             scored.wrong_frame_size,
             drift,
             l0,
+            block_lengths=geometry.block_lengths,
         )

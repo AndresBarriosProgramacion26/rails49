@@ -97,6 +97,27 @@ def test_only_the_control_profile_names_the_railroad() -> None:
     assert load_profile("occupancy").railroad is None
 
 
+def test_only_the_control_profile_publishes_block_lengths() -> None:
+    assert load_profile("control").block_lengths_topic == "tc49/layout/state/block_lengths"
+    assert load_profile("occupancy").block_lengths_topic is None
+
+
+@pytest.mark.parametrize(
+    ("line", "complaint"),
+    [
+        ('block_lengths_topic = ""', "block_lengths_topic"),
+        ('block_lengths_topic = "lengths/#"', "block_lengths_topic"),
+        ('block_lengths_topic = "lengths/{archive_id}"', "archive_id"),
+    ],
+)
+def test_refuses_a_block_lengths_topic_it_cannot_use(
+    tmp_path: Path, line: str, complaint: str
+) -> None:
+    path = write(tmp_path, VALID.replace("[payload]", f"{line}\n[payload]"))
+    with pytest.raises(ProfileError, match=complaint):
+        load_profile(str(path))
+
+
 T, F, S = 'railroad_topic = "r"', 'railroad_field = "name"', 'railroad_stamp = "at"'
 
 

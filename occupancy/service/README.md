@@ -320,7 +320,7 @@ The loop's scorer is not run from two threads at once: a lock of its own is held
 
 `occupancy_service.publisher` publishes L1 as its active profiles say, over `paho-mqtt`, on one connection that every profile shares. `PublisherSettings` holds the broker's host and port, with no authentication, and the active profiles, which default to the own-vocabulary profile only. It also holds how often to retry a lost broker (1 s), the MQTT keepalive (5 s), and the timeout of connecting (2 s). The connection has no last will: [When the service dies or hangs](#when-the-service-dies-or-hangs) says what each controller sees. The [command](#run) passes `publisher.last_messages` to `LiveServer`, so `latest` reports them. What each active profile sends and last sent is an `ActiveProfile`, in `occupancy_service.active_profile`; `Publisher` keeps the thread and the connection, and hands each pass to a `Sender`, which sends L0 and runs each `ActiveProfile`.
 
-Every sensor goes out on each connect and on each repeat, and each [L1 change](../GLOSSARY.md#l1-change) goes out at once. What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message goes out unretained at QoS 0, so the new connection sends only what is current.
+Every sensor goes out on each connect and on each repeat, and each [L1 change](../GLOSSARY.md#l1-change) goes out at once. What goes out for an L1 change is that sensor's entry in the newest result, so an L1 change a later one has already replaced never goes out, and a sensor with more than one L1 change before the publisher looks sends that entry once. Sensors and the archive's `id` come from the newest result each time, so a reload needs no restart, and a sensor the manifest no longer names stops being reported. It says nothing more, and neither does a topic that a new archive `id` moves. Until the first result every sensor is `unknown`, as [L1](#l1) says, and a repeat is never older than `scoring stalled` allows. A clean stop publishes `unknown` with the reason `service stopped` for every sensor, then disconnects. A lost broker is retried with no restart. Nothing goes out while a connection is down, and every message but the [block lengths](#block-lengths) goes out unretained at QoS 0, so the new connection sends only what is current.
 
 An error in the publisher's own loop, such as a connection that cannot be made, is logged once. Then the connection disconnects cleanly, and nothing more is published. The process goes on, with `latest` and `events`, and a restart publishes again.
 
@@ -334,15 +334,26 @@ A profile is a TOML file the service ships. `--profile` takes a shipped profile'
 | `payload.occupied`, `payload.clear`, `payload.unknown` | What to send: a table, sent as JSON. Each may hold `{sensor}`, `occupied` also `{confidence}`, and `unknown` also `{reason}`. |
 | `repeat` | Seconds between sending every sensor, above 0. |
 | `l0_topic` | Optional. The topic of [L0](#l0), which may hold `{archive_id}`. Absent means no L0. |
+| `block_lengths_topic` | Optional. The topic of the [block lengths](#block-lengths), with no placeholder. Absent means no block lengths. |
 | `railroad_topic`, `railroad_field`, `railroad_stamp` | Optional, all three or none. A topic whose JSON object names the loaded railroad, which fills `{railroad}` in `--archive`, and the fields of its name and of its build's stamp. |
 
 In a table, a string that is only `{confidence}` becomes a JSON number. Anywhere else a placeholder becomes text.
 
 A placeholder is a name of letters, digits and `_` between braces. Braces around a name with a space or a hyphen, such as `{ sensor }` or `{archive-id}`, would go out as text, so a profile holding them in a topic, a payload or a table's key is refused. A table's key cannot hold a placeholder either, since a key is not filled.
 
-A `topic` or `l0_topic` that starts with `$`, which a broker keeps for its own topics, is refused, and so is one whose text without its placeholders is over 65535 bytes in UTF-8, the most MQTT allows.
+A `topic`, `l0_topic` or `block_lengths_topic` that starts with `$`, which a broker keeps for its own topics, is refused, and so is one whose text without its placeholders is over 65535 bytes in UTF-8, the most MQTT allows.
 
 A profile with an `l0_topic` publishes one message per detector run there, never retained, at QoS 0. The message is the [`l0` object of `latest`](LIVE.md#l0) without its `frame_id`, which only `latest` can give. L0 does not repeat, and does not go out on a connect.
+
+#### Block lengths
+
+A profile with a `block_lengths_topic` publishes there, retained at QoS 0, the length of each block the open archive lists, as `block_length` of `rails49-r49` gives it: whole mm at the reference height. A block with no length, its sensors on different tracks or the archive not calibrated, is left out, and two sensors `<name>.A` and `<name>.B` that are no listed block get no length. The message is a JSON object: `at`, the wall time it was sent in seconds, and `lengths`, each block's name to its length. With no archive `lengths` is `{}`:
+
+```json
+{"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}
+```
+
+It goes out on each connect, and when an archive the service opens changes the lengths. A clean stop leaves it on the broker.
 
 A sensor id or archive `id` that a topic holding it cannot carry, because it has `+`, `#`, `/`, a control character or a Unicode non-character, or makes a topic MQTT does not allow, is logged once, and again if a reload removes the sensor and adds it back, and that sensor is not published on that profile. The other sensors and profiles keep reporting.
 
@@ -373,7 +384,7 @@ state = "unknown"
 reason = "{reason}"
 ```
 
-`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It reads the loaded railroad from `tc49/layout/state/railroad` (`bus/docs/BUS.md`):
+`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It reads the loaded railroad from `tc49/layout/state/railroad`, and publishes the [block lengths](#block-lengths) on `tc49/layout/state/block_lengths` ([`bus/docs/BUS.md`](../../bus/docs/BUS.md#event-inventory)):
 
 ```toml
 topic = "tc49/layout/sensor"
@@ -381,6 +392,7 @@ repeat = 0.9
 railroad_topic = "tc49/layout/state/railroad"
 railroad_field = "name"
 railroad_stamp = "at"
+block_lengths_topic = "tc49/layout/state/block_lengths"
 
 [payload.occupied]
 addr = "{sensor}"

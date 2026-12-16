@@ -14,7 +14,7 @@ from occupancy_service.l1 import L1Entry
 _SHIPPED = Path(__file__).parent / "profiles"
 _KEYS = {"topic", "payload", "repeat"}
 _RAILROAD_KEYS = ("railroad_topic", "railroad_field", "railroad_stamp")
-_OPTIONAL_KEYS = {"l0_topic", *_RAILROAD_KEYS}
+_OPTIONAL_KEYS = {"l0_topic", "block_lengths_topic", *_RAILROAD_KEYS}
 _STATES = ("occupied", "clear", "unknown")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 # Braces around a name with spaces or hyphens, which a reader takes for a placeholder. Braces
@@ -60,8 +60,8 @@ class RailroadTopic:
 @dataclass(frozen=True)
 class Profile:
     """One loaded profile, named after its file. ``repeat`` is in seconds. An
-    ``l0_topic`` of None means it publishes no L0. A ``railroad`` of None names no railroad
-    topic."""
+    ``l0_topic`` of None means it publishes no L0, and a ``block_lengths_topic`` of None no block
+    lengths. A ``railroad`` of None names no railroad topic."""
 
     name: str
     topic: str
@@ -69,6 +69,7 @@ class Profile:
     repeat: float
     l0_topic: str | None = None
     railroad: RailroadTopic | None = None
+    block_lengths_topic: str | None = None
 
     def topic_for(self, sensor: str, archive_id: str) -> str | None:
         """The topic of ``sensor``. None when a topic cannot carry its id or the archive's: a
@@ -142,6 +143,7 @@ def _parse(name: str, table: dict[str, Any]) -> Profile:
         repeat=_parse_repeat(table["repeat"]),
         l0_topic=_parse_l0_topic(table.get("l0_topic")),
         railroad=_parse_railroad(table),
+        block_lengths_topic=_parse_block_lengths_topic(table.get("block_lengths_topic")),
     )
 
 
@@ -165,6 +167,12 @@ def _parse_l0_topic(topic: Any) -> str | None:
     if topic is None:
         return None
     return _parse_topic(topic, "l0_topic", _L0_TOPIC_PLACEHOLDERS)
+
+
+def _parse_block_lengths_topic(topic: Any) -> str | None:
+    if topic is None:
+        return None
+    return _parse_topic(topic, "block_lengths_topic", set())
 
 
 def _parse_topic(topic: Any, key: str = "topic", allowed: set[str] = _TOPIC_PLACEHOLDERS) -> str:

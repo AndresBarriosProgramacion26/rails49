@@ -69,7 +69,9 @@ def write_archive(
 ) -> Path:
     """A folder archive holding a manifest whose reference image is ``first.png``, not written,
     and a sensors file of ``sensors``, with none for None. ``replaced`` overrides manifest keys,
-    with ``None`` leaving one out, and sets the layout's ``exclusion_zones``."""
+    with ``None`` leaving one out, sets the layout's ``exclusion_zones``, and sets ``blocks``,
+    the names of the sensors file's blocks."""
+    blocks: Sequence[str] = replaced.pop("blocks", ())
     layout: dict[str, Any] = {
         "scale": "HO",
         "calibration": replaced.pop("calibration", CALIBRATION),
@@ -90,7 +92,8 @@ def write_archive(
     (folder / "manifest.json").write_text(json.dumps(manifest))
     if sensors is not None:
         listed = [{"id": id, "x": x, "y": y} for id, (x, y) in sensors.items()]
-        (folder / "sensors.json").write_text(json.dumps({"sensors": listed}))
+        named = [{"name": name} for name in blocks]
+        (folder / "sensors.json").write_text(json.dumps({"sensors": listed, "blocks": named}))
     return folder
 
 

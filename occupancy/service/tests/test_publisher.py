@@ -14,6 +14,8 @@ from typing import Any
 import pytest
 from fake_connection import FakeConnect, FakeConnection, Published
 from fake_l1 import (
+    TRACK,
+    WIDTH,
     FakeChecks,
     FakeDetector,
     FakeScorer,
@@ -43,6 +45,9 @@ NO_FRAMES = L1Entry("unknown", reason="no frames")
 OWN = "occupancy/archive-1/sensor/"
 CONTROL = "tc49/layout/sensor"
 OWN_L0 = "occupancy/archive-1/l0"
+BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+# A straight track along y = 200, beside TRACK.
+SECOND_TRACK = {"nodes": [{"x": 0, "y": 200, "heading": 0}, {"x": WIDTH, "y": 200, "heading": 0}]}
 
 
 class FakeResults:
@@ -91,14 +96,15 @@ def a_broker(folder: Path) -> Iterator[Broker]:
 
 @pytest.fixture(scope="module")
 def broker(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Broker]:
-    """One broker for the tests that neither stop it nor read its log."""
+    """One broker for the tests that neither stop it, read its log nor have a message retained."""
     with a_broker(tmp_path_factory.mktemp("broker")) as shared:
         yield shared
 
 
 @pytest.fixture
 def fresh_broker(tmp_path: Path) -> Iterator[Broker]:
-    """A broker of the test's own, for a test that stops it or reads its log."""
+    """A broker of the test's own, for a test that stops it, reads its log or has a message
+    retained, as the ``control`` profile's block lengths are."""
     with a_broker(tmp_path) as fresh:
         yield fresh
 
@@ -189,11 +195,14 @@ def test_own_vocabulary_topics_and_payloads(broker: Broker) -> None:
     assert payload(subscriber.on(OWN + "c")[0]) == {"state": "unknown", "reason": "no frames"}
 
 
-def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(broker: Broker) -> None:
+def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(
+    fresh_broker: Broker,
+) -> None:
+    broker = fresh_broker
     source = FakeResults({"a": OCCUPIED, "b": CLEAR, "c": NO_FRAMES})
     with subscribed(broker) as subscriber, publishing(source, settings_for(broker, "control")):
         wait_for(lambda: {payload(m)["addr"] for m in subscriber.on(CONTROL)} == set("abc"))
-        by_addr = {payload(message)["addr"]: payload(message) for message in subscriber.messages}
+        by_addr = {payload(message)["addr"]: payload(message) for message in subscriber.on(CONTROL)}
         assert by_addr == {
             "a": {"addr": "a", "occupancy": "occupied"},
             "b": {"addr": "b", "occupancy": "clear"},
@@ -202,7 +211,56 @@ def test_the_control_profile_has_exactly_its_keys_and_is_not_retained(broker: Br
         # A broker marks a message retained only for one who subscribes after it.
         with subscribed(broker) as late:
             time.sleep(0.3)
-            assert [message for message in late.messages if message.retain] == []
+            assert [message for message in late.on(CONTROL) if message.retain] == []
+
+
+def retained_lengths(broker: Broker, live: Subscriber, lengths: Mapping[str, int]) -> Any:
+    """Once ``lengths`` has gone out to ``live`` on the block lengths topic, what one who subscribes
+    then is handed there, without its stamp."""
+    live.wait_for(lambda m: m.topic == BLOCK_LENGTHS and payload(m)["lengths"] == lengths)
+    with subscribed(broker) as late:
+        message = late.wait_for(lambda m: m.topic == BLOCK_LENGTHS)
+    assert message.retain
+    body = payload(message)
+    assert isinstance(body.pop("at"), float)
+    return body
+
+
+def test_the_control_profile_publishes_each_listed_blocks_length_retained(
+    fresh_broker: Broker, tmp_path: Path
+) -> None:
+    """``Main`` lies on one track, 100 mm long. ``Cross`` has an end on each track, and the
+    sensors ``Lone.A`` and ``Lone.B`` are no listed block."""
+    sensors = {
+        "Main.A": (60.0, 120.0),
+        "Main.B": (160.0, 120.0),
+        "Cross.A": (200.0, 120.0),
+        "Cross.B": (200.0, 200.0),
+        "Lone.A": (220.0, 120.0),
+        "Lone.B": (300.0, 120.0),
+    }
+    archive = write_archive(
+        tmp_path / "archive", sensors, blocks=["Main", "Cross"], tracks=[TRACK, SECOND_TRACK]
+    )
+    loop = L1Loop(L1Settings(archive), FakeSource(), FakeScorer({}))
+    with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
+        assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
+
+
+def test_another_archive_replaces_the_block_lengths_and_no_archive_has_none(
+    fresh_broker: Broker, tmp_path: Path
+) -> None:
+    main = {"Main.A": (60.0, 120.0), "Main.B": (160.0, 120.0)}
+    first = write_archive(tmp_path / "first", main, blocks=["Main"])
+    other = {"Siding.A": (10.0, 120.0), "Siding.B": (260.0, 120.0)}
+    second = write_archive(tmp_path / "second", other, blocks=["Siding"])
+    loop = L1Loop(L1Settings(first), FakeSource(), FakeScorer({}))
+    with subscribed(fresh_broker) as live, publishing(loop, settings_for(fresh_broker, "control")):
+        assert retained_lengths(fresh_broker, live, {"Main": 100}) == {"lengths": {"Main": 100}}
+        loop.open(second)
+        assert retained_lengths(fresh_broker, live, {"Siding": 250}) == {"lengths": {"Siding": 250}}
+        loop.open(None)
+        assert retained_lengths(fresh_broker, live, {}) == {"lengths": {}}
 
 
 def test_every_sensor_goes_out_every_repeat_with_nothing_changing(
@@ -284,8 +342,9 @@ def test_scoring_stalled_goes_out_when_results_stop_and_the_publisher_keeps_runn
 
 
 def test_every_profile_carries_a_drift_refusal_as_any_unknown(
-    broker: Broker, tmp_path: Path
+    fresh_broker: Broker, tmp_path: Path
 ) -> None:
+    broker = fresh_broker
     archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)})
     (archive / "first.png").write_bytes(picture())
     source = FakeSource()

@@ -21,12 +21,17 @@ NO_FRAMES = L1Entry("unknown", reason="no frames")
 OWN = "occupancy/archive-1/sensor/"
 OWN_L0 = "occupancy/archive-1/l0"
 CONTROL = "tc49/layout/sensor"
+BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
 
 
 def result(
-    l1: Mapping[str, L1Entry], archive_id: str = "archive-1", l0: L0 | None = None
+    l1: Mapping[str, L1Entry],
+    archive_id: str = "archive-1",
+    l0: L0 | None = None,
+    block_lengths: Mapping[str, int] | None = None,
 ) -> L1Result:
-    return L1Result(None, dict(l1), {}, None, {}, archive_id, l0=l0)
+    lengths = dict(block_lengths or {})
+    return L1Result(None, dict(l1), {}, None, {}, archive_id, l0=l0, block_lengths=lengths)
 
 
 def an_l0(*detections: Any) -> L0:
@@ -125,7 +130,38 @@ def test_the_own_vocabulary_profile_sends_each_l0_once() -> None:
 def test_the_control_profile_sends_no_l0() -> None:
     sender, connection = connected(*shipped("control"))
     sender.step([], result({"a": CLEAR}, l0=an_l0(detection(160, 120))), now=0)
-    assert {message.topic for message in connection.published} == {CONTROL}
+    assert {message.topic for message in connection.published} == {CONTROL, BLOCK_LENGTHS}
+
+
+def lengths_sent(connection: FakeConnection) -> list[Any]:
+    """Each block lengths message, without its stamp. Every one is retained."""
+    messages = connection.on(BLOCK_LENGTHS)
+    assert all(message.retain for message in messages)
+    return [sent(message)["lengths"] for message in messages]
+
+
+def test_the_block_lengths_go_out_once_and_again_when_they_change() -> None:
+    sender, connection = connected(*shipped("control"))
+    sender.step([], result({}, block_lengths={"Main": 100}), now=0)
+    sender.step([], result({}, block_lengths={"Main": 100}), now=0.01)
+    sender.step([], result({}, block_lengths={"Siding": 250}), now=0.02)
+    assert lengths_sent(connection) == [{"Main": 100}, {"Siding": 250}]
+
+
+def test_a_new_connection_carries_the_newest_block_lengths() -> None:
+    sender, connection = connected(*shipped("control"))
+    sender.step([], result({}, block_lengths={"Main": 100}), now=0)
+    connection.drop()
+    sender.step([], result({}, block_lengths={"Siding": 250}), now=0.01)
+    connection.connect()
+    sender.step([], result({}, block_lengths={"Siding": 250}), now=0.02)
+    assert lengths_sent(connection) == [{"Main": 100}, {"Siding": 250}]
+
+
+def test_the_own_vocabulary_profile_sends_no_block_lengths() -> None:
+    sender, connection = connected(*shipped("occupancy"))
+    sender.step([], result({"a": CLEAR}, block_lengths={"Main": 100}), now=0)
+    assert connection.on(BLOCK_LENGTHS) == []
 
 
 def test_an_l0_that_arrives_while_the_connection_is_down_is_not_sent_after_it_comes_back() -> None:

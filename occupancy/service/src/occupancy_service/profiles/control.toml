@@ -6,6 +6,8 @@ repeat = 0.9
 railroad_topic = "tc49/layout/state/railroad"
 railroad_field = "name"
 railroad_stamp = "at"
+# The length of each block the archive lists, retained: bus/docs/BUS.md.
+block_lengths_topic = "tc49/layout/state/block_lengths"
 
 [payload.occupied]
 addr = "{sensor}"
