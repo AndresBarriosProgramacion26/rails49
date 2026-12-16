@@ -715,10 +715,13 @@ function parseDetails(data: Record<string, unknown>, form: FormData): LiveDetail
   return details as LiveDetails;
 }
 
-/** Sensor id to its patch part, or `undefined` for a `patches` of the wrong shape. */
+/**
+ * Sensor id to its patch part, or `undefined` for a `patches` of the wrong
+ * shape: a name not of the form `patch-<n>`, or one part named twice.
+ */
 function parsePatches(value: unknown, form: FormData): ReadonlyMap<string, Blob> | undefined {
-  const names = mapOf(value, name => (typeof name === 'string' && name !== '' ? name : undefined));
-  if (names === undefined) return undefined;
+  const names = mapOf(value, name => (typeof name === 'string' && /^patch-\d+$/.test(name) ? name : undefined));
+  if (names === undefined || new Set(names.values()).size !== names.size) return undefined;
   const patches = new Map<string, Blob>();
   for (const [id, name] of names) {
     const part = form.get(name);
