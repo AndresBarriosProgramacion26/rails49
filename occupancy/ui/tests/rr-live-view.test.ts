@@ -300,17 +300,17 @@ describe('rr-live-view', () => {
       expect(viewer.detections).toEqual([]);
     });
 
-    it('hands the stats bar the service delays the service sent', async () => {
+    it('holds the picture alone while the service answers with delays: the band shows them (#1879)', async () => {
       const delays = {
         since: '2026-11-05T09:58:12.500Z', count: 3, max_ms: 212, median_ms: 45, mean_ms: 47.5, slowest: [], by_load: {},
       };
       const source = fakeService([{ src: 'blob:one', details: { delays } }]);
 
       const el = await mount(source);
-      const stats = el.shadowRoot!.querySelector('rr-stats-bar')!;
-      await waitFor(el, () => stats.delays !== null);
+      await waitFor(el, () => source.asked > 1);
 
-      expect(stats.delays).toEqual(delays);
+      const drawn = [...el.shadowRoot!.children].filter(child => child.tagName !== 'STYLE');
+      expect(drawn.map(child => child.tagName.toLowerCase())).toEqual(['rr-viewer']);
     });
 
     it('keeps the last picture and shows the notice on a turn with no frame', async () => {

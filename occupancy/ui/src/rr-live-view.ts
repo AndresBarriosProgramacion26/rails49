@@ -8,7 +8,6 @@ import type { SensorState } from './occupancy.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
 import './rr-viewer.js';
-import './rr-stats-bar.js';
 import './rr-service-details.js';
 
 /** The frame drawn in before the service's layout has been read. */
@@ -262,8 +261,6 @@ export class RRLiveView extends LitElement {
     const drawn = drift && 'alignment' in drift ? alignOverlay(drift.alignment, unaligned) : unaligned;
 
     return html`
-      <rr-stats-bar .delays=${this._details?.delays ?? null}></rr-stats-bar>
-
       ${this._renderSourceError()}
 
       ${this._notice ? html`<div class="notice">${this._notice}</div>` : ''}

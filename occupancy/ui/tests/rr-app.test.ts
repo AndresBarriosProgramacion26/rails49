@@ -2067,5 +2067,78 @@ describe('rr-app', () => {
         expect(toggle(el, 'Detector')!.checked).toBe(true);
       });
     });
+
+    describe('the service delay on the band (#1879)', () => {
+      const fileGlobals = useNodeFileGlobals();
+      beforeEach(() => {
+        fileGlobals.install();
+        vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:frame');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        HTMLImageElement.prototype.decode = () => Promise.resolve();
+      });
+      afterEach(() => fileGlobals.restore());
+
+      const SINCE = '2026-11-05T09:58:12.500Z';
+      const DELAYS = { since: SINCE, count: 1716, max_ms: 212, median_ms: 45, mean_ms: 47.5, slowest: [], by_load: {} };
+
+      /** A service whose every `latest` carries `fields`. */
+      function serveLatest(fields: Record<string, unknown>) {
+        let frames = 0;
+        serve();
+        const archive = global.fetch;
+        global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+          if (!String(url).includes('/latest')) return await (archive as unknown as typeof fetch)(url, init);
+          await new Promise(resolve => setTimeout(resolve, 5));
+          return multipartAnswer({
+            version: 1,
+            frame_id: `f-${++frames}`,
+            captured_at: '2026-11-09T10:00:01.500Z',
+            l1: {},
+            ...fields,
+          });
+        }) as unknown as typeof fetch;
+      }
+
+      const delay = (el: RRApp) =>
+        [...el.renderRoot.querySelectorAll<HTMLElement & { label: string }>('look-band look-reading')].find(r =>
+          r.textContent!.includes('Service delay')
+        );
+
+      it('shows the median and max, with the mean and the start of the period in its tooltip', async () => {
+        serveLatest({ delays: DELAYS });
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(delay(el)).toBeDefined());
+
+        expect(delay(el)!.textContent!.trim()).toBe('Service delay 45 / 212 ms');
+        expect(delay(el)!.label).toBe(
+          `Service delay: median 45 ms, max 212 ms, mean 48 ms, since ${new Date(SINCE).toLocaleString()}`
+        );
+        // The band's right: after the DPT and where a save goes.
+        expect(readings(el).at(-1)).toBe('Service delay 45 / 212 ms');
+      });
+
+      it('shows nothing for it while the service reports no delays', async () => {
+        serveLatest({ classifier: { paused: false } });
+        const { el } = await mounted('live');
+        // The Classifier switch shows once an answer has landed.
+        const rail = () => el.renderRoot.querySelector('rr-live-rail')?.shadowRoot;
+        await vi.waitFor(() =>
+          expect([...(rail()?.querySelectorAll('sl-switch') ?? [])].map(s => s.textContent!.trim())).toContain('Classifier')
+        );
+
+        expect(delay(el)).toBeUndefined();
+      });
+
+      it('shows nothing for it outside Live', async () => {
+        serveLatest({ delays: DELAYS });
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(delay(el)).toBeDefined());
+
+        pressCommand(el.renderRoot.querySelector<LookView>('look-view[name="setup"]')!);
+        await el.updateComplete;
+
+        expect(delay(el)).toBeUndefined();
+      });
+    });
   });
 });

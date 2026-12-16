@@ -39,6 +39,7 @@ import { occupancyService } from './occupancyService.js';
 import type { LiveSources, ServiceDetails } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
 import { alignFrame } from './serviceAlign.js';
+import { localTime } from './serviceTime.js';
 import './rr-editor-view.js';
 import { READ_ONLY_MESSAGE, type NotifyDetail } from './rr-editor-view.js';
 import type { FindingsFiles } from './findingsQueue.js';
@@ -1018,8 +1019,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * The band: the UI name, the layout's name and scale, its DPT, and where a
-   * save would land.
+   * The band: the UI name, the layout's name and scale, its DPT, where a save
+   * would land, and in Live the service delay.
    *
    * With no archive open there is no `look-about`: it would repeat the UI
    * name. The scale is what the layout's geometry means (#52). The second
@@ -1035,8 +1036,26 @@ export class RRApp extends LitElement {
         : nothing}
       ${manifest ? this._renderDpt(manifest) : nothing}
       ${this._writable ? html`<look-reading>${where}</look-reading>` : nothing}
+      ${this._renderDelay()}
       <look-gear @look-press=${() => this._settingsDialog.show()}></look-gear>
     </look-band>`;
+  }
+
+  /**
+   * The service delay's median and max, with its mean and the start of its
+   * period in the tooltip, while the live view has `delays` from the service
+   * (#1879). Nothing otherwise.
+   */
+  private _renderDelay() {
+    const delays = this._liveDetails?.delays;
+    if (delays === undefined) return nothing;
+    const ms = (value: number) => `${value.toFixed(0)} ms`;
+    const label =
+      `Service delay: median ${ms(delays.median_ms)}, max ${ms(delays.max_ms)}, ` +
+      `mean ${ms(delays.mean_ms)}, since ${localTime(delays.since)}`;
+    return html`<look-reading label=${label}
+      >Service delay ${delays.median_ms.toFixed(0)} / ${ms(delays.max_ms)}</look-reading
+    >`;
   }
 
   /**
