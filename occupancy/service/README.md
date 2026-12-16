@@ -386,7 +386,7 @@ state = "unknown"
 reason = "{reason}"
 ```
 
-`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It reads the loaded railroad from `tc49/layout/state/railroad`, and publishes the [block lengths](#block-lengths) on `tc49/layout/state/block_lengths` ([`bus/docs/BUS.md`](../../bus/docs/BUS.md#event-inventory)):
+`control`, whose contract is rails49/control#1147. `layout` has a timer per sensor, which reports a [dead or hung service](#when-the-service-dies-or-hangs) and wants every sensor at least once a second, so `repeat` leaves room for one to be late. It reads the loaded railroad from `tc49/layout/state/railroad`, and publishes the [block lengths](#block-lengths) on `tc49/occupancy/state/block_lengths` ([`bus/docs/BUS.md`](../../bus/docs/BUS.md#event-inventory)):
 
 ```toml
 topic = "tc49/layout/sensor"
@@ -394,7 +394,7 @@ repeat = 0.9
 railroad_topic = "tc49/layout/state/railroad"
 railroad_field = "name"
 railroad_stamp = "at"
-block_lengths_topic = "tc49/layout/state/block_lengths"
+block_lengths_topic = "tc49/occupancy/state/block_lengths"
 
 [payload.occupied]
 addr = "{sensor}"

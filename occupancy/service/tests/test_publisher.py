@@ -45,7 +45,7 @@ NO_FRAMES = L1Entry("unknown", reason="no frames")
 OWN = "occupancy/archive-1/sensor/"
 CONTROL = "tc49/layout/sensor"
 OWN_L0 = "occupancy/archive-1/l0"
-BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 # A straight track along y = 200, beside TRACK.
 SECOND_TRACK = {"nodes": [{"x": 0, "y": 200, "heading": 0}, {"x": WIDTH, "y": 200, "heading": 0}]}
 

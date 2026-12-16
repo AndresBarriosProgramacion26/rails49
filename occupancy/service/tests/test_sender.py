@@ -21,7 +21,7 @@ NO_FRAMES = L1Entry("unknown", reason="no frames")
 OWN = "occupancy/archive-1/sensor/"
 OWN_L0 = "occupancy/archive-1/l0"
 CONTROL = "tc49/layout/sensor"
-BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
+BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
 
 
 def result(

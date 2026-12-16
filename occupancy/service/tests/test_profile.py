@@ -98,7 +98,7 @@ def test_only_the_control_profile_names_the_railroad() -> None:
 
 
 def test_only_the_control_profile_publishes_block_lengths() -> None:
-    assert load_profile("control").block_lengths_topic == "tc49/layout/state/block_lengths"
+    assert load_profile("control").block_lengths_topic == "tc49/occupancy/state/block_lengths"
     assert load_profile("occupancy").block_lengths_topic is None
 
 
