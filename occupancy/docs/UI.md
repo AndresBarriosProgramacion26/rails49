@@ -713,10 +713,14 @@ no L0 was published at all — no boxes — where an empty list means a model lo
 
 **The view shows the service's judgement.** It shows no drift banner, recorder, alignment readout,
 or model and DPT notices: the service publishes states this page cannot withhold, and its drift
-state arrives with each answer. The stats bar shows only the service delay from the service's
-`delays`: the max, the median / mean, and Since, the local time of `since`
-(rails49/occupancy-service#188). With no `delays` it shows no row and hides itself. The source's
-`open()` error is shown as a notice that the service could not be read.
+state arrives with each answer. The source's `open()` error is shown as a notice that the service
+could not be read.
+
+**The service delay is a reading on the band** (#1879). While the live view's last answer brought
+`delays`, `rr-app` puts a `look-reading` on the band's right: "Service delay 45 / 212 ms", the median
+and the max. Its tooltip gives the median, the max, the mean and the local time of `since`, when the
+period began. With no `delays`, and outside Live, there is no such reading. Nothing is drawn over
+the picture.
 
 **The live view's controls are on the rail** (#1878). Nothing is drawn above the picture but the
 notices. While a service is found, `rr-live-rail` puts one group, Live, on the rail below the views:
@@ -1190,7 +1194,8 @@ built files into `ui/node_modules` at each install, and the gate installs on eve
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` with the
   archive's DPT, or "Not calibrated", while one is loaded (#1857), a `look-reading` naming
-  the occupancy service where the archive takes writes, and `look-gear` for the settings dialog.
+  the occupancy service where the archive takes writes, in Live the service delay's `look-reading`
+  (§ Frames and results come from sources, #1879), and `look-gear` for the settings dialog.
   `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
   manifest is loaded, Tools, and in Review the Review group. Live has the Live group (§ Frames and results come from sources). A read-only service has no History, Tools or
   Review (#381). The page with no service has the band alone, with no gear and no rail.

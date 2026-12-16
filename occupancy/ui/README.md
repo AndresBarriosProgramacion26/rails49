@@ -45,7 +45,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 ```
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
-│   ├── look-band               ← UI name, layout name and scale, DPT, where a save goes, settings gear
+│   ├── look-band               ← UI name, layout name and scale, DPT, where a save goes, the service delay, settings gear
 │   └── look-rail               ← the views; in the editor, History and Tools, and Corpus on a corpus archive
 │       └── rr-live-rail        ← Live: the Details, Classifier and Detector switches, the interval, Reset delays
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
@@ -73,7 +73,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   └── calibrationMarker.ts ← calibration points, while Details is open
 │   ├── alignment.ts            ← module: a service's overlay, moved by its alignment
 │   ├── detailsHeight.ts        ← module: the Details panel's height, set by the divider above it
-│   ├── serviceTime.ts          ← module: a service's time in local time, for the stats bar and Details
+│   ├── serviceTime.ts          ← module: a service's time in local time, for the band's service delay and Details
 │   └── rr-service-details      ← the Details panel: a service's fields, patches and slowest frames
 ```
 
@@ -207,6 +207,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1858]: https://github.com/rails49/rails49/issues/1858
 > [#1873]: https://github.com/rails49/rails49/issues/1873
 > [#1878]: https://github.com/rails49/rails49/issues/1878
+> [#1879]: https://github.com/rails49/rails49/issues/1879
 
 ## State and data flow
 
@@ -331,6 +332,10 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   running runs once more when it ends. A save says nothing unless it fails ([#381]).
 * The band names "occupancy service" in a `look-reading` where the archive took an `ETag`. A
   read-only service names nothing and stays quiet.
+* In Live, while the live view's last answer brought `delays`, the band's last `look-reading` is the
+  service delay: "Service delay 45 / 212 ms", the median and the max ([#1879]). Its tooltip gives
+  the median, the max, the mean and the local time of `since`, when the period began. With no
+  `delays`, and outside Live, there is none.
 * **The camera button adds the service's next frame** ([#381]). `rr-frame-capture` goes through
   `imageAdd.ts`'s `addPrepared` under a `captureFilename()` name: the file picker's orientation
   step, the same two refusals in the same words, one history entry, and the new image selected. It
@@ -1743,7 +1748,7 @@ The height of the live view's Details panel, which a person sets by dragging the
 
 ### `serviceTime.ts`
 
-A time from an occupancy service in this page's local time, so the stats bar's Since and the
+A time from an occupancy service in this page's local time, so the band's service delay and the
 Details panel's times read the same way (rails49/occupancy-service#188). A time that does not read
 is shown as sent.
 
