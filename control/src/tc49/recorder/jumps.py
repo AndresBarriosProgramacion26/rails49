@@ -4,18 +4,19 @@ came before it.
     uv run python -m tc49.recorder.jumps <bus.jsonl> [--before 2]
 
 Reads a file the recorder wrote and follows each train's speed on
-`tc49/layout/state/speeds` (`JUMP` says what counts as a jump). For each
-jump it prints the time, the train and the two speeds, then the messages of
-the `--before` seconds up to it that bear on the train, each time in seconds
-relative to the jump:
+`tc49/layout/state/speeds` (`JUMP` says what counts as a jump). It lists a
+run of consecutive jumps of one train as one jump. For each it prints the
+time of the first, the train, the speed before the run and the speed after
+it, how many steps the run took, then the messages of the `--before`
+seconds up to the first that bear on the train, each time in seconds
+relative to it:
 
 - a sensor's report where its level changed, in a block the train holds or
   occupies;
 - a change of the aspect of an end of such a block, the ends that changed;
 - the train's `move`, `throttle_wanted`, `momentum_wanted` and
   `pass_timed`;
-- every curve row, since nothing on the bus says which train has which
-  decoder address.
+- every curve row, whatever its address.
 
 A block bears on the train where the train holds it, occupies it or stands in
 it in any `tc49/dispatch/state/allocation` of those seconds or the last one
@@ -23,9 +24,11 @@ before them. A message the broker handed the recorder as it connected
 (`retained: true`) is read for where things stood and never listed. A file
 with no jump prints `no jump`.
 
-The file is on the box, in the recorder's volume. Fetch it first:
+The file is on the box, in the recorder's volume. Copy it to this machine
+first:
 
-    ssh box docker cp tc49-recorder-1:/var/lib/tc49/bus.jsonl .
+    ssh box docker cp tc49-recorder-1:/var/lib/tc49/bus.jsonl bus.jsonl
+    scp box:bus.jsonl .
 """
 
 import argparse
@@ -67,17 +70,25 @@ JUMP = (
     " the new row gives where the speed grows, at its deceleration where it"
     " shrinks or changes sign, and 0.1 km/h for the rounding. A stop to 0"
     " from creep speed, 10 km/h, or less is no jump. A row the broker handed"
-    " the recorder as it connected is compared with nothing."
+    " the recorder as it connected is compared with nothing. Consecutive"
+    " jumps of one train are listed as one: a row where the train's speed"
+    " stays the same does not part them, and a change within its rates does."
 )
 
 
 @dataclass
 class Jump:
+    """A run of consecutive jumps of one train: `message` is the row of the
+    first, `before` the speed before it, `after` the speed after the last,
+    `steps` how many rows the run takes and `step` the most one step may
+    change the speed by at the first."""
+
     message: Message
     train: str
     before: float
     after: float
     step: float
+    steps: int = 1
 
 
 @dataclass
@@ -159,6 +170,7 @@ def report(messages: Sequence[Message], before: float) -> str:
     sensors: dict[str, object] = {}
     aspects: dict[str, object] = {}
     found: list[tuple[Jump, list[tuple[Message, object]]]] = []
+    running: dict[str, Jump] = {}
     for message in messages:
         topic, row = message.topic, fields(message.payload)
         window.start(message.at - timedelta(seconds=before))
@@ -170,11 +182,22 @@ def report(messages: Sequence[Message], before: float) -> str:
                 if isinstance(entry.get("speed"), int | float)
             }
             for train, speed in now.items():
-                if train in speeds and not message.retained:
-                    step = jumped(speeds[train], speed, entries[train])
-                    if step is not None:
-                        jump = Jump(message, train, speeds[train], speed, step)
-                        found.append((jump, window.bearing(train)))
+                if train not in speeds or message.retained:
+                    running.pop(train, None)
+                    continue
+                if speed == speeds[train]:
+                    continue
+                step = jumped(speeds[train], speed, entries[train])
+                if step is None:
+                    running.pop(train, None)
+                elif train in running:
+                    running[train].after = speed
+                    running[train].steps += 1
+                else:
+                    running[train] = Jump(message, train, speeds[train], speed, step)
+                    found.append((running[train], window.bearing(train)))
+            for train in set(running) - set(now):
+                del running[train]
             speeds = now
         elif topic == ALLOCATION:
             window.allocations.append((message.at, row))
@@ -200,7 +223,11 @@ def report(messages: Sequence[Message], before: float) -> str:
     out = [f"{len(found)} jump{'' if len(found) == 1 else 's'}"]
     for jump, seen in found:
         at = jump.message.at
-        said = f"{jump.before} to {jump.after} km/h, a step at most {jump.step:.1f}"
+        steps = f"{jump.steps} step{'' if jump.steps == 1 else 's'}"
+        said = (
+            f"{jump.before} to {jump.after} km/h in {steps},"
+            f" a step at most {jump.step:.1f}"
+        )
         out += ["", f"{at.isoformat(timespec='milliseconds')}  {jump.train}  {said}"]
         out += [
             f"  {(m.at - at).total_seconds():9.3f}  {m.topic} {compact(shown)}"

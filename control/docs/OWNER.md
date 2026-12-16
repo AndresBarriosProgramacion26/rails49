@@ -88,29 +88,42 @@ programming track.
 When a train's speed changed abruptly, the recorder's file says what came
 before. The recorder runs on a box with the `steel` profile and appends every
 message on the bus to `bus.jsonl` in its volume
-([DEPLOY.md](DEPLOY.md#the-layout-server)). Copy the file off the box, then
-list the jumps in it from a checkout of control:
+([DEPLOY.md](DEPLOY.md#the-layout-server)). Copy the file out of the
+recorder to the box, then from the box to your machine, and list the jumps
+in it from a checkout of control:
 
 ```
-ssh box docker cp tc49-recorder-1:/var/lib/tc49/bus.jsonl .
+ssh box docker cp tc49-recorder-1:/var/lib/tc49/bus.jsonl bus.jsonl
+scp box:bus.jsonl .
 uv run python -m tc49.recorder.jumps bus.jsonl
 ```
 
 A jump is a change of a train's speed on `tc49/layout/state/speeds`, from one
 row to the next, by more than one step of 0.1 s at the rates that row gives,
 and 0.1 km/h for the rounding. A stop to 0 from creep speed or less is no
-jump. For each jump the command prints the time, the train and the two
-speeds, then the messages of the 2 s before it that bear on the train, each
-at its time in seconds before the jump: sensor reports that changed and
-aspects that changed in the blocks it holds, its moves, throttle frames and
-timed passes, and every curve row. `--before` sets the seconds. A file with
-no jump prints `no jump`. `--help` says the same. A jump as a train starts:
+jump. Consecutive jumps of one train are listed as one: a row where its
+speed stays the same does not part them, and a change within its rates
+does. For each the command prints the time of the first, the train, the
+speed before the run and the speed after it, and how many steps it took,
+then the messages of the 2 s before the first that bear on the train, each
+at its time in seconds before it: sensor reports that changed and aspects
+that changed in the blocks it holds, its moves, throttle frames and timed
+passes, and every curve row. `--before` sets the seconds. A file with no
+jump prints `no jump`. `--help` says the same. A jump as a train starts:
 
 ```
-2026-12-16T10:00:01.400+00:00  express  0.0 to 30.0 km/h, a step at most 2.0
+2026-12-16T10:00:01.400+00:00  express  0.0 to 30.0 km/h in 1 step, a step at most 2.0
      -0.900  tc49/layout/sensor {"addr":"a.B","occupancy":"occupied"}
      -0.200  tc49/dispatch/state/aspects {"a.B":"clear","b.B":"clear"}
      -0.100  tc49/layout/move {"train":"express","connection":"ab","transit":"1","into":"b","last":true}
+```
+
+Three steps in a row, each faster than the train's deceleration, after its
+far signal went to `stop`:
+
+```
+2026-12-16T10:00:05.400+00:00  express  40.0 to 26.5 km/h in 3 steps, a step at most 2.0
+     -0.100  tc49/dispatch/state/aspects {"b.B":"stop"}
 ```
 
 Past 50 MB the recorder drops the oldest lines, so copy the file soon after
