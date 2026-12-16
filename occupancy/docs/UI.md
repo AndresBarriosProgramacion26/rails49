@@ -182,7 +182,7 @@ the reference image and `selectImage` does nothing; leaving Setup shows again th
 before. The session hit-tests only what the view edits: in Setup the reference points and the
 sensors, in Label and Review the cars. A sensor or a reference point is still drawn in Label, but
 a click, a drag or a right-click does not reach it. Setup draws the reference image with its
-tracks, sensors, calibration points and ruler, and no cars, couplings or pending car: the editor
+tracks, sensors, reference points and ruler, and no cars, couplings or pending car: the editor
 gives the viewer no cars there. A gated tool drops back to the view's first tool, so in Label
 without DPT the car tool stays chosen, disabled, and a click does nothing.
 
