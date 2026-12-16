@@ -16,6 +16,7 @@ from tc49.lib.invariants import (
     ALIGN,
     ALLOCATION,
     ASPECTS,
+    BLOCK_LENGTHS,
     CANCEL_WANTED,
     DEVICE_LINK,
     DEVICE_POINT,
@@ -1827,6 +1828,44 @@ def test_a_short_train_whole_in_a_centered_block_has_arrived() -> None:
         "centered": [],
         "far": ["single released mid-move and stopped"],
     }
+
+
+@pytest.mark.parametrize(
+    ("drawn_mm", "published_mm", "breaches"),
+    [
+        (500, 1000, []),
+        (1000, 500, ["single released mid-move and stopped"]),
+    ],
+    ids=["longer", "shorter"],
+)
+def test_a_published_length_decides_whether_a_move_ends_with_the_whole_train_in(
+    drawn_mm: int, published_mm: int, breaches: list[str]
+) -> None:
+    """dn_e is `centered`, and `tc49/layout/state/block_lengths` gives it a
+    length other than the drawing's before the move. `single`, 600 mm, is
+    shorter than the block by the published length and not by the drawn one,
+    or the other way round: the published length decides whether its move
+    ends with the whole train in, as it does for `layout` (#1899)."""
+    drawn = deepcopy(document())
+    drawn["blocks"]["dn_e"]["stop_position"] = "centered"
+    drawn["blocks"]["dn_e"]["length"] = drawn_mm
+    record = Record(Layout.from_document(drawn), HELD, stock())
+    lengths: tuple[str, Payload] = (BLOCK_LENGTHS, {"lengths": {"dn_e": published_mm}})
+    whole_in: Messages = [
+        lengths,
+        *INSIDE,
+        sensor("dn_e.A", False),
+        LET_GO,
+        wrote("3", 0.0),
+    ]
+
+    found: list[str] = []
+    for topic, payload in [*whole_in, (QUIET, {})]:
+        seen = View(record.rows, record.layout, record.roster)
+        found += adr_0081_release_in_automatic(record, seen, topic, payload)
+        record.observe(topic, payload)
+
+    assert found == breaches
 
 
 def test_a_move_whose_request_goes_on_ends_at_the_far_sensor_of_a_centered_block() -> (

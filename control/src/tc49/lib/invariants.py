@@ -136,6 +136,7 @@ from tc49.lib.payload import (
     placement,
     positioning_requests,
     power,
+    published_lengths,
     readable_id,
     recorded_starts,
     rejected_for,
@@ -197,6 +198,7 @@ DEVICE_TRACK = "tc49/layout/state/device/track"
 DEVICE_LINK = "tc49/layout/state/device/link"
 DEVICE_POINT = "tc49/layout/state/device/point"
 SETTINGS = "tc49/layout/state/settings"
+BLOCK_LENGTHS = "tc49/layout/state/block_lengths"
 
 EVERY_TRACTION = f"{WANTED_TRACTION}/+"
 EVERY_SETTLED = f"{SETTLED_SENSOR}/+"
@@ -1377,6 +1379,8 @@ class Record:
         self.halted: set[str] = set()  # trains a wrong report stopped
         self.without_sensors = False  # what `state/settings` last said that read
         self.point_gap = 0.0  # likewise; none asked until the row says one
+        # block -> its length as `state/block_lengths` last said it that read
+        self.lengths: dict[str, int] = {}
         self.moved: dict[str, float] = {}  # addr -> stamp of its last move
         # end -> the stamp of the `aspects` it left `stop` at, since the last
         # quiet
@@ -1391,6 +1395,8 @@ class Record:
             elif topic == SETTINGS:
                 self.without_sensors = said_without_sensors(payload) is True
                 self.point_gap = said_point_gap(payload) or 0.0
+            elif topic == BLOCK_LENGTHS:
+                self.lengths = published_lengths(payload) or {}
         # A lock is a placed train's or residue, so a train off the layout in
         # the rows it starts from holds only that.
         self.residue = {
@@ -1746,6 +1752,8 @@ class Record:
             self._over(unknown_sensors(payload) or frozenset())
         elif topic == SETTINGS:
             self._settings(payload)
+        elif topic == BLOCK_LENGTHS:
+            self.lengths = published_lengths(payload) or self.lengths
         elif (split := split_device(topic)) is not None and split[0] == DEVICE_POINT:
             self._lies(split[1], payload)
         elif split is not None and split[0] == SETTLED_SENSOR:
@@ -2420,12 +2428,15 @@ class Record:
         """Whether this `move` ends with the whole train in: it says the
         train's request ends in the block it enters (`last`), that block is
         `centered`, and the roster names the train, shorter than the block
-        (#1663, #1681). Every other move ends at its far sensor."""
+        (#1663, #1681). Every other move ends at its far sensor. The block's
+        length is the one `state/block_lengths` last gave it, and the
+        drawing's where that row does not name it, as `layout` takes it
+        (#1899)."""
         made_up = self.roster.trains.get(commanded.train)
         return commanded.last and self.layout.stops_centered(
             commanded.into,
             None if made_up is None else made_up.length,
-            self.layout.blocks.get(commanded.into, 0),
+            self.lengths.get(commanded.into, self.layout.blocks.get(commanded.into, 0)),
         )
 
     def _begun(self, train: str, commanded: Command) -> None:
