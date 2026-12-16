@@ -13,7 +13,11 @@ Each entry says what a thing is and links to the doc that owns it
 **Block**:
 A section of track without turnouts where a train can park. It has two ends,
 `A` and `B`, and a length, the distance between its two sensors
-([LAYOUT.md](docs/store/LAYOUT.md#the-derived-layout)).
+([LAYOUT.md](docs/store/LAYOUT.md#the-derived-layout)). Where occupancy
+measures the block, the length is the one published on
+`tc49/layout/state/block_lengths`, and it stands in place of the drawing's
+from a train's next move into the block
+([layout/README.md](docs/layout/README.md#what-it-reads-and-writes)).
 _Avoid_: section, segment, track
 
 **Passing speed**:

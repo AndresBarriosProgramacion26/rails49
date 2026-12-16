@@ -36,8 +36,8 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/dispatch/state/allocation`, read once as it starts,
-`tc49/schedule/state/facing`, `tc49/layout/sensor`,
-`tc49/layout/state/device/#` and
+`tc49/schedule/state/facing`, `tc49/layout/state/block_lengths`,
+`tc49/layout/sensor`, `tc49/layout/state/device/#` and
 `tc49/layout/state/wanted/function/#`, the function rows it writes, read back.
 
 *Publishes* `tc49/layout/state/wanted/traction/<addr>`,
@@ -58,6 +58,18 @@ Whether a train is moving is the second of that kind, the dispatcher's, and
 read for one thing only — when a drain may cut the supply, below
 ([ADR-0078](../adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 Nothing else here branches on it: a `move` is acted on because it was granted.
+
+A block's length is the one `tc49/layout/state/block_lengths` gives for it,
+the row the occupancy service writes, and the drawing's for a block that row
+does not name ([#1899](https://github.com/rails49/rails49/issues/1899)). A
+name in the row that is no block of the drawing is passed over, and a row that
+cannot be read leaves the one before it standing. A move acted on takes the
+length that holds then for the block it enters and keeps it for that
+crossing: a length published while a train is in the block changes nothing
+for that train until its next move into the block. That length places the
+creep point of a far stop, decides whether a train is shorter than the block
+for a centered stop and places its target, and is the length a pass timed
+records.
 
 ## The command line
 
@@ -863,8 +875,9 @@ standing. A second `occupied` report from the far sensor publishes nothing,
 whatever came of the first.
 
 Both readings come through the same detector, so its report delay cancels,
-and the block's length is the distance between its two sensors
-([GLOSSARY.md](../../GLOSSARY.md), **Block**). The simulator publishes none:
+and the block's length is the distance between its two sensors, the one the
+move was acted on with ([GLOSSARY.md](../../GLOSSARY.md), **Block**;
+*What it reads and writes* above). The simulator publishes none:
 it ignores speeds.
 
 ### A train that does not arrive
