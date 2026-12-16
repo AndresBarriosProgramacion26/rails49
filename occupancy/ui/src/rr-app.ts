@@ -663,8 +663,8 @@ export class RRApp extends LitElement {
    * Starts editing `archive`, dropping the previous session and its history,
    * and saving it through `_files` in place of the archive before, unless the
    * page is about to reload. `corpus` is for a corpus archive (#463). Outside
-   * Live the page follows the session's view, which an undo or a redo can
-   * move (#1905).
+   * Live the page follows the open session's view, which an undo or a redo
+   * can move (#1905).
    */
   private _open(
     archive: R49Archive,
@@ -683,7 +683,7 @@ export class RRApp extends LitElement {
         ? new ServiceSave(session, this._files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
         : null;
     session.subscribe(() => {
-      if (this._viewMode !== 'live') this._viewMode = session.view;
+      if (this._session === session && this._viewMode !== 'live') this._viewMode = session.view;
       this.requestUpdate();
     });
   }

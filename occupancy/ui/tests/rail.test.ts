@@ -302,6 +302,19 @@ describe('History', () => {
       expect([...el.renderRoot.querySelectorAll<LookView>('look-view')].map(v => v.label)).toEqual(['Setup', 'Label']);
     });
 
+    it('takes no view from a session that is no longer the open one', async () => {
+      const el = await mount(archive, 'setup');
+      const replaced = (el as any)._session;
+      (el as any)._open(await archiveOf({ manifest: { ...archive.getManifest() }, images: ['frame1.jpg'] }));
+      await settle(el);
+
+      replaced.setView('label');
+      await settle(el);
+
+      expect(current(el)).toBe('Setup');
+      expect(tools(el)).toContain('tool-block');
+    });
+
     it('stays in Live while the session changes, since undo is off there', async () => {
       const el = await mount();
       await onBox(el);
