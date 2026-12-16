@@ -36,8 +36,8 @@ export interface DetailsChangeDetail {
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
  *
  * **Properties:** `sources`, `detailsOpen`, `refusal`.
- * **Events:** `rr-details-change` (`DetailsChangeDetail`) when the service's
- * answer brings new details.
+ * **Events:** `rr-details-change` (`DetailsChangeDetail`) with each answer,
+ * except one with no details after another with none.
  */
 @customElement('rr-live-view')
 export class RRLiveView extends LitElement {

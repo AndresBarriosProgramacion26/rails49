@@ -216,6 +216,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1897]: https://github.com/rails49/rails49/issues/1897
 > [#1903]: https://github.com/rails49/rails49/issues/1903
 > [#1905]: https://github.com/rails49/rails49/issues/1905
+> [#1911]: https://github.com/rails49/rails49/issues/1911
 
 ## State and data flow
 
@@ -369,7 +370,8 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   "DPT 18.4", in every view with an archive loaded ([#1857]). Once the fit is over-determined (more
   than two coplanar points) the fit residual is its tooltip. Below that the fit reproduces its input
   exactly, so a zero would claim an agreement nothing checked. With no pair that resolves a scale
-  it says "Not calibrated", and its tooltip says how to calibrate.
+  it says "Not calibrated", and its tooltip says how to calibrate. The fit is worked out again only after
+  an edit of the layout, so an answer in Live redraws the band without fitting again ([#1911]).
 * Loading is a toast, not band text.
 * **Saving does not validate calibration.** The v3 check read `{p0, p1, size_mm}` structurally, which
   v4 has not — calibration is a list of points that legitimately starts empty, so "uncalibrated" is a
@@ -1625,7 +1627,8 @@ The occupancy service's frames under the two layers of its answers ([#331]).
 | `detailsOpen` | `boolean` | Whether the Details panel shows |
 | `refusal` | `string \| null` | Why the last write from the rail did not take, shown as a refusal |
 
-**Emits:** `rr-details-change` (`{ details }`) with each answer that brings other `details`.
+**Emits:** `rr-details-change` (`{ details }`) with each answer, except one with no `details` after
+another with none.
 
 The occupancy service is handed in as **both** sources at once, by `rr-app` ([#331]) — see
 `occupancyService.ts`. With no `sources` the view runs nothing. It draws no controls: they are
