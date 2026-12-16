@@ -2143,7 +2143,7 @@ exporter.
 
 | Export | Description |
 |---|---|
-| `EditHistory` | `attach`, `record`, `beginGesture`, `undo`, `redo`, `markSaved(position?)`; `position`/`canUndo`/`canRedo`/`undoEntry`/`redoEntry`/`undoLabel`/`redoLabel`/`isDirty`/`size`/`bytes` |
+| `EditHistory` | `attach`, `record`, `beginGesture`, `undo`, `redo`, `markSaved(position?)`; `position`/`moves`/`canUndo`/`canRedo`/`undoEntry`/`redoEntry`/`undoLabel`/`redoLabel`/`isDirty`/`size`/`bytes` |
 | `HistoryTarget` | `{ kind: 'layout' }`, `{ kind: 'image', filename }`, or `{ kind: 'images' }` |
 | `HistoryEntry` | What `undo`/`redo` return, so the caller can reveal what changed. Carries `highlights`, and `changesBlocks` for an entry that makes, renames or removes a block or swaps its ends |
 | `HistoryHighlight` | One object an entry changed: `{ kind: 'car' \| 'sensor', id }`, `{ kind: 'calibration' \| 'track-click', px }` or `{ kind: 'block', name }` |

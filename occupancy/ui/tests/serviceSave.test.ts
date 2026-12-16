@@ -554,6 +554,22 @@ describe('leave', () => {
     expect(session.history.isDirty).toBe(false);
   });
 
+  it('saves and leaves after a save that failed before its first request (#1946)', async () => {
+    const service = serve();
+    const { session, save, outcomes } = await opened(service);
+    await session.editLayout({ name: 'Renamed', scale: 'N' });
+    vi.spyOn(session, 'prepareSave').mockImplementationOnce(() => {
+      throw new Error('Clock moved backwards');
+    });
+
+    await save.saveNow();
+    expect(outcomes.map(outcome => outcome.kind)).toEqual(['failed']);
+    await save.saveNow();
+
+    expect(manifestPuts(service)).toHaveLength(1);
+    expect(await save.leave()).toBe(true);
+  });
+
   it('may not leave after a 412', async () => {
     const service = serve();
     const { session, save } = await opened(service);

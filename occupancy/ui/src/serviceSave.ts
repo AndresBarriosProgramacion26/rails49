@@ -112,7 +112,11 @@ export class ServiceSave {
       return;
     }
     this._running = this._save();
-    await this._running;
+    try {
+      await this._running;
+    } finally {
+      this._running = null;
+    }
     if (!this._saveAgain) return;
     this._saveAgain = false;
     await this.saveNow();
@@ -165,8 +169,6 @@ export class ServiceSave {
       this._listener({ kind: 'saved' });
     } catch (error) {
       this._listener({ kind: 'failed', error });
-    } finally {
-      this._running = null;
     }
   }
 }

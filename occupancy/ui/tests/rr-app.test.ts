@@ -1693,6 +1693,30 @@ describe('rr-app', () => {
           expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('changed on another page'), 'danger', 'exclamation-diamond', Infinity);
         });
 
+        it('shows no edit saved and then undone while the archive open is read again', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold(CORPUS_MANIFEST('bob/shed.r49'));
+          click(el, 'bob/shed.r49');
+          await settle(el);
+          await deleteTrack(el);
+          saveKey();
+          await vi.waitFor(() => expect(session(el)!.history.isDirty).toBe(false));
+          await session(el)!.history.undo();
+
+          release();
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+          expect(tracksOnService('bob/shed.r49')).toHaveLength(1);
+          expect(session(el)!.archive.getManifest().layout.tracks).toHaveLength(1);
+          await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
+          saveKey();
+          await settle(el);
+          expect(corpusManifestOf('bob/shed.r49').layout.name).toBe('Renamed');
+        });
+
         describe('a statistics row whose top archive is open', () => {
           beforeEach(() => {
             corpus = corpusOptions({ shed: [{ track: 0, carClass: 'stock.loco' }] });
@@ -1907,6 +1931,40 @@ describe('rr-app', () => {
           await settle(el);
 
           expectCorpus(el, 'bob/shed.r49');
+        });
+
+        it('saves nothing of a new reference image\'s archive that opens while the page counts down to its reload', async () => {
+          const { start, hold, answers } = steered();
+          const { el, notify } = await inReview(start);
+          vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+          onTestFinished(() => void vi.useRealTimers());
+          const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
+          app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
+          const release = hold('GET /live/archive/');
+          const before = session(el);
+          const taken = app._takeReference();
+          await settle(el);
+          let puts = 0;
+          answers.set('PUT /live/archive/manifest.json', () => {
+            puts++;
+            return new Response(null, { status: 412 });
+          });
+          await session(el)!.editLayout({ name: 'One', scale: 'N' });
+          saveKey();
+          await settle(el);
+          expect(notify).toHaveBeenCalledWith(expect.stringContaining('changed on another page'), 'danger', 'exclamation-diamond', Infinity);
+          expect(puts).toBe(1);
+
+          release();
+          await taken;
+          expect(session(el)).not.toBe(before);
+          await session(el)!.editLayout({ name: 'Two', scale: 'N' });
+          saveKey();
+          await settle(el);
+
+          expect(puts).toBe(1);
+          expect(session(el)!.history.isDirty).toBe(true);
         });
 
         it('goes back to the box\'s archive where the copy is brought to main meanwhile', async () => {

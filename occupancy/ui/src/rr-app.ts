@@ -492,20 +492,21 @@ export class RRApp extends LitElement {
    * opens nothing where a later one has opened an archive, or where the page
    * has gone to Live, which shows the box's. With `asked` null the archive
    * open is read again, and opens nothing where it is no longer open. An
-   * archive edited while it is read again is read once more.
+   * archive edited while it is read again, the edit undone or not, is read
+   * once more.
    */
   private async _openCorpus(path: string, asked: number | null = ++this._asked) {
     const dropped = () =>
       this._viewMode === 'live' || (asked === null ? this._corpusOpen !== path : asked < this._shown);
     if (!(await this._leave())) return;
     try {
-      let edit: HistoryEntry | null | undefined;
-      let loaded;
+      let session, moves, loaded;
       do {
-        edit = this._session?.history.undoEntry;
+        session = this._session;
+        moves = session?.history.moves;
         loaded = await openCorpusArchive(LIVE_BASE, path);
         if (dropped() || !(await this._leave()) || dropped()) return;
-      } while (this._corpusOpen === path && this._session?.history.undoEntry !== edit);
+      } while (this._corpusOpen === path && (this._session !== session || session?.history.moves !== moves));
       if (asked !== null) this._claim(asked);
       this._open(loaded.archive, { files: loaded.files, corpus: path });
     } catch (err) {

@@ -346,6 +346,8 @@ export class EditHistory {
    * history. What makes {@link position} survive one.
    */
   private _evicted = 0;
+  /** See {@link moves}. */
+  private _moves = 0;
   private readonly _budgetBytes: number;
   /** The gesture currently open, or null. At most one — see {@link beginGesture}. */
   private _gesture: OpenGesture | null = null;
@@ -449,6 +451,14 @@ export class EditHistory {
    */
   get position(): number {
     return this._index + this._evicted;
+  }
+
+  /**
+   * How many times an edit, an undo or a redo has moved the stack. An edit
+   * undone again leaves {@link position} where it was, and not this (#1946).
+   */
+  get moves(): number {
+    return this._moves;
   }
 
   /**
@@ -598,6 +608,7 @@ export class EditHistory {
       changesBlocks: highlights.some(highlight => highlight.kind === 'block'),
     });
     this._index = this._entries.length;
+    this._moves++;
     this._bytes += bytes;
     this._evict();
   }
@@ -617,6 +628,7 @@ export class EditHistory {
     const entry = this._entries[this._index - 1];
     await this._apply(entry, entry.before);
     this._index--;
+    this._moves++;
     return entry;
   }
 
@@ -626,6 +638,7 @@ export class EditHistory {
     const entry = this._entries[this._index];
     await this._apply(entry, entry.after);
     this._index++;
+    this._moves++;
     return entry;
   }
 
