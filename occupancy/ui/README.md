@@ -1854,15 +1854,19 @@ a field, a method or a header of it.
 | `parsePayload(data)` | The JSON part validated field by field |
 | `LivePayload`, `LiveSensorState`, `LiveL0`, `LiveAnswer`, `LiveError` | The wire's shapes |
 | `LiveDetails`, `LiveTimings`, `LiveCamera`, `LiveDrift`, `LiveMessage` | The optional fields ([#332]) |
-| `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape drops `delays`; a `by_load` row with another name is dropped |
-| `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. An `every_s` that is not a number above 0, or an `every_s` without a boolean `paused`, drops `detector` (rails49/occupancy-service#188, [#1858]) |
-| `LiveClassifier` | `classifier`: its `paused` where the service sent it. Nothing else of it is read. A `paused` that is not a boolean drops `classifier` ([#1858], #1871) |
+| `LiveDelays`, `LiveSlowFrame`, `LiveLoadRow`, `LOADS`, `LiveLoad` | `delays`, one of its `slowest`, one `by_load` row, and that row's names (rails49/occupancy-service#188). A `slowest` entry or a `by_load` row of the wrong shape, more than ten `slowest` entries or ones not slowest first, and a `by_load` row with another name or a `count` below 1 each drop `delays` |
+| `LiveDetector` | `detector`: `ok`, with `every_s` and `paused` where the service sent them, or `failed`. Nothing else of it is read. A `failed` one with no `reason`, an `ok` one with no `engine` or `device`, an empty `model` or `version`, a `dpt` that is not above 0, an `every_s` that is not a number above 0, or `every_s` and a boolean `paused` apart, drops `detector` (rails49/occupancy-service#188, [#1858], #1776) |
+| `LiveClassifier` | `classifier`: its `paused` where the service sent it. Nothing else of it is read. A `paused` that is not a boolean, no `engine` or `device`, an empty `version` or a `dpt` that is not above 0 drops `classifier` ([#1858], #1871, #1776) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
 shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a
 sensor id to the part `patches` names for it, because a part name cannot carry any sensor id. A
 sensor with no entry, or whose entry names a missing part, has no patch. `latestUrl(base, after,
 patches)` adds `patches=1`.
+
+**`tests/liveContract.test.ts` runs `readLatest` on the service's `conformance/live/` answers**
+(#1776), which `live_check`'s tests run on too: it reads each conforming one with no field left out,
+and refuses each broken one or leaves out each field it changes.
 
 **`findService` returns the answer, not a boolean**, so the version in its `ETag` is read before the
 archive is loaded ([#333]). **Only a JSON content type counts**: a static host answers every unknown

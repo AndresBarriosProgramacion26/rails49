@@ -79,6 +79,8 @@ uv run live-check http://localhost:8000/live
 uv run live-check --save http://localhost:8000/live    # also rewrites manifest.json with its own bytes
 ```
 
+Its tests run it on [the answers](LIVE.md#answers) in `conformance/live/latest.json` and `conformance/live/events.json`, beside `conformance/l1.json`. The UI's `liveContract.test.ts` runs the page's parser on the same files.
+
 ### The copy of the corpus
 
 With `--corpus`, `occupancy_service.corpus` keeps a clone of r49 in that folder, and the service serves the corpus's archives beside its own for review, as [LIVE.md](LIVE.md#basecorpus) says. At start, a folder that is empty or absent is cloned into from `--corpus-remote`, in the background, so the service answers meanwhile. A folder that holds a clone is left as it is, with any change in it. A folder that holds other files leaves the service running with no copy, and one log line says why. A clone that fails also leaves it with no copy, logs one line, and is tried again each minute. The service names the files of the copy that differ from its commit, and fetches `--corpus-remote` and brings the copy to `main` when asked. The camera, the loop and what the service publishes do not read the copy. The copy needs `git` on the `PATH`, which the service image holds.

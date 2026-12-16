@@ -762,3 +762,14 @@ It checks format and consistency only, so it does not run the [L1 cases](#l1-cas
 | `create/refused` | With `--save` and no archive, a create of a manifest that is not JSON does not answer 422 with a JSON `error` field, or 409 with `"railroad": null`. |
 
 An event breaks the `l1/` rules as an entry in `latest` does.
+
+### Answers
+
+[`conformance/live/latest.json`](conformance/live/latest.json) and [`conformance/live/events.json`](conformance/live/events.json), beside [`conformance/l1.json`](conformance/l1.json), hold answers of `latest` and `events`, for an implementation or a reader to run in its own tests. They cover the shape of the JSON only: not the HTTP exchange, the frame part, or the sensors of the manifest.
+
+| Key | Holds |
+| :--- | :--- |
+| `conforming` | Answers that conform. In `latest.json` each is `{ name, answer }`, `answer` the JSON part. In `events.json` each is `{ name, events }`, the data of each event in order. |
+| `broken` | Answers that each break one rule, named in `rule` by its id above. In `latest.json` each is `{ answer, fields, removed, rule }`: the conforming answer named in `answer`, with each top-level field in `fields` in place of its own, and each one `removed` names left out. Either of `fields` and `removed` may be absent. In `events.json` each is `{ events, rule }`. |
+
+An answer of `latest.json` comes with a frame part where the `frame_id` of its conforming answer is not `null`, and with a part for each name in that answer's `patches`. Its manifest's sensors are the keys of that answer's `l1`. The events of `events.json` name every sensor of their manifest.
