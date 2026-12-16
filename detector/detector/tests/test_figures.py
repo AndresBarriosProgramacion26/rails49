@@ -56,6 +56,21 @@ def test_figures_per_archive_and_in_total_at_the_threshold():
     }
 
 
+def test_figures_count_no_car_and_no_miss_for_a_frame_with_no_cars():
+    frames = [{"archive": "a", "filename": "1.jpg", "cars": []}]
+    detections = [(boxes(), torch.empty(0))]
+
+    result = figures(frames, detections, 0.5, lambda fs: 0.0)
+
+    assert result["total"] == {
+        "images": 1,
+        "cars": 0,
+        "misses": 0,
+        "phantoms": 0,
+        "map50": 0.0,
+    }
+
+
 def test_newest_model_tag_is_the_latest_date_and_letter_among_detector_model_tags():
     tags = [
         "2026.12.3",
