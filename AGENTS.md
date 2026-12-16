@@ -53,7 +53,9 @@ Rules:
 - Nothing fails because a gate was slow. Each CI job has a timeout of about
   twice its target, and the root gate prints the seconds each folder took.
   `occupancy-service-images` has a timeout of 16 min, the other jobs 8 min.
-- No gate reads GitHub or any other network service.
+- No gate reads GitHub or any other network service. One exception: the fetch
+  of a pinned, sha256-checked model is an install step, like a package install
+  from a lock file.
 - A period, timeout or grace that a passing test waits out is 0.5 s or less. A
   limit on waiting for a condition, which a passing test does not reach, may be
   longer.
