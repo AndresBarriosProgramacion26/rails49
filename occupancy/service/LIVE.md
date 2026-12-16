@@ -170,7 +170,7 @@ A frame's span runs from the start of its wait, as [Timings](#timings) defines i
 | :--- | :--- | :--- |
 | `frame_id` | non-empty string | The id of L0's own frame, in the form of the top-level `frame_id`. It differs from the served frame when the detector is slower than the camera. |
 | `captured_at` | RFC 3339 time with an offset | When L0's frame reached the service. |
-| `detections` | list | One object per car the detector found, as below. An empty list means the detector ran and found nothing. |
+| `detections` | list | One object per car the detector found, as below, but for a car whose centre is in one of the archive's exclusion zones. An empty list means the detector ran and found nothing outside them. |
 
 | Detection field | Type | Meaning |
 | :--- | :--- | :--- |

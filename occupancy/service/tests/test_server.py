@@ -559,6 +559,29 @@ def test_latest_has_an_empty_l0_when_the_detector_finds_nothing(tmp_path: Path) 
     assert fields["l0"]["detections"] == []
 
 
+def test_latest_drops_a_car_detected_in_an_exclusion_zone(tmp_path: Path) -> None:
+    corners = [(200, 80), (300, 80), (300, 160), (200, 160)]
+    zone = {"points": [{"x": x, "y": y} for x, y in corners]}
+    archive = write_archive(
+        tmp_path / "a", {"s1": (60, 120), "s2": (240, 120)}, exclusion_zones=[zone]
+    )
+    detector = FakeDetector([detection(60, 120, confidence=0.7), detection(240, 120)])
+    settings = {"combine_l0": True}
+    with live(archive, {"s1": 0.1, "s2": 0.1}, None, settings, detector) as service:
+        service.source.show()
+        fields = wait_for(
+            lambda: (f := read_latest(service).fields).get("l0") and f.get("scores") and f
+        )
+        assert check(service.base) == []
+
+    assert [d["centre"] for d in fields["l0"]["detections"]] == [{"x": 60, "y": 120}]
+    assert fields["l1"] == {
+        "s1": {"state": "occupied", "confidence": 0.7},
+        "s2": {"state": "clear"},
+    }
+    assert fields["scores"] == {"s1": 0.1, "s2": 0.1}
+
+
 def test_latest_keeps_an_l0_past_the_limit_and_does_not_combine_it(tmp_path: Path) -> None:
     detector = FakeDetector([detection(160, 120)])
     settings = {"detect_every": 60, "combine_l0": True, "l0_limit": 0.3}

@@ -11,6 +11,7 @@ from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
+import r49
 from r49.data import STANDARD_GAUGE
 
 from occupancy_service.capture import Frame, FrameSource, Rate, decode, each_new_frame
@@ -59,6 +60,9 @@ class L0Stats:
     age_ms: float | None
 
 
+L0View = tuple[float | None, tuple[int, int], Sequence[float] | None, Sequence[r49.ExclusionZone]]
+
+
 class Detector(Protocol):
     """Finds the cars in one frame: the detector's model, or a test's fake."""
 
@@ -72,21 +76,22 @@ class Detector(Protocol):
 
 class L0Loop:
     """Runs the detector on its own thread: it takes the newest frame, runs the detector, and
-    waits ``every`` seconds. ``view`` gives the DPT and ``camera.resolution`` to use, and the
-    homography from reference pixels to the frame's, None for none. With no DPT, or a frame of
-    another size, there is no run. Each detection is kept in reference pixels: its centre goes
-    through the homography's inverse, its angle through the inverse's local linear part, and its
-    length and width are kept. A run that raises leaves the newest L0 as it was, and one that hangs
-    holds up only this thread. ``clear`` drops the newest L0, and a run in progress then keeps
-    none. ``runs`` records each run. ``set_every`` changes the wait, the one in progress
-    included. ``set_paused(True)`` starts no run, clears, and drops the stats until the first run
-    after ``set_paused(False)``, which takes the newest frame at once."""
+    waits ``every`` seconds. ``view`` gives the DPT and ``camera.resolution`` to use, the
+    homography from reference pixels to the frame's, None for none, and the archive's exclusion
+    zones. With no DPT, or a frame of another size, there is no run. Each detection is kept in
+    reference pixels: its centre goes through the homography's inverse, its angle through the
+    inverse's local linear part, and its length and width are kept. A detection whose centre is
+    then in an exclusion zone is dropped. A run that raises leaves the newest L0 as it was, and
+    one that hangs holds up only this thread. ``clear`` drops the newest L0, and a run in
+    progress then keeps none. ``runs`` records each run. ``set_every`` changes the wait, the one
+    in progress included. ``set_paused(True)`` starts no run, clears, and drops the stats until
+    the first run after ``set_paused(False)``, which takes the newest frame at once."""
 
     def __init__(
         self,
         detector: Detector,
         source: FrameSource,
-        view: Callable[[], tuple[float | None, tuple[int, int], Sequence[float] | None]],
+        view: Callable[[], L0View],
         every: float,
     ) -> None:
         self._detector = detector
@@ -193,7 +198,7 @@ class L0Loop:
         """Run on ``frame``. Nothing is kept from a run that a pause or resume came during."""
         with self._lock:
             clears = self._clears
-        dpt, size, homography = self._view()
+        dpt, size, homography, zones = self._view()
         if dpt is None:
             return
         with self.runs.run():
@@ -210,6 +215,9 @@ class L0Loop:
         if homography is not None:
             back = inverse(homography)
             detections = tuple(_in_reference(d, back) for d in detections)
+        detections = tuple(
+            d for d in detections if not r49.in_exclusion_zone(zones, r49.Point(x=d.x, y=d.y))
+        )
         with self._lock:
             if self._switches != switches:
                 return

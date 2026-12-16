@@ -52,6 +52,7 @@ from occupancy_service.l0 import (
     DetectorSays,
     L0Loop,
     L0Stats,
+    L0View,
     car_width,
     detector_says,
     is_fresh,
@@ -299,6 +300,7 @@ class _Geometry:
     dpt: float | None
     to_score: tuple[classifier.Sensor, ...]
     unknown: Mapping[str, str]
+    zones: tuple[r49.ExclusionZone, ...] = ()
 
 
 def _no_geometry() -> _Geometry:
@@ -331,6 +333,7 @@ def _geometry_of(archive: r49.R49Archive, no_track_limit_g: float, has_model: bo
         dpt=dpt,
         to_score=tuple(to_score),
         unknown=unknown,
+        zones=tuple(manifest.layout.exclusion_zones),
     )
 
 
@@ -866,10 +869,11 @@ class L1Loop:
             )
         self._l0_loop.start()
 
-    def _l0_view(self) -> tuple[float | None, tuple[int, int], tuple[float, ...] | None]:
+    def _l0_view(self) -> L0View:
         with self._lock:  # With no archive there is no DPT, so the size is not used.
             drift = self._drift_reading()
-            return self._geometry.dpt, self._geometry.size or (0, 0), _homography(drift)
+            geometry = self._geometry
+            return geometry.dpt, geometry.size or (0, 0), _homography(drift), geometry.zones
 
     def _newest_l0(self) -> L0 | None:
         return None if self._l0_loop is None else self._l0_loop.newest()[0]

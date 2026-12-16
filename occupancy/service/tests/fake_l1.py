@@ -69,12 +69,14 @@ def write_archive(
 ) -> Path:
     """A folder archive holding a manifest whose reference image is ``first.png``, not written,
     and a sensors file of ``sensors``, with none for None. ``replaced`` overrides manifest keys,
-    with ``None`` leaving one out."""
+    with ``None`` leaving one out, and sets the layout's ``exclusion_zones``."""
     layout: dict[str, Any] = {
         "scale": "HO",
         "calibration": replaced.pop("calibration", CALIBRATION),
         "tracks": replaced.pop("tracks", [TRACK]),
     }
+    if "exclusion_zones" in replaced:
+        layout["exclusion_zones"] = replaced.pop("exclusion_zones")
     manifest = {
         "version": r49.MANIFEST_VERSION,
         "id": "archive-1",

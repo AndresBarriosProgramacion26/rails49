@@ -233,6 +233,29 @@ def test_l0_is_in_reference_pixels_and_the_detector_judges_there(tmp_path: Path)
     assert result.l1 == {"s1": L1Entry("clear"), "s2": L1Entry("occupied", confidence=0.8)}
 
 
+def test_an_exclusion_zone_moves_with_the_camera(tmp_path: Path) -> None:
+    # The zone spans x 100 to 140 in the reference, and 130 to 170 in a frame moved 30 pixels
+    # right. A car found at x = 150 there is in it; one found at x = 120 is not.
+    corners = [(100, 100), (140, 100), (140, 140), (100, 140)]
+    zone = {"points": [{"x": x, "y": y} for x, y in corners]}
+    archive = write_archive(tmp_path / "archive", {"s1": (160.0, 120.0)}, exclusion_zones=[zone])
+    (archive / "first.png").write_bytes(picture())
+    source = FakeSource()
+    settings = L1Settings(archive, drift_every=0.01, stalled_after=60.0, detect_every=0.01)
+    loop = L1Loop(
+        settings,
+        source,
+        FakeScorer({"s1": 0.1}),
+        make_drift_check=FakeChecks(aligned(dx=30)),
+        detector=FakeDetector([detection(150, 120), detection(120, 120)]),
+    )
+    with running(loop):
+        source.show()
+        result = _l0_after_alignment(loop, source, aligned(dx=30))
+    assert result.l0 is not None
+    assert [(d.x, d.y) for d in result.l0.detections] == [(pytest.approx(90), pytest.approx(120))]
+
+
 def test_the_dpt_stays_the_reference_images_through_an_alignment_that_scales(
     tmp_path: Path,
 ) -> None:

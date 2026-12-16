@@ -134,6 +134,8 @@ With `combine_l0` off, the default, L1 is the classifier's alone, as with no det
 
 L0 is kept in reference pixels. Each detection's centre goes through the inverse of the newest [alignment](#drift), its angle through the inverse's local linear part, and its length and width are kept. With no alignment, frame pixels are taken as reference pixels.
 
+A detection whose centre is then in one of the archive's exclusion zones is dropped, before L0 is kept: `latest` and the profiles carry the others alone, and L1 is combined with them alone. A zone is in reference pixels, so it moves with the camera as a sensor does. A sensor in a zone is scored as any other. An archive with no zones drops nothing.
+
 The detector says a sensor is occupied when the sensor's position in the reference image lies strictly inside a box. A box keeps a detection's centre and angle, takes the car width, `DPT × 3000 / 1435`, in place of the predicted width, and is `margin_g` (2 G) longer at both ends, with the reference image's DPT. Where several boxes cover it, the highest confidence wins. A sensor in the frame and in no box is clear, and the detector says nothing of a sensor outside the frame. A sensor is in the frame when the alignment puts it there. [`conformance/l1.json`](LIVE.md#l1-cases) holds these cases, for rails49/occupancy#337 to share.
 
 With `combine_l0` on:
