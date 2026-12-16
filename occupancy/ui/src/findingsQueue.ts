@@ -309,7 +309,7 @@ function inBox(point: Point, box: Detection): boolean {
  * the middle position of a classifier finding's stretch. The point covers the
  * finding.
  */
-export function findingCentre(finding: QueuedFinding): Point {
+function findingCentre(finding: QueuedFinding): Point {
   if (finding.model === 'classifier') {
     return finding.positions[Math.floor(finding.positions.length / 2)].point;
   }
@@ -422,7 +422,7 @@ function labelValue(label: CarLabel): string {
  * are not computed again, so a finding stays struck for the session, even
  * once the label is back.
  */
-export function strike(
+function strike(
   queue: FindingsQueue,
   manifest: ManifestData,
   images: readonly Image[],
@@ -477,7 +477,7 @@ export interface QueuePlace {
  * The same image keeps its finding, down to its last one. Another image starts
  * at its first. An image outside the queue keeps the rank the place had.
  */
-export function settle(
+function settle(
   queue: FindingsQueue,
   filename: string | null,
   place: QueuePlace | null
@@ -496,7 +496,7 @@ export function settle(
  * outside the queue, on is the image now at its rank and back the one before.
  * `null` where there is nothing further.
  */
-export function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): QueuePlace | null {
+function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): QueuePlace | null {
   const current = queue.images.findIndex(image => image.filename === place.filename);
   let rank: number;
   if (current >= 0) {
@@ -518,7 +518,7 @@ export function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): Qu
 }
 
 /** The finding at `place`, or `null` on an image outside the queue. */
-export function findingAt(queue: FindingsQueue, place: QueuePlace): QueuedFinding | null {
+function findingAt(queue: FindingsQueue, place: QueuePlace): QueuedFinding | null {
   const image = queue.images.find(queued => queued.filename === place.filename);
   return image?.findings[place.finding] ?? null;
 }
@@ -527,7 +527,7 @@ export function findingAt(queue: FindingsQueue, place: QueuePlace): QueuedFindin
  * The finding at `place` counted from 1 among all of the queue's, 0 with no
  * place or on an image outside the queue, and how many there are.
  */
-export function queuePosition(
+function queuePosition(
   queue: FindingsQueue,
   place: QueuePlace | null
 ): { position: number; total: number } {
@@ -564,7 +564,7 @@ export function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): b
  * The place in `now` of the first finding after `place` in `before` that is
  * still in `now`, or `null` where none is.
  */
-export function nextStillQueued(
+function nextStillQueued(
   before: FindingsQueue,
   place: QueuePlace,
   now: FindingsQueue

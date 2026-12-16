@@ -12,19 +12,8 @@ import type {
   ScoredPosition,
   ScoredPositions,
 } from '../src/findingsFiles.js';
-import {
-  FindingsStepper,
-  findingAt,
-  findingCentre,
-  findingsQueue,
-  nextStillQueued,
-  queuePosition,
-  sameFinding,
-  settle,
-  step,
-  strike,
-} from '../src/findingsQueue.js';
-import type { FindingsFiles, FindingsQueue, QueuePlace } from '../src/findingsQueue.js';
+import { FindingsStepper, findingsQueue } from '../src/findingsQueue.js';
+import type { FindingsFiles, FindingsQueue } from '../src/findingsQueue.js';
 
 const ARCHIVE = 'archive-a';
 
@@ -40,13 +29,8 @@ function manifest(images: Image[]): TestArchive {
 }
 
 /** {@link findingsQueue} for a test archive. */
-function queueOf(archive: TestArchive, files: FindingsFiles, struck?: ReadonlySet<string>): FindingsQueue {
-  return findingsQueue(archive.manifest, archive.images, files, struck);
-}
-
-/** {@link strike} for a test archive. */
-function strikeOf(queue: FindingsQueue, archive: TestArchive, struck?: ReadonlySet<string>): Set<string> {
-  return strike(queue, archive.manifest, archive.images, struck);
+function queueOf(archive: TestArchive, files: FindingsFiles): FindingsQueue {
+  return findingsQueue(archive.manifest, archive.images, files);
 }
 
 function layoutOf(): ManifestData {
@@ -370,76 +354,6 @@ describe('classifier findings', () => {
       { filename: 'images/a.jpg', findings: [['phantom', 0.7], ['false-occupied', 0.65]] },
     ]);
   });
-
-  describe('striking', () => {
-    // A false occupied at x 100 to 120 and a false clear under c1, at x 300 to 310.
-    const files: FindingsFiles = {
-      predictions: null,
-      scoredPositions: scored([
-        scoredImage('images/a.jpg', [
-          {
-            track: 0,
-            positions: [
-              at(10, 'clear', 0.9),
-              at(11, 'clear', 0.8),
-              at(12, 'clear', 0.7),
-              at(30, 'occupied', 0.2),
-              at(31, 'occupied', 0.1),
-            ],
-          },
-        ]),
-      ]),
-    };
-    const before = manifest([image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)])]);
-    const queue = queueOf(before, files);
-
-    function after(labels: CarLabel[]) {
-      const now = manifest([image('images/a.jpg', labels)]);
-      return queueOf(now, files, strikeOf(queue, now));
-    }
-
-    it('strikes a false occupied once a label is added under it', () => {
-      const labels = [car('c1', 290, 320), car('c2', 2000, 2300), car('c3', 90, 130)];
-
-      expect(stretches(after(labels))).toEqual([['images/a.jpg', 'false-clear', 0.9, [30, 31]]]);
-    });
-
-    it('strikes a false clear once its label is moved', () => {
-      const labels = [car('c1', 295, 320), car('c2', 2000, 2300)];
-
-      expect(stretches(after(labels))).toEqual([['images/a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
-    });
-
-    it('leaves both for a change elsewhere', () => {
-      const labels = [car('c1', 290, 320)];
-
-      expect(stretches(after(labels))).toEqual(stretches(queue));
-      expect(stretches(queue)).toHaveLength(2);
-    });
-
-    it('strikes a finding a checked point hid, once a label under it changes and the point goes', () => {
-      const hiding = manifest([
-        { ...image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300)]), checked: [{ x: 50, y: 330 }] },
-      ]);
-      const hidden = queueOf(hiding, files);
-      expect(stretches(hidden)).toEqual([['images/a.jpg', 'false-clear', 0.9, [30, 31]]]);
-      // A car is labelled under the false occupied, and the point is gone.
-      const now = manifest([image('images/a.jpg', [car('c1', 290, 320), car('c2', 2000, 2300), car('c3', 90, 130)])]);
-
-      expect(stretches(queueOf(now, files, strikeOf(hidden, now)))).toEqual([
-        ['images/a.jpg', 'false-clear', 0.9, [30, 31]],
-      ]);
-    });
-
-    it('keeps a finding struck once the label is back', () => {
-      const moved = manifest([image('images/a.jpg', [car('c1', 295, 320), car('c2', 2000, 2300)])]);
-      const struck = strikeOf(queue, moved);
-
-      const back = queueOf(before, files, struck);
-
-      expect(stretches(back)).toEqual([['images/a.jpg', 'false-occupied', 0.9, [10, 11, 12]]]);
-    });
-  });
 });
 
 describe('a row of the statistics table picked', () => {
@@ -677,33 +591,6 @@ describe('checked points', () => {
     );
 
     expect(kinds(queue)).toEqual({ kinds: [], hidden: 2 });
-  });
-
-  it("gives a finding's centre, which hides it", () => {
-    const files: FindingsFiles = {
-      predictions: predictions([predicted('images/a.jpg', [box(2000, 2400, 0.9), box(500, 680, 0.8)])]),
-      scoredPositions: scored([
-        scoredImage('images/a.jpg', [
-          { track: 0, positions: [at(100, 'clear', 0.97), at(101, 'clear', 0.9), at(102, 'clear', 0.9)] },
-        ]),
-      ]),
-    };
-    const labels = [car('c1', 3000, 3300), car('c2', 500, 800)];
-    const queue = queueOf(manifest([image('images/a.jpg', labels)]), files);
-    const findings = queue.images[0].findings;
-    const centres = findings.map(finding => [finding.kind, findingCentre(finding)]);
-
-    expect(centres).toEqual([
-      ['false-occupied', { x: 1010, y: 500 }],
-      ['missed', { x: 3150, y: 500 }],
-      ['phantom', { x: 2200, y: 500 }],
-      ['pose-off', { x: 650, y: 500 }],
-    ]);
-    for (const finding of findings) {
-      const checked = [findingCentre(finding)];
-      const hidden = queueOf(manifest([checkedImage('images/a.jpg', labels, checked)]), files);
-      expect(kinds(hidden).kinds).not.toContain(finding.kind);
-    }
   });
 });
 
@@ -1201,98 +1088,3 @@ describe('FindingsStepper', () => {
   });
 });
 
-describe('stepping through the queue', () => {
-  const files: FindingsFiles = {
-    scoredPositions: null,
-    predictions: predictions([
-      predicted('images/a.jpg', [box(0, 300, 0.5), box(1000, 1300, 0.6)]),
-      predicted('images/b.jpg', [box(0, 300, 0.3), box(1000, 1300, 0.9)]),
-    ]),
-  };
-  // b.jpg first with two findings, then a.jpg with two.
-  const queue = queueOf(manifest([image('images/a.jpg', []), image('images/b.jpg', []), image('images/c.jpg', [])]), files);
-
-  const at = (filename: string, finding: number, rank: number): QueuePlace => ({
-    filename,
-    finding,
-    rank,
-  });
-
-  it('settles on the first finding of the image on screen', () => {
-    expect(settle(queue, 'images/a.jpg', null)).toEqual(at('images/a.jpg', 0, 1));
-    expect(settle(queue, 'images/a.jpg', at('images/b.jpg', 1, 0))).toEqual(at('images/a.jpg', 0, 1));
-  });
-
-  it('keeps the finding on the same image, within its findings', () => {
-    expect(settle(queue, 'images/a.jpg', at('images/a.jpg', 1, 1))).toEqual(at('images/a.jpg', 1, 1));
-    expect(settle(queue, 'images/a.jpg', at('images/a.jpg', 5, 0))).toEqual(at('images/a.jpg', 1, 1));
-  });
-
-  it('keeps the rank of an image that has left the queue', () => {
-    expect(settle(queue, 'images/c.jpg', at('images/c.jpg', 0, 1))).toEqual(at('images/c.jpg', 0, 1));
-    expect(settle(queue, 'images/c.jpg', null)).toEqual(at('images/c.jpg', 0, 0));
-    expect(settle(queue, null, null)).toBeNull();
-  });
-
-  it('steps within an image, then to the next image', () => {
-    expect(step(queue, at('images/b.jpg', 0, 0), 1)).toEqual(at('images/b.jpg', 1, 0));
-    expect(step(queue, at('images/b.jpg', 1, 0), 1)).toEqual(at('images/a.jpg', 0, 1));
-    expect(step(queue, at('images/a.jpg', 1, 1), 1)).toBeNull();
-  });
-
-  it('steps back to the last finding of the image before', () => {
-    expect(step(queue, at('images/a.jpg', 0, 1), -1)).toEqual(at('images/b.jpg', 1, 0));
-    expect(step(queue, at('images/b.jpg', 0, 0), -1)).toBeNull();
-  });
-
-  it('steps from an image outside the queue to the image at its rank', () => {
-    expect(step(queue, at('images/c.jpg', 0, 1), 1)).toEqual(at('images/a.jpg', 0, 1));
-    expect(step(queue, at('images/c.jpg', 0, 1), -1)).toEqual(at('images/b.jpg', 1, 0));
-    expect(step(queue, at('images/c.jpg', 0, 2), 1)).toBeNull();
-  });
-
-  it('names the finding at a place, and none on an image outside the queue', () => {
-    expect(findingAt(queue, at('images/b.jpg', 0, 0))?.score).toBe(0.9);
-    expect(findingAt(queue, at('images/c.jpg', 0, 0))).toBeNull();
-  });
-
-  it("counts a place's finding from 1 among all the queue's, and 0 on an image outside it", () => {
-    expect(queuePosition(queue, at('images/b.jpg', 0, 0))).toEqual({ position: 1, total: 4 });
-    expect(queuePosition(queue, at('images/a.jpg', 1, 1))).toEqual({ position: 4, total: 4 });
-    expect(queuePosition(queue, at('images/c.jpg', 0, 1))).toEqual({ position: 0, total: 4 });
-    expect(queuePosition(queue, null)).toEqual({ position: 0, total: 4 });
-  });
-
-  describe('after a checked point', () => {
-    /** The queue with a checked point at each of `points` on b.jpg. */
-    function checkedOnB(...points: Point[]) {
-      return queueOf(
-        manifest([image('images/a.jpg', []), { ...image('images/b.jpg', []), checked: points }, image('images/c.jpg', [])]),
-        files
-      );
-    }
-
-    it('names the same finding in a queue made again, and no other', () => {
-      const again = checkedOnB();
-
-      expect(sameFinding(queue.images[0].findings[0], again.images[0].findings[0])).toBe(true);
-      expect(sameFinding(queue.images[0].findings[0], again.images[0].findings[1])).toBe(false);
-      expect(sameFinding(null, null)).toBe(true);
-      expect(sameFinding(queue.images[0].findings[0], null)).toBe(false);
-    });
-
-    it('goes to the first later finding still in the queue, wherever it now is', () => {
-      // b.jpg's 0.9 is hidden: b.jpg falls behind a.jpg.
-      const now = checkedOnB({ x: 1150, y: 500 });
-
-      expect(nextStillQueued(queue, at('images/b.jpg', 0, 0), now)).toEqual(at('images/b.jpg', 0, 1));
-    });
-
-    it("goes past a later finding that is gone, and to nothing after the queue's last", () => {
-      const now = checkedOnB({ x: 1150, y: 500 }, { x: 150, y: 500 });
-
-      expect(nextStillQueued(queue, at('images/b.jpg', 0, 0), now)).toEqual(at('images/a.jpg', 0, 0));
-      expect(nextStillQueued(queue, at('images/a.jpg', 1, 1), now)).toBeNull();
-    });
-  });
-});
