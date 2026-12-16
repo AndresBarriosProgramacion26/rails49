@@ -182,7 +182,7 @@ class _Held:
     the last step was due: the turn that wrote it for the first step of a
     change, and the step before's `due` for every later one, however late
     the turn that wrote it came. The speed is changing where `speed` and
-    `asked` differ.
+    `asked` differ, and while `brake` is true (`changing`).
 
     `braking` is the far sensor of the block whose centered stop's target the
     train brakes for, and None where it does not brake: a braking asks 0 and
@@ -197,6 +197,10 @@ class _Held:
     `down` and the train's deceleration as it stands at that step. A speed
     asked sets all three back, `down` to the rate it is asked with.
 
+    `brake` is whether the brake of the train's throttle is held
+    (GLOSSARY.md, **Brake**, `Momentum.lever`, #1913): each step then falls
+    at the train's deceleration towards 0, whatever `asked` and `down` are.
+
     `curves` is the speed curve row held for each of the train's addresses
     when it started from standstill, an address with no row left out: every
     step and every speed asked until it stands again is read off these
@@ -208,7 +212,12 @@ class _Held:
     braking: str | None = None
     down: float | None = None
     zeroed: bool = False
+    brake: bool = False
     curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
+
+    def changing(self) -> bool:
+        """Whether the speed is changing: not yet the one asked, or braked."""
+        return self.brake or self.speed != self.asked
 
     def due(self) -> float:
         """The reading of the run clock at which the next step or look is
@@ -268,14 +277,23 @@ class Momentum:
 
     # -- commands -------------------------------------------------------------
 
-    def ask(self, train: str, speed: float, *, down: float | None = None) -> None:
+    def ask(
+        self,
+        train: str,
+        speed: float,
+        *,
+        down: float | None = None,
+        brake: bool = False,
+    ) -> None:
         """The speed the train is to reach, its magnitude held to the train's
         top speed (`_top`), so a change ends at the speed the train runs at.
         It is reached in steps (`_take_step`). `down` is the rate it slows
         at, in scale km/h per second, where that is not its deceleration
-        (`_Held.down`, `_creep`, `lever`).
+        (`_Held.down`, `_creep`, `lever`), and `brake` whether its throttle's
+        brake is held (`_Held.brake`, `lever`).
 
-        Where it is the speed last written, nothing is written. Otherwise a
+        Where it is the speed last written and no brake slows the train,
+        nothing is written. Otherwise a
         train that was at the speed asked of it, or stood with no entry, is
         written the first step of the change in this turn, half a step. A
         train whose speed was changing already takes its next step when it
@@ -295,12 +313,12 @@ class Momentum:
         if not wheels:
             return
         held = self._held.get(train, _Held(0.0, 0.0, self._clock.now))
-        changing = held.speed != held.asked
+        changing = held.changing()
         curves = self._curves_of(self._held.get(train), wheels)
         top = self._top(train, curves)
         asked = max(-top, min(top, speed))
-        held = replace(held, braking=None, down=down, zeroed=False)
-        if asked == held.speed:
+        held = replace(held, braking=None, down=down, zeroed=False, brake=brake)
+        if asked == held.speed and not (brake and asked != 0.0):
             if asked == 0.0:
                 self._held.pop(train, None)
                 self._heading.pop(train, None)
@@ -311,12 +329,28 @@ class Momentum:
         if not changing:
             self._take_step(train, self._clock.now, 0.5)
 
-    def lever(self, train: str, speed: float) -> None:
+    def lever(self, train: str, speed: float, *, braking: bool = False) -> None:
         """The speed a throttle's lever asks of the train, reached as any
         other is (`ask`), bar one lower than the train's, `0` included: the
         train coasts to it, at `COASTING_RATE_KMH_S` whatever its
-        deceleration (GLOSSARY.md, **Coasting**, #1912)."""
-        self.ask(train, speed, down=COASTING_RATE_KMH_S)
+        deceleration (GLOSSARY.md, **Coasting**, #1912).
+
+        `braking` is whether the throttle's brake is held (GLOSSARY.md,
+        **Brake**, #1913). While it is, the train slows at its deceleration
+        towards 0 and never gains speed, and `speed` is held as the speed
+        asked. A lever without it releases the brake, and the train goes on
+        to `speed` from the speed it has. A train that stands is written
+        nothing and stays asked 0."""
+        if braking and speed != 0.0 and train not in self._held:
+            return
+        self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=braking)
+
+    def release_brake(self, train: str) -> None:
+        """The end of a throttle's brake on the train, at a release: the
+        train goes on to the speed asked of it (`lever`)."""
+        held = self._held.get(train)
+        if held is not None:
+            self._held[train] = replace(held, brake=False)
 
     def at_once(self, train: str, speed: float) -> None:
         """A speed other than 0 written at once and held, with no steps: the
@@ -396,7 +430,7 @@ class Momentum:
             self._creep(train)
             self._step_to_target(train)
             held = self._held.get(train)
-            if held is not None and held.speed != held.asked and held.due() <= now:
+            if held is not None and held.changing() and held.due() <= now:
                 self._take_step(train, held.due())
 
     def stop(self, train: str) -> bool:
@@ -479,7 +513,7 @@ class Momentum:
             (
                 held.due()
                 for train, held in self._held.items()
-                if held.speed != held.asked or self._watched(train)
+                if held.changing() or self._watched(train)
             ),
             default=None,
         )
@@ -604,31 +638,35 @@ class Momentum:
         (`_Held.down`), or the higher of it and the deceleration once
         the throttle sent `0` during a braking (`_Held.zeroed`), each rate as it stands at this
         step (`rates`), times `part`, which is a half for the first step of a
-        change.
+        change. With the throttle's brake held (`_Held.brake`) the magnitude
+        shrinks towards 0 at the deceleration, whatever is asked.
 
         The step that would pass the speed asked writes it. A step never
         passes 0: the one that would writes `0.0`, and the next goes up the
         other way. A nonzero step is held as the sign a reversing lever is
-        refused against. The one that writes `0.0` with 0 asked ends the
-        entry and drops that sign, as `stop` does. Where it ends a braking,
+        refused against. The one that writes `0.0` with 0 asked, or with the
+        brake held, ends the entry and drops that sign, as `stop` does: a
+        train braked to a stand is asked 0. Where it ends a braking,
         `braked` is called after it."""
         held = self._held[train]
         speed, asked = held.speed, held.asked
         rates = self.rates(train)
-        if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
+        onward = (speed > 0.0) == (asked > 0.0)
+        if not held.brake and (speed == 0.0 or onward and abs(asked) > abs(speed)):
             reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
             reached = min(reached, abs(asked))
             speed = reached if asked > 0.0 else -reached
         else:
-            # Down to the speed asked, or to 0 where that lies the other way.
-            floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
+            # Down to the speed asked, or to 0 where that lies the other way
+            # or the brake is held.
+            floor = abs(asked) if onward and not held.brake else 0.0
             down = rates.deceleration
-            if held.down is not None:
+            if held.down is not None and not held.brake:
                 down = max(held.down, down) if held.zeroed else held.down
             reached = abs(speed) - down * STEP_S * part
             reached = max(reached, floor)
             speed = reached if speed > 0.0 else -reached
-        if speed == 0.0 and asked == 0.0:
+        if speed == 0.0 and (asked == 0.0 or held.brake):
             del self._held[train]
             self._heading.pop(train, None)
         else:

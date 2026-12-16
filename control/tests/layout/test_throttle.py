@@ -1131,3 +1131,113 @@ def test_the_stop_buttons_zero_ends_the_wait_after_a_far_sensor_stop() -> None:
     turns(bus, "single", 10)
 
     assert speeds(written)[-1:] == [("3", FIRST_STEP)]
+
+
+# -- the brake: `braking` (#1913) --------------------------------------------------
+#
+# `single` falls 1.5 km/h a step with its brake held, 0.75 in the first, and
+# coasts at 0.5. A km/h is 0.004 of full.
+
+
+def at_100() -> Rig:
+    """`single` held, running steady at 100 km/h, fraction 0.4."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
+    return bus, app, clock, written
+
+
+def test_a_frame_with_braking_slows_the_train_at_its_deceleration_to_a_stand() -> None:
+    bus, app, clock, written = at_100()
+
+    turns(bus, "single", 100, braking=True)
+    assert speeds(written) == [("3", 0.397)]
+    runs(bus, app, clock, 0.2)
+    assert speeds(written) == [("3", 0.397), ("3", 0.391), ("3", 0.385)]
+    runs(bus, app, clock, 6.5)
+
+    assert speeds(written)[-1:] == [("3", 0.0)]
+
+
+def test_the_frame_that_ends_the_braking_sends_the_train_on_to_its_speed() -> None:
+    bus, app, clock, written = at_100()
+    turns(bus, "single", 100, braking=True)
+    runs(bus, app, clock, 1.0)
+    assert speeds(written)[-1:] == [("3", 0.337)]
+
+    turns(bus, "single", 100, braking=False)
+    runs(bus, app, clock, 3.0)
+
+    assert speeds(written)[-1:] == [("3", 0.4)]
+
+
+@pytest.mark.parametrize("braking", [None, False])
+def test_a_frame_with_no_braking_coasts(braking: bool | None) -> None:
+    bus, app, clock, written = at_100()
+
+    turns(bus, "single", 0, braking=braking)
+    runs(bus, app, clock, 0.2)
+
+    assert speeds(written) == [("3", 0.399), ("3", 0.397), ("3", 0.395)]
+
+
+def test_a_zero_after_a_braked_stand_writes_nothing_and_the_train_stands() -> None:
+    bus, app, clock, written = at_100()
+    turns(bus, "single", 100, braking=True)
+    runs(bus, app, clock, 7.0)
+    written.clear()
+
+    turns(bus, "single", 0, braking=False)
+    runs(bus, app, clock, 2.0)
+
+    assert speeds(written) == []
+
+
+def test_after_a_braked_stand_a_lever_of_the_other_sign_is_taken() -> None:
+    bus, app, clock, written = at_100()
+    turns(bus, "single", 100, braking=True)
+    runs(bus, app, clock, 7.0)
+    written.clear()
+
+    turns(bus, "single", -100)
+
+    assert speeds(written) == [("3", -FIRST_STEP)]
+
+
+def test_a_lever_of_the_other_sign_under_the_brake_stops_the_train_at_once() -> None:
+    """The refusal of a reversing lever stands (ADR-0084)."""
+    bus, app, clock, written = at_100()
+    turns(bus, "single", 100, braking=True)
+    runs(bus, app, clock, 1.0)
+    written.clear()
+
+    turns(bus, "single", -100, braking=True)
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == [("3", 0.0)]
+
+
+@pytest.mark.parametrize(("speed", "fraction"), [(0, 0.0), (50, 0.2)])
+def test_at_once_is_written_without_momentum_whatever_braking_says(
+    speed: float, fraction: float
+) -> None:
+    bus, app, clock, written = at_100()
+
+    turns(bus, "single", speed, at_once=True, braking=True)
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == [("3", fraction)]
+
+
+def test_a_frame_whose_braking_is_not_a_boolean_writes_nothing() -> None:
+    bus, app, clock, written = at_100()
+    bus.publish(
+        THROTTLE_WANTED,
+        {"train": "single", "speed": 0, "throttle": THROTTLE, "braking": 1},
+    )
+    bus.drain()
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == []

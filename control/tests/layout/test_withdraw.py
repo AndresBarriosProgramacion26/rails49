@@ -139,6 +139,19 @@ def test_a_move_a_throttle_drove_and_stopped_is_not_withdrawn() -> None:
     assert speeds(written) == []
 
 
+def test_a_move_whose_train_stood_under_its_brake_is_withdrawn() -> None:
+    """A lever raised on a standing train with the brake held gives it no
+    speed (#1913)."""
+    bus = granted()
+    takes(bus, "single")
+    turns(bus, "single", 100, braking=True)
+    answered = answers(bus)
+
+    withdraws(bus, "single")
+
+    assert asked(answered) == [("single", TO_DN, "dn_e")]
+
+
 def test_a_throttle_before_the_move_was_acted_on_does_not_count() -> None:
     """Driven means since the move was acted on: a person shunting the train
     in its block beforehand moved it nowhere the move goes."""

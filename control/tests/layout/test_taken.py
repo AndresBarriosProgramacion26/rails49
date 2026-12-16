@@ -479,6 +479,30 @@ def test_a_train_released_running_by_silence_changes_speed_only_in_its_far_stop(
     held_to_its_arrival(written, steps=3)
 
 
+@pytest.mark.parametrize("way", [1, -1])
+def test_a_release_in_automatic_ends_the_brake(way: int) -> None:
+    """`single` runs at 20 km/h the way its move takes it, or the other, and
+    is released with its throttle's brake held: it goes back up to the speed
+    the person left (#1913)."""
+    bus, app, clock = live()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    takes(bus, "single")
+    written = commanded(bus)
+    granted(bus, "single")
+    turns(bus, "single", 20 * way)
+    runs(bus, app, clock, 3.0)
+    turns(bus, "single", 20 * way, braking=True)
+    runs(bus, app, clock, 0.5)
+    assert speeds(written)[-1:] == [("3", 0.047 * way)]
+
+    gives(bus, "single")
+    runs(bus, app, clock, 2.0)
+
+    assert speeds(written)[-1:] == [("3", 0.08 * way)]
+
+
 def test_a_cut_after_a_release_resumes_at_the_limit() -> None:
     """The cut zeroed the wheels and the speed the person left is gone with
     it, so the `on` gives the train its speed limit, as it gives any

@@ -309,7 +309,9 @@ wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, the first step of a change half a step. Where the magnitude
 shrinks it falls at the train's deceleration, and where a throttle's lever
 asked the lower speed, `0` included, at the coasting rate, 5 km/h per second
-for every train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). Where it grows it rises at the
+for every train (`COASTING_RATE_KMH_S`, `Momentum.lever`, #1912). While the
+throttle's brake is held it falls at the deceleration towards 0, whatever
+speed is asked, and never grows (#1913). Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
 speed and above included (`Rates.up`, #1575). A train's rates are the lowest
@@ -2483,12 +2485,14 @@ class LayoutInterface:
         rails, `_take_up` writes `0.0`.
 
         In either mode its momentary functions that are on are written off
-        (`_unhold`): nobody holds their buttons any more.
+        (`_unhold`) and its brake is released (`Momentum.release_brake`,
+        #1913): nobody holds their buttons any more.
         """
         if self._taken.pop(train, None) is None:
             return
         self._wait_for_zero.discard(train)
         self._momentum.untune(train)
+        self._momentum.release_brake(train)
         self._publish_taken()
         self._unhold(train)
         if self._driving != AUTOMATIC:
@@ -2578,6 +2582,13 @@ class LayoutInterface:
         to a lower speed, `0` like any other (#1912). A frame asking the speed the train already has writes
         nothing, a `0` to a standing train included, bar one with `at_once`.
 
+        **A frame with `braking` says the throttle's brake is held** (#1913,
+        GLOSSARY.md, **Brake**): the train slows at its deceleration towards
+        0, whatever speed the frame asks, and gains none. Each frame says it
+        for itself, so one without it releases the brake, and the train goes
+        on to the frame's speed. A train braked to a stand stands as one whose
+        lever's `0` is reached.
+
         **A frame with `at_once` is written without momentum** (#1851): the
         throttle's stop button. Its `0` is this app's own stop (`_stop`),
         `0.0` to every addressed car in this turn, in either driving mode: it
@@ -2585,7 +2596,7 @@ class LayoutInterface:
         drops the sign held against a reversing lever and ends the wait for a
         `0` after a far-sensor stop. Another speed is written in one write
         and held (`Momentum.at_once`), after the same refusals as a speed
-        under momentum.
+        under momentum. Its `braking` is not read.
 
         **A throttle drives the train it holds at any time,** granted move or
         not, in either driving mode (ADR-0081, decision 1). A person backs a
@@ -2691,12 +2702,12 @@ class LayoutInterface:
         if self._momentum.reverses(train, speed):
             self._momentum.refuse(train)
             return
-        if speed != 0.0 and addressed(self._roster, train):
-            self._driven.add(train)
         if turned.at_once:
             self._momentum.at_once(train, speed)
         else:
-            self._momentum.lever(train, speed)
+            self._momentum.lever(train, speed, braking=turned.braking)
+        if speed != 0.0 and self._momentum.under_way(train):
+            self._driven.add(train)
 
     def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
         """A person tuned the acceleration, deceleration and full-power speed
