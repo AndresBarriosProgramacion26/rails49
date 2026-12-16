@@ -1148,7 +1148,7 @@ the editor's cars and the findings queue's matching use one width.
 ## The panes follow the theme (#151)
 
 **The work panes follow the theme** (#151). Every surface and ink in `rr-app`, `rr-thumbnail-bar`,
-`rr-stats-bar`, `rr-live-view` and `rr-editor-view`'s `.main-content` is an `--sl-*` neutral, which inverts when the operating system's
+`rr-live-view` and `rr-editor-view`'s `.main-content` is an `--sl-*` neutral, which inverts when the operating system's
 preference changes. The vocabulary is the one `rr-editor-view` and `index.html` already used, and
 new code takes it rather than picking a fresh step: `neutral-0` a pane, `neutral-50` a raised card,
 `neutral-100` a bar, `neutral-200` a hairline, `neutral-500`/`600`/`700` graded ink, `neutral-900`

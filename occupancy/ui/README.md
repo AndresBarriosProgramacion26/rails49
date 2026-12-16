@@ -66,7 +66,6 @@ rr-app                          ← shell: owns the editing session and the view
 ├── rr-corpus-list              ← Review: the box's copy of the corpus, its archives and their counts of findings (#463)
 │   └── rr-statistics-table     ← Review: where the classifier fails, by pose, track, DPT, car class and distance (#464)
 ├── rr-live-view                ← live mode; shows the service's frames, L0 and L1, over a frame and a result source
-│   ├── rr-stats-bar            ← the service delay overlay
 │   ├── rr-viewer               ← SAME component, the service's frame as its img
 │   │   ├── sensorMarker.ts     ← the diamond, coloured by occupied / clear / unknown
 │   │   ├── carMarker.ts        ← renderDetection: the L0 box, a solid outline
@@ -221,7 +220,7 @@ both subscribe to the session:
         .session ↓                    ↑ rr-* events (bubbles: true, composed: true)
 rr-app ─────────── rr-editor-view ─────────── rr-viewer / rr-thumbnail-bar
    │
-   ├─────────────── rr-live-view ───────────── rr-viewer / rr-stats-bar
+   ├─────────────── rr-live-view ───────────── rr-viewer / rr-service-details
    └─────────────── rr-live-rail
 ```
 
@@ -1689,16 +1688,6 @@ check, a reason and a clear do is the editor's and `rr-app`'s.
 `rr-findings-reason` (`{ reason }`) from a reason's button or its digit key, once after a check;
 `rr-findings-clear` (no detail) from **Show all**. A key
 typed into a field or inside an open dialog is declined.
-
----
-
-### `rr-stats-bar`
-
-Overlay showing the occupancy service's delay (rails49/occupancy-service#188).
-
-| Property | Type | Description |
-|---|---|---|
-| `delays` | `LiveDelays \| null` | The service's `delays`: three rows, the service delay max, its median / mean, and Since, the local time of `since`. `null` where the service sent none, and the bar then shows no row and is hidden |
 
 ---
 
