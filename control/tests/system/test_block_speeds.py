@@ -7,7 +7,8 @@ limit**).
 dispatcher's aspects decide which of a block's speeds is the limit: its
 passing speed where the signal at its far end shows `caution` or `clear`,
 and its stopping speed where it shows `stop`. Past a far sensor, until the
-next entry sensor reports, the limit is the train's maximum speed.
+next entry sensor reports, the limit is the next block's passing speed, and
+the train's maximum speed where that block gives none.
 """
 
 import logging
@@ -41,14 +42,15 @@ def test_a_train_passes_a_block_at_its_passing_speed_and_enters_the_next_at_its_
     """The train is asked into `c.A`. Its head in `b` locks `c` too, so the
     signal at `b.B` shows `caution` and the one at `c.B` shows `stop`. The
     train's maximum speed is 60 km/h, `b` gives a passing speed of 40 and
-    `c` a stopping speed of 20."""
+    `c` a stopping speed of 20. The train stands over `a.B`, so it starts at
+    the 40 of `b`."""
     railroad = Railroad(
         fields={"b": {"passing_speed": 40}, "c": {"stopping_speed": STOPPING_KMH}},
         maximum=60,
     )
     railroad.requests("c.A")
     steps(railroad, 8.0)
-    assert kmh(railroad) == 60.0
+    assert kmh(railroad) == 40.0
 
     reached: list[float] = []
     for end in ("b.A", "b.B", "c.A"):

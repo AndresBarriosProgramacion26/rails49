@@ -34,7 +34,6 @@ from tests.layout.railroad import (
     wired,
 )
 from tests.layout.test_arrival import (
-    CLEAR,
     ENTRY,
     FAR,
     LOWERING,
@@ -472,18 +471,17 @@ def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:
 
 
 def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
-    """Past `x.B` the train is not stopped: it gains speed toward its maximum
-    until `y.A`, and slows to the 60 km/h of `y` from there."""
+    """Past `x.B` the train is not stopped: it runs on at the 60 km/h of
+    `y`, and nothing is written."""
     rig = crossing()
     carried_through(rig)
     assert len(takes_back(rig)) == 1
 
     rig.crosses("y")
     rig.read(FAR)
-
-    assert all(speed > CLEAR for _addr, speed in rig.takes_out())
     rig.read("y.A")
-    assert rig.reaches(2.0) == given(CLEAR)
+
+    assert rig.reaches(2.0) == []
     rig.read("y.B")
     rig.arrives()
     assert rig.wrote() == stopped()

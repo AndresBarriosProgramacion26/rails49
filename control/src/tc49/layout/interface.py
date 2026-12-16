@@ -273,8 +273,9 @@ far sensor, and the limit is Y's passing speed where the signal at Y's far
 end shows `caution` or `clear`, and Y's stopping speed where it shows `stop`
 (`STOPPING_SPEED_KMH` where Y gives none). Y's far end is the end the train
 leaves Y by. A block that gives no passing speed sets no limit. Past the far
-sensor, until the next block's entry sensor reports, the limit is the
-train's maximum speed. With no move out of Y the far sensor's report changes
+sensor, until the next block's entry sensor reports, the limit is the next
+block's passing speed, and the train's maximum speed where that block gives
+none (`_entering`, #1884). With no move out of Y the far sensor's report changes
 no limit, and a speed given back to a train standing for that sensor is Y's
 limit. A train
 placed in a block, or standing where its last
@@ -643,8 +644,8 @@ class _Crossing(Seen):
     acted on (`far_said`), and where it holds none, whether the sensor reads
     `occupied` then; and from that sensor's next `occupied` report in order
     in either case (`_left`). Until the head is in the entered block it says
-    whether the train's speed limit is the one of `origin` or its maximum
-    speed (`_short_of`).
+    whether the train's speed limit is the one of `origin` or the one it will
+    have at the entry sensor (`_short_of`, `_entering`).
 
     `gives_speed` is whether this move gives the train a speed: it has a car
     with an address and the move could be signed (`_traction`). It is what
@@ -2020,6 +2021,22 @@ class LayoutInterface:
         came in by, and the front counts as short of it whatever that sensor
         has reported: the train stops there, and a speed given back to a train
         standing for it is that block's (`_stood_clear`)."""
+        entered, onward = self._front(train)
+        if onward is not None:
+            return None if onward.left else onward.exit
+        return entered.far if entered is not None else None
+
+    def _entering(self, train: str) -> str | None:
+        """The block whose entry sensor the train's front is short of, where
+        the front is past the far sensor of the block it is in (`_short_of`).
+        None elsewhere (#1884)."""
+        _entered, onward = self._front(train)
+        return block_of(onward.far) if onward is not None and onward.left else None
+
+    def _front(self, train: str) -> tuple[_Crossing | None, _Crossing | None]:
+        """The last of the train's crossings whose head is in (`entry_said`
+        or `head_in`), and the first after it whose head is not, each None
+        where there is none (`_short_of`)."""
         entered: _Crossing | None = None
         onward: _Crossing | None = None
         for crossing in self._crossing.values():
@@ -2029,9 +2046,7 @@ class LayoutInterface:
                 entered, onward = crossing, None
             elif onward is None:
                 onward = crossing
-        if onward is not None:
-            return None if onward.left else onward.exit
-        return entered.far if entered is not None else None
+        return entered, onward
 
     def _limit(self, train: str) -> float:
         """The train's speed limit where its front is, in scale km/h
@@ -2043,8 +2058,10 @@ class LayoutInterface:
         `stop`, `STOPPING_SPEED_KMH` where the block gives none. A block that
         gives no passing speed sets no limit. An end `state/aspects` does not
         name reads `stop`, which covers an end with no signal and the time
-        before the first value (#1169). Past that sensor: the train's maximum
-        speed. A train this app holds no crossing for stands in its block
+        before the first value (#1169). Past that sensor and short of the
+        next block's entry sensor (`_entering`): the next block's passing
+        speed, and the train's maximum speed where that block gives none
+        (#1884). A train this app holds no crossing for stands in its block
         with no signal ahead showing `caution` or `clear`: that block's
         stopping speed (#1660). A train held in no block: its maximum speed.
         Every limit is held to the train's maximum speed (`Momentum.rates`,
@@ -2052,8 +2069,11 @@ class LayoutInterface:
         maximum = self._momentum.rates(train).maximum
         far = self._short_of(train)
         standing = self._position.get(train, "")
+        entering = self._entering(train)
         if far is not None:
             block, aspect = block_of(far), self._aspects.get(far, Aspect.STOP)
+        elif entering is not None:
+            return min(self._layout.passing_speed.get(entering, maximum), maximum)
         elif standing in self._layout.blocks and not any(
             crossing.train == train for crossing in self._crossing.values()
         ):
@@ -3252,8 +3272,8 @@ class LayoutInterface:
         An `occupied` report for the entry sensor of a crossing is kept on it
         at once, whatever the count does afterwards, and asks the train its
         speed limit in that block (`_entered`). One leaving a block by the
-        sensor a crossing's move leaves it by asks the train its maximum
-        speed (`_left`). One for the far sensor of a crossing is
+        sensor a crossing's move leaves it by asks the train its speed limit
+        short of the next block's entry sensor (`_left`). One for the far sensor of a crossing is
         kept on it too (`_far_reported`). One whose count runs, for the far
         sensor of a crossing whose train a throttle holds, stops the train in
         this turn (`_stand`). For a train this app drives it writes nothing:
@@ -3554,10 +3574,10 @@ class LayoutInterface:
     def _left(self, end: str) -> None:
         """An `occupied` report in order from `end`, kept on each crossing
         that leaves its block by it (`_Crossing.left`): the train's front is
-        past the far sensor of the block it was in. The first such report
-        since the move was acted on is where no block's limit holds any
-        longer, so a train this app drives is asked its limit, its maximum
-        speed, from the speed it has (`_to_limit`, #1659). Called after the
+        past the far sensor of the block it was in. At the first such report
+        since the move was acted on a train this app drives is asked its
+        limit short of the next block's entry sensor, from the speed it has
+        (`_entering`, `_to_limit`, #1659, #1884). Called after the
         pass through that block is said (`_timed`), so the speed a pass
         states is the one the train ran the block at."""
         for block, crossing in list(self._crossing.items()):

@@ -7,7 +7,8 @@ Run in N on a line of three blocks, `a`, `b` and `c`, each entered at `.A`
 and left at `.B`. `express` is the locomotive of `test_block_speeds.py`:
 maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,
 on the assumed curve, 250 km/h at full. It runs into `b` at 80, its front
-past `a.B`, and `b.B` shows `stop` unless a test says otherwise.
+past `a.B`, or at `b`'s passing speed where a test gives one, and `b.B` shows
+`stop` unless a test says otherwise.
 
 In N 1 km/h is 1.7361 mm/s. Slowing from 30 to 10 km/h at 15 km/h per second
 takes (52.083² − 17.361²) ÷ (2 × 26.042) = 46.3 mm, so in a 1000 mm block,
@@ -143,6 +144,14 @@ class Rig:
         self.moves("b")
         self.runs(12.0)
         assert self.speed == 80.0
+
+    def at_passing_speed(self, kmh: float) -> None:
+        """`express` moved into `b` and running at `kmh`, the passing speed
+        `b` gives, its front past `a.B` (#1884)."""
+        reads(self.bus, "a.B", "occupied")
+        self.moves("b")
+        self.runs(12.0)
+        assert self.speed == kmh
 
     def enters(self) -> None:
         """`b.A`'s first `occupied` report: `written` starts here."""
@@ -460,7 +469,7 @@ def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_the_passing_speed
 ):
     """From 10 km/h: 0.5 in the turn of the frame, then 1 km/h a step."""
     rig = Rig(passing_speed=60, stopping_speed=30)
-    rig.at_maximum()
+    rig.at_passing_speed(60)
     rig.enters()
     rig.runs(30.0)
     assert rig.speed == 10.0
@@ -480,7 +489,7 @@ def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_an_equal_passing_
     """Passing and stopping speed both 30: the limit is the same under
     `stop` and `clear`, and the train still leaves creep speed for 30."""
     rig = Rig(passing_speed=30, stopping_speed=30)
-    rig.at_maximum()
+    rig.at_passing_speed(30)
     rig.enters()
     rig.runs(30.0)
     assert rig.speed == 10.0

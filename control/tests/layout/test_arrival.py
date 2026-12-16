@@ -7,8 +7,8 @@ comes in at `x.A`, the entry sensor, and stops at `x.B`, the far sensor.
 Every block gives a passing speed of 60 km/h and, unless a test is about a far
 signal at `stop`, every far end shows `clear`: a train runs at 60 km/h short
 of each far sensor, and the only other speeds written are the stops. Past a
-far sensor with a further move no block's limit holds, and the train is taken
-on up toward its maximum speed until the next entry sensor reports (#1659).
+far sensor with a further move the limit is the 60 km/h of the next block
+(#1659, #1884).
 """
 
 import logging
@@ -594,9 +594,8 @@ def test_a_further_move_runs_through_with_no_stop_and_still_deletes_the_crossing
 
     rig.read(FAR)
 
-    # Past it the train is taken on up, a step in the turn of the report and
-    # one when the level has stood.
-    assert rig.wrote() == [("3", 0.242), ("3", 0.246)]
+    # Past it the limit is the 60 km/h of `y`: no stop, and nothing written.
+    assert rig.wrote() == []
 
 
 def test_after_a_further_move_the_later_far_sensor_stops_the_train() -> None:
@@ -606,9 +605,8 @@ def test_after_a_further_move_the_later_far_sensor_stops_the_train() -> None:
     rig.takes_out()
     rig.read(FAR)
     rig.read("y.A")
-    # Taken up past `x.B`, and back to the 60 km/h of `y` at its entry sensor.
-    assert 0.0 not in [speed for _addr, speed in rig.wrote()]
-    assert rig.takes_out()[-1:] == given()
+    # On at the 60 km/h of `y` past `x.B` and through `y.A`.
+    assert rig.takes_out() == []
     rig.read("y.B")
     rig.arrives()
     assert rig.wrote() == stopped()
@@ -656,8 +654,8 @@ def test_a_later_crossing_reached_by_a_switch_carries_the_earlier_through() -> N
     assert rig.wrote() == []
     rig.read(FAR)
 
-    # Carried through: no stop, and taken on up past the far sensor.
-    assert rig.wrote() == [("3", 0.242), ("3", 0.246)]
+    # Carried through: no stop, and on at the 60 km/h of `y`.
+    assert rig.wrote() == []
 
 
 def test_a_later_crossing_reached_by_a_take_carries_the_earlier_through() -> None:
@@ -719,8 +717,8 @@ def reversing() -> tuple[Rig, Written]:
 
     `x.A` has no signal, so it reads `stop`: a move back acted on with that
     sensor reading `clear` runs at the stopping speed of `x`, and one acted
-    on with it reading `occupied`, the train over it, at the train's top
-    speed."""
+    on with it reading `occupied`, the train over it, at the 60 km/h of
+    `w`."""
     rig = Rig()
     every = commanded(rig.bus)
     rig.crosses()
@@ -805,8 +803,8 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
     assert speeds(every) == [("3", CLEAR)]
 
     rig.read(FAR)
-    # Taken on up past the far sensor, with no `0.0`.
-    assert speeds(every) == [("3", CLEAR), ("3", 0.242), ("3", 0.246)]
+    # On at the 60 km/h of `y` past the far sensor, with no `0.0`.
+    assert speeds(every) == [("3", CLEAR)]
     assert rig.app.position["single"] == "y"
 
     rig.read("y.A")
@@ -820,7 +818,7 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
 
 def test_a_second_move_for_the_transit_starts_the_train_once() -> None:
     """One move is held per transit. `x.A` reads `occupied` when it is acted
-    on, so the train backs at its top speed."""
+    on, so the train backs at the 60 km/h of `w`."""
     rig, every = reversing()
     rig.backs()
     rig.read(ENTRY)
@@ -828,14 +826,14 @@ def test_a_second_move_for_the_transit_starts_the_train_once() -> None:
     rig.arrives()
     assert speeds(every)[:3] == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     rig.runs(25.0)
-    assert speeds(every)[-1] == ("3", -1.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
     assert speeds(every).count(("3", -STARTED)) == 1
 
 
 def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
     """The kept rule comes first. Here the train stopped under the cut and the
     far sensor has read, so `on` finds no reason to hold it. `x.A` reads
-    `occupied`, so the train backs at its top speed."""
+    `occupied`, so the train backs at the 60 km/h of `w`."""
     rig = crossing()
     rig.bus.publish(POWER_WANTED, {"power": "off"})
     rig.bus.drain()
@@ -854,7 +852,7 @@ def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
 
     assert rig.app.position["single"] == "w"
     assert rig.wrote() == given(-STARTED)
-    assert rig.reaches(25.0) == given(-1.0)
+    assert rig.reaches(25.0) == given(-CLEAR)
 
 
 def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> None:
@@ -883,7 +881,7 @@ def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> N
 
     assert rig.takes_out()[:2] == [("3", 0.0), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
-    assert rig.reaches(25.0) == given(-1.0)
+    assert rig.reaches(25.0) == given(-CLEAR)
 
 
 def test_a_withdrawal_drops_the_move_held() -> None:
@@ -1058,7 +1056,7 @@ def test_a_placement_leaves_no_withdrawal_for_the_same_move_granted_later() -> N
     assert answered == []
     assert speeds(every)[-1] == ("3", -STARTED)
     rig.runs(25.0)
-    assert speeds(every)[-1] == ("3", -1.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
 
 
 def test_a_withdrawal_naming_another_into_is_not_kept() -> None:
@@ -1073,7 +1071,7 @@ def test_a_withdrawal_naming_another_into_is_not_kept() -> None:
     assert speeds(every)[:3] == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
     rig.runs(25.0)
-    assert speeds(every)[-1] == ("3", -1.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
 
 
 def test_a_second_move_naming_another_into_leaves_the_withdrawal_standing() -> None:
