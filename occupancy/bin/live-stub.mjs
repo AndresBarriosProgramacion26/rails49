@@ -17,19 +17,25 @@
  * `PUT /live/classify-paused` makes every sensor read `unknown` with the reason
  * `classifier paused` until it is set running again (#1871). Frames go on
  * coming meanwhile, with no scores, patches or stage times (#1877).
+ * `PUT /live/detect-paused` and `PUT /live/detect-every` set the `paused` and
+ * `every_s` that `detector` reports, until the stand-in stops; a paused
+ * detector has no `l0` (#1908).
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
  *
  *     node bin/live-stub.mjs [--port 8080] [--fps 5] [--no-frames] [--churn]
- *                            [--archive <dir>]
+ *                            [--power-off] [--archive <dir>]
  *
  * `--no-frames` answers `latest` with only the `json` part, which is how the
  * service says it has no frame: the page should keep its last picture, show
  * "No picture from the camera", read every sensor `unknown` with the reason, and
  * drop the rate to 0. `--churn` drops every `events` client every 20 s, which is
  * what the real service does after a save and what makes the page re-read the
- * manifest.
+ * manifest. `--power-off` holds track power off for the whole run: each new
+ * frame is served with no `l0`, scores, patches or stage times, and every
+ * sensor reads `unknown` with the reason `track power off`, as `LIVE.md` § A
+ * frame that was not scored says (#1908).
  *
  * The archive is a version 5 folder of r49's FORMAT.md, served at
  * `/live/archive/`: the list of files at `GET /live/archive/` and each file
@@ -81,6 +87,8 @@ const PORT = Number(option('--port', '8080'));
 const FPS = Number(option('--fps', '5'));
 const NO_FRAMES = flag('--no-frames');
 const CHURN = flag('--churn');
+/** Track power off for the whole run: nothing is scored. */
+const POWER_OFF = flag('--power-off');
 /** The folder served, and written, at `/live/archive/`, or null for the built-in archive. */
 const ARCHIVE = option('--archive', null);
 
@@ -211,6 +219,8 @@ let frameNumber = 0;
 let classifierPaused = false;
 /** `PUT /live/detect-paused`: while set, `latest` has no `l0`. Not stored. */
 let detectorPaused = false;
+/** Whether frames are served unscored: track power off or the classifier paused. */
+const unscored = () => POWER_OFF || classifierPaused;
 /** `PUT /live/detect-every`: the detector's interval that `detector` reports. Not stored. */
 let detectorEvery = 10;
 /** Where the car's centre is, which advances with each frame. */
@@ -320,6 +330,8 @@ function l1() {
   for (const sensor of sensors()) {
     if (NO_FRAMES) {
       states[sensor.id] = { state: 'unknown', reason: NO_FRAME_REASON };
+    } else if (POWER_OFF) {
+      states[sensor.id] = { state: 'unknown', reason: 'track power off' };
     } else if (classifierPaused) {
       states[sensor.id] = { state: 'unknown', reason: 'classifier paused' };
     } else if (sensor.id === 'stub-refused') {
@@ -372,8 +384,9 @@ function payload(patchIds) {
     frame_id: frameId(),
     captured_at: new Date(now).toISOString(),
     l1: l1(),
-    // A paused detector has no L0.
-    ...(detectorPaused
+    // A paused detector has no L0, and with track power off from the start the
+    // detector has run on no frame.
+    ...(detectorPaused || POWER_OFF
       ? {}
       : {
           l0: {
@@ -383,15 +396,15 @@ function payload(patchIds) {
             detections: [car()],
           },
         }),
-    // `LIVE.md` § A frame that was not scored: while paused, the frame comes
-    // with no scores, patches or stage times.
-    ...(classifierPaused ? {} : { scores: scores() }),
+    // `LIVE.md` § A frame that was not scored: with track power off or the
+    // classifier paused, the frame comes with no scores, patches or stage times.
+    ...(unscored() ? {} : { scores: scores() }),
     threshold: 0.5,
     ...(patchIds.length > 0
       ? { patches: Object.fromEntries(patchIds.map((id, i) => [id, `patch-${i}`])) }
       : {}),
     changes,
-    ...(classifierPaused
+    ...(unscored()
       ? {}
       : { timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: FPS } }),
     classifier: { engine: 'stub', device: 'CPU', version: '0.0.0', paused: classifierPaused },
@@ -483,7 +496,7 @@ async function latest(req, res, after, patches) {
   // `stub-refused` has no patch, so its cell stays empty.
   const states = l1();
   const patchIds =
-    patches && !classifierPaused ? Object.keys(states).filter(id => id !== 'stub-refused') : [];
+    patches && !unscored() ? Object.keys(states).filter(id => id !== 'stub-refused') : [];
   writeMultipart(
     res,
     payload(patchIds),
@@ -856,7 +869,10 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`live-stub: serving ${DIST} and /live on port ${port}`);
   console.log(`  this machine:  http://localhost:${port}/`);
   console.log('  on the LAN:    http://<this machine’s IP>:' + port + '/');
-  console.log(`  ${FPS} frames/s, ${NO_FRAMES ? 'no frames' : 'frames on'}${CHURN ? ', churning events' : ''}`);
+  console.log(
+    `  ${FPS} frames/s, ${NO_FRAMES ? 'no frames' : 'frames on'}` +
+      `${POWER_OFF ? ', track power off' : ''}${CHURN ? ', churning events' : ''}`
+  );
   console.log(
     ARCHIVE === null
       ? '  archive:       the built-in one, read-only (no ETag)'

@@ -162,6 +162,58 @@ describe('the classifier switch', () => {
   });
 });
 
+describe('--power-off', () => {
+  let stub;
+  before(async () => (stub = await start(['--power-off'])));
+  after(() => stub.child.kill());
+
+  test('serves each new frame unscored, with every sensor unknown for track power off', async () => {
+    let seen = null;
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const query = seen === null ? 'patches=1' : `patches=1&after=${seen}`;
+      const form = await (await fetch(`${stub.base}/latest?${query}`)).formData();
+      const json = JSON.parse(form.get('json'));
+      assert.ok(form.get('frame') instanceof Blob);
+      assert.equal(json.scores, undefined);
+      assert.equal(json.patches, undefined);
+      assert.equal(json.timings, undefined);
+      assert.equal(form.get('patch-0'), null);
+      assert.equal(json.l0, undefined);
+      assert.deepEqual(Object.keys(json.l1), ['stub-west', 'stub-middle', 'stub-east', 'stub-refused']);
+      for (const entry of Object.values(json.l1)) {
+        assert.deepEqual(entry, { state: 'unknown', reason: 'track power off' });
+      }
+      seen = json.frame_id;
+      ids.push(seen);
+    }
+    assert.notEqual(ids[0], ids[1]);
+  });
+
+  test('puts track power off before a paused classifier, and holds it after the classifier runs again', async () => {
+    const put = paused =>
+      fetch(`${stub.base}/classify-paused`, { method: 'PUT', body: JSON.stringify({ paused }) });
+    for (const paused of [true, false]) {
+      assert.equal((await put(paused)).status, 204);
+      const json = JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
+      for (const entry of Object.values(json.l1)) {
+        assert.deepEqual(entry, { state: 'unknown', reason: 'track power off' });
+      }
+    }
+  });
+
+  test('sends each sensor as unknown for track power off on events', async () => {
+    const controller = new AbortController();
+    const answer = await fetch(`${stub.base}/events`, { signal: controller.signal });
+    const reader = answer.body.getReader();
+    let text = '';
+    while ((text.match(/^data: /gm) ?? []).length < 4) text += new TextDecoder().decode((await reader.read()).value);
+    controller.abort();
+    const events = text.match(/^data: .*$/gm).map(line => JSON.parse(line.slice('data: '.length)));
+    for (const event of events) assert.equal(event.reason, 'track power off');
+  });
+});
+
 describe('the detector', () => {
   let stub;
   before(async () => (stub = await start()));

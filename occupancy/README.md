@@ -66,13 +66,19 @@ HTTP is enough: the page uses no camera here, so it needs no secure context. Fla
 `--port`, `--fps`, `--no-frames` (the service saying it has no frame: the last picture should stay
 under "No picture from the camera", every sensor should read `unknown` with the reason, and Details
 should keep the camera line, read `lost`), `--churn` (drops the event-stream clients every 20 s, as the real service does
-after a save, so the page re-reads the manifest) and `--archive <dir>` (below).
+after a save, so the page re-reads the manifest), `--power-off` (track power off for the whole run:
+the picture keeps moving with no boxes, and every sensor reads `unknown` with the reason
+`track power off`) and `--archive <dir>` (below).
+
+Besides `PUT /live/classify-paused`, the stand-in takes `PUT /live/detect-paused` and
+`PUT /live/detect-every` as `LIVE.md` gives them. They set the `paused` and `every_s` that its
+`detector` reports until it stops, and a paused detector sends no `l0`.
 
 ### Checking the archive on a service
 
 The stand-in serves a version 5 archive as `LIVE.md` gives it: the list of files at
 `GET /live/archive/` and each file under it. Without `--archive` it serves its own made-up archive
-(a manifest, the frame as the reference image, and four sensors) and no `ETag`, which is a
+(a manifest with a camera height, the frame as the reference image, and four sensors) and no `ETag`, which is a
 **read-only** archive from the page's side: the page opens it with editing off.
 With `--archive <dir>` the folder is the archive, and the stand-in follows `LIVE.md`'s saving rules
 over it — `PUT` and `DELETE` per file, the SHA-256 of the manifest in `ETag`, `If-Match` on every
@@ -94,7 +100,8 @@ stand-in's next frame is added to that archive: the editor shows the new image, 
 writes it into the folder. With `--no-frames` the button is disabled, because the stand-in sends no
 frame.
 
-The occupancy service's conformance check passes against the stand-in, with frames on and off:
+The occupancy service's conformance check passes against the stand-in, with frames on and off, and
+with track power on and off:
 
 ```sh
 uvx --from git+https://github.com/rails49/rails49#subdirectory=occupancy/service live-check http://localhost:8080/live
