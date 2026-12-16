@@ -919,14 +919,15 @@ export class RrViewer extends LitElement {
     };
   }
 
-  /**
-   * The sizes a track is drawn at: the DPT its rails are spaced by, and
-   * screen-constant strokes and click dots.
-   */
+  /** The screen-constant stroke and point dot a zone is drawn with. */
   private zoneSize(): ZoneSymbolSize {
     return { strokePx: this.symbolSize * TRACK_STROKE_RATIO, dotPx: this.symbolSize * CAR_HANDLE_SIZE_RATIO };
   }
 
+  /**
+   * The sizes a track is drawn at: the DPT its rails are spaced by, and
+   * screen-constant strokes and click dots.
+   */
   private trackSize(): TrackSymbolSize {
     return {
       dpt: this.dpt,
@@ -1010,7 +1011,7 @@ export class RrViewer extends LitElement {
           @wheel=${this.onWheel}
         >
           <g class="frame" transform="scale(${fit.sx}, ${fit.sy})">
-            <!-- Exclusion zones under everything: a track runs through them. -->
+            <!-- Exclusion zones under everything, the track included. -->
             ${this.zones.map(z => renderZone(z.points, this.zoneSize(), this.zonePoints))}
             ${this.pendingZone ? renderPendingZone(this.pendingZone, this.zoneSize()) : ''}
 
