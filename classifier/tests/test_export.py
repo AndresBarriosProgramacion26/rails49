@@ -22,11 +22,13 @@ def write_archive(
     id: str = "a",
     second_track_y: float | None = None,
     reference_labeled: bool = False,
+    track_end_x: float = 400,
 ) -> None:
     """A version 5 archive: the reference image ``ref.jpg``, labeled complete when
     ``reference_labeled`` and with no label file otherwise, and under ``images/``
     ``done.jpg`` labeled complete, ``open.jpg`` labeled and not complete and
-    ``bare.jpg`` with no label file. Every image holds one car."""
+    ``bare.jpg`` with no label file. Every image holds one car. Each track runs
+    along x from 0 to ``track_end_x``."""
     jpeg = io.BytesIO()
     Image.new("RGB", (400, 200), "gray").save(jpeg, "JPEG")
     car = {
@@ -49,7 +51,12 @@ def write_archive(
                 ]
             },
             "tracks": [
-                {"nodes": [{"x": 0, "y": y, "heading": 0}, {"x": 400, "y": y, "heading": 0}]}
+                {
+                    "nodes": [
+                        {"x": 0, "y": y, "heading": 0},
+                        {"x": track_end_x, "y": y, "heading": 0},
+                    ]
+                }
                 for y in track_ys
             ],
         },
@@ -143,6 +150,21 @@ def test_the_counts_give_the_clear_positions_left_out_beside_a_car_on_another_tr
     # The car's track keeps its 22 positions, 7 of them clear; the second keeps 10 of 23.
     counts = json.loads((out / "counts.json").read_text())["a"]
     assert (counts["beside"], counts["clear"], counts["positions"]) == (13, 7 + 10, 22 + 10)
+
+
+def test_a_position_outside_the_image_is_left_out_and_counted(tmp_path: Path):
+    archive = tmp_path / "layout.r49"
+    write_archive(archive, track_end_x=470)  # the image is 400 px wide
+    out = tmp_path / "out"
+
+    export([archive], out, [DPT / 2])
+
+    # 23 to 26 G lie at x 412.6 to 466.4, outside the image.
+    with (out / "index.csv").open() as f:
+        along = [int(r["along_g"]) for r in csv.DictReader(f)]
+    assert along == [k for k in range(23) if k != 19]
+    counts = json.loads((out / "counts.json").read_text())["a"]
+    assert (counts["outside"], counts["positions"]) == (4, 22)
 
 
 def test_a_cached_image_is_resampled_again_when_its_archive_dpt_changes(tmp_path: Path):
