@@ -1368,6 +1368,33 @@ def test_a_released_train_stopped_by_the_cut_that_ends_a_drain_is_not_reported(
     assert breaches_over(adr_0081_release_in_automatic, BENCH, held, cut) == breached
 
 
+@pytest.mark.parametrize(
+    "powers, breached",
+    [
+        (["off"], []),
+        (["off", "on"], ["single released mid-move and stopped"]),
+        (["off", "draining"], ["single released mid-move and stopped"]),
+    ],
+)
+def test_a_released_train_is_stopped_only_while_the_rails_are_dead(
+    powers: list[str], breached: list[str]
+) -> None:
+    """A train released mid-move over live rails may be written 0 while
+    `state/power` reads `off`, though nobody pressed for it. Once the rails
+    are live again with its move outstanding, the train still has the speed
+    the person left, and the same 0 is a train stopped mid-move (ADR-0081,
+    decision 6, #1968)."""
+    stopped: Messages = [
+        *STARTED,
+        LET_GO,
+        *[(POWER, {"power": power}) for power in powers],
+        wrote("3", 0.0),
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == (
+        breached
+    )
+
+
 def test_a_train_stopped_on_its_far_sensors_first_report_owes_no_0() -> None:
     """`layout` may write the `0.0` when the far sensor first reports
     `occupied`, before the level has stood: nothing is owed once it has. A

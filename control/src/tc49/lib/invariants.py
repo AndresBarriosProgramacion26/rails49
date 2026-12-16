@@ -3369,7 +3369,10 @@ def adr_0081_release_in_automatic(
     with dead rails; with a move outstanding and live rails it keeps a
     nonzero speed
     ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
-    with ADR-0083). Bar a train `state/overdue` lists: `layout` stopped it for
+    with ADR-0083). The rails are dead while `state/power` reads `off`,
+    whatever turned it off, and a 0 is judged by the power as it is written:
+    one written once the rails are live again is a stop mid-move (#1968).
+    Bar a train `state/overdue` lists: `layout` stopped it for
     not arriving within the allowance, and the row goes out before the `0.0`
     (ADR-0040, #1190). The zeros that end a drain count as dead rails: with
     a drain under way or just pressed and nothing moving, `layout` writes them
@@ -3391,7 +3394,10 @@ def adr_0081_release_in_automatic(
         addr, speed = written
         if speed != 0.0 and addr in record.released:
             return [f"{record.released[addr]}'s car {addr} written {speed}"]
-        draining = record.drain_wanted or power(view.rows.get(POWER)) == DRAINING
+        stated = power(view.rows.get(POWER))
+        if stated == OFF:
+            return []
+        draining = record.drain_wanted or stated == DRAINING
         if draining and not moving(view.rows.get(MOVING)):
             return []
         return [

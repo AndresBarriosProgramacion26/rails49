@@ -50,6 +50,7 @@ from tests.layout.railroad import (
     THROTTLE_ALIVE,
     THROTTLE_WANTED,
     WANTED_POINT,
+    WANTED_TRACTION,
     document,
     elapse,
     heard,
@@ -564,6 +565,63 @@ def test_on_pressing_draining_with_nothing_moving() -> None:
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
     press(bus, SETTINGS_WANTED, {"without_sensors": True})
     press(bus, POWER_WANTED, {"power": "draining"})
+
+
+DEAD = [
+    (f"{DEVICE_LINK}/detectors", {"id": "detectors", "link": "down"}),
+    (DEVICE_TRACK, {"power": "off"}),
+]
+"""What the hardware says that makes the rails dead with nobody pressing."""
+
+
+def released_mid_move(bus: InProcessBus) -> None:
+    """`single` in up_e is sent to up_w or dn_e, starts its move, and is taken
+    and let go over live rails."""
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(
+        bus,
+        "tc49/schedule/request_wanted",
+        {"train": "single", "dest": ["up_w.B", "dn_e.B"]},
+    )
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+    assert bus.last_values[f"{WANTED_TRACTION}/3"]["speed"] > 0.0
+
+
+@pytest.mark.parametrize("dead", DEAD, ids=["link down", "supply off"])
+def test_on_switching_to_automatic_over_rails_that_died_after_a_release(
+    dead: tuple[str, Payload],
+) -> None:
+    """The rails die after the release, with nobody pressing `off`, and the
+    switch to `manual` and back has `layout` write 0 over them (ADR-0081,
+    decision 6). The invariants read the power at the release alone and took
+    that 0 for a train stopped mid-move (#1968). Found by the state machine
+    below.
+    """
+    bus, _app, _clock = assembled()
+    released_mid_move(bus)
+    press(bus, *dead)
+    press(bus, DRIVING_WANTED, {"driving": MANUAL})
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+
+    assert bus.last_values[f"{WANTED_TRACTION}/3"]["speed"] == 0.0
+
+
+def test_on_switching_to_automatic_over_rails_that_died_and_came_back() -> None:
+    """The same with the link back `up` before the switch: the rails are
+    live, the move is outstanding, and `layout` leaves the train its speed
+    (#1968)."""
+    bus, _app, _clock = assembled()
+    released_mid_move(bus)
+    press(bus, f"{DEVICE_LINK}/detectors", {"id": "detectors", "link": "down"})
+    press(bus, f"{DEVICE_LINK}/detectors", {"id": "detectors", "link": "up"})
+    press(bus, DRIVING_WANTED, {"driving": MANUAL})
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+
+    assert bus.last_values[f"{WANTED_TRACTION}/3"]["speed"] > 0.0
 
 
 def far_report_before_the_request(bus: InProcessBus) -> None:
