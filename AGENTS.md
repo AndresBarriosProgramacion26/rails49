@@ -56,8 +56,8 @@ Rules:
 - A test sets the period, timeout or grace it waits on to 0.5 s or less.
 - No test asserts how much happened in a stretch of real time.
 - Every folder's gate fails on a stale lock file.
-- Run one gate at a time on one machine. Implementers under `/implement-spec`,
-  each in its own worktree, are the exception.
+- Run one gate at a time on one machine. Implementers under `/implement-spec`
+  or a plan run, each in its own worktree, are the exception.
 
 ## Landing work
 
@@ -86,6 +86,10 @@ done. The merger runs the gate on the integration branch after a merge that
 had conflicts and once after the last merge. On red it runs the gate on the
 earlier merges to find the one that broke it, and that ticket goes back to an
 implementer.
+
+A plan is an issue that lists issues and specs in the order they are worked.
+"Work the plan #<n>" works them all in one session with no one watching:
+[`docs/agents/plan-run.md`](docs/agents/plan-run.md).
 
 The skills come from the plugin that `.claude/settings.json` enables. Claude
 Code does not download it; run
