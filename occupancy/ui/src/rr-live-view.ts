@@ -1,32 +1,23 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { lookTheme } from '@rails49/look';
 import type { LookGapMoveDetail } from '@rails49/look';
 import { customElement, property, state } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
-import type { SlInput } from '@shoelace-style/shoelace';
-import '@shoelace-style/shoelace/dist/components/switch/switch.js';
-import '@shoelace-style/shoelace/dist/components/input/input.js';
-import '@shoelace-style/shoelace/dist/components/button/button.js';
-import '@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js';
 import type { Detection, Frame } from './detection.js';
 import type { FrameSource, LiveSources, ResultSource, ServiceDetails, SourceLayout } from './liveSources.js';
 import type { SensorState } from './occupancy.js';
 import { LEAST, REST, heightAt, keep, kept } from './detailsHeight.js';
 import { alignOverlay } from './alignment.js';
-import {
-  errorText,
-  putClassifyPaused,
-  putDetectEvery,
-  putDetectPaused,
-  resetDelays,
-  saveRefusalRule,
-} from './liveContract.js';
 import './rr-viewer.js';
 import './rr-stats-bar.js';
 import './rr-service-details.js';
 
 /** The frame drawn in before the service's layout has been read. */
 const DEFAULT_RESOLUTION: Frame = { width: 1920, height: 1080 };
+
+/** `rr-details-change`'s detail: what the service sent beyond L0 and L1 with its last answer, or `null`. */
+export interface DetailsChangeDetail {
+  readonly details: ServiceDetails | null;
+}
 
 /**
  * The live view: the occupancy service's frames, its answers, and the two
@@ -37,18 +28,17 @@ const DEFAULT_RESOLUTION: Frame = { width: 1920, height: 1080 };
  * what came back. Drift is the service's: its state arrives in the answer's
  * `drift`, and its alignment places the overlay (#409).
  *
- * The Details switch opens `rr-service-details` below the viewer, and while it
- * is open the viewer draws the layout's tracks and calibration points (#409)
- * and the service is asked for patches (#332). The **Detector** switch, which
- * pauses the detector or sets it running (#1855), the **Classifier** switch,
- * which does the same for the classifier (#1871), the detector interval field
- * and **Reset delays** write to the service, and a refused or failed write is
- * shown as a refusal (rails49/occupancy-service#188).
+ * Its controls are on the rail, in `rr-live-rail` (#1878). `detailsOpen` opens
+ * `rr-service-details` below the viewer, and while it is open the viewer draws
+ * the layout's tracks and calibration points (#409) and the service is asked
+ * for patches (#332). `refusal` is shown as a refusal notice.
  *
  * A divider between the viewer and the panel sets the panel's height when
  * dragged, and the browser keeps it (#398, `detailsHeight.ts`).
  *
- * **Properties:** `sources`.
+ * **Properties:** `sources`, `detailsOpen`, `refusal`.
+ * **Events:** `rr-details-change` (`DetailsChangeDetail`) when the service's
+ * answer brings new details.
  */
 @customElement('rr-live-view')
 export class RRLiveView extends LitElement {
@@ -59,6 +49,10 @@ export class RRLiveView extends LitElement {
    * Read **on connect**: the loop and the source's lifetime hang off one mount.
    */
   @property({ attribute: false }) sources: LiveSources | null = null;
+  /** Whether the Details panel is open (#332). */
+  @property({ type: Boolean }) detailsOpen = false;
+  /** Why the last write from the rail did not take, refused or unsent, or `null`. */
+  @property({ attribute: false }) refusal: string | null = null;
 
   /**
    * The picture on screen, or `null` before the first frame. The URL is the
@@ -84,17 +78,10 @@ export class RRLiveView extends LitElement {
   @state() private _sourceLayout: SourceLayout | null = null;
   /** Why the service's manifest could not be read, or `null` when it could. */
   @state() private _sourceError: string | null = null;
-  /** Whether the Details panel is open (#332). Closed each time the view opens. */
-  @state() private _detailsOpen = false;
   /** The height the divider was dragged to, or `null` until it is dragged (#398). */
   @state() private _detailsHeight: number | null = kept();
   /** What the service sent beyond L0 and L1 with the last answer, or `null` (#332). */
   @state() private _details: ServiceDetails | null = null;
-  /**
-   * Why the last Reset or interval write did not take, refused or unsent, or `null`. Kept
-   * until the next write, not cleared by the next answer as `_notice` is.
-   */
-  @state() private _writeFailure: string | null = null;
 
   private _frames: FrameSource | null = null;
   private _results: ResultSource | null = null;
@@ -130,16 +117,6 @@ export class RRLiveView extends LitElement {
       color: var(--sl-color-danger-800);
     }
 
-    .details-bar {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.25rem 1rem;
-      background: var(--sl-color-neutral-100);
-      color: var(--sl-color-neutral-700);
-      font-size: 0.9rem;
-    }
-
     /* The table's width must not widen the view: the panel scrolls it. */
     rr-service-details {
       flex: 0 1 auto;
@@ -160,15 +137,6 @@ export class RRLiveView extends LitElement {
     .divider {
       background: var(--sl-color-neutral-200);
     }
-
-    .details-bar sl-input {
-      width: 9em;
-    }
-
-    /* Reset delays is the one action: it stands apart from the switches. */
-    .details-bar sl-button {
-      margin-left: auto;
-    }
   `,
   ];
 
@@ -176,8 +144,7 @@ export class RRLiveView extends LitElement {
     super.connectedCallback();
     this._frames = this.sources?.frames ?? null;
     this._results = this.sources?.results ?? null;
-    this._detailsOpen = false;
-    this._results?.setPatches?.(false);
+    this._results?.setPatches?.(this.detailsOpen);
     const session = ++this._session;
     if (!this._frames || !this._results) return;
     await this._frames.start();
@@ -197,147 +164,29 @@ export class RRLiveView extends LitElement {
     this._results?.close();
   }
 
-  /** Open or close the Details panel, and ask for patches only while it is open. */
-  private _toggleDetails() {
-    this._detailsOpen = !this._detailsOpen;
-    this._results?.setPatches?.(this._detailsOpen);
+  /**
+   * Ask for patches only while the panel is open: the first value was sent on
+   * connect. Say what each answer brought beyond L0 and L1.
+   */
+  protected updated(changed: PropertyValues<this>) {
+    if (changed.has('detailsOpen') && changed.get('detailsOpen') !== undefined) {
+      this._results?.setPatches?.(this.detailsOpen);
+    }
+    if (changed.has('_details' as keyof RRLiveView)) {
+      this.dispatchEvent(
+        new CustomEvent<DetailsChangeDetail>('rr-details-change', {
+          detail: { details: this._details },
+          bubbles: true,
+          composed: true,
+        })
+      );
+    }
   }
 
   /** The divider dragged to a client point: the panel's height there, kept in the browser (#398). */
   private _onDividerMove(e: CustomEvent<LookGapMoveDetail>) {
     this._detailsHeight = heightAt(this.getBoundingClientRect(), e.detail);
     keep(this._detailsHeight);
-  }
-
-  /**
-   * The detector's interval in seconds as the service last sent it, or `null`
-   * where it sent no `detector` that is `ok` with `every_s`.
-   */
-  private get _everyS(): number | null {
-    const detector = this._details?.detector;
-    return detector?.state === 'ok' ? detector.every_s ?? null : null;
-  }
-
-  /** Whether the service last said its detector is paused. */
-  private get _paused(): boolean {
-    const detector = this._details?.detector;
-    return detector?.state === 'ok' && detector.paused === true;
-  }
-
-  /**
-   * Whether the service last said its classifier is paused, or `null` where it
-   * sent no `classifier` with a `paused` boolean.
-   */
-  private get _classifierPaused(): boolean | null {
-    return this._details?.classifier?.paused ?? null;
-  }
-
-  /** Classifier: pause the classifier, or set it scoring again. */
-  private _toggleClassifier() {
-    const paused = !this._classifierPaused;
-    void this._write(
-      () => putClassifyPaused(paused),
-      paused ? 'pause the classifier' : 'set the classifier running'
-    );
-  }
-
-  /** Detector: pause the detector while it runs, or set it running again. */
-  private _toggleDetector() {
-    const paused = !this._paused;
-    void this._write(
-      () => putDetectPaused(paused),
-      paused ? 'pause the detector' : 'set the detector running'
-    );
-  }
-
-  /**
-   * Send one write to the service, and say whether it took. A refusal, or a
-   * request that failed, goes in `_writeFailure`, in the service's words where
-   * its answer has an `error`.
-   */
-  private async _write(send: () => Promise<Response>, what: string): Promise<boolean> {
-    this._writeFailure = null;
-    let response: Response;
-    try {
-      response = await send();
-    } catch (err) {
-      this._writeFailure = `Cannot reach the occupancy service to ${what} (${errorText(err)}).`;
-      return false;
-    }
-    if (response.ok) return true;
-    const rule = await saveRefusalRule(response);
-    this._writeFailure = `The occupancy service refused to ${what} (${rule ?? `it answered ${response.status}`}).`;
-    return false;
-  }
-
-  /** Reset delays: the service starts a new period of service delays. */
-  private _resetDelays() {
-    void this._write(() => resetDelays(), 'reset the service delays');
-  }
-
-  /** Enter leaves the interval field, and leaving it is what sends. */
-  private _onIntervalKey(e: KeyboardEvent) {
-    if (e.key === 'Enter') (e.currentTarget as SlInput).blur();
-  }
-
-  /**
-   * Send the interval in the field, unless it is the one in use. An empty or
-   * non-numeric entry sends nothing; it, and a refused value, are replaced by
-   * the one in use.
-   */
-  private async _sendInterval(e: Event) {
-    const input = e.currentTarget as SlInput;
-    const seconds = input.valueAsNumber;
-    if (this._everyS === null || seconds === this._everyS) return;
-    if (Number.isNaN(seconds)) {
-      input.value = String(this._everyS);
-      return;
-    }
-    const took = await this._write(() => putDetectEvery(seconds), 'set the detector interval');
-    if (!took && this._everyS !== null) input.value = String(this._everyS);
-  }
-
-  /**
-   * The service bar, left to right: the Details switch, the Classifier switch
-   * where the service sends `classifier` with `paused`, the Detector switch
-   * and the detector's interval where the service runs a detector and sends
-   * `every_s`, then Reset delays.
-   *
-   * Each switch shows the state in use: `live` sets it back on the next
-   * render, so a click the service refused does not leave it moved.
-   */
-  private _renderServiceBar() {
-    const everyS = this._everyS;
-    const classifierPaused = this._classifierPaused;
-    return html`<div class="details-bar">
-      <sl-switch size="small" .checked=${live(this._detailsOpen)} @sl-change=${this._toggleDetails}>
-        Details
-      </sl-switch>
-      ${classifierPaused === null
-        ? ''
-        : html`<sl-switch size="small" .checked=${live(!classifierPaused)} @sl-change=${this._toggleClassifier}>
-            Classifier
-          </sl-switch>`}
-      ${everyS === null
-        ? ''
-        : html`<sl-switch size="small" .checked=${live(!this._paused)} @sl-change=${this._toggleDetector}>
-              Detector
-            </sl-switch>
-            <sl-input
-              size="small"
-              type="number"
-              min="0"
-              step="any"
-              .value=${String(everyS)}
-              @keydown=${this._onIntervalKey}
-              @sl-blur=${this._sendInterval}
-            >
-              <sl-visually-hidden slot="label">Detector interval in seconds</sl-visually-hidden>
-              <span slot="prefix">every</span>
-              <span slot="suffix">s</span>
-            </sl-input>`}
-      <sl-button size="small" @click=${this._resetDelays}>Reset delays</sl-button>
-    </div>`;
   }
 
   /**
@@ -399,7 +248,7 @@ export class RRLiveView extends LitElement {
     const layout = this._sourceLayout;
     const sensors = layout?.sensors ?? [];
     const resolution = layout?.resolution ?? DEFAULT_RESOLUTION;
-    const showDetails = this._detailsOpen;
+    const showDetails = this.detailsOpen;
     const height = this._detailsHeight;
     // A service's sensors, tracks and L0 are in reference pixels, and its
     // alignment puts them in the frame (#409).
@@ -419,9 +268,7 @@ export class RRLiveView extends LitElement {
 
       ${this._notice ? html`<div class="notice">${this._notice}</div>` : ''}
 
-      ${this._writeFailure ? html`<div class="notice refusing">${this._writeFailure}</div>` : ''}
-
-      ${this.sources ? this._renderServiceBar() : ''}
+      ${this.refusal ? html`<div class="notice refusing">${this.refusal}</div>` : ''}
 
       <rr-viewer
         .src=${this._src}

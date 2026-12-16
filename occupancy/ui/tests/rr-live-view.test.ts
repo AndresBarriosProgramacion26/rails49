@@ -3,7 +3,6 @@ import { fixture, html } from '@open-wc/testing';
 import type { Detection } from '../src/detection.js';
 import '../src/rr-live-view.js';
 import { RRLiveView } from '../src/rr-live-view.js';
-import type { SlButton, SlInput, SlSwitch } from '@shoelace-style/shoelace';
 import type { FrameSource, ResultSource, ServiceDetails, SourceFrame } from '../src/liveSources.js';
 import type { SensorState } from '../src/occupancy.js';
 import { occupancyService } from '../src/occupancyService.js';
@@ -85,14 +84,10 @@ async function waitFor(el: RRLiveView, done: () => boolean, budgetMs = 1000) {
   await el.updateComplete;
 }
 
-/** The service bar's switch or button with this label, or `undefined`. */
-const control = (el: RRLiveView, label: string) =>
-  [...el.shadowRoot!.querySelectorAll<SlSwitch | SlButton>('.details-bar sl-switch, .details-bar sl-button')].find(
-    c => c.textContent!.trim() === label
-  );
-/** The service bar's switch with this label, or `undefined`. */
-const toggle = (el: RRLiveView, label: string) =>
-  [...el.shadowRoot!.querySelectorAll<SlSwitch>('.details-bar sl-switch')].find(c => c.textContent!.trim() === label);
+/** Open or close the Details panel, as the rail's Details switch does through `rr-app` (#1878). */
+const toggleDetails = (el: RRLiveView) => {
+  el.detailsOpen = !el.detailsOpen;
+};
 
 describe('rr-live-view', () => {
   const mountPair = (frames: FrameSource, results: ResultSource) =>
@@ -111,10 +106,9 @@ describe('rr-live-view', () => {
     expect(viewer.sensorStates).toBe(sensorStates);
   });
 
-  it('runs nothing and shows no service bar without sources', async () => {
+  it('runs nothing without sources', async () => {
     const el = await fixture<RRLiveView>(html`<rr-live-view></rr-live-view>`);
 
-    expect(el.shadowRoot!.querySelector('.details-bar')).to.be.null;
     expect(el.shadowRoot!.querySelector('rr-viewer')!.src).to.be.null;
   });
 
@@ -443,342 +437,60 @@ describe('rr-live-view', () => {
 
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
-        toggle(el, 'Details')!.click();
+        toggleDetails(el);
         await el.updateComplete;
 
         expect(el.shadowRoot!.querySelector('rr-service-details')!.sensors).toEqual([]);
       });
     });
 
-    it('offers no Freeze: the editor\'s camera button adds a frame (#1861)', async () => {
-      const source = fakeService([{ src: 'blob:one' }]);
+    it('draws no controls: they are on the rail (#1878)', async () => {
+      const source = fakeService([
+        { src: 'blob:one', details: { detector: { state: 'ok', every_s: 10, paused: false }, classifier: { paused: false } } },
+      ]);
       const el = await mount(source);
       await waitFor(el, () => source.asked > 1);
 
-      const labels = [...el.shadowRoot!.querySelectorAll('.details-bar > *')].map(c => c.textContent!.trim());
-      expect(labels).not.toContain('Freeze');
+      expect(el.shadowRoot!.querySelectorAll('sl-switch, sl-input, sl-button, look-command')).toHaveLength(0);
     });
 
-    it('lays the bar out as Details, Detector, its interval, then Reset delays (#1861)', async () => {
-      const source = fakeService([
-        { src: 'blob:one', details: { detector: { state: 'ok', every_s: 10, paused: false } } },
-      ]);
+    it('says what the service sent beyond L0 and L1 with each answer (#1878)', async () => {
+      const first: ServiceDetails = { classifier: { paused: false } };
+      const second: ServiceDetails = { classifier: { paused: true } };
+      const source = fakeService([{ src: 'blob:one', details: first }]);
+      const told: (ServiceDetails | null)[] = [];
+      const el = await fixture<RRLiveView>(
+        html`<rr-live-view
+          .sources=${{ frames: source, results: source }}
+          @rr-details-change=${(e: CustomEvent<{ details: ServiceDetails | null }>) => told.push(e.detail.details)}
+        ></rr-live-view>`
+      );
+      await waitFor(el, () => told.includes(first));
+
+      source.say({ src: 'blob:two' });
+      await waitFor(el, () => told.at(-1) === null);
+      source.say({ src: 'blob:three', details: second });
+      await waitFor(el, () => told.at(-1) === second);
+
+      expect(told.at(-1)).toBe(second);
+    });
+
+    it('shows the refusal it is handed, in the danger colours, over every answer (#1878)', async () => {
+      const source = fakeService([{ src: 'blob:one' }]);
       const el = await mount(source);
-      await waitFor(el, () => toggle(el, 'Detector') !== undefined);
+      const refusing = () => el.shadowRoot!.querySelector('.notice.refusing');
 
-      const bar = [...el.shadowRoot!.querySelector('.details-bar')!.children];
-      expect(bar.map(c => c.tagName.toLowerCase())).toEqual(['sl-switch', 'sl-switch', 'sl-input', 'sl-button']);
-      expect(bar.map(c => c.textContent!.trim())).toEqual(['Details', 'Detector', expect.anything(), 'Reset delays']);
-    });
+      el.refusal = 'The occupancy service refused to pause the detector (detector/none).';
+      const turns = source.asked;
+      await waitFor(el, () => source.asked > turns + 2);
+      expect(refusing()!.textContent).toBe('The occupancy service refused to pause the detector (detector/none).');
 
-    describe('Reset and the detector interval (rails49/occupancy-service#188)', () => {
-      /** The interval field, by the name a screen reader reads for it: its label slot. */
-      const interval = (el: RRLiveView) =>
-        [...el.shadowRoot!.querySelectorAll<SlInput>('.details-bar sl-input')].find(
-          c => c.querySelector(':scope > [slot="label"]')?.textContent!.trim() === 'Detector interval in seconds'
-        ) ?? null;
-      const notices = (el: RRLiveView) =>
-        [...el.shadowRoot!.querySelectorAll('.notice')].map(n => n.textContent!.replace(/\s+/g, ' ').trim());
-      const detector = (every_s?: number, paused = false): ServiceDetails => ({
-        detector: every_s === undefined ? { state: 'ok' } : { state: 'ok', every_s, paused },
-      });
-
-      let written: { url: string; init: RequestInit }[];
-      let answer: () => Response;
-
-      beforeEach(() => {
-        written = [];
-        answer = () => new Response(null, { status: 204 });
-        vi.stubGlobal(
-          'fetch',
-          vi.fn(async (url: string, init: RequestInit) => {
-            written.push({ url, init });
-            return answer();
-          })
-        );
-      });
-
-      afterEach(() => vi.unstubAllGlobals());
-
-      /** Type `value` into the interval field, as a person does: focus first, then the field's own input. */
-      function type(el: RRLiveView, value: string) {
-        const input = interval(el)!;
-        input.focus();
-        const typed = input.shadowRoot!.querySelector('input')!;
-        typed.value = value;
-        typed.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-        return input;
-      }
-
-      it('Reset delays sends the reset request', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => source.asked > 0);
-
-        control(el, 'Reset delays')!.click();
-        await waitFor(el, () => written.length > 0);
-
-        expect(written).toHaveLength(1);
-        expect(written[0].url).toBe('/live/delays/reset');
-        expect(written[0].init.method).toBe('POST');
-      });
-
-      it('shows the interval the service is using now', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        expect(interval(el)!.value).toBe('10');
-
-        source.say({ src: 'blob:two', details: detector(2.5) });
-        await waitFor(el, () => interval(el)!.value === '2.5');
-        expect(interval(el)!.value).toBe('2.5');
-      });
-
-      it('sends the entered seconds on Enter', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        type(el, '2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        await waitFor(el, () => written.length > 0);
-
-        // Enter takes the focus off the field, and that blur sends nothing more.
-        expect(written).toHaveLength(1);
-        expect(written[0].url).toBe('/live/detect-every');
-        expect(written[0].init.method).toBe('PUT');
-        expect(JSON.parse(written[0].init.body as string)).toEqual({ seconds: 2 });
-      });
-
-      it('sends the entered seconds on blur', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        type(el, '0.5').blur();
-        await waitFor(el, () => written.length > 0);
-
-        expect(written.map(w => w.url)).toEqual(['/live/detect-every']);
-        expect(JSON.parse(written[0].init.body as string)).toEqual({ seconds: 0.5 });
-      });
-
-      it('sends nothing when the field leaves with the interval in use', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        type(el, '10').blur();
-        await waitFor(el, () => source.asked > 3);
-
-        expect(written).toEqual([]);
-      });
-
-      it('sends nothing for an empty or non-numeric entry, and puts the interval in use back', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        for (const entry of ['', 'abc']) {
-          const input = type(el, entry);
-          input.blur();
-          await waitFor(el, () => input.value === '10');
-          expect(input.value).toBe('10');
-        }
-        const turns = source.asked;
-        await waitFor(el, () => source.asked > turns + 2);
-        expect(written).toEqual([]);
-      });
-
-      it('is hidden without a detector, with one that failed, and without `every_s`', async () => {
-        const cases: (ServiceDetails | undefined)[] = [
-          undefined,
-          {},
-          { detector: { state: 'failed' } },
-          detector(),
-        ];
-        for (const details of cases) {
-          const source = fakeService([{ src: 'blob:one', ...(details ? { details } : {}) }]);
-          const el = await mount(source);
-          await waitFor(el, () => source.asked > 1);
-
-          expect(interval(el), JSON.stringify(details)).to.be.null;
-          expect(toggle(el, 'Detector'), JSON.stringify(details)).to.be.undefined;
-          // Reset delays stands whatever the detector is.
-          expect(control(el, 'Reset delays')).to.not.be.undefined;
-        }
-      });
-
-      it("shows the service's reason for a refused interval, and keeps it over the next answers", async () => {
-        answer = () => jsonAnswer({ error: 'detector/none' }, 409);
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => interval(el) !== null);
-
-        type(el, '2').blur();
-        await waitFor(el, () => notices(el).some(n => n.includes('detector/none')));
-        const turns = source.asked;
-        await waitFor(el, () => source.asked > turns + 2);
-
-        expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
-        // The field goes back to the interval in use.
-        expect(interval(el)!.value).toBe('10');
-      });
-
-      it('shows the Detector switch just before the interval, on while the detector runs', async () => {
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => toggle(el, 'Detector') !== undefined);
-
-        const detectorSwitch = toggle(el, 'Detector')!;
-        expect(detectorSwitch.checked).toBe(true);
-        expect(detectorSwitch.nextElementSibling).toBe(interval(el));
-
-        source.say({ src: 'blob:two', details: detector(10, true) });
-        await waitFor(el, () => toggle(el, 'Detector')!.checked === false);
-        expect(toggle(el, 'Detector')!.checked).toBe(false);
-        // The interval stays editable while paused.
-        expect(interval(el)!.disabled).toBe(false);
-      });
-
-      it('sends a pause for a running detector, and a resume for a paused one', async () => {
-        for (const [paused, sent] of [
-          [false, true],
-          [true, false],
-        ]) {
-          written = [];
-          const source = fakeService([{ src: 'blob:one', details: detector(10, paused) }]);
-          const el = await mount(source);
-          await waitFor(el, () => toggle(el, 'Detector') !== undefined);
-
-          toggle(el, 'Detector')!.click();
-          await waitFor(el, () => written.length > 0);
-
-          expect(written).toHaveLength(1);
-          expect(written[0].url).toBe('/live/detect-paused');
-          expect(written[0].init.method).toBe('PUT');
-          expect(JSON.parse(written[0].init.body as string)).toEqual({ paused: sent });
-        }
-      });
-
-      it("shows the service's reason for a refused pause, and puts the switch back to the state in use", async () => {
-        answer = () => jsonAnswer({ error: 'detector/none' }, 409);
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => toggle(el, 'Detector') !== undefined);
-
-        toggle(el, 'Detector')!.click();
-        await waitFor(el, () => notices(el).some(n => n.includes('detector/none')));
-        const turns = source.asked;
-        await waitFor(el, () => source.asked > turns + 2);
-
-        expect(notices(el).filter(n => n.includes('detector/none'))).toHaveLength(1);
-        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('pause the detector');
-        expect(toggle(el, 'Detector')!.checked).toBe(true);
-      });
-
-      it('shows the Classifier switch between Details and Detector, on while the classifier runs', async () => {
-        const source = fakeService([{ src: 'blob:one', details: { ...detector(10), classifier: { paused: false } } }]);
-        const el = await mount(source);
-        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
-
-        const classifierSwitch = toggle(el, 'Classifier')!;
-        expect(classifierSwitch.checked).toBe(true);
-        expect(classifierSwitch.previousElementSibling).toBe(toggle(el, 'Details'));
-        expect(classifierSwitch.nextElementSibling).toBe(toggle(el, 'Detector'));
-
-        source.say({ src: 'blob:two', details: { ...detector(10), classifier: { paused: true } } });
-        await waitFor(el, () => toggle(el, 'Classifier')!.checked === false);
-        expect(toggle(el, 'Classifier')!.checked).toBe(false);
-      });
-
-      it('shows no Classifier switch where the service sends no classifier with a paused boolean', async () => {
-        for (const details of [undefined, detector(10), { classifier: {} }, { classifier: { dpt: 16 } }]) {
-          const source = fakeService([{ src: 'blob:one', ...(details ? { details } : {}) }]);
-          const el = await mount(source);
-          await waitFor(el, () => source.asked > 1);
-
-          expect(toggle(el, 'Classifier'), JSON.stringify(details)).to.be.undefined;
-        }
-      });
-
-      it('shows the Classifier switch where the service runs no detector', async () => {
-        const source = fakeService([{ src: 'blob:one', details: { classifier: { paused: false } } }]);
-        const el = await mount(source);
-        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
-
-        expect(toggle(el, 'Detector')).to.be.undefined;
-      });
-
-      it('sends a pause for a running classifier, and a resume for a paused one', async () => {
-        for (const [paused, sent] of [
-          [false, true],
-          [true, false],
-        ]) {
-          written = [];
-          const source = fakeService([{ src: 'blob:one', details: { classifier: { paused } } }]);
-          const el = await mount(source);
-          await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
-
-          toggle(el, 'Classifier')!.click();
-          await waitFor(el, () => written.length > 0);
-
-          expect(written).toHaveLength(1);
-          expect(written[0].url).toBe('/live/classify-paused');
-          expect(written[0].init.method).toBe('PUT');
-          expect(JSON.parse(written[0].init.body as string)).toEqual({ paused: sent });
-        }
-      });
-
-      it("shows the service's reason for a refused classifier pause, and puts the switch back", async () => {
-        answer = () => jsonAnswer({ error: 'paused/boolean' }, 422);
-        const source = fakeService([{ src: 'blob:one', details: { classifier: { paused: false } } }]);
-        const el = await mount(source);
-        await waitFor(el, () => toggle(el, 'Classifier') !== undefined);
-
-        toggle(el, 'Classifier')!.click();
-        await waitFor(el, () => notices(el).some(n => n.includes('paused/boolean')));
-        const turns = source.asked;
-        await waitFor(el, () => source.asked > turns + 2);
-
-        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('pause the classifier');
-        expect(toggle(el, 'Classifier')!.checked).toBe(true);
-      });
-
-      it('shows a write the network failed as a refusal', async () => {
-        answer = () => {
-          throw new TypeError('Failed to fetch');
-        };
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => source.asked > 0);
-
-        control(el, 'Reset delays')!.click();
-        await waitFor(el, () => notices(el).some(n => n.includes('Failed to fetch')));
-
-        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('Cannot reach');
-      });
-
-      it("shows the service's reason for a refused reset, and clears it when a write takes", async () => {
-        answer = () => new Response(null, { status: 403 });
-        const source = fakeService([{ src: 'blob:one', details: detector(10) }]);
-        const el = await mount(source);
-        await waitFor(el, () => source.asked > 0);
-
-        control(el, 'Reset delays')!.click();
-        await waitFor(el, () => notices(el).some(n => n.includes('403')));
-        expect(notices(el).filter(n => n.includes('403'))).toHaveLength(1);
-        // A refusal, in the danger colours.
-        expect(el.shadowRoot!.querySelector('.notice.refusing')!.textContent).to.contain('403');
-
-        answer = () => new Response(null, { status: 204 });
-        control(el, 'Reset delays')!.click();
-        await waitFor(el, () => !notices(el).some(n => n.includes('403')));
-        expect(notices(el)).toEqual([]);
-      });
+      el.refusal = null;
+      await el.updateComplete;
+      expect(refusing()).toBeNull();
     });
 
     describe('Details (#332)', () => {
-      const detailsSwitch = (el: RRLiveView) => toggle(el, 'Details');
       const panel = (el: RRLiveView) => el.shadowRoot!.querySelector('rr-service-details');
 
       it('opens a panel with what the service sent, asking for patches while it is open', async () => {
@@ -789,17 +501,15 @@ describe('rr-live-view', () => {
         const el = await mount(source);
         await waitFor(el, () => source.asked > 0);
         expect(panel(el)).to.be.null;
-        expect(detailsSwitch(el)!.checked).toBe(false);
 
-        detailsSwitch(el)!.click();
+        toggleDetails(el);
         await el.updateComplete;
         expect(source.patches).toEqual([false, true]);
-        expect(detailsSwitch(el)!.checked).toBe(true);
         expect(panel(el)!.details).toBe(details);
         expect(panel(el)!.sensors).toEqual(SENSORS);
         expect(panel(el)!.states).toBe(states);
 
-        detailsSwitch(el)!.click();
+        toggleDetails(el);
         await el.updateComplete;
         expect(source.patches).toEqual([false, true, false]);
         expect(panel(el)).to.be.null;
@@ -814,23 +524,24 @@ describe('rr-live-view', () => {
         expect(viewer.tracks).toEqual([]);
         expect(viewer.calibrationPoints).toEqual([]);
 
-        detailsSwitch(el)!.click();
+        toggleDetails(el);
         await el.updateComplete;
         expect(viewer.tracks).toEqual(TRACKS);
         expect(viewer.calibrationPoints).toEqual(LAYOUT.calibrationPoints);
 
-        detailsSwitch(el)!.click();
+        toggleDetails(el);
         await el.updateComplete;
         expect(viewer.tracks).toEqual([]);
         expect(viewer.calibrationPoints).toEqual([]);
       });
 
-      it('is closed each time the view opens', async () => {
+      it('asks for no patches when it opens closed', async () => {
         const source = fakeService([{ src: 'blob:one' }]);
 
         const first = await mount(source);
         await waitFor(first, () => source.asked > 0);
-        detailsSwitch(first)!.click();
+        toggleDetails(first);
+        await first.updateComplete;
         first.remove();
 
         const second = await mount(source);
@@ -850,7 +561,7 @@ describe('rr-live-view', () => {
       const height = (el: RRLiveView) => panel(el)!.style.getPropertyValue('--details-height');
 
       async function pressDetails(el: RRLiveView) {
-        toggle(el, 'Details')!.click();
+        toggleDetails(el);
         await el.updateComplete;
       }
 
@@ -1041,7 +752,7 @@ describe('rr-live-view', () => {
       await waitFor(el, () => latest().length > 1);
       expect(latest().some(url => url.includes('patches=1'))).toBe(false);
 
-      toggle(el, 'Details')!.click();
+      toggleDetails(el);
       await waitFor(el, () => patchImg(el) !== null);
 
       const panel = el.shadowRoot!.querySelector('rr-service-details')!.shadowRoot!;
@@ -1064,7 +775,7 @@ describe('rr-live-view', () => {
       }
       expect(el.shadowRoot!.querySelector('rr-viewer')!.tracks).toEqual([TRACK]);
 
-      toggle(el, 'Details')!.click();
+      toggleDetails(el);
       await el.updateComplete;
       const closedAt = latest().length;
       await waitFor(el, () => latest().length > closedAt + 1);
@@ -1081,7 +792,7 @@ describe('rr-live-view', () => {
       const opened = async () => {
         const el = await mountService();
         const viewer = el.shadowRoot!.querySelector('rr-viewer')!;
-        toggle(el, 'Details')!.click();
+        toggleDetails(el);
         await waitFor(el, () => viewer.detections.length > 0 && viewer.tracks.length > 0);
         return viewer;
       };
@@ -1148,7 +859,7 @@ describe('rr-live-view', () => {
       await waitFor(el, () => viewer.sensorStates!.size > 0);
 
       expect(viewer.sensorStates!.get(ID)).toEqual({ state: 'clear' });
-      toggle(el, 'Details')!.click();
+      toggleDetails(el);
       await waitFor(el, () => patchImg(el) !== null);
       const text = el.shadowRoot!.querySelector('rr-service-details')!.shadowRoot!.textContent!;
       expect(text).to.not.contain('Score');

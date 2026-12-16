@@ -1979,5 +1979,93 @@ describe('rr-app', () => {
         });
       });
     });
+
+    describe("the live view's controls on the rail (#1878)", () => {
+      const fileGlobals = useNodeFileGlobals();
+      beforeEach(() => {
+        fileGlobals.install();
+        vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:frame');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        HTMLImageElement.prototype.decode = () => Promise.resolve();
+      });
+      afterEach(() => fileGlobals.restore());
+
+      /** A classifier that runs and a detector every 10 s, with each write answered by `write`. */
+      function serveLive(write: () => Response = () => new Response(null, { status: 204 })) {
+        let frames = 0;
+        serve(undefined, key => (key.startsWith('PUT /live/archive/') ? undefined : write()));
+        const archive = global.fetch;
+        global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+          if (!String(url).includes('/latest')) return await (archive as unknown as typeof fetch)(url, init);
+          await new Promise(resolve => setTimeout(resolve, 5));
+          return multipartAnswer({
+            version: 1,
+            frame_id: `f-${++frames}`,
+            captured_at: '2026-11-09T10:00:01.500Z',
+            l1: {},
+            detector: { state: 'ok', every_s: 10, paused: false },
+            classifier: { paused: false },
+          });
+        }) as unknown as typeof fetch;
+      }
+
+      const rail = (el: RRApp) => el.renderRoot.querySelector('look-rail rr-live-rail');
+      const toggle = (el: RRApp, label: string) =>
+        [...(rail(el)?.shadowRoot!.querySelectorAll<HTMLElement & { checked: boolean }>('sl-switch') ?? [])].find(
+          s => s.textContent!.trim() === label
+        );
+      const liveView = (el: RRApp) => el.renderRoot.querySelector('rr-live-view')!;
+      const switchTo = async (el: RRApp, name: string) => {
+        pressCommand(el.renderRoot.querySelector<LookView>(`look-view[name="${name}"]`)!);
+        await el.updateComplete;
+      };
+
+      it('are on the rail after the views in Live, and in no other view', async () => {
+        serveLive();
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(toggle(el, 'Detector')).toBeDefined());
+
+        expect(rail(el)!.previousElementSibling!.tagName.toLowerCase()).toBe('look-view');
+        expect(toggle(el, 'Classifier')!.checked).toBe(true);
+
+        for (const view of ['setup', 'label']) {
+          await switchTo(el, view);
+          expect(rail(el), view).toBeNull();
+        }
+      });
+
+      it('open the Details panel, which is closed each time Live opens', async () => {
+        serveLive();
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(toggle(el, 'Details')).toBeDefined());
+
+        toggle(el, 'Details')!.click();
+        await vi.waitFor(() => expect(liveView(el).shadowRoot!.querySelector('rr-service-details')).not.toBeNull());
+        expect(toggle(el, 'Details')!.checked).toBe(true);
+
+        await switchTo(el, 'setup');
+        await switchTo(el, 'live');
+        await vi.waitFor(() => expect(toggle(el, 'Details')).toBeDefined());
+        expect(toggle(el, 'Details')!.checked).toBe(false);
+        expect(liveView(el).shadowRoot!.querySelector('rr-service-details')).toBeNull();
+      });
+
+      it('show a refused write in the live view, and put the switch back', async () => {
+        serveLive(() => new Response(JSON.stringify({ error: 'detector/none' }), {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        }));
+        const { el } = await mounted('live');
+        await vi.waitFor(() => expect(toggle(el, 'Detector')).toBeDefined());
+
+        toggle(el, 'Detector')!.click();
+        await vi.waitFor(() =>
+          expect(liveView(el).shadowRoot!.querySelector('.notice.refusing')?.textContent).toContain('detector/none')
+        );
+
+        expect(seen).toContain('PUT /live/detect-paused');
+        expect(toggle(el, 'Detector')!.checked).toBe(true);
+      });
+    });
   });
 });

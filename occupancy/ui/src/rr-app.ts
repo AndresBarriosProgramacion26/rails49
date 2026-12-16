@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
 import {
   R49Archive,
@@ -36,7 +36,7 @@ import { imageSize } from './imageSize.js';
 import type { Size } from './geometry.js';
 import { LIVE_BASE, findService, readEtag, readTargetDpts, type TargetDpts } from './liveContract.js';
 import { occupancyService } from './occupancyService.js';
-import type { LiveSources } from './liveSources.js';
+import type { LiveSources, ServiceDetails } from './liveSources.js';
 import { serviceCamera, type ServiceCamera } from './serviceCamera.js';
 import { alignFrame } from './serviceAlign.js';
 import './rr-editor-view.js';
@@ -48,6 +48,9 @@ import './rr-statistics-table.js';
 import type { StatisticsPickDetail } from './rr-statistics-table.js';
 import type { CountRow, StatisticsTable } from './statisticsTable.js';
 import './rr-live-view.js';
+import type { DetailsChangeDetail } from './rr-live-view.js';
+import './rr-live-rail.js';
+import type { DetailsToggleDetail, RefusalChangeDetail } from './rr-live-rail.js';
 import './rr-settings-dialog.js';
 import type { RRSettingsDialog } from './rr-settings-dialog.js';
 import './rr-reference-dialog.js';
@@ -225,6 +228,12 @@ export class RRApp extends LitElement {
   @state() private _service: LiveSources | null = null;
   /** Whether the check at page start found no occupancy service. */
   @state() private _noService = false;
+  /** What the service sent beyond L0 and L1 with the live view's last answer, or `null` (#1878). */
+  @state() private _liveDetails: ServiceDetails | null = null;
+  /** Whether the live view's Details panel is open. Closed each time Live opens. */
+  @state() private _liveDetailsOpen = false;
+  /** Why the last write from the live view's rail did not take, or `null`. Kept until the next write. */
+  @state() private _liveRefusal: string | null = null;
 
   /** The service's camera, which the editor's camera button reads, or `null` before the service is found (#381). */
   private _camera: ServiceCamera | null = null;
@@ -558,6 +567,15 @@ export class RRApp extends LitElement {
    * Watch the service's camera while its button is on screen: on a writable
    * service page, in Label, with the box's own archive open (#381, #458, #463).
    */
+  /** Live opens with its Details panel closed, no refusal, and nothing from the service yet. */
+  protected willUpdate(changed: PropertyValues) {
+    if (changed.has('_viewMode')) {
+      this._liveDetails = null;
+      this._liveDetailsOpen = false;
+      this._liveRefusal = null;
+    }
+  }
+
   protected updated() {
     const want =
       this._camera !== null && this._writable && this._viewMode === 'label' && this._corpusOpen === null;
@@ -1065,7 +1083,7 @@ export class RRApp extends LitElement {
       .join(' and ');
   }
 
-  /** The rail: the views, then the editor's commands while it is shown. */
+  /** The rail: the views, then the live view's controls or the editor's commands. */
   private _renderRail() {
     return html`<look-rail @look-view=${this._onViewChange}>
       ${this._views.map(
@@ -1076,7 +1094,7 @@ export class RRApp extends LitElement {
           ?current=${this._viewMode === mode}
         ></look-view>`
       )}
-      ${this._viewMode === 'live' ? nothing : this._renderEditorGroups()}
+      ${this._viewMode === 'live' ? this._renderLiveRail() : this._renderEditorGroups()}
     </look-rail>`;
   }
 
@@ -1149,6 +1167,17 @@ export class RRApp extends LitElement {
             @look-press=${() => void this._backToBox()}
           ></look-command>`}
     </look-group>`;
+  }
+
+  /** The live view's controls (#1878), while a service is found. */
+  private _renderLiveRail() {
+    if (this._service === null) return nothing;
+    return html`<rr-live-rail
+      .details=${this._liveDetails}
+      .detailsOpen=${this._liveDetailsOpen}
+      @rr-details-toggle=${(e: CustomEvent<DetailsToggleDetail>) => (this._liveDetailsOpen = e.detail.open)}
+      @rr-refusal-change=${(e: CustomEvent<RefusalChangeDetail>) => (this._liveRefusal = e.detail.refusal)}
+    ></rr-live-rail>`;
   }
 
   /** Setup's command that takes a new reference image (#461). */
@@ -1248,7 +1277,12 @@ export class RRApp extends LitElement {
                 ${review ? this._renderCorpus() : nothing}`
             // The live view is torn down when it leaves, which closes its
             // connection to the service.
-            : html`<rr-live-view .sources=${this._service}></rr-live-view>`}
+            : html`<rr-live-view
+                .sources=${this._service}
+                .detailsOpen=${this._liveDetailsOpen}
+                .refusal=${this._liveRefusal}
+                @rr-details-change=${(e: CustomEvent<DetailsChangeDetail>) => (this._liveDetails = e.detail.details)}
+              ></rr-live-view>`}
         </main>
       </look-shell>
 
