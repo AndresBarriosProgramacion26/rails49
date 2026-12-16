@@ -134,6 +134,17 @@ interface Drag {
   span: number;
 }
 
+/** What `TcDriving.heldButton` draws: the button's class, its label, whether
+ *  it is drawn pressed and is dead, and what a hold's start and its end do. */
+interface HeldButton {
+  name: string;
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  hold: () => void;
+  letGo: () => void;
+}
+
 @customElement("tc-driving")
 export class TcDriving extends LitElement {
   static override styles = drivingStyles;
@@ -545,34 +556,14 @@ export class TcDriving extends LitElement {
 
   private function(cab: Cab, one: CabFunction) {
     return one.mode === "momentary"
-      ? html`
-          <!-- // own control: throttle function button, momentary -->
-          <button
-            class="function"
-            aria-pressed=${one.on}
-            ?disabled=${!this.live}
-            @pointerdown=${(event: PointerEvent) => {
-              (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
-              this.holding(cab.train, one.name);
-            }}
-            @pointerup=${() => this.letting(cab.train, one.name)}
-            @pointercancel=${() => this.letting(cab.train, one.name)}
-            @lostpointercapture=${() => this.letting(cab.train, one.name)}
-            @keydown=${(event: KeyboardEvent) => {
-              if (!HOLD_KEYS.has(event.key)) return;
-              event.preventDefault();
-              if (!event.repeat) this.holding(cab.train, one.name);
-            }}
-            @keyup=${(event: KeyboardEvent) => {
-              if (!HOLD_KEYS.has(event.key)) return;
-              event.preventDefault();
-              this.letting(cab.train, one.name);
-            }}
-            @blur=${() => this.letting(cab.train, one.name)}
-          >
-            ${one.name}
-          </button>
-        `
+      ? this.heldButton({
+          name: "function",
+          label: one.name,
+          pressed: one.on,
+          disabled: !this.live,
+          hold: () => this.holding(cab.train, one.name),
+          letGo: () => this.letting(cab.train, one.name),
+        })
       : html`
           <!-- // own control: throttle function button, latching -->
           <button
@@ -584,6 +575,43 @@ export class TcDriving extends LitElement {
             ${one.name}
           </button>
         `;
+  }
+
+  /** A button held and not latched, the brake's or a momentary function's.
+   *  `hold` is called as the pointer goes down on it or a hold key does, the
+   *  key's repeat ignored. `letGo` is called at each end of the hold: the
+   *  pointer up, cancelled or its capture lost, the key up, the focus lost.
+   *  The button captures the pointer, so a finger sliding off still ends the
+   *  hold. Several ends may come for one hold. */
+  private heldButton(button: HeldButton) {
+    const { name, label, pressed, disabled, hold, letGo } = button;
+    const key = (act: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {
+      if (!HOLD_KEYS.has(event.key)) return;
+      event.preventDefault();
+      act(event);
+    };
+    return html`
+      <!-- // own control: a button held, the brake or a momentary function -->
+      <button
+        class=${name}
+        aria-pressed=${pressed}
+        ?disabled=${disabled}
+        @pointerdown=${(event: PointerEvent) => {
+          (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+          hold();
+        }}
+        @pointerup=${letGo}
+        @pointercancel=${letGo}
+        @lostpointercapture=${letGo}
+        @keydown=${key((event) => {
+          if (!event.repeat) hold();
+        })}
+        @keyup=${key(letGo)}
+        @blur=${letGo}
+      >
+        ${label}
+      </button>
+    `;
   }
 
   /**
@@ -683,32 +711,14 @@ export class TcDriving extends LitElement {
         <span class="thumb"><i></i><i></i><i></i></span>
       </div>
       <div class="foot">
-        <!-- // own control: the brake, held -->
-        <button
-          class="brake"
-          aria-pressed=${this.braked !== null}
-          ?disabled=${!this.live || cab.shunting}
-          @pointerdown=${(event: PointerEvent) => {
-            (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
-            this.braking(cab.train);
-          }}
-          @pointerup=${this.unbraking}
-          @pointercancel=${this.unbraking}
-          @lostpointercapture=${this.unbraking}
-          @keydown=${(event: KeyboardEvent) => {
-            if (!HOLD_KEYS.has(event.key)) return;
-            event.preventDefault();
-            if (!event.repeat) this.braking(cab.train);
-          }}
-          @keyup=${(event: KeyboardEvent) => {
-            if (!HOLD_KEYS.has(event.key)) return;
-            event.preventDefault();
-            this.unbraking();
-          }}
-          @blur=${this.unbraking}
-        >
-          Brake
-        </button>
+        ${this.heldButton({
+          name: "brake",
+          label: "Brake",
+          pressed: this.braked !== null,
+          disabled: !this.live || cab.shunting,
+          hold: () => this.braking(cab.train),
+          letGo: () => this.unbraking(),
+        })}
         <!-- // own control: the go/stop/reverse button -->
         <button
           class=${stops ? "go stop" : "go reverser"}
