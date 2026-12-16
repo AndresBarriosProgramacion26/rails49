@@ -15,7 +15,8 @@
  * field of `LIVE.md` with real PNG patches for the Details panel (#332).
  * `POST /live/align` answers the frame unchanged (#410).
  * `PUT /live/classify-paused` makes every sensor read `unknown` with the reason
- * `classifier paused` until it is set running again (#1871).
+ * `classifier paused` until it is set running again (#1871). Frames go on
+ * coming meanwhile, with no scores, patches or stage times (#1877).
  *
  * Node's http and fs only: no dependency, nothing to install, and nothing here
  * is built or typechecked by the gate.
@@ -370,13 +371,17 @@ function payload(patchIds) {
       captured_at: new Date(now - Math.round(1000 / FPS)).toISOString(),
       detections: [car()],
     },
-    scores: scores(),
+    // `LIVE.md` § A frame that was not scored: while paused, the frame comes
+    // with no scores, patches or stage times.
+    ...(classifierPaused ? {} : { scores: scores() }),
     threshold: 0.5,
     ...(patchIds.length > 0
       ? { patches: Object.fromEntries(patchIds.map((id, i) => [id, `patch-${i}`])) }
       : {}),
     changes,
-    timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: FPS },
+    ...(classifierPaused
+      ? {}
+      : { timings: { capture_ms: 2.5, decode_ms: 11, cut_ms: 1.25, classify_ms: 30, rate_fps: FPS } }),
     classifier: { engine: 'stub', device: 'CPU', version: '0.0.0', paused: classifierPaused },
     ...optional,
   };
@@ -465,7 +470,8 @@ async function latest(req, res, after, patches) {
   }
   // `stub-refused` has no patch, so its cell stays empty.
   const states = l1();
-  const patchIds = patches ? Object.keys(states).filter(id => id !== 'stub-refused') : [];
+  const patchIds =
+    patches && !classifierPaused ? Object.keys(states).filter(id => id !== 'stub-refused') : [];
   writeMultipart(
     res,
     payload(patchIds),

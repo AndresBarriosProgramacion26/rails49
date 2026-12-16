@@ -124,6 +124,29 @@ describe('the classifier switch', () => {
     assert.equal((await classifier()).classifier.paused, false);
   });
 
+  test('serves each new frame while paused, with no scores, patches or stage times', async () => {
+    assert.equal((await put({ paused: true })).status, 204);
+    let seen = null;
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const query = seen === null ? 'patches=1' : `patches=1&after=${seen}`;
+      const form = await (await fetch(`${stub.base}/latest?${query}`)).formData();
+      const json = JSON.parse(form.get('json'));
+      assert.ok(form.get('frame') instanceof Blob);
+      assert.equal(json.scores, undefined);
+      assert.equal(json.patches, undefined);
+      assert.equal(json.timings, undefined);
+      assert.equal(form.get('patch-0'), null);
+      for (const entry of Object.values(json.l1)) {
+        assert.deepEqual(entry, { state: 'unknown', reason: 'classifier paused' });
+      }
+      seen = json.frame_id;
+      ids.push(seen);
+    }
+    assert.notEqual(ids[0], ids[1]);
+    assert.equal((await put({ paused: false })).status, 204);
+  });
+
   test('refuses a body that is not a JSON object with a boolean', async () => {
     assert.equal((await put('not json')).status, 422);
     const answer = await put({ paused: 1 });
