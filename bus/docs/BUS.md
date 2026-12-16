@@ -1071,8 +1071,11 @@ what a drop would cost:
   as a block's that the archive does not list as a block get none. The
   occupancy service publishes it through its `control` profile
   ([occupancy's service README](../../occupancy/service/README.md#block-lengths)),
-  with `at` its own wall time in seconds: on each connect, and when an archive
-  it opens changes the lengths. Opening another archive replaces it. It stays
+  with `at` its own wall time in seconds: on each connect, and when the
+  lengths change. After the service opens another archive, the old lengths
+  stand until the first frame scored against the new one, as the sensors'
+  readings do, and that frame's result replaces them; with no frame scored,
+  as with the camera lost, the open archive's lengths go out. It stays
   on the broker when the service stops
   ([#1898](https://github.com/rails49/rails49/issues/1898)). For example:
   `{"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}`.

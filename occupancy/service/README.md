@@ -353,7 +353,7 @@ A profile with a `block_lengths_topic` publishes there, retained at QoS 0, the l
 {"at": 1797420777.1, "lengths": {"Main": 1240, "Siding": 2380}}
 ```
 
-It goes out on each connect, and when an archive the service opens changes the lengths. A clean stop leaves it on the broker.
+It goes out on each connect, and when the lengths change. After the service opens another archive, the old lengths stand until the first frame scored against the new one, as the sensors' readings and the archive id do, and that frame's result replaces them. With no frame scored, as with the camera lost, the open archive's lengths go out. A clean stop leaves it on the broker.
 
 A sensor id or archive `id` that a topic holding it cannot carry, because it has `+`, `#`, `/`, a control character or a Unicode non-character, or makes a topic MQTT does not allow, is logged once, and again if a reload removes the sensor and adds it back, and that sensor is not published on that profile. The other sensors and profiles keep reporting.
 
