@@ -90,7 +90,7 @@ REPORT_DELAY_S = 0.0
 """The average report delay of the installation's detectors (GLOSSARY.md,
 **Report delay**), in seconds, where the installation keeps none
 (`installation.yaml`, #1847). A centered stop moves its target back by the
-run at this delay."""
+run at this delay, and a far stop's count adds the run at it (#1883)."""
 
 REPORT_DELAY_MAX_S = 1.0
 """The longest report delay, in seconds."""

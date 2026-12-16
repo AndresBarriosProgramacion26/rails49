@@ -735,7 +735,9 @@ class _Crossing(Seen):
     at the entry sensor's first `occupied` report in order since the move
     was acted on, and None until then (`_entered`, #1662). The count of how
     far the front has run past the entry sensor is `Momentum.ran` less it.
-    No sensor changes it.
+    No sensor changes it. `delayed` is how far the train ran during the
+    installation's report delay at the speed held at that report, in mm on
+    the track: a far stop's count adds it (`Ahead.delayed`, #1883).
 
     `target` is how far past the entry sensor the front stops in a centered
     stop, in mm on the track by the count, worked out at the first report
@@ -776,6 +778,7 @@ class _Crossing(Seen):
     far_said: bool = False
     far_since_entry: bool = False
     ran_at_entry: float | None = None
+    delayed: float = 0.0
     target: float | None = None
     centered: bool = False
 
@@ -2143,6 +2146,7 @@ class LayoutInterface:
             crossing.head_first,
             crossing.ran_at_entry,
             crossing.target,
+            crossing.delayed,
         )
 
     def _traction_rest(self) -> None:
@@ -3504,9 +3508,9 @@ class LayoutInterface:
         the pass (`_timed`, rails49/.github#90).
 
         The first such report starts the count of how far the front has run
-        into the block (`_Crossing.ran_at_entry`), and is the first point at which a
-        train stopping at the far sensor may slow to creep speed
-        (GLOSSARY.md, **Far stop**, #1662).
+        into the block (`_Crossing.ran_at_entry`, `_Crossing.delayed`), and
+        is the first point at which a train stopping at the far sensor may
+        slow to creep speed (GLOSSARY.md, **Far stop**, #1662).
 
         The first such report is where the head came in, so a far sensor's
         report before it is not counted against a take-back
@@ -3533,6 +3537,10 @@ class LayoutInterface:
                 far_since_entry=under,
                 far_said=crossing.far_said or under,
                 ran_at_entry=self._momentum.ran(crossing.train),
+                delayed=mm_per_s(
+                    abs(self._momentum.speed(crossing.train)), self._installation.scale
+                )
+                * self._installation.report_delay,
             )
         self._crossing[block] = replace(crossing, entry_said=True)
         self._blocked(block)

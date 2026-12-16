@@ -30,6 +30,7 @@ from tests.layout.railroad import (
     SETTLED_SENSOR,
     WANTED_TRACTION,
     align,
+    covered,
     energised,
     faces,
     move,
@@ -79,6 +80,7 @@ class Rig:
         self,
         length: int = 1000,
         confirm_time_s: float = CONFIRM_TIME_S,
+        report_delay: float = 0.0,
         **fields: float,
     ) -> None:
         self.clock = Clock()
@@ -92,6 +94,7 @@ class Rig:
             point_gap=0.0,
             sensor_silence_s=NEVER_SILENT_S,
             confirm_time_s=confirm_time_s,
+            report_delay_s=report_delay,
         )
         self.bus.drain()
         for block in BLOCKS:
@@ -186,6 +189,23 @@ def test_a_steady_train_short_of_the_creep_point_is_due_a_check_each_step() -> N
 
     assert due is not None
     assert due <= rig.clock.now + STEP_S
+
+
+def test_the_count_adds_the_run_over_the_report_delay_at_the_entry_speed() -> None:
+    """A report delay of 0.5 s at 80 km/h, the speed held at `b.A`'s report,
+    138.889 mm/s: the train starts to slow to creep speed 69.4 mm sooner
+    past `b.A` than with no delay, within a step's run at 30, 5.2 mm."""
+    slows: list[float] = []
+    for delay in (0.0, 0.5):
+        rig = Rig(stopping_speed=30, report_delay=delay)
+        rig.at_maximum()
+        rig.enters()
+        rig.runs(30.0)
+        at_thirty = rig.kmh().index(30.0)
+        at = next(at for at, speed in rig.written[at_thirty + 2 :] if speed < 30.0)
+        slows.append(covered(rig.written, at))
+
+    assert slows[0] - slows[1] == pytest.approx(69.4, abs=5.2)
 
 
 # -- the far sensor's report ---------------------------------------------------
