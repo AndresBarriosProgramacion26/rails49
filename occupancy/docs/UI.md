@@ -1127,9 +1127,9 @@ files:
   labels as they are now.
 * A classifier finding carries its track, its positions from the file, and the car labels under it:
   those whose box, at the archive's DPT, holds one of its positions. The stepper compares those
-  labels with the manifest as it is now, for the findings in the queue and those a checked point hides
-  (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another class
-  is struck: `findingsQueue` leaves it out for the session, even once the label is back.
+  labels with the manifest as it is now, for the findings in the queue and those a checked point
+  hides (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another
+  class is struck: `findingsQueue` leaves it out for the session, even once the label is back.
 * No finding is raised in an exclusion zone of the layout (#1892). A detector finding whose
   centre is in one is left out: the middle of the label for a miss or a pose-off, the
   box's centre for a phantom. A scored position in one is left out before stretches are formed, so
@@ -1167,13 +1167,13 @@ queue again, so an edit that ends a finding takes it out at once. While a drag i
 (`EditSession.dragging`) it does neither: the place and the zoom stay, and the drag strikes on what
 it leaves when it ends, as § Checked points says for the points. A stretch a car only passed over,
 and one under a cancelled drag, stays in the queue. Whenever the current finding changes, by a step,
-an image chosen from the strip or an edit, the editor sets the zoom to `queuedFindingBounds` of it: for a detector finding
-`findingBounds`'s framing of label and box together, and for a classifier finding the same
-padding around the stretch's positions. The viewer draws the labels as usual, plus a detector
-finding's box in its kind's colour from `KIND_COLOR` and a missed label in the miss colour, or a
-classifier finding's stretch as a line a gauge wide along its positions. A false clear takes the
-miss colour and a false occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue` shows
-each open file's r49 commit and its count for other archives, the finding's kind, score and
+an image chosen from the strip or an edit, the editor sets the zoom to `queuedFindingBounds` of it:
+for a detector finding `findingBounds`'s framing of label and box together, and for a classifier
+finding the same padding around the stretch's positions. The viewer draws the labels as usual, plus
+a detector finding's box in its kind's colour from `KIND_COLOR` and a missed label in the miss
+colour, or a classifier finding's stretch as a line a gauge wide along its positions. A false clear
+takes the miss colour and a false occupied the phantom colour (`FINDING_COLOR`). `rr-findings-queue`
+shows each open file's r49 commit and its count for other archives, the finding's kind, score and
 description, and steps with its buttons, `↓`/`j` and `↑`/`k`.
 
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a

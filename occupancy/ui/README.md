@@ -1760,6 +1760,28 @@ typed into a field or inside an open dialog is declined.
 
 ---
 
+### `findingsQueue.ts`
+
+The queue of findings for the open archive, and `FindingsStepper`, which steps through it on one
+`EditSession`, in plain code with no DOM, tested in `tests/findingsQueue.test.ts` by direct calls.
+`rr-editor-view` makes one stepper for each session. See `../docs/UI.md` § The editor steps through
+a findings file.
+
+| Member | Description |
+|---|---|
+| `new FindingsStepper(session)` | A stepper on `session`'s archive, with no file open |
+| `subscribe(listener)` | Calls `listener(selected)` after every change, `selected` true where it selected another image. While it has a listener the stepper listens to the session and settles after each change, outside a drag; it settles when the first listener arrives. Returns a function that stops it |
+| `setFiles(files, row, refused)` | Takes the open files and the `RowFilter` picked, or `null`. Another scored-positions file starts with no finding struck. Unless `refused`, open files start at the queue's first finding, selecting its image |
+| `queue` | The `FindingsQueue`, or `null` while no file is open |
+| `finding` | The current finding, or `null` with none |
+| `position` | `{ position, total }`: the current finding counted from 1, 0 with none, and how many there are |
+| `canStep(delta)` | Whether a step by `1` or `-1` goes anywhere |
+| `step(delta)` | One finding on or back, selecting its image |
+| `check()` | Adds a checked point at the current finding's centre, as one entry, and goes to the first finding after it still in the queue |
+| `reason(reason)` | Sets `reason` on the point the last check set, on its image, once that check has written it |
+
+---
+
 ### `rr-service-details`
 
 What an occupancy service sent beyond L1, below the live view's viewer while Details is open
