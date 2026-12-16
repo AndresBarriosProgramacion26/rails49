@@ -567,6 +567,35 @@ describe("a block with a published length", () => {
     await typed(dialog, "Length", "1200");
     expect(applying(dialog).map((one) => one.spec.length)).toEqual([1200]);
   });
+
+  /** A length typed before the row arrives is not written: the field shows
+   *  the published one and takes no typing. */
+  it.each([
+    ["0", "a length the store would refuse"],
+    ["1200", "a length the store would take"],
+  ])("writes back the drawing's length over a typed %s (%s)", async (length) => {
+    const dialog = await measured({ kind: "block", length: 1000 }, null);
+    await typed(dialog, "Length", length);
+    dialog.published = 1240;
+    await dialog.updateComplete;
+    expect(applying(dialog).map((one) => one.spec)).toEqual([{ kind: "block", length: 1000 }]);
+  });
+
+  it("keeps other edits when a published length arrives and when it goes", async () => {
+    const dialog = await measured({ kind: "block", length: 1000 }, null);
+    await typed(dialog, "Signal at A", "40");
+    dialog.published = 1240;
+    await dialog.updateComplete;
+    await typed(dialog, "Passing speed", "60");
+    dialog.published = null;
+    await dialog.updateComplete;
+    expect(field(dialog, "Signal at A").value).toBe("40");
+    expect(field(dialog, "Passing speed").value).toBe("60");
+    expect(field(dialog, "Length").value).toBe("1000");
+    expect(applying(dialog).map((one) => one.spec)).toEqual([
+      { kind: "block", length: 1000, signals: { A: "40" }, passing_speed: 60 },
+    ]);
+  });
 });
 
 describe("a portal", () => {

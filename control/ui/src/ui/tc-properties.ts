@@ -103,6 +103,14 @@ export class TcProperties extends LitElement {
       this.name = this.editing.name;
       this.checked = this.reports(this.draft.addr);
     }
+    // A published length takes back a length typed before it arrived: Apply
+    // writes the drawing's, and the field shows it again once the published
+    // one goes.
+    if (changed.has("published") && this.published !== null && this.editing !== null) {
+      const { length: _typed, ...rest } = this.draft;
+      const { length } = this.editing.spec;
+      this.draft = length === undefined ? rest : { ...rest, length };
+    }
   }
 
   private reports(addr: string | undefined): boolean {
