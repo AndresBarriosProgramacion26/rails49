@@ -66,13 +66,12 @@ export function spanToPolygon(
   widthPx: number,
   frame: Frame
 ): { readonly corners: readonly number[]; readonly clamped: number } {
-  const corners = spanCorners(label, widthPx).flatMap(c => [c.x, c.y]);
-
   let clamped = 0;
-  const normalized = corners.map((value, i) => {
-    const scaled = value / (i % 2 === 0 ? frame.width : frame.height);
-    if (scaled < 0 || scaled > 1) clamped++;
-    return Math.min(1, Math.max(0, scaled));
+  const normalized = spanCorners(label, widthPx).flatMap(c => {
+    const x = c.x / frame.width;
+    const y = c.y / frame.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) clamped++;
+    return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
   });
 
   return { corners: normalized, clamped };

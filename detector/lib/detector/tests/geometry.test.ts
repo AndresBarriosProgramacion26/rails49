@@ -92,6 +92,30 @@ describe('span to polygon', () => {
     expect(corners[7]).toBe(0);
   });
 
+  it('counts a corner outside on both axes once', () => {
+    const { corners, clamped } = spanToPolygon(
+      { id: 'a', p0: { x: 900, y: 480 }, p1: { x: 1010, y: 480 } },
+      50,
+      FRAME
+    );
+
+    // The corners are (900, 505), (1010, 505), (1010, 455) and (900, 455).
+    // Three are outside, the second on both axes.
+    expect(clamped).toBe(3);
+    expect([...corners]).toEqual([0.9, 1, 1, 1, 1, 0.91, 0.9, 0.91]);
+  });
+
+  it('counts four corners for a box that covers the whole frame', () => {
+    const { corners, clamped } = spanToPolygon(
+      { id: 'a', p0: { x: -100, y: 250 }, p1: { x: 1100, y: 250 } },
+      600,
+      FRAME
+    );
+
+    expect(clamped).toBe(4);
+    expect([...corners]).toEqual([0, 1, 1, 1, 1, 0, 0, 0]);
+  });
+
   it('refuses a zero-length span rather than inventing an orientation', () => {
     expect(() =>
       spanToPolygon({ id: 'squashed', p0: { x: 5, y: 5 }, p1: { x: 5, y: 5 } }, 40, FRAME)
