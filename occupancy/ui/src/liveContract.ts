@@ -1028,7 +1028,7 @@ function parseDetection(data: unknown, index: number): Detection {
   if (fraction(data.confidence) === undefined) {
     throw new LiveError(`detection ${index}'s \`confidence\` is not a number from 0 to 1`);
   }
-  if (typeof data.class !== 'string' || data.class === '') throw new LiveError(`detection ${index} has no class`);
+  if (!isText(data.class)) throw new LiveError(`detection ${index} has no class`);
   return {
     centre: { x: centre.x as number, y: centre.y as number },
     length: data.length as number,

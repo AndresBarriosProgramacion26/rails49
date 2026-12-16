@@ -770,6 +770,6 @@ An event breaks the `l1/` rules as an entry in `latest` does.
 | Key | Holds |
 | :--- | :--- |
 | `conforming` | Answers that conform. In `latest.json` each is `{ name, answer }`, `answer` the JSON part. In `events.json` each is `{ name, events }`, the data of each event in order. |
-| `broken` | Answers that each break one rule, named in `rule` by its id above. In `latest.json` each is `{ answer, fields, removed, rule }`: the conforming answer named in `answer`, with each top-level field in `fields` in place of its own, and each one `removed` names left out. Either of `fields` and `removed` may be absent. In `events.json` each is `{ events, rule }`. |
+| `broken` | Answers that each break one rule. `rule` is the rule's id, as in the table above. In `latest.json` each is `{ answer, fields, removed, rule }`. `answer` names a conforming answer. Each top-level field in `fields` takes the place of that answer's own. Each field that `removed` names is left out. Either of `fields` and `removed` may be absent. In `events.json` each is `{ events, rule }`. |
 
-An answer of `latest.json` comes with a frame part where the `frame_id` of its conforming answer is not `null`, and with a part for each name in that answer's `patches`. Its manifest's sensors are the keys of that answer's `l1`. The events of `events.json` name every sensor of their manifest.
+An answer of `latest.json` has a frame part where the `frame_id` of its conforming answer is not `null`. It has a part for each name in the `patches` of its conforming answer. Its manifest's sensors are the keys of its conforming answer's `l1`. The events of `events.json` name every sensor of their manifest.
