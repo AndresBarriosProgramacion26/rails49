@@ -272,7 +272,8 @@ Y's far sensor's first `occupied` report in order, the front is short of the
 far sensor, and the limit is Y's passing speed whatever the signal at Y's
 far end shows. Where it shows `stop`, Y's stopping speed
 (`STOPPING_SPEED_KMH` where Y gives none) takes its place for a train this
-app started from standstill in Y and for one with no count in Y (#1885). Y's
+app started from standstill in Y, for one with no count in Y and for one
+whose move ends in a centered stop in Y (#1885). Y's
 far end is the end the train leaves Y by. A block that gives no passing speed sets no limit. Past the far
 sensor, until the next block's entry sensor reports, the limit is the next
 block's passing speed, and the train's maximum speed where that block gives
@@ -350,9 +351,10 @@ whose `last` is true (`_Crossing.centered`); every other move takes the far
 stop, above. Past that choice nothing in it reads the roster's train length
 (#1847).
 Until the entry sensor's `clear` that stands with the head in, the arrival
-of the move, the train runs as in a far stop, slowing toward creep speed,
-with no target, and creeping to the far sensor where it gets that far
-(`_ahead`).
+of the move, the train runs at the stopping speed, brought down to it at
+its deceleration, with no target. It is not given a far stop's one rate,
+and it creeps to the far sensor where it gets that far as in a block too
+short for that rate (`_ahead`, `Ahead.centered`).
 The count at the first report of that `clear` is the train's measured
 length, and the count is not reset. The target is the front (block length +
 measured length) ÷ 2 − `v` × report delay past the entry sensor, by the
@@ -2074,7 +2076,8 @@ class LayoutInterface:
         started from standstill short of that sensor (`_started`, #1885) and
         for one with no count in the block (`_Crossing.ran_at_entry`): the
         block it stands in, a move out of it included, and one whose entry
-        sensor gave no report in order. A block that gives no passing speed
+        sensor gave no report in order. And for one whose move ends in a
+        centered stop in that block (`_Crossing.centered`). A block that gives no passing speed
         sets no limit. An end `state/aspects` does not
         name reads `stop`, which covers an end with no signal and the time
         before the first value (#1169). Past that sensor and short of the
@@ -2096,6 +2099,7 @@ class LayoutInterface:
                 self._started.get(train) == far
                 or entered is None
                 or entered.ran_at_entry is None
+                or entered.centered
             )
         elif entering is not None:
             return min(self._layout.passing_speed.get(entering, maximum), maximum)
@@ -2163,7 +2167,8 @@ class LayoutInterface:
         ending in a centered stop included until then; and None, no stop
         ahead, where the train stands for its far sensor, has no count yet
         (`_Crossing.ran_at_entry`) or that sensor's signal does not show
-        `stop`."""
+        `stop`. `Ahead.centered` says the move ends in a centered stop
+        (`_Crossing.centered`)."""
         flight = self._stopping(train)
         if flight is None or train in self._taken:
             return None
@@ -2188,6 +2193,7 @@ class LayoutInterface:
             crossing.ran_at_entry,
             crossing.target,
             crossing.delayed,
+            crossing.centered,
         )
 
     def _traction_rest(self) -> None:

@@ -1645,8 +1645,8 @@ the entry sensor's first report and at each change of the far signal's
 aspect ([#1659](https://github.com/rails49/control/issues/1659),
 [docs/layout](layout/README.md#the-traction-write)). Where the far signal
 shows `stop` it slows from the entry report to creep speed short of the far
-sensor, and a train that starts from standstill there runs at most at the
-block's stopping speed
+sensor. A train that starts from standstill there, or whose move ends in a
+centered stop there, runs at most at the block's stopping speed
 ([#1885](https://github.com/rails49/rails49/issues/1885)). A `move` that goes back
 out by the end the train came in at is held until that stop.
 

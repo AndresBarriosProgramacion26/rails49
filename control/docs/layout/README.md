@@ -302,8 +302,9 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   block, and for a train with no count in Y (*A stop at the far sensor*
   below): one standing where it was placed or where its last move ended, a
   move out of that block included, and one whose entry sensor gave no report
-  in order ([#1885](https://github.com/rails49/rails49/issues/1885)). A train
-  that enters Y is not held to Y's stopping speed. An end
+  in order ([#1885](https://github.com/rails49/rails49/issues/1885)), and for
+  a train whose move ends in a centered stop in Y (*A centered stop* below).
+  Any other train that enters Y is not held to Y's stopping speed. An end
   `tc49/dispatch/state/aspects` does not name reads `stop`, which covers an end
   with no signal and the time before the first value. A block that gives no
   passing speed sets no limit, and the limit is the train's maximum speed.
@@ -513,9 +514,10 @@ block or longer, a train the roster does not name, and a block whose stop
 position is `far` take the far stop. Past that choice nothing in a centered
 stop reads the roster's train length.
 
-- **Until the whole train is in** the train runs as in a far stop, slowing
-  toward creep speed from the entry report, with no target, and it creeps to
-  the far sensor where it gets that far.
+- **Until the whole train is in** the train runs at the stopping speed from
+  the entry report, brought down to it at its deceleration, with no target.
+  It is not given the far stop's one rate, and it creeps to the far sensor
+  where it gets that far as in a block too short for that rate.
 - **The measured length.** The count at the first report of the entry
   sensor's `clear` that stands with the head in is the train's measured
   length, L̂. The count is not reset. A `clear` that does not stand, an

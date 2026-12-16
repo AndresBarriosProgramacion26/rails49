@@ -142,8 +142,10 @@ class Ahead:
     the count (`target`, #1847), and None for any other. `delayed` is how
     far the train ran during the installation's report delay at the speed
     held at the entry sensor's report, in mm on the track, which a far
-    stop's count adds (`Momentum._to_creep_point`, #1883). A stop is given
-    only with an `entry`, and a centered stop only with a `target`."""
+    stop's count adds (`Momentum._to_creep_point`, #1883). `centered` is
+    whether the move ends in a centered stop: until its arrival a far stop
+    is given no one rate (`Momentum._creeping`). A stop is given only with
+    an `entry`, and a centered stop only with a `target`."""
 
     stop: Literal["far", "centered"] | None
     far: str
@@ -152,6 +154,7 @@ class Ahead:
     entry: float | None
     target: float | None = None
     delayed: float = 0.0
+    centered: bool = False
 
     def runs_its_way(self, asked: float) -> bool:
         """Whether `asked`, a signed speed, is other than 0 and the way the
@@ -774,7 +777,8 @@ class Momentum:
         above `speed`, is asked `C` at the one rate that slows it from the
         speed last written to `C` at the creep point (`meeting`), where that
         rate is not above its deceleration (#1885). With `rising` false, one
-        whose speed is rising is not. Otherwise, where the train has reached
+        whose speed is rising is not, and nor is one whose move ends in a
+        centered stop (`Ahead.centered`). Otherwise, where the train has reached
         the point where it slows to `C` by the creep point (`_slows`), it is
         asked the lower of `speed` and `C`, so the creep never raises a speed
         asked, and above `C` it slows at the rate `_slows` gives."""
@@ -783,8 +787,11 @@ class Momentum:
             return speed, None
         held = self._held[train]
         running = abs(held.speed)
+        ahead = self._ahead(train)
         if (
-            CREEP_SPEED_KMH < running <= speed
+            ahead is not None
+            and not ahead.centered
+            and CREEP_SPEED_KMH < running <= speed
             and (rising or running >= abs(held.asked))
             and to_go > 0.0
         ):
