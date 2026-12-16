@@ -325,7 +325,7 @@ requires-dist = [
     { name = "onnxruntime", specifier = ">=1.25.1" },
     { name = "onnxslim", specifier = ">=0.1.95" },
     { name = "pyyaml", specifier = ">=6.0.1" },
-    { name = "rails49-r49", specifier = "==0.6.0" },
+    { name = "rails49-r49", specifier = "==0.7.0" },
     { name = "torch", specifier = ">=2.11.0" },
     { name = "torchvision", specifier = ">=0.26.0" },
     { name = "ultralytics", specifier = ">=8.4.115" },
@@ -1474,15 +1474,15 @@ wheels = [
 
 [[package]]
 name = "rails49-r49"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2c/93/a801cd1a27109892d2ba5e91b9a6ac0690273dbd763bf9833628731ef2eb/rails49_r49-0.6.0.tar.gz", hash = "sha256:eb3fea3fb12b1a5e2f4e487c96bc88277e76d76ec7253c9df5367b0dc9026a90", size = 77923, upload-time = "2026-12-12T17:56:13.793Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/6d/9babdde63c91dea0f5e53ba4ac13b315327972d64f0e85032bbbb4c85ee9/rails49_r49-0.7.0.tar.gz", hash = "sha256:1ccc950b239d512a72779749abe8c6b83108525d5407c66cf677d56629c7a7a9", size = 78917, upload-time = "2026-12-16T09:49:24.52Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b4/22/6e4dae3a391a83717a52a43e2dc1ae258a529b80a9b101a9da9fe4cc8b91/rails49_r49-0.6.0-py3-none-any.whl", hash = "sha256:6201ae77e34b72a263834899143bbe09d6d8d1608150addaa0b13f9d69634164", size = 20246, upload-time = "2026-12-12T17:56:12.727Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/f3/9c4dedd9fed28919d0d6c58d75392e85d8a66a8c8555bd941b6ac2b6318a/rails49_r49-0.7.0-py3-none-any.whl", hash = "sha256:ca1dcd19d00683a70ffd3d118d3ff52f90a8da39df13c81bcef972b4e5ccd7ab", size = 21200, upload-time = "2026-12-16T09:49:23.274Z" },
 ]
 
 [[package]]

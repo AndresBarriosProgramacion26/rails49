@@ -4,7 +4,7 @@ packages:
 # The .r49 format package, pinned once for every package here and for
 # bin/generate_config.py, which reads its data file (org ADR-0022).
 catalog:
-  "@rails49/r49": 0.6.0
+  "@rails49/r49": 0.7.0
 allowBuilds:
   esbuild: true
   onnxruntime-node: true

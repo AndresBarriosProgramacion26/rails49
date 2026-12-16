@@ -3,8 +3,10 @@ packages:
 # The package from rails49/r49, pinned once for every package here
 # (org ADR-0022).
 catalog:
-  "@rails49/r49": 0.6.0
+  "@rails49/r49": 0.7.0
 allowBuilds:
   esbuild: true
 overrides:
   lit: ^3.3.2
+minimumReleaseAgeExclude:
+  - '@rails49/r49@0.7.0'
