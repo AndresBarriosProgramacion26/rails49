@@ -173,7 +173,7 @@ describe('--power-off', () => {
   before(async () => (stub = await start(['--power-off'])));
   after(() => stub.child.kill());
 
-  test('serves each new frame unscored, with each sensor unknown for track power off but one with its own reason', async () => {
+  test('serves each new frame unscored and with no drift reading, with each sensor unknown for track power off but one with its own reason', async () => {
     let seen = null;
     const ids = [];
     for (let i = 0; i < 2; i++) {
@@ -186,6 +186,7 @@ describe('--power-off', () => {
       assert.equal(json.timings, undefined);
       assert.equal(form.get('patch-0'), null);
       assert.equal(json.l0, undefined);
+      assert.deepEqual(json.drift, { unmeasured: 'no reading yet' });
       assert.deepEqual(Object.keys(json.l1), ['stub-west', 'stub-middle', 'stub-east', 'stub-refused']);
       assertUnknown(json.l1, 'track power off');
       seen = json.frame_id;

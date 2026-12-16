@@ -33,9 +33,9 @@
  * drop the rate to 0. `--churn` drops every `events` client every 20 s, which is
  * what the real service does after a save and what makes the page re-read the
  * manifest. `--power-off` holds track power off for the whole run: each new
- * frame is served with no `l0`, scores, patches or stage times, and every
- * sensor reads `unknown` with the reason `track power off`, as `LIVE.md` § A
- * frame that was not scored says (#1908).
+ * frame is served with no `l0`, drift reading, scores, patches or stage times,
+ * and each sensor reads `unknown` with the reason `track power off` where it has
+ * no reason of its own, as `LIVE.md` § A frame that was not scored says (#1908).
  *
  * The archive is a version 5 folder of r49's FORMAT.md, served at
  * `/live/archive/`: the list of files at `GET /live/archive/` and each file
@@ -372,8 +372,11 @@ function payload(patchIds) {
     detector: { state: 'ok', engine: 'stub', device: 'CPU', every_s: detectorEvery, paused: detectorPaused },
     last_messages: lastMessages,
     camera: NO_FRAMES ? { state: 'lost' } : { state: 'ok', rate_fps: FPS, frame_age_ms: 12 },
+    // With track power off from the start the drift check has had no frame.
     drift: NO_FRAMES
       ? { unmeasured: 'no frames' }
+      : POWER_OFF
+      ? { unmeasured: 'no reading yet' }
       : { px: 1.5, alignment: [1, 0, 1.5, 0, 1, 0, 0, 0, 1], error_px: 0.4, tolerance_px: 5, past: false },
   };
   if (NO_FRAMES) {
