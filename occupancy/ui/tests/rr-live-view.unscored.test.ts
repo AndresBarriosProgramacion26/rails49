@@ -27,7 +27,7 @@ class QuietEventSource {
   close() {}
 }
 
-async function waitFor(el: RRLiveView, done: () => boolean, budgetMs = 1000) {
+async function waitFor(el: RRLiveView, done: () => boolean, budgetMs = 500) {
   for (let waited = 0; waited < budgetMs && !done(); waited += 10) {
     await new Promise(resolve => setTimeout(resolve, 10));
     await el.updateComplete;
