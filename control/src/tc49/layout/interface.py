@@ -297,9 +297,8 @@ sensor (`_on_aspects`). A train that stands is started by a move, never by an
 aspect, and one braking for its target is asked its limit only once a move
 onward is acted on or the far signal leaves `stop` (`_to_limit`). A held
 train is written nothing by any of this. A
-curve row takes effect on a train at the next speed asked of it while it
-stands or runs at the speed last asked, never at a step of a change or of a
-braking under way (`Momentum.ask`).
+curve row takes effect on a train at its next start from standstill, never
+while it runs (`Momentum.ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
 `momentum.STEP_S` apart, the first step of a change half a step. Where the magnitude
@@ -2726,8 +2725,8 @@ class LayoutInterface:
     def _on_curve(self, topic: str, payload: Payload) -> None:
         """A locomotive's speed curve, `curves`' row for one address, held for
         that address until the next one. It writes nothing: it takes effect
-        on a train at the next speed asked of it, never at a step of a change
-        or of a braking under way (`Momentum.ask`). A row that cannot be
+        on a train at its next start from standstill, never while it runs
+        (`Momentum.ask`). A row that cannot be
         read, or whose `addr` is not the topic's address, is dropped and the
         curve held stands. Stamp-guarded as every state row this app reads is
         (#240, rails49/.github#90)."""

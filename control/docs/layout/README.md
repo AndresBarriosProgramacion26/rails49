@@ -349,12 +349,13 @@ top speed. A lever is held to the top speed
 only. How quickly a train gets to the speed is *How soon*: above its
 full-power speed it gains speed more slowly the faster it runs, up to any
 speed asked. A fraction is written to six decimal places. A
-row that arrives writes nothing. It takes effect on a train at the next speed
-asked of it while the train stands or runs at the speed last asked: a grant's
-start, a change of limit, a speed given back or a lever's speed. A change of
-speed under way, and a braking, go on along the rows held when the change
-began, to their last step, so a row that comes as a train brakes raises no
-speed. The installation's scale is read at each write.
+row that arrives writes nothing. A train reads its locomotives' curve rows,
+and its top speed from them, when it starts from standstill: a grant's start,
+a speed given back or a lever's speed. It holds them until it next stands,
+through every change of limit, change of speed and braking, so a row that
+comes while a train runs changes no fraction written to it until its next
+start. A change that writes `0.0` on its way to the other direction keeps
+them. The installation's scale is read at each write.
 
 **How soon** is momentum
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). This app
