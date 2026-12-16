@@ -8,6 +8,7 @@ from pathlib import Path
 
 OCCUPANCY = Path(__file__).resolve().parents[2]
 DOCKERFILE = OCCUPANCY / "deploy" / "service.Dockerfile"
+PAGE_DOCKERFILE = OCCUPANCY / "deploy" / "page.Dockerfile"
 FETCH = OCCUPANCY / "deploy" / "fetch-model.sh"
 MODEL_PINS = ("CLASSIFIER_ONNX", "CLASSIFIER_JSON", "DETECTOR_ONNX", "DETECTOR_JSON")
 

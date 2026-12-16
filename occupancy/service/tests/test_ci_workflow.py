@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from pins import DOCKERFILE
+from pins import DOCKERFILE, PAGE_DOCKERFILE
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
@@ -136,10 +136,11 @@ def test_the_images_job_reads_ghcr_and_writes_nothing_there() -> None:
     assert "write" not in images
 
 
-def test_each_base_of_the_service_image_is_pinned_by_digest_with_its_tag() -> None:
+@pytest.mark.parametrize("dockerfile", [DOCKERFILE, PAGE_DOCKERFILE], ids=["service", "page"])
+def test_each_base_of_an_image_is_pinned_by_digest_with_its_tag(dockerfile: Path) -> None:
     """The cache the release workflow writes serves the images job's build only while both
     build on the same bases (#1921)."""
-    text = DOCKERFILE.read_text()
+    text = dockerfile.read_text()
     stages = set(re.findall(r"^FROM \S+ AS (\S+)$", text, re.M))
     bases = [base for base in re.findall(r"^FROM (\S+)", text, re.M) if base not in stages]
     images = [base for base in bases if base != "scratch"]
