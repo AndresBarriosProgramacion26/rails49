@@ -1351,8 +1351,10 @@ connection, the railroad the row names, the rows held until the documents
 land, the panel model it feeds, power and the driving mode, and every frame
 the page sends. It answers the run view's picture as one value (`run`,
 `model/run.ts`): the overlay, the railroad's roster marked with where the run
-has each train, the request rows, the timetable and the lines taken off, empty
-and not live where no railroad is joined or it is not built. `tc-panel` reads
+has each train, the request rows, the timetable and the lines taken off. Where
+no railroad is joined, or it is not built, none of it is live and the request
+rows, the timetable and the lines taken off are empty; the roster lists the
+trains of a railroad not built, and none with no railroad joined. `tc-panel` reads
 the value off it, hands the canvas its overlay and `tc-roster` its roster, and
 gives the session the gestures it composes, asking the panel model what a drag
 or a menu applies to. Where a drag from the pane landed is asked of the canvas, which is

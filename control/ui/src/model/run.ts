@@ -35,7 +35,9 @@ export interface RunView {
   unbuilt: boolean;
   /** Whether a session is joined to a railroad that was built: the lists
    *  and the controls in the pane take a gesture, and a roster row may be
-   *  picked up. The four below are empty where it is not. */
+   *  picked up. Where it is not, the request list, the timetable and the
+   *  lines taken off below are empty. The roster still lists the trains on
+   *  a railroad not built, and none with no session joined. */
   live: boolean;
   /** The request list, in the order the dispatcher serves them. */
   requests: RequestRow[];
