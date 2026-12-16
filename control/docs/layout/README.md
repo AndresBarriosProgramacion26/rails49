@@ -309,9 +309,9 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   to a train standing for that sensor is Y's limit.
 - **The limit**, in scale km/h. Short of Y's far sensor: Y's passing speed,
   whatever the signal at Y's far end shows. Where that signal shows `stop`,
-  Y's stopping speed, 30 where Y gives none, takes its place for a train this
-  app started from standstill in Y and for one that ran at or below Y's
-  stopping speed as its front came into Y or as that signal went to `stop`,
+  the lower of Y's passing speed and Y's stopping speed, 30 where Y gives
+  none, is the limit for a train this app started from standstill in Y and
+  for one that ran at or below that lower speed as its front came into Y or as that signal went to `stop`,
   each until its front comes into another block or that signal goes to
   `stop` with the train above it
   ([#1919](https://github.com/rails49/rails49/issues/1919)), for a
@@ -351,8 +351,9 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
 - **Where it is said.** Each train's limit is said as `limit` in its entry on
   `tc49/layout/state/speeds`, rounded to 0.1, whoever drives it: a train a
   throttle holds has it said and is not held to it. A train standing in a
-  block with no move out of it has the block's stopping speed, as no signal
-  ahead shows `caution` or `clear`; a train this app holds no block for has
+  block with no move out of it has the block's stopping speed, or its
+  passing speed where that is lower, as no signal ahead shows `caution` or
+  `clear`; a train this app holds no block for has
   its maximum speed. A change of the limit alone publishes a new row
   ([#1660](https://github.com/rails49/control/issues/1660)).
 
@@ -485,8 +486,9 @@ the sensor, and runs at creep speed from there to the sensor.
   entry report the train slows at one rate from the speed `v` it has to `C`
   at the creep point. The rate is (`v`² − `C`²) ÷ (2 × the distance left to
   the creep point), with speeds in mm/s: the lowest that reaches `C` there.
-  A train at or below the block's stopping speed at the report is held to
-  that speed (*The speed limit* above): it speeds up to it, and slows at one
+  A train at or below the block's stopping speed, or its passing speed where
+  that is lower, at the report is held to that speed (*The speed limit*
+  above): it speeds up to it, and slows at one
   rate from there once it runs at it
   ([#1919](https://github.com/rails49/rails49/issues/1919)). Where the far
   signal goes to `stop` with the train already in the block, the same holds

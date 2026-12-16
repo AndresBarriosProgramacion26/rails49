@@ -1648,7 +1648,8 @@ shows `stop` it slows from the entry report to creep speed short of the far
 sensor. A train that starts from standstill there, runs at or below the
 block's stopping speed as it enters or as the far signal goes to `stop`, or
 whose move ends in a centered stop there, runs at most at that stopping
-speed ([#1885](https://github.com/rails49/rails49/issues/1885),
+speed, or at the block's passing speed where that is lower
+([#1885](https://github.com/rails49/rails49/issues/1885),
 [#1919](https://github.com/rails49/rails49/issues/1919)). A `move` that goes back
 out by the end the train came in at is held until that stop.
 

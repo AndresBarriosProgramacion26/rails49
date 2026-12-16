@@ -31,8 +31,9 @@ The fastest a train runs in a block whose far signal shows `stop` where it
 started from standstill in that block, ran at or below the stopping speed
 as its front came in or as the far signal went to `stop`, has no count of
 how far it has run in it, or is on its way to a centered stop there; given
-per block, and 30 km/h where the block gives none. It holds until the
-train's front comes into another block, or the far signal goes to `stop`
+per block, and 30 km/h where the block gives none. Where the block's
+passing speed is lower, the passing speed takes its place. It holds until
+the train's front comes into another block, or the far signal goes to `stop`
 with the train above it, and not where the far signal shows another aspect.
 Any other train that enters such a block is not held to it.
 _Avoid_: approach speed, caution speed
