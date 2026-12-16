@@ -371,6 +371,20 @@ export function settingsWanted(change: SettingsChange): Frame {
   return { topic: SETTINGS_WANTED, payload: { ...change } };
 }
 
+/** What a `throttle_wanted` frame says beside its speed, each field left out
+ *  of the frame where it is not given. */
+export interface ThrottleExtras {
+  /** True where `layout` is to write the speed without momentum, the stop
+   *  button's (#1851). False is left out too. */
+  atOnce?: boolean;
+  /** Whether the throttle's brake is held (GLOSSARY.md, **Brake**, #1916),
+   *  which `layout` reads as `false` where it is left out. */
+  braking?: boolean;
+  /** Whether the train is to shunt (GLOSSARY.md, **Shunting**, #1917), read
+   *  the same way. */
+  shunting?: boolean;
+}
+
 /** A `throttle_wanted` frame: how fast a person is driving a train, in
  *  signed scale km/h, `0` being stop.
  *
@@ -384,25 +398,13 @@ export function settingsWanted(change: SettingsChange): Frame {
  *  `throttle` is the id of the throttle turning the lever, and `layout`
  *  applies the speed only where that throttle holds the train
  *  ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
- *  Left out, the frame carries no `throttle` field.
- *
- *  `atOnce` true adds `at_once: true`: `layout` writes the speed without
- *  momentum, the stop button's (#1851). False, the frame carries no
- *  `at_once` field.
- *
- *  `braking` is whether the throttle's brake is held (GLOSSARY.md,
- *  **Brake**, #1916). Left out, the frame carries no `braking` field, which
- *  `layout` reads as `false`.
- *
- *  `shunting` is whether the train is to shunt (GLOSSARY.md, **Shunting**,
- *  #1917), left out the same way. */
+ *  Left out, the frame carries no `throttle` field. The rest is
+ *  `ThrottleExtras`. */
 export function throttleWanted(
   train: string,
   speed: number,
   throttle?: string,
-  atOnce = false,
-  braking?: boolean,
-  shunting?: boolean,
+  { atOnce = false, braking, shunting }: ThrottleExtras = {},
 ): Frame {
   const payload: Record<string, unknown> =
     throttle === undefined ? { train, speed } : { train, speed, throttle };

@@ -36,7 +36,7 @@ import type { Ahead } from "../model/panel.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
 import { driveRefusal, type Cab, type CabFunction } from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
-import type { Power } from "../model/trace.js";
+import type { Power, ThrottleExtras } from "../model/trace.js";
 import "./tc-clock.js";
 import { drivingStyles, TRACK_PAD_PX } from "./tc-driving.styles.js";
 
@@ -48,13 +48,10 @@ import { drivingStyles, TRACK_PAD_PX } from "./tc-driving.styles.js";
  *  the train's row says it shunts, and on a press of the shunting button
  *  what that asks for (#1917). The view writes nothing itself — the session is the app's, and the app
  *  carries the press there as it carries the band's (ADR-0074's path, ui/THROTTLE.md). */
-export interface ThrottleWanted {
+export interface ThrottleWanted extends ThrottleExtras {
   train: string;
   speed: number;
   throttle: string;
-  atOnce?: boolean;
-  braking?: boolean;
-  shunting?: boolean;
 }
 
 /** A function button pressed: the train, the panel's throttle id, the
@@ -798,16 +795,13 @@ export class TcDriving extends LitElement {
 
   /** One `throttle_wanted` with the slider's value, signed by the reverser,
    *  and `shunting` while the train's row says it shunts. */
-  private ask(
-    train: string,
-    rest: Pick<ThrottleWanted, "atOnce" | "braking" | "shunting">,
-  ): void {
+  private ask(train: string, extras: ThrottleExtras): void {
     this.say<ThrottleWanted>("throttle-wanted", {
       train,
       speed: this.reverse && this.slider !== 0 ? -this.slider : this.slider,
       throttle: this.throttle,
       ...(this.cab?.shunting ? { shunting: true } : {}),
-      ...rest,
+      ...extras,
     });
   }
 

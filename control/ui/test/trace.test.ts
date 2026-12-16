@@ -276,7 +276,7 @@ describe("throttleWanted", () => {
   });
 
   it("carries at_once only where it is true (#1851)", () => {
-    expect(throttleWanted("t1", 0, "k3x9", true).payload).toEqual({
+    expect(throttleWanted("t1", 0, "k3x9", { atOnce: true }).payload).toEqual({
       train: "t1",
       speed: 0,
       throttle: "k3x9",
@@ -287,7 +287,7 @@ describe("throttleWanted", () => {
 
   it("carries shunting where it is given, true or false (#1917)", () => {
     for (const shunting of [true, false]) {
-      expect(throttleWanted("t1", 20, "k3x9", false, undefined, shunting).payload).toEqual({
+      expect(throttleWanted("t1", 20, "k3x9", { shunting }).payload).toEqual({
         train: "t1",
         speed: 20,
         throttle: "k3x9",
@@ -298,13 +298,13 @@ describe("throttleWanted", () => {
   });
 
   it("carries braking where it is given, true or false (#1916)", () => {
-    expect(throttleWanted("t1", 40, "k3x9", false, true).payload).toEqual({
+    expect(throttleWanted("t1", 40, "k3x9", { braking: true }).payload).toEqual({
       train: "t1",
       speed: 40,
       throttle: "k3x9",
       braking: true,
     });
-    expect(throttleWanted("t1", 40, "k3x9", false, false).payload).toEqual({
+    expect(throttleWanted("t1", 40, "k3x9", { braking: false }).payload).toEqual({
       train: "t1",
       speed: 40,
       throttle: "k3x9",
