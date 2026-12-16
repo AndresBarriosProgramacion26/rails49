@@ -462,9 +462,9 @@ _Avoid_: hand control, taken over, mode (alone), auto
 **Throttle**:
 The control a person drives one train with: a panel of the throttle view whose
 commands ride the bus as gestures that take a train, keep it held, turn its
-speed, brake it while its brake is held, switch shunting on and off and switch
-its functions. A throttle holds at most one train, and at most
-one throttle holds a train, which it drives at any time, granted move or not.
+speed, brake it, put it in shunting and switch its functions. A throttle holds
+at most one train, and at most one throttle holds a train, which it drives at
+any time, granted move or not.
 Released, the train stops in manual driving mode; in automatic it keeps its
 speed until its move ends, and is driven on if it stands
 ([THROTTLE.md](docs/ui/THROTTLE.md), ADR-0089).
@@ -472,45 +472,41 @@ _Avoid_: cab, controller, regulator, traction (what a decoder does with a
 speed), driver (an app)
 
 **Reverser**:
-A throttle's forward/reverse switch. Forward drives the train nose-first,
+A throttle's forward/reverse switch: forward drives the train nose-first,
 reverse tail-first. It turns neither the train's facing nor any car's
 orientation. The throttle offers it only while the train stands with the
-lever at 0.
+lever at 0 ([THROTTLE.md](docs/ui/THROTTLE.md)).
 _Avoid_: direction, direction switch
 
 **Momentum**:
 The gradual change of a train's speed towards what its throttle or its grant
-asks, made by control. A train speeds up at its locomotives' acceleration up
-to their full-power speed and more slowly above it. It coasts to a lower speed
-its throttle's lever asks. It slows down at its locomotives' deceleration
-while its throttle's brake is held, and where control drives it. In shunting
-it speeds up and slows down at shunting's two rates, the same for every train,
-and does not coast. A stop control makes on its own is at once, bar the
-braking to a centered stop's target, and so is the throttle's stop button. A
-train in a far stop slows more gently than its deceleration where the block is
-long enough. It brakes harder only to reach creep speed in a block too short
-for its deceleration, or to stop at the block's centre. Decoders run with none
-of their own.
+asks, made by control. Decoders run with none of their own. The rates, and
+the stops made without it, are in *How soon* of
+[layout/README.md](docs/layout/README.md#the-traction-write).
 _Avoid_: inertia, ramp
 
 **Coasting**:
 A train losing speed towards a lower speed asked, at the coasting rate, with
-no brake.
+no brake
+([layout/README.md](docs/layout/README.md#the-traction-write)).
 
 **Coasting rate**:
-The rate of coasting, the same for every train.
+The rate of coasting, the same for every train
+([layout/README.md](docs/layout/README.md#the-traction-write)).
 
 **Brake**:
 A throttle's button that slows its train at the train's deceleration while
-held.
+held ([THROTTLE.md](docs/ui/THROTTLE.md)).
 
 **Shunting**:
 A throttle's switch for moves at low speed. The lever tops out at the shunting
-speed and the train follows it with little momentum.
+speed and the train follows it with little momentum
+([THROTTLE.md](docs/ui/THROTTLE.md)).
 _Avoid_: shunting mode
 
 **Shunting speed**:
-The fastest a throttle runs a train in shunting.
+The fastest a throttle runs a train in shunting
+([layout/README.md](docs/layout/README.md#who-drives-and-a-persons-throttle)).
 
 ### Dispatch
 
