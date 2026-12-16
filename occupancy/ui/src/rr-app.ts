@@ -422,9 +422,11 @@ export class RRApp extends LitElement {
 
   /**
    * Saves the archive open, and answers whether it may be left: false, with a
-   * toast, where an edit did not reach the service.
+   * toast, where an edit did not reach the service, and false while the page
+   * is about to reload.
    */
   private async _leave(): Promise<boolean> {
+    if (this._reloading) return false;
     if (!this._serviceSave || (await this._serviceSave.leave())) return true;
     if (!this._reloading) this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
     return false;
@@ -655,8 +657,8 @@ export class RRApp extends LitElement {
 
   /**
    * Starts editing `archive`, dropping the previous session and its history,
-   * and saving it through `_files` in place of the archive before. `corpus` is
-   * for a corpus archive (#463).
+   * and saving it through `_files` in place of the archive before, unless the
+   * page is about to reload. `corpus` is for a corpus archive (#463).
    */
   private _open(
     archive: R49Archive,
@@ -670,9 +672,10 @@ export class RRApp extends LitElement {
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
     this._serviceSave?.stop();
-    this._serviceSave = this._files
-      ? new ServiceSave(session, this._files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
-      : null;
+    this._serviceSave =
+      this._files && !this._reloading
+        ? new ServiceSave(session, this._files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
+        : null;
     session.subscribe(() => this.requestUpdate());
   }
 

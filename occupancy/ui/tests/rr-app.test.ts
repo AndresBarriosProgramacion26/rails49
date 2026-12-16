@@ -1102,8 +1102,8 @@ describe('rr-app', () => {
       }
 
       /** The page on the box's archive, in Review, once the corpus list is counted. */
-      async function inReview() {
-        writable();
+      async function inReview(start = writable) {
+        start();
         const mount = await mounted();
         await vi.waitFor(() => expect(views(mount.el)).toContain('Review'));
         await switchTo(mount.el, 'review');
@@ -1310,6 +1310,84 @@ describe('rr-app', () => {
         expect(corpusManifestOf('bob/shed.r49').layout.tracks).toEqual([]);
         expect(standIn.writes()).toContain('PUT /live/corpus/bob/shed.r49/manifest.json');
         expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
+      });
+
+      describe('a 412 while a corpus archive opens', () => {
+        afterEach(() => vi.useRealTimers());
+
+        /** Lets the page run what it has queued: the stand-in answers in macrotasks. */
+        async function settle() {
+          for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+        }
+
+        /**
+         * In Review on the box's archive, a pick of `bob/shed.r49` held at its
+         * manifest while a save of the box's archive gets a 412, then let
+         * through: the page counts down to its reload with the corpus archive
+         * open.
+         */
+        async function openedWhileReloading() {
+          let holding = false;
+          let release!: () => void;
+          const held = new Promise<void>(resolve => (release = resolve));
+          const { el, notify } = await inReview(() =>
+            standInFor(servedFiles(), async key => {
+              if (key === 'PUT /live/archive/manifest.json') return new Response(null, { status: 412 });
+              if (holding && key === 'GET /live/corpus/bob/shed.r49/manifest.json') await held;
+              return undefined;
+            })
+          );
+          vi.stubGlobal('location', { href: location.href, origin: location.origin, reload: vi.fn() });
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+          holding = true;
+          [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(r => r.title === 'bob/shed.r49')!.click();
+          await settle();
+          await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
+          saveKey();
+          await vi.waitFor(() =>
+            expect(notify).toHaveBeenCalledWith(
+              expect.stringContaining('changed on another page'),
+              'danger',
+              'exclamation-diamond',
+              Infinity
+            )
+          );
+          release();
+          await vi.waitFor(() => expect(session(el)!.archive.getManifest().id).toBe('shed'));
+          await el.updateComplete;
+          return { el, notify };
+        }
+
+        it('saves nothing while the page counts down to its reload', async () => {
+          const { el } = await openedWhileReloading();
+          const s = session(el)!;
+          await s.history.record('delete track', { kind: 'layout' }, () => {
+            s.archive.getManifest().layout.tracks = [];
+          });
+
+          saveKey();
+          await settle();
+
+          expect(standIn.writes().filter(write => write.includes('/corpus/'))).toEqual([]);
+          expect(s.history.isDirty).toBe(true);
+        });
+
+        it('leaves no archive while the page counts down to its reload', async () => {
+          const { el, notify } = await openedWhileReloading();
+          const before = seen.length;
+
+          pressCommand(command(el, 'corpus-back')!);
+          await settle();
+
+          expect(seen.slice(before)).toEqual([]);
+          expect(session(el)!.archive.getManifest().id).toBe('shed');
+          expect(notify).not.toHaveBeenCalledWith(
+            'The edits on this archive are not saved yet, so no other archive was opened.',
+            'warning',
+            'exclamation-triangle',
+            Infinity
+          );
+        });
       });
 
       it('opens no other archive while an edit on the one open is not saved', async () => {
