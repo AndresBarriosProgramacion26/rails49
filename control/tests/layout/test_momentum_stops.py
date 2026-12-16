@@ -90,7 +90,7 @@ def test_a_steady_train_in_a_far_stop_is_due_a_look_each_step() -> None:
     assert rig.written == []
     due = rig.momentum.due()
     assert due is not None
-    assert due <= rig.clock.now + STEP_S
+    assert due <= round(rig.clock.now + STEP_S, 6)
 
 
 def test_a_centered_stop_brakes_to_the_target_and_says_so_at_its_0() -> None:

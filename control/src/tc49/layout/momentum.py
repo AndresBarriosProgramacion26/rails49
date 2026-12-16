@@ -166,8 +166,8 @@ class _Held:
     `asked` the one the train is to reach, so a facing row arriving during a
     change turns no step of it. `at` is the reading of the run clock at which
     the last step was due: the turn that wrote it for the first step of a
-    change, and `STEP_S` after the step before for every later one, however
-    late the turn that wrote it came. The speed is changing where `speed` and
+    change, and the step before's `due` for every later one, however late
+    the turn that wrote it came. The speed is changing where `speed` and
     `asked` differ. A step from a `speed` of 0 goes to the starting speed
     `curves` give (`Momentum._starting`).
 
@@ -195,6 +195,11 @@ class _Held:
     down: float | None = None
     zeroed: bool = False
     curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
+
+    def due(self) -> float:
+        """The reading of the run clock at which the next step or look is
+        due: `STEP_S` after `at`, rounded to six places (#1846)."""
+        return round(self.at + STEP_S, 6)
 
 
 class Momentum:
@@ -362,28 +367,26 @@ class Momentum:
 
     def step(self) -> None:
         """The next step of every train whose speed is changing and whose
-        next step is due, `STEP_S` after the last was (`_take_step`). One
-        step a train a call, held as due when it was and not when this call
-        came: a call that comes late leaves the next step due sooner, so a
-        change of speed and a braking last as long as their rates say
-        (`due`). Before each, a train in a far stop is looked at for creep
-        speed (`_creep`, #1662), and so is one running steady in a far stop
-        whose last look is `STEP_S` old; a train in a centered stop is looked
-        at for its target the same way (`_step_to_target`, #1663)."""
-        now = self._clock.now
+        next step is due, `STEP_S` after the last was (`_take_step`). A step
+        is due once the run clock, rounded to six places, reaches
+        `_Held.due` (#1846). One step a train a call, held as due when it was
+        and not when this call came: a call that comes late leaves the next
+        step due sooner, so a change of speed and a braking last as long as
+        their rates say (`due`). Before each, a train in a far stop is looked
+        at for creep speed (`_creep`, #1662), and so is one running steady in
+        a far stop whose last look is `STEP_S` old; a train in a centered
+        stop is looked at for its target the same way (`_step_to_target`,
+        #1663)."""
+        now = round(self._clock.now, 6)
         for train in list(self._held):
             held = self._held.get(train)
-            if held is None or held.at + STEP_S > now:
+            if held is None or held.due() > now:
                 continue
             self._creep(train)
             self._step_to_target(train)
             held = self._held.get(train)
-            if (
-                held is not None
-                and held.speed != held.asked
-                and held.at + STEP_S <= now
-            ):
-                self._take_step(train, held.at + STEP_S)
+            if held is not None and held.speed != held.asked and held.due() <= now:
+                self._take_step(train, held.due())
 
     def stop(self, train: str) -> bool:
         """`0.0` to each of the train's addressed cars, at once, and the sign
@@ -459,10 +462,11 @@ class Momentum:
         write or a train to look at, or None with none: `STEP_S` after the
         last step of each train whose speed is changing, and after the last
         look at each train running steady in a far stop above creep speed or
-        in a centered stop not yet braking (`_watched`)."""
+        in a centered stop not yet braking (`_watched`), each rounded to six
+        places (`_Held.due`)."""
         return min(
             (
-                held.at + STEP_S
+                held.due()
                 for train, held in self._held.items()
                 if held.speed != held.asked or self._watched(train)
             ),

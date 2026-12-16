@@ -551,6 +551,16 @@ def test_a_change_of_speed_rises_at_the_acceleration_and_falls_at_the_decelerati
     assert rig.momentum.changes("3") == 7
 
 
+def test_a_step_is_written_at_a_rounded_clock_reading() -> None:
+    """A clock that reads 0.1, 0.2 and 0.3 writes a step at each (#1846)."""
+    rig = Rig()
+    rig.momentum.ask(TRAIN, 30.0)
+    for _ in range(3):
+        rig.clock.advance(round(rig.clock.now + STEP_S, 6))
+        rig.momentum.step()
+    assert [at for at, _a, _s in rig.written] == [0.0, 0.1, 0.2, 0.3]
+
+
 def test_it_counts_how_far_the_train_has_run() -> None:
     """3 km/h in N is 5.208 mm/s."""
     rig = Rig()
