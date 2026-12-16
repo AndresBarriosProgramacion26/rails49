@@ -1868,6 +1868,31 @@ def test_a_published_length_decides_whether_a_move_ends_with_the_whole_train_in(
     assert found == breaches
 
 
+def test_a_row_with_no_block_gives_back_the_drawings_length() -> None:
+    """dn_e is `centered` and drawn 1000 mm. A row gives it 500, and a row
+    with no block follows it: `single`, 600 mm, is shorter than the drawn
+    block, so its move ends with the whole train in (#1899)."""
+    drawn = deepcopy(document())
+    drawn["blocks"]["dn_e"]["stop_position"] = "centered"
+    record = Record(Layout.from_document(drawn), HELD, stock())
+    whole_in: Messages = [
+        (BLOCK_LENGTHS, {"lengths": {"dn_e": 500}}),
+        (BLOCK_LENGTHS, {"lengths": {}}),
+        *INSIDE,
+        sensor("dn_e.A", False),
+        LET_GO,
+        wrote("3", 0.0),
+    ]
+
+    found: list[str] = []
+    for topic, payload in [*whole_in, (QUIET, {})]:
+        seen = View(record.rows, record.layout, record.roster)
+        found += adr_0081_release_in_automatic(record, seen, topic, payload)
+        record.observe(topic, payload)
+
+    assert found == []
+
+
 def test_a_move_whose_request_goes_on_ends_at_the_far_sensor_of_a_centered_block() -> (
     None
 ):

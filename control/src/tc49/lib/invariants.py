@@ -1396,7 +1396,8 @@ class Record:
                 self.without_sensors = said_without_sensors(payload) is True
                 self.point_gap = said_point_gap(payload) or 0.0
             elif topic == BLOCK_LENGTHS:
-                self.lengths = published_lengths(payload) or {}
+                lengths = published_lengths(payload)
+                self.lengths = {} if lengths is None else lengths
         # A lock is a placed train's or residue, so a train off the layout in
         # the rows it starts from holds only that.
         self.residue = {
@@ -1753,7 +1754,9 @@ class Record:
         elif topic == SETTINGS:
             self._settings(payload)
         elif topic == BLOCK_LENGTHS:
-            self.lengths = published_lengths(payload) or self.lengths
+            lengths = published_lengths(payload)
+            if lengths is not None:
+                self.lengths = lengths
         elif (split := split_device(topic)) is not None and split[0] == DEVICE_POINT:
             self._lies(split[1], payload)
         elif split is not None and split[0] == SETTLED_SENSOR:
