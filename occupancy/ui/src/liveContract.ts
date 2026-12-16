@@ -636,6 +636,11 @@ export async function readLatest(response: Response): Promise<LiveAnswer> {
       frame === null ? 'an answer with no frame names a `frame_id`' : 'a frame came with no `frame_id`'
     );
   }
+  if ((frame === null) !== (payload.captured_at === null)) {
+    throw new LiveError(
+      frame === null ? 'an answer with no frame has a `captured_at`' : 'a frame came with no `captured_at`'
+    );
+  }
   if (frame === null && Object.values(payload.l1).some(entry => entry.state !== 'unknown')) {
     throw new LiveError('an answer with no frame has a sensor that is not `unknown`');
   }
@@ -836,9 +841,12 @@ function parseLoadRow(value: unknown): LiveLoadRow | undefined {
   return { count: frames, max_ms: max, median_ms: median };
 }
 
-/** A string that reads as a time. */
+/** An RFC 3339 time with an offset, as `LIVE.md` gives every time. */
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** A string that reads as a time, in the form of {@link TIME}. */
 function isTime(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && TIME.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 function parseMessage(value: unknown): LiveMessage | undefined {
@@ -895,6 +903,7 @@ export function parsePayload(data: unknown): LivePayload {
 
   const frameId = nullableString(data, 'frame_id');
   const capturedAt = nullableString(data, 'captured_at');
+  if (capturedAt !== null && !isTime(capturedAt)) throw new LiveError('`captured_at` is not a time');
 
   if (!isRecord(data.l1)) throw new LiveError('`l1` is not an object');
   const l1: Record<string, LiveSensorState> = {};
