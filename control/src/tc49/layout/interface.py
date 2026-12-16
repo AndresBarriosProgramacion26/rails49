@@ -305,7 +305,7 @@ curve row takes effect on a train at its next start from standstill, never
 while it runs (`Momentum.ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
-`momentum.STEP_S` apart, the first step of a change half a step. Where the magnitude
+`STEP_S` apart, the first step of a change half a step. Where the magnitude
 shrinks it falls at the train's deceleration. Where it grows it rises at the
 train's rate at the speed the step starts from: its acceleration `A` up to its
 full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
@@ -483,13 +483,7 @@ from bus.inventory import (
     split_device,
 )
 
-from tc49.layout.momentum import (
-    CREEP_SPEED_KMH,
-    Ahead,
-    Momentum,
-    addressed,
-    target,
-)
+from tc49.layout.momentum import Ahead, Momentum, addressed, target
 from tc49.layout.points import Points
 from tc49.lib import settings
 from tc49.lib.cv_request import (
@@ -504,6 +498,7 @@ from tc49.lib.cv_request import (
 )
 from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.layout import (
+    CREEP_SPEED_KMH,
     FACINGS,
     HEAD,
     STOPPING_SPEED_KMH,

@@ -22,24 +22,16 @@ from typing import Literal
 from bus.clock import Clock
 
 from tc49.lib import roster as rosters
+from tc49.lib.layout import CREEP_SPEED_KMH
 from tc49.lib.payload import Tuning
-from tc49.lib.roster import FORWARD, LOCOMOTIVE, Colour, Roster, Train
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, STEP_S, Colour, Roster, Train
 from tc49.lib.settings import kmh, mm_per_s
 from tc49.lib.speed_curve import ASSUMED_TOP_KMH, SpeedCurve, assumed, fraction_for
-
-STEP_S = 0.1
-"""How long after one step of a speed changing under momentum the next is
-due, in seconds of the run clock."""
 
 FINAL_BRAKING_KMH_S = 45.0
 """The final braking rate, in scale km/h per second: the highest rate a train
 is slowed at short of its far sensor, to creep speed or to the target of a
 centered stop (`Momentum._slows`)."""
-
-CREEP_SPEED_KMH = 10.0
-"""Creep speed, in scale km/h: what a train stopping at its far sensor runs
-at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
-`Momentum._creeping`, #1662)."""
 
 CREEP_DISTANCE_MM = 30.0
 """How far before the far sensor the creep point is, in mm on the track,

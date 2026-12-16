@@ -360,6 +360,10 @@ def check_signals(spec: Any, block: str, where: str) -> dict[str, str]:
 
 
 STOPPING_SPEED_KMH = 30.0
+CREEP_SPEED_KMH = 10.0
+"""Creep speed, in scale km/h: what a train stopping at its far sensor runs
+at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
+`tc49.layout.momentum`, #1662)."""
 BLOCK_SPEED_MAX_KMH = 500.0
 FAR = "far"
 CENTERED = "centered"

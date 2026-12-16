@@ -52,6 +52,10 @@ FULL_POWER_PERCENT = 33.0
 where neither its car nor its model gives one (GLOSSARY.md, **Full-power
 speed**)."""
 
+STEP_S = 0.1
+"""How long after one step of a speed changing under momentum the next is
+due, in seconds of the run clock (`tc49.layout.momentum`)."""
+
 MIXED = "mixed"
 LIGHT_ENGINE = "light engine"
 

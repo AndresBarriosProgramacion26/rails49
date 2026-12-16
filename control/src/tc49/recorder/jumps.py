@@ -35,6 +35,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from tc49.lib.layout import CREEP_SPEED_KMH
+from tc49.lib.roster import STEP_S
 from tc49.recorder.trip import (
     ALLOCATION,
     MOVE,
@@ -56,15 +58,8 @@ OF_THE_TRAIN = (
     "tc49/layout/pass_timed",
 )
 
-STEP_S = 0.1
-"""How long one step of a change of speed lasts, in seconds: `layout`'s
-`STEP_S`."""
-
 ROUNDING_KMH = 0.1
 """How far rounding a speed to 0.1 km/h can widen the change between two."""
-
-CREEP_SPEED_KMH = 10.0
-"""Creep speed, in scale km/h: `layout`'s `CREEP_SPEED_KMH`."""
 
 JUMP = (
     "A jump is a change of a train's speed on tc49/layout/state/speeds, from"
