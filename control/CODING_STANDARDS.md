@@ -1,5 +1,7 @@
 # Coding standards
 
+The [root coding standards](../CODING_STANDARDS.md) hold here too.
+
 The review holds a change to these. Each is a judgement, not a count.
 
 ## One concern per file

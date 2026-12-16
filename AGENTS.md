@@ -64,6 +64,10 @@ Rules:
 - Run one gate at a time on one machine. Implementers under `/implement-spec`,
   each in its own worktree, are the exception.
 
+## Coding standards
+
+Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) before writing code.
+
 ## Landing work
 
 - `main` moves only by pull request with `gate` green, and history is linear.
