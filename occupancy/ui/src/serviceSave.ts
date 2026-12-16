@@ -133,6 +133,10 @@ export class ServiceSave {
     this._unsubscribe();
   }
 
+  // Saving does not validate calibration: calibration is a list of points that
+  // legitimately starts empty, and "uncalibrated" is a state the format
+  // expresses rather than an error to refuse a save over. The editor reports
+  // DPT instead. See SPEC.md § Reference points.
   /** One save, told to the listener. */
   private async _save() {
     const session = this._session;

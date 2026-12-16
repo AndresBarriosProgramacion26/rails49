@@ -14,7 +14,8 @@ import { lookTheme, type LookViewDetail } from '@rails49/look';
 import { missingLayoutMetadata } from './requiredMetadata.js';
 import { EditSession, type LayoutSettings } from './editSession.js';
 import { revealTarget, type HistoryEntry } from './history.js';
-import { ServiceFiles, postReference, saveToService } from './serviceArchive.js';
+import { ServiceFiles, postReference } from './serviceArchive.js';
+import { ServiceSave, type SaveOutcome } from './serviceSave.js';
 import {
   bringToMain,
   countFindings,
@@ -77,9 +78,6 @@ const VIEW_MODES = [
 ] as const;
 
 export type ViewMode = (typeof VIEW_MODES)[number]['mode'];
-
-/** How long after the last edit a service page saves (#381). */
-export const AUTOSAVE_MS = 10_000;
 
 /** How long the sentence about a refused save shows before the page reloads (#381). */
 const RELOAD_MS = 3000;
@@ -144,12 +142,13 @@ const UNSAVED_MESSAGE = 'The edits on this archive are not saved yet, so no othe
  *
  * The page is an occupancy service's page (#381): it holds only the service's
  * archive, its camera is the service's, and edits save to the service by
- * themselves ({@link AUTOSAVE_MS} after the last one, and at once on a view
- * switch, a hidden tab or a settings dialog that closes). A service that sends
- * no `ETag` is read-only and editing is off. A service with no archive gets a
- * fresh one, which the first save creates there (#382); with no railroad
- * loaded the page says so and offers nothing. Where no service answers at
- * `/live`, the page says {@link NO_SERVICE_MESSAGE} and offers nothing else.
+ * themselves through a {@link ServiceSave} (10 s after the last one, and at
+ * once on a view switch, a hidden tab or a settings dialog that closes). A
+ * service that sends no `ETag` is read-only and editing is off. A service
+ * with no archive gets a fresh one, which the first save creates there
+ * (#382); with no railroad loaded the page says so and offers nothing. Where
+ * no service answers at `/live`, the page says {@link NO_SERVICE_MESSAGE} and
+ * offers nothing else.
  *
  * Where the service serves a findings file, the page loads both and offers
  * Review, which lists the box's copy of the corpus with each archive's count
@@ -202,22 +201,15 @@ export class RRApp extends LitElement {
    */
   @state() private _files: ServiceFiles | null = null;
 
-  /**
-   * Whether a save is running (#333).
-   *
-   * A save is no longer instant: writing to an occupancy service is several
-   * requests over the network. A save asked for while one is in flight does
-   * nothing rather than starting a second pass over the same files.
-   */
-  private _saving = false;
+  /** What saves the archive open to the service, or `null` with none open (#333, #381). */
+  private _serviceSave: ServiceSave | null = null;
 
   /**
    * Whether a frame from the service is being added: by the editor's camera
    * button (#381) or a new reference image (#461).
    *
-   * A press while one is running does nothing, for the reason a second save
-   * does nothing: the add reads the archive and writes it, and two at once
-   * would interleave over one history entry.
+   * A press while one is running does nothing: the add reads the archive and
+   * writes it, and two at once would interleave over one history entry.
    */
   private _addingFrame = false;
 
@@ -243,12 +235,6 @@ export class RRApp extends LitElement {
   /** Whether the service's last answer carried a frame, which enables the camera button. */
   @state() private _cameraReady = false;
 
-  /** The autosave waiting for its 10 s, or `null` (#381). */
-  private _autosave: ReturnType<typeof setTimeout> | null = null;
-  /** The history position autosave last saw, so a change that is not an edit does not restart it. */
-  private _seenPosition = 0;
-  /** Whether a save was asked for while one ran, so it runs again after. */
-  private _saveAgain = false;
   /** Whether the page is about to reload after a 412, which nothing may hold up (#381). */
   private _reloading = false;
   /** What the editor says with no archive on a service page, or `null` for its own sentence (#382). */
@@ -355,6 +341,8 @@ export class RRApp extends LitElement {
       return;
     }
     if (found.kind === 'no-railroad') {
+      this._serviceSave?.stop();
+      this._serviceSave = null;
       this._session = null;
       this._files = null;
       this._emptyMessage = NO_RAILROAD_MESSAGE;
@@ -363,8 +351,8 @@ export class RRApp extends LitElement {
     const files = new ServiceFiles(LIVE_BASE, readEtag(found.manifest));
     const archive = await this._loadServiceArchive(files);
     if (archive === null) return;
-    this._open(archive);
     this._files = files;
+    this._open(archive);
     this._notify('Opened the archive on the occupancy service', 'success', 'file-earmark-check');
   }
 
@@ -437,10 +425,8 @@ export class RRApp extends LitElement {
    * toast, where an edit did not reach the service.
    */
   private async _leave(): Promise<boolean> {
-    await this._saveNow();
-    if (this._reloading) return false;
-    if (!this._session?.history.isDirty) return true;
-    this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
+    if (!this._serviceSave || (await this._serviceSave.leave())) return true;
+    if (!this._reloading) this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
     return false;
   }
 
@@ -452,8 +438,8 @@ export class RRApp extends LitElement {
     if (!(await this._leave())) return;
     try {
       const { archive, files } = await openCorpusArchive(LIVE_BASE, path);
-      this._open(archive, { corpus: true });
       this._files = files;
+      this._open(archive, { corpus: true });
       this._corpusOpen = path;
       this._emptyMessage = null;
     } catch (err) {
@@ -535,15 +521,16 @@ export class RRApp extends LitElement {
       return;
     }
     const files = new ServiceFiles(LIVE_BASE, null, { creating: true });
-    this._open(await freshArchive(files, name, bytes, size), { saved: false });
+    const archive = await freshArchive(files, name, bytes, size);
     this._files = files;
+    this._open(archive, { saved: false });
   }
 
   disconnectedCallback() {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('beforeunload', this._onBeforeUnload);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
-    this._clearAutosave();
+    this._serviceSave?.stop();
     this._camera?.stop();
     this._watching = false;
     super.disconnectedCallback();
@@ -584,54 +571,9 @@ export class RRApp extends LitElement {
     else this._camera!.stop();
   }
 
-  /**
-   * After every session change: re-render, and on a writable service page
-   * start the autosave over when the change was an edit, an undo or a redo.
-   */
-  private _onSessionChange(session: EditSession) {
-    this.requestUpdate();
-    const position = session.history.position;
-    if (position === this._seenPosition) return;
-    this._seenPosition = position;
-    if (!this._writable || this._reloading) return;
-    this._clearAutosave();
-    this._autosave = setTimeout(() => void this._saveNow(), AUTOSAVE_MS);
-  }
-
-  private _clearAutosave() {
-    if (this._autosave !== null) clearTimeout(this._autosave);
-    this._autosave = null;
-  }
-
-  /**
-   * Save to the service now, where there is something to save (#381). A call
-   * while a save runs makes that save run once more when it ends. A fresh
-   * archive is not saved while the settings dialog is open or still asks for
-   * something (#382).
-   */
-  private async _saveNow() {
-    this._clearAutosave();
-    if (!this._writable || this._reloading || !this._session?.history.isDirty) return;
-    if (
-      this._files?.creating &&
-      (this._settingsDialog.open ||
-        missingLayoutMetadata(this._session.archive.getManifest()).length > 0)
-    ) {
-      return;
-    }
-    if (this._saving) {
-      this._saveAgain = true;
-      return;
-    }
-    await this._save();
-    if (!this._saveAgain) return;
-    this._saveAgain = false;
-    await this._saveNow();
-  }
-
   /** Saves at once when the tab is hidden (#381). */
   private _onVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') void this._saveNow();
+    if (document.visibilityState === 'hidden') void this._serviceSave?.saveNow();
   };
 
   /** Reloads the page. */
@@ -688,7 +630,7 @@ export class RRApp extends LitElement {
     if (key === 's') {
       event.preventDefault();
       if (event.repeat || isInsideOpenDialog(event)) return;
-      await this._saveNow();
+      await this._serviceSave?.saveNow();
       return;
     }
     if (isTypingTarget(event)) return;
@@ -712,8 +654,9 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Starts editing `archive`, dropping the previous session and its history.
-   * `corpus` is for a corpus archive (#463).
+   * Starts editing `archive`, dropping the previous session and its history,
+   * and saving it through `_files` in place of the archive before. `corpus` is
+   * for a corpus archive (#463).
    */
   private _open(
     archive: R49Archive,
@@ -726,69 +669,33 @@ export class RRApp extends LitElement {
     const session = new EditSession(archive, { saved, newArchive, corpus });
     if (this._viewMode !== 'live') session.setView(this._viewMode);
     this._session = session;
-    this._seenPosition = session.history.position;
-    session.subscribe(() => this._onSessionChange(session));
+    this._serviceSave?.stop();
+    this._serviceSave = this._files
+      ? new ServiceSave(session, this._files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
+      : null;
+    session.subscribe(() => this.requestUpdate());
   }
 
-  // Saving does not validate calibration: calibration is a list of points that
-  // legitimately starts empty, and "uncalibrated" is a state the format
-  // expresses rather than an error to refuse a save over. The editor reports
-  // DPT instead. See SPEC.md § Reference points.
   /**
-   * Writes the archive back to the occupancy service it was opened from
-   * (#333), through `serviceArchive.ts`: only the files whose content changed.
-   * It says nothing unless it fails (#381).
-   *
-   * **The history position is taken before the first request** and that
-   * position is what is marked saved, so an edit made while the save was in
-   * flight leaves the archive dirty: it is not in what went. A save asked for
-   * while one is running does nothing here; {@link _saveNow} runs it again
-   * afterwards.
-   *
-   * A refusal leaves everything where it was — dirty, and still bound to the
-   * service — and says what the service said. This page merges nothing. A 412
-   * reloads the page (#381).
-   *
-   * The save that creates a fresh archive on the service (#382) sends the
-   * reference image, then the manifest, then the rest; the session goes on,
-   * and later saves go file by file.
-   *
-   * A save that changes the layout goes under a new id, which the session
-   * mints (`EditSession.prepareSave`), and Setup then says so (#460). On a
-   * corpus archive it keeps the id (#463).
+   * What a save did (#333, #381): nothing is said of a save that landed. A
+   * refusal says what the service said, up until it is closed. A 412 reloads
+   * the page. A save that creates a fresh archive (#382) and gets a 412 says
+   * another page created it first.
    */
-  private async _save() {
-    const session = this._session;
-    const files = this._files;
-    if (!session || !files || this._saving) return;
-    this._saving = true;
-    const position = session.history.position;
-    const creating = files.creating;
-    try {
-      const sent = session.prepareSave();
-      const outcome = await saveToService(session.archive);
-      if (outcome.kind === 'stale') {
-        this._stale(creating ? CREATED_ELSEWHERE_MESSAGE : STALE_MESSAGE);
+  private _onSave(outcome: SaveOutcome) {
+    switch (outcome.kind) {
+      case 'saved':
+        this.requestUpdate();
         return;
-      }
-      if (outcome.kind === 'refused') {
-        // Up until it is closed: a refusal must not vanish after three
-        // seconds.
+      case 'stale':
+        this._stale(outcome.creating ? CREATED_ELSEWHERE_MESSAGE : STALE_MESSAGE);
+        return;
+      case 'refused':
         this._notify(outcome.message, 'danger', 'exclamation-diamond', Infinity);
         return;
-      }
-
-      // Saving marks the position rather than clearing the stack: what was
-      // written is unaffected by anything undone afterwards, so undoing past a
-      // save stays legitimate. The marker is what `isDirty` is measured from.
-      session.history.markSaved(position);
-      session.layoutSaved(sent);
-      this.requestUpdate();
-    } catch (err) {
-      console.error('Failed to save archive', err);
-      this._notify(`Save failed: ${String(err)}`, 'danger', 'exclamation-diamond');
-    } finally {
-      this._saving = false;
+      case 'failed':
+        console.error('Failed to save archive', outcome.error);
+        this._notify(`Save failed: ${String(outcome.error)}`, 'danger', 'exclamation-diamond');
     }
   }
 
@@ -799,7 +706,7 @@ export class RRApp extends LitElement {
    */
   private _stale(message: string) {
     this._reloading = true;
-    this._clearAutosave();
+    this._serviceSave?.stop();
     this._notify(message, 'danger', 'exclamation-diamond', Infinity);
     setTimeout(() => this._reload(), RELOAD_MS);
   }
@@ -894,7 +801,7 @@ export class RRApp extends LitElement {
     this._viewMode = e.detail.name as ViewMode;
     this._viewChosen = true;
     if (this._viewMode !== 'live') this._session?.setView(this._viewMode);
-    const saved = this._saveNow();
+    const saved = this._serviceSave?.saveNow() ?? Promise.resolve();
     if (this._viewMode === 'review') void saved.then(() => this._refreshCorpus());
   }
 
@@ -915,7 +822,7 @@ export class RRApp extends LitElement {
   private async _askReference() {
     const session = this._session;
     if (!session || this._addingFrame) return;
-    await this._saveNow();
+    await this._serviceSave?.saveNow();
     if (session.history.isDirty || this._reloading) return;
     const count = session.archive.getImages().filter(image => image.filename.startsWith('images/')).length;
     await this._referenceDialog.show(count);
@@ -1280,7 +1187,7 @@ export class RRApp extends LitElement {
         .requiredMissing=${missingLayoutMetadata(manifest)}
         @rr-layout-change=${this._onLayoutChange}
         @rr-camera-height-change=${this._onCameraHeightChange}
-        @rr-settings-close=${() => void this._saveNow()}
+        @rr-settings-close=${() => void this._serviceSave?.saveNow()}
       ></rr-settings-dialog>
     `;
   }

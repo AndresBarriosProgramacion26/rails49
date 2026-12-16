@@ -19,12 +19,12 @@ import { jpeg } from './jpegFixture.js';
 import type { LookCommand, LookDialog, LookView } from '@rails49/look';
 import { press as pressCommand } from '@rails49/look/testing';
 import {
-  AUTOSAVE_MS,
   NO_FRAME_MESSAGE,
   NO_RAILROAD_MESSAGE,
   NO_SERVICE_MESSAGE,
 } from '../src/rr-app.js';
 import type { RRSettingsDialog } from '../src/rr-settings-dialog.js';
+import { AUTOSAVE_MS, ServiceSave } from '../src/serviceSave.js';
 import type SlIcon from '@shoelace-style/shoelace/dist/components/icon/icon.js';
 
 // The service check at page start never answers here, so a test that opens an
@@ -294,87 +294,6 @@ describe('rr-app', () => {
     });
   });
 
-  describe('Cmd/Ctrl+S (#326)', () => {
-    async function mount() {
-      const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as any)._open(archive);
-      const save = vi.spyOn(el as any, '_saveNow').mockResolvedValue(undefined);
-      return { el, save };
-    }
-
-    function press(init: KeyboardEventInit, target: EventTarget = window): KeyboardEvent {
-      const event = new KeyboardEvent('keydown', {
-        key: 's', bubbles: true, composed: true, cancelable: true, ...init,
-      });
-      target.dispatchEvent(event);
-      return event;
-    }
-
-    it('saves on Cmd+S and Ctrl+S, in place of the browser', async () => {
-      const { save } = await mount();
-      expect(press({ metaKey: true }).defaultPrevented).toBe(true);
-      expect(press({ ctrlKey: true }).defaultPrevented).toBe(true);
-      expect(save).toHaveBeenCalledTimes(2);
-    });
-
-    it('saves on Cmd+Shift+S too', async () => {
-      const { save } = await mount();
-      expect(press({ key: 'S', metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
-      expect(save).toHaveBeenCalledTimes(1);
-    });
-
-    it('saves while a field has focus', async () => {
-      const { save } = await mount();
-      const input = document.createElement('input');
-      document.body.append(input);
-      onTestFinished(() => input.remove());
-      press({ metaKey: true }, input);
-      expect(save).toHaveBeenCalledTimes(1);
-    });
-
-    it('saves nothing from inside an open dialog, and still cancels the browser', async () => {
-      const { save } = await mount();
-      const dialog = document.createElement('dialog');
-      dialog.setAttribute('open', '');
-      const input = document.createElement('input');
-      dialog.append(input);
-      document.body.append(dialog);
-      onTestFinished(() => dialog.remove());
-      expect(press({ metaKey: true }, input).defaultPrevented).toBe(true);
-      expect(save).not.toHaveBeenCalled();
-    });
-
-    it('ignores a key repeat', async () => {
-      const { save } = await mount();
-      expect(press({ metaKey: true, repeat: true }).defaultPrevented).toBe(true);
-      expect(save).not.toHaveBeenCalled();
-    });
-
-    // The save branch runs before the field check, so undo must still leave
-    // a field's own Cmd+Z alone.
-    it('still leaves Cmd+Z in a field to the field', async () => {
-      const { el } = await mount();
-      const undo = vi.spyOn(el as any, '_undo');
-      const input = document.createElement('input');
-      document.body.append(input);
-      onTestFinished(() => input.remove());
-      expect(press({ key: 'z', metaKey: true }, input).defaultPrevented).toBe(false);
-      expect(undo).not.toHaveBeenCalled();
-    });
-
-    it('leaves the key to the browser with no archive open', async () => {
-      await fixture<RRApp>(html`<rr-app></rr-app>`);
-      expect(press({ metaKey: true }).defaultPrevented).toBe(false);
-    });
-
-    it('leaves the key to the browser outside the editor view', async () => {
-      const { el, save } = await mount();
-      (el as any)._viewMode = 'live';
-      expect(press({ metaKey: true }).defaultPrevented).toBe(false);
-      expect(save).not.toHaveBeenCalled();
-    });
-  });
-
   describe('the occupancy service on this origin (#331, #333)', () => {
     const originalFetch = global.fetch;
     // jsdom has no EventSource. The live view opens the service's stream; these
@@ -531,7 +450,9 @@ describe('rr-app', () => {
     const files = (el: RRApp) => (el as unknown as { _files: ServiceFiles | null })._files;
     const session = (el: RRApp) =>
       (el as unknown as { _session: { history: EditHistory; archive: R49Archive; editLayout(l: unknown): Promise<void> } | null })._session;
-    const save = (el: RRApp) => (el as unknown as { _save(): Promise<void> })._save();
+    /** Cmd+S, as the person presses it. */
+    const saveKey = () =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }));
 
     it('hands a service it found to the live view, as both of its sources', async () => {
       writable();
@@ -734,8 +655,9 @@ describe('rr-app', () => {
       });
     });
 
-    // Autosave (#381): 10 s after the last edit, and at once on a switch
-    // between the editor and the live view or when the tab is hidden.
+    // Autosave (#381): at once on Cmd+S, a switch between the editor and the
+    // live view, a settings dialog that closes, or a hidden tab. The 10 s
+    // after the last edit is `serviceSave.test.ts`'s.
     describe('autosave', () => {
       const puts = () => seen.filter(call => call === 'PUT /live/archive/manifest.json');
 
@@ -744,34 +666,17 @@ describe('rr-app', () => {
         Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
       });
 
-      it('saves 10 s after the last edit, quietly', async () => {
+      it('saves at once on Cmd+S, quietly', async () => {
         writable();
         const { el, notify } = await mounted();
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-
         await session(el)!.editLayout({ name: 'One', scale: 'N' });
-        await vi.advanceTimersByTimeAsync(AUTOSAVE_MS - 1000);
-        await session(el)!.editLayout({ name: 'Two', scale: 'N' });
-        await vi.advanceTimersByTimeAsync(AUTOSAVE_MS - 1);
-        expect(puts()).toHaveLength(0);
+        notify.mockClear();
 
-        await vi.advanceTimersByTimeAsync(1);
+        saveKey();
+
         await vi.waitFor(() => expect(session(el)!.history.isDirty).toBe(false));
         expect(puts()).toHaveLength(1);
-        expect(notify).not.toHaveBeenCalledWith('Saved to the occupancy service', 'success', 'floppy');
-      });
-
-      it('saves what an undo restored', async () => {
-        writable();
-        const { el } = await mounted();
-        await session(el)!.editLayout({ name: 'One', scale: 'N' });
-        await save(el);
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-
-        await (session(el) as unknown as { undo(): Promise<void> }).undo();
-        await vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
-
-        await vi.waitFor(() => expect(puts()).toHaveLength(2));
+        expect(notify).not.toHaveBeenCalled();
       });
 
       it('saves at once on a switch to the live view', async () => {
@@ -828,19 +733,20 @@ describe('rr-app', () => {
       it('says the archive changed on another page, and reloads without asking', async () => {
         serve(() => jsonManifest('"v1"'), () => new Response(null, { status: 412 }));
         const { el, notify } = await mounted();
-        const reload = vi
-          .spyOn(el as unknown as { _reload(): void }, '_reload')
-          .mockImplementation(() => {});
+        const reload = vi.fn();
+        vi.stubGlobal('location', { href: location.href, origin: location.origin, reload });
         await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-        await save(el);
+        saveKey();
 
-        expect(notify).toHaveBeenCalledWith(
-          expect.stringContaining('changed on another page'),
-          'danger',
-          'exclamation-diamond',
-          Infinity
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            expect.stringContaining('changed on another page'),
+            'danger',
+            'exclamation-diamond',
+            Infinity
+          )
         );
         expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/Save As/), expect.anything(), expect.anything(), expect.anything());
         await vi.advanceTimersByTimeAsync(5000);
@@ -929,25 +835,11 @@ describe('rr-app', () => {
         await vi.waitFor(() => expect(manifestOf(el).layout.calibration.camera_height_mm).toBe(mm));
       }
 
-      const closeSettings = (el: RRApp) =>
-        settings(el).dispatchEvent(new CustomEvent('rr-settings-close', { bubbles: true, composed: true }));
-
       /** The settings dialog closed as the person closes it, which fires `rr-settings-close`. */
       async function closeDialog(el: RRApp) {
         await vi.waitFor(() => expect(settings(el).open).toBe(true));
         settings(el).hide();
         await vi.waitFor(() => expect(settings(el).open).toBe(false));
-      }
-
-      /** A create the stand-in answers once `release` is called. */
-      function heldCreate() {
-        let release!: () => void;
-        const held = new Promise<void>(resolve => (release = resolve));
-        serveNone(
-          { error: 'archive/none', railroad: 'Riverton' },
-          { create: async forward => (await held, await forward()) }
-        );
-        return () => release();
       }
 
       it('opens a fresh archive named for the railroad, at the size of its frames, and asks for the camera height', async () => {
@@ -983,7 +875,7 @@ describe('rr-app', () => {
         expect(settings(el).requiredMissing.map(r => r.field)).toEqual(['name', 'camera_height_mm']);
       });
 
-      it('creates it with the reference image and then the manifest when the settings dialog closes, then saves file by file', async () => {
+      it('creates it with the reference image and then the manifest when the settings dialog closes', async () => {
         named('Riverton');
         const { el } = await opened();
         const fresh = session(el);
@@ -991,9 +883,9 @@ describe('rr-app', () => {
 
         await enterHeight(el);
         await closeDialog(el);
-        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
+        await vi.waitFor(() => expect(session(el)!.history.isDirty).toBe(false));
 
-        expect(writes().slice(0, 2)).toEqual([`PUT /live/archive/${reference}`, 'PUT /live/archive/manifest.json']);
+        expect(writes()).toEqual([`PUT /live/archive/${reference}`, 'PUT /live/archive/manifest.json']);
         const creates = standIn.seen.filter(request => request.method === 'PUT').slice(0, 2);
         for (const request of creates) {
           expect(request.headers['If-None-Match']).toBe('*');
@@ -1001,32 +893,8 @@ describe('rr-app', () => {
         }
         expect(created().layout.name).toBe('Riverton');
         expect(created().layout.calibration.camera_height_mm).toBe(1150);
-        expect(files(el)!.creating).toBe(false);
         // The session goes on: nothing is reopened.
         expect(session(el)).toBe(fresh);
-        expect(session(el)!.history.isDirty).toBe(false);
-
-        const before = writes().length;
-        await session(el)!.editLayout({ name: 'Riverton North', scale: 'N' });
-        await save(el);
-
-        expect(writes().slice(before)).toEqual(['PUT /live/archive/manifest.json']);
-        expect(standIn.seen.at(-1)!.headers['If-Match']).toBeDefined();
-        expect(created().layout.name).toBe('Riverton North');
-      });
-
-      it('saves nothing while the settings dialog still asks for the camera height', async () => {
-        named('Riverton');
-        const { el } = await opened();
-        await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-
-        closeSettings(el);
-        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-        await new Promise(resolve => setTimeout(resolve, 20));
-
-        expect(writes()).toEqual([]);
-        expect(files(el)!.creating).toBe(true);
       });
 
       it('creates nothing while the dialog stays open, even after the autosave time', async () => {
@@ -1041,82 +909,26 @@ describe('rr-app', () => {
         expect(writes()).toEqual([]);
       });
 
-      it('saves a frame captured while the create runs with the next save', async () => {
-        const release = heldCreate();
-        const { el } = await opened();
-        await vi.waitFor(() => expect(editor(el).cameraReady).toBe(true));
-        await enterHeight(el);
-        await closeDialog(el);
-        await vi.waitFor(() => expect(writes()).toContain('PUT /live/archive/manifest.json'));
-
-        editor(el).dispatchEvent(new CustomEvent('rr-frame-capture', { bubbles: true, composed: true }));
-        await vi.waitFor(() => expect(session(el)!.archive.getImages()).toHaveLength(2));
-        release();
-        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
-        await save(el);
-
-        const captured = session(el)!.archive.getImages().find(image => image.filename.startsWith('images/'))!.filename;
-        expect(captured).to.match(/^images\/capture_/);
-        expect(standIn.files.has(captured)).toBe(true);
-        expect(session(el)!.history.isDirty).toBe(false);
-      });
-
-      it('saves an edit made while the create runs with the next save', async () => {
-        const release = heldCreate();
-        const { el } = await opened();
-        await enterHeight(el);
-        await closeDialog(el);
-        await vi.waitFor(() => expect(writes()).toContain('PUT /live/archive/manifest.json'));
-
-        await session(el)!.editLayout({ name: 'Riverton North', scale: 'N' });
-        release();
-        await vi.waitFor(() => expect(files(el)!.etag).toBe(standIn.etag()));
-        expect(session(el)!.history.isDirty).toBe(true);
-        await save(el);
-
-        expect(created().layout.name).toBe('Riverton North');
-        expect(session(el)!.history.isDirty).toBe(false);
-      });
-
       it('says another page created it first, and reloads, on a 412', async () => {
         serveNone({ error: 'archive/none', railroad: 'Riverton' }, { create: async () => new Response(null, { status: 412 }) });
         const { el, notify } = await opened();
-        const reload = vi
-          .spyOn(el as unknown as { _reload(): void }, '_reload')
-          .mockImplementation(() => {});
+        const reload = vi.fn();
+        vi.stubGlobal('location', { href: location.href, origin: location.origin, reload });
         await enterHeight(el);
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-        await save(el);
+        await closeDialog(el);
 
-        expect(notify).toHaveBeenCalledWith(
-          "Another page created this railroad's archive first. This page reloads, and the edits it had not saved are lost.",
-          'danger',
-          'exclamation-diamond',
-          Infinity
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            "Another page created this railroad's archive first. This page reloads, and the edits it had not saved are lost.",
+            'danger',
+            'exclamation-diamond',
+            Infinity
+          )
         );
         await vi.advanceTimersByTimeAsync(5000);
         expect(reload).toHaveBeenCalledTimes(1);
-      });
-
-      it('quotes the rule of a 422, and stays fresh and dirty', async () => {
-        serveNone(
-          { error: 'archive/none', railroad: 'Riverton' },
-          { create: async () => new Response(JSON.stringify({ error: 'images/missing' }), { status: 422, headers: { 'content-type': 'application/json' } }) }
-        );
-        const { el, notify } = await opened();
-        await enterHeight(el);
-
-        await save(el);
-
-        expect(notify).toHaveBeenCalledWith(
-          'The occupancy service refused the save: images/missing',
-          'danger',
-          'exclamation-diamond',
-          Infinity
-        );
-        expect(files(el)!.creating).toBe(true);
-        expect(session(el)!.history.isDirty).toBe(true);
       });
 
       it('says no railroad is loaded, and opens no archive', async () => {
@@ -1146,200 +958,125 @@ describe('rr-app', () => {
     });
 
     describe('Save on a service binding (#333)', () => {
-      it('writes to the service and marks the archive saved', async () => {
-        writable();
+      it("shows the service's refusal, kept until it is closed", async () => {
+        serve(undefined, () =>
+          new Response(JSON.stringify({ error: 'manifest/provenance' }), {
+            status: 422,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
         const { el, notify } = await mounted();
         await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-        expect(session(el)!.history.isDirty).toBe(true);
 
-        await save(el);
+        saveKey();
 
-        expect(seen).toContain('PUT /live/archive/manifest.json');
-        expect(session(el)!.history.isDirty).toBe(false);
-        // The new version, so the next save is not refused as stale.
-        expect(files(el)!.etag).toBe(standIn.etag());
-        // Quiet: it runs every few seconds while the person edits (#381).
-        expect(notify).not.toHaveBeenCalledWith(
-          'Saved to the occupancy service',
-          'success',
-          'floppy'
-        );
-      });
-
-      const refusals: [number, () => Response, RegExp][] = [
-        [
-          422,
-          () =>
-            new Response(JSON.stringify({ error: 'manifest/provenance' }), {
-              status: 422,
-              headers: { 'content-type': 'application/json' },
-            }),
-          /manifest\/provenance/,
-        ],
-        [405, () => new Response(null, { status: 405 }), /405/],
-        [403, () => new Response(null, { status: 403 }), /403/],
-      ];
-
-      for (const [status, answer, says] of refusals) {
-        it(`leaves the archive dirty and bound to the service on a ${status}`, async () => {
-          serve(undefined, answer);
-          const { el, notify } = await mounted();
-          const etag = files(el)!.etag;
-          await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-
-          await save(el);
-
-          expect(session(el)!.history.isDirty).toBe(true);
-          expect(files(el)!.etag).toBe(etag);
+        await vi.waitFor(() =>
           expect(notify).toHaveBeenCalledWith(
-            expect.stringMatching(says),
+            'The occupancy service refused the save: manifest/provenance',
             'danger',
             'exclamation-diamond',
             Infinity
-          );
-        });
-      }
+          )
+        );
+      });
 
-      it('reports a network failure as a failed save, dirty and still bound', async () => {
+      it('reports a network failure as a failed save', async () => {
         serve(undefined, () => Promise.reject(new TypeError('Failed to fetch')));
         const { el, notify } = await mounted();
-        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
         await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
 
-        await save(el);
+        saveKey();
 
-        expect(session(el)!.history.isDirty).toBe(true);
-        expect(files(el)).to.not.be.null;
-        expect(notify).toHaveBeenCalledWith(
-          expect.stringContaining('Save failed'),
-          'danger',
-          'exclamation-diamond'
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            'Save failed: TypeError: Failed to fetch',
+            'danger',
+            'exclamation-diamond'
+          )
         );
-      });
-
-      it('sends nothing for a Save pressed while one is running', async () => {
-        let release!: () => void;
-        const held = new Promise<void>(resolve => (release = resolve));
-        serve(
-          () => jsonManifest('"v1"'),
-          async () => {
-            await held;
-            return new Response(null, { status: 204, headers: { etag: '"v2"' } });
-          }
-        );
-        const { el } = await mounted();
-        await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-
-        const first = save(el);
-        await save(el);
-        release();
-        await first;
-
-        expect(seen.filter(call => call.startsWith('PUT'))).toHaveLength(1);
-      });
-
-      // The position is taken when the save starts, so an edit made while the
-      // requests were in flight is not in what went.
-      it('leaves an edit made during the save dirty', async () => {
-        let release!: () => void;
-        const held = new Promise<void>(resolve => (release = resolve));
-        serve(
-          () => jsonManifest('"v1"'),
-          async () => {
-            await held;
-            return new Response(null, { status: 204, headers: { etag: '"v2"' } });
-          }
-        );
-        const { el } = await mounted();
-
-        const saving = save(el);
-        await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
-        release();
-        await saving;
-
-        expect(session(el)!.history.isDirty).toBe(true);
-      });
-
-      it('keeps the archive unsaved when a DELETE fails', async () => {
-        servedImages = ['images/img_1.jpg'];
-        serve(undefined, key => (key.startsWith('DELETE') ? new Response(null, { status: 500 }) : undefined));
-        const { el, notify } = await mounted();
-        await (
-          el as unknown as { _session: { deleteImage(name: string): Promise<void> } }
-        )._session.deleteImage('images/img_1.jpg');
-
-        await save(el);
-
-        expect(seen).toContain('DELETE /live/archive/images/img_1.jpg');
-        expect(session(el)!.history.isDirty).toBe(true);
-        expect(notify).toHaveBeenCalledWith(
-          'The occupancy service answered 500 to the save.',
-          'danger',
-          'exclamation-diamond',
-          Infinity
-        );
+        expect(error).toHaveBeenCalledWith('Failed to save archive', expect.any(TypeError));
       });
     });
 
-    describe('a layout change on the box (#460)', () => {
-      const newArchiveLine = (el: RRApp) =>
-        el.renderRoot.querySelector('rr-editor-view')!.shadowRoot!.querySelector('.new-archive');
-      const servedId = () => (JSON.parse(textOf(standIn.files.get('manifest.json')!)) as ManifestData).id;
-
-      it('saves the manifest under a new id, keeps the images, and Setup says so', async () => {
-        servedImages = ['images/img_1.jpg'];
+    describe('Cmd/Ctrl+S (#326)', () => {
+      async function mount(view = 'setup') {
         writable();
-        const { el } = await mounted();
-        await session(el)!.editLayout({ scale: 'HO' });
+        const { el } = await mounted(view);
+        const save = vi.spyOn(ServiceSave.prototype, 'saveNow').mockResolvedValue(undefined);
+        onTestFinished(() => save.mockRestore());
+        return { el, save };
+      }
 
-        await save(el);
-        await el.updateComplete;
+      function press(init: KeyboardEventInit, target: EventTarget = window): KeyboardEvent {
+        const event = new KeyboardEvent('keydown', {
+          key: 's', bubbles: true, composed: true, cancelable: true, ...init,
+        });
+        target.dispatchEvent(event);
+        return event;
+      }
 
-        expect(servedId()).not.toBe('archive');
-        expect([...standIn.files.keys()].sort()).toEqual(['images/img_1.jpg', 'manifest.json', 'ref.jpg']);
-        expect(newArchiveLine(el)?.textContent).toBe(NEW_ARCHIVE_MESSAGE);
+      it('saves on Cmd+S and Ctrl+S, in place of the browser', async () => {
+        const { save } = await mount();
+        expect(press({ metaKey: true }).defaultPrevented).toBe(true);
+        expect(press({ ctrlKey: true }).defaultPrevented).toBe(true);
+        expect(save).toHaveBeenCalledTimes(2);
       });
 
-      it('keeps the id after a sensor edit, and Setup says nothing', async () => {
-        writable();
-        const { el } = await mounted();
-        const s = session(el)!;
-        await s.history.record('add sensor', { kind: 'layout' }, () =>
-          s.archive.setSensors([{ id: 'abcdefghijk', x: 10, y: 10 }])
-        );
-
-        await save(el);
-        await el.updateComplete;
-
-        expect(standIn.files.has('sensors.json')).toBe(true);
-        expect(servedId()).toBe('archive');
-        expect(newArchiveLine(el)).toBeNull();
+      it('saves on Cmd+Shift+S too', async () => {
+        const { save } = await mount();
+        expect(press({ key: 'S', metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+        expect(save).toHaveBeenCalledTimes(1);
       });
 
-      it("shows the service's layout/same-id refusal and keeps the edit", async () => {
-        serve(undefined, key =>
-          key === 'PUT /live/archive/manifest.json'
-            ? new Response(JSON.stringify({ error: 'layout/same-id' }), {
-                status: 422,
-                headers: { 'content-type': 'application/json' },
-              })
-            : undefined
-        );
-        const { el, notify } = await mounted();
-        await session(el)!.editLayout({ scale: 'HO' });
+      it('saves while a field has focus', async () => {
+        const { save } = await mount();
+        const input = document.createElement('input');
+        document.body.append(input);
+        onTestFinished(() => input.remove());
+        press({ metaKey: true }, input);
+        expect(save).toHaveBeenCalledTimes(1);
+      });
 
-        await save(el);
-        await el.updateComplete;
+      it('saves nothing from inside an open dialog, and still cancels the browser', async () => {
+        const { save } = await mount();
+        const dialog = document.createElement('dialog');
+        dialog.setAttribute('open', '');
+        const input = document.createElement('input');
+        dialog.append(input);
+        document.body.append(dialog);
+        onTestFinished(() => dialog.remove());
+        expect(press({ metaKey: true }, input).defaultPrevented).toBe(true);
+        expect(save).not.toHaveBeenCalled();
+      });
 
-        expect(notify).toHaveBeenCalledWith(
-          'The occupancy service refused the save: layout/same-id',
-          'danger',
-          'exclamation-diamond',
-          Infinity
-        );
-        expect(session(el)!.archive.getManifest().layout.scale).toBe('HO');
-        expect(session(el)!.history.isDirty).toBe(true);
-        expect(newArchiveLine(el)).toBeNull();
+      it('ignores a key repeat', async () => {
+        const { save } = await mount();
+        expect(press({ metaKey: true, repeat: true }).defaultPrevented).toBe(true);
+        expect(save).not.toHaveBeenCalled();
+      });
+
+      // The save branch runs before the field check, so undo must still leave
+      // a field's own Cmd+Z alone.
+      it('still leaves Cmd+Z in a field to the field', async () => {
+        const { el } = await mount();
+        const undo = vi.spyOn(el as any, '_undo');
+        const input = document.createElement('input');
+        document.body.append(input);
+        onTestFinished(() => input.remove());
+        expect(press({ key: 'z', metaKey: true }, input).defaultPrevented).toBe(false);
+        expect(undo).not.toHaveBeenCalled();
+      });
+
+      it('leaves the key to the browser with no archive open', async () => {
+        await fixture<RRApp>(html`<rr-app></rr-app>`);
+        expect(press({ metaKey: true }).defaultPrevented).toBe(false);
+      });
+
+      it('leaves the key to the browser outside the editor view', async () => {
+        const { save } = await mount('live');
+        expect(press({ metaKey: true }).defaultPrevented).toBe(false);
+        expect(save).not.toHaveBeenCalled();
       });
     });
 
@@ -1566,12 +1303,36 @@ describe('rr-app', () => {
           s.archive.getManifest().layout.tracks = [];
         });
 
-        await save(el);
+        saveKey();
 
+        await vi.waitFor(() => expect(s.history.isDirty).toBe(false));
         expect(corpusManifestOf('bob/shed.r49').id).toBe('shed');
         expect(corpusManifestOf('bob/shed.r49').layout.tracks).toEqual([]);
         expect(standIn.writes()).toContain('PUT /live/corpus/bob/shed.r49/manifest.json');
         expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
+      });
+
+      it('opens no other archive while an edit on the one open is not saved', async () => {
+        const { el, notify } = await inReview();
+        await pick(el, 'bob/shed.r49');
+        const s = session(el)!;
+        await s.history.record('delete track', { kind: 'layout' }, () => {
+          s.archive.getManifest().layout.tracks = [];
+        });
+        standIn.override(request => (request.method === 'PUT' ? new Response(null, { status: 403 }) : undefined));
+
+        pressCommand(command(el, 'corpus-back')!);
+
+        await vi.waitFor(() =>
+          expect(notify).toHaveBeenCalledWith(
+            'The edits on this archive are not saved yet, so no other archive was opened.',
+            'warning',
+            'exclamation-triangle',
+            Infinity
+          )
+        );
+        expect(session(el)).toBe(s);
+        expect(s.history.isDirty).toBe(true);
       });
 
       it("goes back to the box's archive, and the rail has Live again", async () => {
