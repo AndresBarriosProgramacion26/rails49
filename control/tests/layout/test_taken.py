@@ -85,7 +85,10 @@ def held_to_its_arrival(written: list[tuple[str, Payload]], steps: int = 4) -> N
     speed from the entry sensor of `dn_e` (#1919), 1 km/h a step after a
     first half one: 20.5, 21.5, 22.5 and 23.5 km/h. The far sensor's
     `occupied`, read in the turn of the entry report, has stood `steps`
-    steps on, and the arrival writes `0.0`."""
+    steps on, and the arrival writes `0.0`. `steps` is 4 where three steps
+    on the run clock sum short of `CONFIRM_TIME_S` in the layout's
+    unrounded comparison of run-clock readings, and 3 where they reach
+    it."""
     rising = [("3", speed) for speed in (0.082, 0.086, 0.09, 0.094)]
     assert speeds(written) == [*rising[:steps], ("3", 0.0)]
 
@@ -464,9 +467,7 @@ def test_a_train_released_running_in_automatic_changes_speed_only_in_its_far_sto
 def test_a_train_released_running_by_silence_changes_speed_only_in_its_far_stop() -> (
     None
 ):
-    """The steps on the run clock from the release by silence sum to the
-    confirm time in three steps, where those from a release by `null` sum
-    short of it."""
+    """Three steps on the run clock reach the confirm time here."""
     bus, app, clock, written = released_running(silent=True)
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -531,7 +532,9 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
     into `dn_e` at it, the stopping speed of `dn_e`. It slows at one rate
     to creep speed at the creep point, 920 mm in: (52.083² − 17.361²) ÷
     (2 × 920) = 1.311 mm/s², 0.755 km/h per second, 0.0755 km/h a step
-    after a first half one, until the arrival writes `0.0`."""
+    after a first half one, until the arrival writes `0.0`. Four steps come
+    before it, as three steps on the run clock sum short of `CONFIRM_TIME_S`
+    (`held_to_its_arrival`)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
