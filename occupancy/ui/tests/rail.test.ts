@@ -227,9 +227,9 @@ describe('Tools', () => {
 
   const tools = (el: RRApp) => [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
 
-  it('offers calibration point, track, sensor, ruler and zone in Setup, in the order they are used, and no car', async () => {
+  it('offers calibration point, track, sensor, block, ruler and zone in Setup, in the order they are used, and no car', async () => {
     const el = await mount();
-    expect(tools(el)).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-ruler', 'tool-zone']);
+    expect(tools(el)).toEqual(['tool-calibration', 'tool-track', 'tool-sensor', 'tool-block', 'tool-ruler', 'tool-zone']);
   });
 
   it('offers the car tool alone in Label and in Review (#458)', async () => {

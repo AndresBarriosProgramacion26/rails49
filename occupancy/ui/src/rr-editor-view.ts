@@ -65,6 +65,8 @@ import type {
 } from './rr-viewer.js';
 import type { CalibrationCommitDetail, RRCalibrationDialog } from './rr-calibration-dialog.js';
 import type { SensorCommitDetail, RRSensorDialog } from './rr-sensor-dialog.js';
+import type { BlockCommitDetail, RRBlockDialog } from './rr-block-dialog.js';
+import type { BlockEnd } from './block.js';
 import type {
   ContextMenuItem,
   ContextMenuSelectDetail,
@@ -80,6 +82,7 @@ import './rr-viewer.js';
 import './rr-thumbnail-bar.js';
 import './rr-calibration-dialog.js';
 import './rr-sensor-dialog.js';
+import './rr-block-dialog.js';
 import './rr-context-menu.js';
 import './rr-findings-queue.js';
 
@@ -453,6 +456,8 @@ export class RREditorView extends LitElement {
   private _pendingCalibration: PendingCalibration | null = null;
   /** The sensor the dialog is open on, by `id`, or null when none is. */
   private _pendingSensor: { readonly id: string } | null = null;
+  /** The ends of the block the block dialog asks the name of, or null when it is closed. */
+  private _pendingBlock: readonly [BlockEnd, BlockEnd] | null = null;
   /** The press in flight, or null between gestures. At most one at a time. */
   private _gesture: LiveGesture | null = null;
   /** What the context menu is open on, or null when it is closed. */
@@ -505,6 +510,7 @@ export class RREditorView extends LitElement {
 
   @query('rr-calibration-dialog') private _calibrationDialog!: RRCalibrationDialog;
   @query('rr-sensor-dialog') private _sensorDialog!: RRSensorDialog;
+  @query('rr-block-dialog') private _blockDialog!: RRBlockDialog;
   @query('rr-context-menu') private _contextMenu!: RRContextMenu;
 
   static styles = [
@@ -1209,7 +1215,8 @@ export class RREditorView extends LitElement {
   /**
    * Under the ruler, Backspace removes its last mark and Escape clears its
    * marks (#415), unless the key is typed into a field or a dialog.
-   * Escape ends a live chain (#284). Otherwise it fits — a desktop accelerator
+   * Escape ends a live chain (#284), and drops the block tool's first end.
+   * Otherwise it fits — a desktop accelerator
    * for the overlay control, never a substitute for it: the labeling device is
    * a phone, which has no Escape at all.
    *
@@ -1232,7 +1239,7 @@ export class RREditorView extends LitElement {
       }
     }
     if (event.key !== 'Escape') return;
-    if (this.session?.chain) {
+    if (this.session?.chain || this.session?.blockStart) {
       // An Escape that closes a dialog is the dialog's.
       if (!isInsideOpenDialog(event)) this.session.endChain();
     } else if (this._zoom !== null) this._fitZoom();
@@ -1455,6 +1462,14 @@ export class RREditorView extends LitElement {
       case 'edit-sensor':
         await this._openSensorDialog(result.id);
         return;
+      case 'name-block': {
+        const own = result.ends.map(end => end.sensor);
+        this._pendingBlock = result.ends;
+        await this._blockDialog.show(result.name, {
+          taken: this.session!.archive.getSensors().map(sensor => sensor.id).filter(id => !own.includes(id)),
+        });
+        return;
+      }
     }
   }
 
@@ -1611,6 +1626,13 @@ export class RREditorView extends LitElement {
     this._pendingSensor = null;
     if (!pending) return;
     await this.session?.editSensor(pending.id, e.detail);
+  }
+
+  /** The name came back: make the block. */
+  private async _onBlockCommit(e: CustomEvent<BlockCommitDetail>) {
+    const ends = this._pendingBlock;
+    this._pendingBlock = null;
+    if (ends) await this.session?.makeBlock(ends, e.detail.name);
   }
 
   /**
@@ -1895,6 +1917,10 @@ export class RREditorView extends LitElement {
             <rr-sensor-dialog
               @rr-sensor-commit=${this._onSensorCommit}
             ></rr-sensor-dialog>
+
+            <rr-block-dialog
+              @rr-block-commit=${this._onBlockCommit}
+            ></rr-block-dialog>
 
             <rr-context-menu
               @rr-context-menu-select=${this._onContextMenuSelect}

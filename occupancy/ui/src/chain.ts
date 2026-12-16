@@ -3,6 +3,7 @@ import type { Refusal } from './trackFit.js';
 import type { HitScene, HitTolerance } from './geometry.js';
 import { DEFAULT_GRAB_RADIUS_SCREEN_PX } from './geometry.js';
 import type { HistoryTarget } from './history.js';
+import type { BlockEnd } from './block.js';
 
 /**
  * What the car tool and the track tool share (#284): a chain, where each click
@@ -31,7 +32,9 @@ export type ClickResult =
       readonly world: WorldPoint;
     }
   /** Ask for a sensor's id and name (#335). */
-  | { readonly kind: 'edit-sensor'; readonly id: string; readonly name: string | null };
+  | { readonly kind: 'edit-sensor'; readonly id: string; readonly name: string | null }
+  /** Ask for the name of a block from `ends[0]`, its end `A`, to `ends[1]`; `name` is the one offered, or null. */
+  | { readonly kind: 'name-block'; readonly ends: readonly [BlockEnd, BlockEnd]; readonly name: string | null };
 
 export const NONE: ClickResult = { kind: 'none' };
 

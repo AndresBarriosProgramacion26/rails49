@@ -62,6 +62,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
 │   ├── rr-sensor-dialog        ← edits a sensor's id and optional name (look-dialog)
+│   ├── rr-block-dialog         ← asks for a block's name (look-dialog)
 │   ├── rr-context-menu         ← right-click verbs on one object (sl-menu)
 │   └── rr-findings-queue       ← the open findings files' current finding, the step, the check and its reason (#439, #441, #462)
 ├── rr-corpus-list              ← Review: the box's copy of the corpus, its archives and their counts of findings (#463)
@@ -210,6 +211,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1878]: https://github.com/rails49/rails49/issues/1878
 > [#1879]: https://github.com/rails49/rails49/issues/1879
 > [#1889]: https://github.com/rails49/rails49/issues/1889
+> [#1897]: https://github.com/rails49/rails49/issues/1897
 
 ## State and data flow
 
@@ -392,7 +394,7 @@ command groups (`docs/UI.md` § The four views):
 | Group | Commands | |
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
-| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler`, `#tool-zone` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
+| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-block`, `#tool-ruler`, `#tool-zone` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
 | Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
 | Corpus | `#corpus-main`, `#corpus-back` | `#corpus-main` in Review: saves the archive open and asks the service to bring its copy of the corpus to `main`, off while that runs. `#corpus-back` while a corpus archive is open: saves it and opens the box's own archive again ([#463]) |
 
@@ -478,6 +480,17 @@ name breaks the moment someone renames it (`../SPEC.md` § Occupancy Output).
 Editing is separate from placing, because a sensor is complete the moment it is placed: it has a
 generated `id`, which it keeps until a person changes it, and `name` is optional passthrough that is
 never auto-generated.
+
+---
+
+### `rr-block-dialog`
+
+Asks for a block's name ([#1897]), as `rr-sensor-dialog` asks for a sensor's id. Opened with
+`show(name, { taken })`: `name` is the one offered, or null for a blank field, and `taken` is every
+sensor id in the layout but the block's own ends. A refusal from `blockNameRefusal` shows under the
+field as the person types, and Save and Enter do nothing until it is fixed.
+
+**Emits:** `rr-block-commit` `{ name: string }`, trimmed.
 
 ---
 
@@ -1008,6 +1021,19 @@ before this rule, or by another tool, can hold an id with a refused character, a
 open with that sensor's name editable. Refusing it would break the dialog on exactly the archives
 that need fixing.
 
+### `block.ts`
+
+The block tool's rules ([#1897]). A block is a name in the archive's list; its sensors are
+`<name>.A` and `<name>.B`.
+
+| Export | Description |
+|---|---|
+| `BlockEnd` | An end the block tool was clicked for: `at`, and the `sensor` it is, or null for a place on a track |
+| `blockSensorIds(name)` | `<name>.A` and `<name>.B` |
+| `pairName(a, b)` | `x` for the sensor ids `x.A` then `x.B`, else null: the name the dialog offers |
+| `blockName(text)`, `blockNameRefusal(text, taken)` | The name a typed string means, trimmed; and why it cannot name a block, or null. A character a sensor id refuses is refused, and so is a name whose sensor ids are in `taken` |
+| `BLOCK_REFUSALS` | Why the tool refuses a block, by `blockLength`'s reason: `not-calibrated` or `not-on-one-track` |
+
 ### `carMarker.ts`
 
 The car's own SVG, with the same shape and the same rules as the two markers above. **The exports
@@ -1214,8 +1240,9 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Pointer input.** A **click** — `rr-pointer-down` then `rr-pointer-up` within
   `CLICK_SLOP_SCREEN_PX`, on the same `pointerId` — goes to `session.click` with the **press**
   position and the press's `imagePxPerScreenPx`. What comes back is a dialog to open
-  (`rr-calibration-dialog` blank or prefilled, `rr-sensor-dialog`), a notice for `rr-notify`, or
-  nothing. The dialog's commit calls `placeReferencePoint`, `editReferencePoint` or `editSensor`;
+  (`rr-calibration-dialog` blank or prefilled, `rr-sensor-dialog`, `rr-block-dialog`), a notice for
+  `rr-notify`, or nothing. The dialog's commit calls `placeReferencePoint`, `editReferencePoint`,
+  `editSensor` or `makeBlock`;
   a dismissed dialog calls nothing.
   * Motion past the slop makes the press a **drag**, decided once from the press position: Shift
     draws a zoom rect; otherwise `session.beginDrag` grabs whatever is under the press, and empty
@@ -1368,7 +1395,9 @@ it gets the objects the entry changed.
 | `archive`, `history` | The archive and its undo stack |
 | `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, a track chain's line and trace, and a zone chain's zone and points |
 | `car(id)`, `sensor(id)` | The car on the image on screen, or the sensor, with this id; undefined once it is gone |
-| `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks |
+| `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks and the block tool's first end, and `endChain` drops that end too |
+| `blockStart` | The block tool's first end, until its second click, or null ([#1897]) |
+| `makeBlock(ends, name)` | The answer to the block dialog: the block from the two `BlockEnd`s the block tool asked the name of, as one entry, `make block`. An end that is a sensor is renamed, and any other end gets a new sensor, `<name>.A` first and `<name>.B` second; the block joins the archive's list. Writes nothing where an end's sensor is gone, the ends no longer lie on one track, or `blockNameRefusal` refuses the name |
 | `ruler` | The ruler's `RulerView` ([#415], [#416]): its `marks`, the `legs` between them as the points each runs through, `heightMm`, `heightRefusal`, and `totalMm` or null. What each holds: `SPEC.md` § The ruler. Each read measures every leg again |
 | `markCount` | How many marks the ruler holds, without measuring them |
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The height field, Backspace and Escape (`SPEC.md` § The ruler). The last two act only while the ruler is the tool. None is recorded |
@@ -1378,7 +1407,7 @@ it gets the objects the entry changed.
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |
 | `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing, or null ([#324]) |
-| `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
+| `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Under the block tool, the first click holds end `A` on the sensor under the pointer or the nearest track, and the second returns `name-block` with the two ends and the name offered, or a notice: no track near, or `BLOCK_REFUSALS`' reason. With no calibration the first click is refused. A second click within the grab radius of the first does nothing ([#1897]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]). Under the zone tool a zone's point is grabbed and moved as one entry; while a zone chain is live nothing is ([#1889]) |
 | `rightClick(point, scale, checkedPointsDrawn?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checkedPointsDrawn`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]). Under the zone tool the zone under the pointer is `zone` (Delete zone), its index and the pixel of its first point ([#1889]) |
@@ -1942,7 +1971,7 @@ The editor's tools, in one list that drives both the rail's buttons and the sess
 
 | Export | Description |
 |---|---|
-| `EditorTool` | `'calibration' \| 'sensor' \| 'car' \| 'track' \| 'ruler' \| 'zone'` |
+| `EditorTool` | `'calibration' \| 'sensor' \| 'block' \| 'car' \| 'track' \| 'ruler' \| 'zone'` |
 | `TOOLS` | Each tool's icon, label and `needsDpt` |
 | `GATE_REASON` | The disabled tools' tooltip while DPT is unresolved |
 

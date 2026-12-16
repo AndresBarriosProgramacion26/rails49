@@ -17,6 +17,8 @@ import { readExifOrientation } from '../src/exifOrientation.js';
 import { jpeg, jpegWithOrientation } from './jpegFixture.ts';
 import type { RRCalibrationDialog } from '../src/rr-calibration-dialog.js';
 import type { RRSensorDialog } from '../src/rr-sensor-dialog.js';
+import type { RRBlockDialog } from '../src/rr-block-dialog.js';
+import { BLOCK_REFUSALS } from '../src/block.js';
 import type { RRContextMenu } from '../src/rr-context-menu.js';
 import type { NotifyDetail } from '../src/rr-editor-view.js';
 import type { SlCheckbox, SlInput } from '@shoelace-style/shoelace';
@@ -477,6 +479,12 @@ describe('rr-editor-view', () => {
     return vi.spyOn(dialog, 'show').mockResolvedValue(undefined);
   }
 
+  /** The same, for the block dialog. */
+  function stubBlockDialog(el: RREditorView) {
+    const dialog = el.shadowRoot!.querySelector<RRBlockDialog>('rr-block-dialog')!;
+    return vi.spyOn(dialog, 'show').mockResolvedValue(undefined);
+  }
+
   function points(): ReferencePoint[] {
     return archive.getManifest().layout.calibration.points;
   }
@@ -531,12 +539,12 @@ describe('rr-editor-view', () => {
   }
 
   /**
-   * A calibrated editor with `tool` live, as the rail would choose it. The car
-   * and sensor tools get {@link layRows} to land on.
+   * A calibrated editor with `tool` live, as the rail would choose it. The car,
+   * sensor and block tools get {@link layRows} to land on.
    */
-  async function mountWithTool(tool: 'sensor' | 'car' | 'track' | 'ruler' | 'zone') {
+  async function mountWithTool(tool: 'sensor' | 'block' | 'car' | 'track' | 'ruler' | 'zone') {
     calibrate();
-    if (tool === 'sensor' || tool === 'car') layRows();
+    if (tool === 'sensor' || tool === 'block' || tool === 'car') layRows();
     const el = await mount(tool === 'car' ? 'label' : 'setup');
     el.session!.selectTool(tool);
     await el.updateComplete;
@@ -931,6 +939,59 @@ describe('rr-editor-view', () => {
 
         expect(menuOf(el).open).to.be.false;
       });
+    });
+  });
+
+  describe('blocks (#1897)', () => {
+    // An earlier test in this file leaves a context menu open, and an open menu
+    // swallows Escape.
+    beforeEach(fixtureCleanup);
+
+    /** What the block dialog emits when the user saves a name. */
+    async function commitName(el: RREditorView, name: string) {
+      el.shadowRoot!.querySelector('rr-block-dialog')!.dispatchEvent(
+        new CustomEvent('rr-block-commit', { detail: { name }, bubbles: true, composed: true })
+      );
+      await flush();
+      await el.updateComplete;
+    }
+
+    it('asks for the name after the second click, and makes the block with it', async () => {
+      const el = await mountWithTool('block');
+      const show = stubBlockDialog(el);
+      archive.setSensors([{ id: 'far', x: 2000, y: 800 }]);
+
+      await clickAt(el, { x: 20, y: 105 });
+      expect(show).not.toHaveBeenCalled();
+      await clickAt(el, { x: 80, y: 95 });
+
+      expect(show).toHaveBeenCalledWith(null, { taken: ['far'] });
+      await commitName(el, 'c3');
+      expect(sensors().map(sensor => sensor.id)).to.deep.equal(['far', 'c3.A', 'c3.B']);
+      expect(archive.getBlocks()).to.deep.equal([{ name: 'c3' }]);
+    });
+
+    it('shows why a block is refused, and asks for no name', async () => {
+      const el = await mountWithTool('block');
+      const show = stubBlockDialog(el);
+      const notices = noticesOf(el);
+
+      await clickAt(el, { x: 20, y: 100 });
+      await clickAt(el, { x: 80, y: 200 });
+
+      expect(show).not.toHaveBeenCalled();
+      expect(notices).to.deep.equal([BLOCK_REFUSALS['not-on-one-track']]);
+      expect(sensors()).to.deep.equal([]);
+    });
+
+    it('drops the first end on Escape', async () => {
+      const el = await mountWithTool('block');
+      await clickAt(el, { x: 20, y: 100 });
+      expect(el.session!.blockStart).not.toBeNull();
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+
+      expect(el.session!.blockStart).toBeNull();
     });
   });
 

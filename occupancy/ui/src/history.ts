@@ -1,4 +1,4 @@
-import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, Sensor } from '@rails49/r49';
+import type { Block, Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, Sensor } from '@rails49/r49';
 
 /**
  * Undo/redo for the editor, as scoped snapshots of the manifest.
@@ -30,7 +30,7 @@ import type { Camera, Track, R49Archive, ReferencePoint, Image, Layout, Point, S
 
 /** What an entry's snapshot covers. Every editor mutation targets exactly one. */
 export type HistoryTarget =
-  /** The manifest's `layout` — calibration, tracks, scale, metadata — and the sensors. */
+  /** The manifest's `layout` — calibration, tracks, scale, metadata — the sensors and the blocks. */
   | { kind: 'layout' }
   /** One image's labels — its car labels, `labeled_complete` and checked points. */
   | { kind: 'image'; filename: string }
@@ -44,6 +44,7 @@ export type HistoryTarget =
 interface LayoutSnapshot {
   layout: Layout;
   sensors: Sensor[];
+  blocks: Block[];
 }
 
 /** What an `images` entry snapshots. */
@@ -632,7 +633,7 @@ export class EditHistory {
     const manifest = archive.getManifest();
     switch (target.kind) {
       case 'layout':
-        return { layout: manifest.layout, sensors: archive.getSensors() };
+        return { layout: manifest.layout, sensors: archive.getSensors(), blocks: archive.getBlocks() };
       case 'image':
         return archive.getImages().find((img) => img.filename === target.filename) ?? null;
       case 'images':
@@ -648,9 +649,9 @@ export class EditHistory {
 
     switch (entry.target.kind) {
       case 'layout': {
-        const { layout, sensors } = data as LayoutSnapshot;
+        const { layout, sensors, blocks } = data as LayoutSnapshot;
         manifest.layout = layout;
-        archive.setSensors(sensors);
+        archive.setSensors(sensors, blocks);
         return;
       }
 

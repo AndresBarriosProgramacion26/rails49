@@ -5,12 +5,13 @@ import { archiveOf, reopen, savedJson } from './archiveFixture.js';
 import { EditSession, REFERENCE_DELETE_MESSAGE } from '../src/editSession.js';
 import { ALREADY_LABELED } from '../src/carChain.js';
 import { NO_TRACK } from '../src/chain.js';
+import { BLOCK_REFUSALS } from '../src/block.js';
 import { MIDDLE_CLICK, NO_CLICKS } from '../src/trackChain.js';
 import { refusalText } from '../src/trackHint.js';
 import { buildLine, fitNodes, fitOptions } from '../src/trackFit.js';
 import type { Refusal } from '../src/trackFit.js';
 import { G, along, laidAlong, offLine, positionsAlong, tightClicks, tooTight, type Piece } from './trackClicks.js';
-import type { MenuSubject, Reveal } from '../src/editSession.js';
+import type { ClickResult, MenuSubject, Reveal } from '../src/editSession.js';
 import { TOOLS, toolsFor } from '../src/tools.js';
 import type { EditorTool, EditView } from '../src/tools.js';
 import { classChoices, rootClass } from '../src/vocabulary.js';
@@ -193,19 +194,21 @@ describe('EditSession', () => {
       expect(new EditSession(archive).view).toBe('setup');
     });
 
-    it('offers the calibration point, track, sensor, ruler and zone tools in Setup, and no car tool', async () => {
+    it('offers the calibration point, track, sensor, block, ruler and zone tools in Setup, and no car tool', async () => {
       const s = await session({ view: 'setup' });
-      expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'ruler', 'zone']);
+      expect(offered(s)).toEqual(['calibration', 'track', 'sensor', 'block', 'ruler', 'zone']);
 
       s.selectTool('car');
       expect(s.tool).toBe('calibration');
     });
 
-    it('offers no sensor tool in Setup on a corpus archive (#463)', async () => {
+    it('offers no sensor tool and no block tool in Setup on a corpus archive (#463, #1897)', async () => {
       const s = await session({ view: 'setup', corpus: true });
       expect(offered(s)).toEqual(['calibration', 'track', 'ruler', 'zone']);
 
       s.selectTool('sensor');
+      expect(s.tool).toBe('calibration');
+      s.selectTool('block');
       expect(s.tool).toBe('calibration');
     });
 
@@ -215,7 +218,7 @@ describe('EditSession', () => {
         expect(offered(s), view).toEqual(['car']);
         expect(s.tool, view).toBe('car');
 
-        for (const tool of ['calibration', 'track', 'sensor', 'ruler'] as const) {
+        for (const tool of ['calibration', 'track', 'sensor', 'block', 'ruler'] as const) {
           s.selectTool(tool);
           expect(s.tool, `${view} ${tool}`).toBe('car');
         }
@@ -4814,7 +4817,7 @@ describe('EditSession zone tool (#1889)', () => {
   const D = { x: 100, y: 450 };
 
   it('comes after the ruler in Setup, and is offered nowhere else', async () => {
-    expect(toolsFor('setup').map(spec => spec.tool)).toEqual(['calibration', 'track', 'sensor', 'ruler', 'zone']);
+    expect(toolsFor('setup').map(spec => spec.tool)).toEqual(['calibration', 'track', 'sensor', 'block', 'ruler', 'zone']);
     expect(TOOLS.find(spec => spec.tool === 'zone')).toMatchObject({ icon: 'pentagon', label: 'Exclusion zone' });
     for (const view of ['label', 'review'] as const) {
       const s = await session({ view });
@@ -5000,6 +5003,197 @@ describe('EditSession zone tool (#1889)', () => {
       s.layoutSaved(sent);
       await clicks(s, A, B, C);
       expect(s.prepareSave().id).toBe(sent.id);
+    });
+  });
+});
+
+describe('EditSession block tool (#1897)', () => {
+  /** A session in Setup with the block tool, on the {@link ROWS} at 10 px per mm. */
+  async function blockTool({ calibrated = true }: { calibrated?: boolean } = {}): Promise<EditSession> {
+    return await session({ tool: 'block', calibrated });
+  }
+
+  /** The two clicks of a block. Returns what the second asks for. */
+  async function ends(s: EditSession, a: Point, b: Point): Promise<ClickResult> {
+    expect(await s.click(a, SCALE)).toEqual({ kind: 'none' });
+    return await s.click(b, SCALE);
+  }
+
+  /** The two clicks of a block and its name. */
+  async function block(s: EditSession, a: Point, b: Point, name: string) {
+    const asked = await ends(s, a, b);
+    if (asked.kind !== 'name-block') throw new Error(`no name asked: ${JSON.stringify(asked)}`);
+    await s.makeBlock(asked.ends, name);
+  }
+
+  it('comes after the sensor tool in Setup, needs no DPT to be chosen, and is offered nowhere else', async () => {
+    expect(toolsFor('setup').map(spec => spec.tool)).toEqual(['calibration', 'track', 'sensor', 'block', 'ruler', 'zone']);
+    expect(TOOLS.find(spec => spec.tool === 'block')).toMatchObject({ label: 'Block', needsDpt: false });
+    expect((await blockTool({ calibrated: false })).tool).toBe('block');
+    for (const view of ['label', 'review'] as const) {
+      const s = await session({ view });
+      s.selectTool('block');
+      expect(s.tool, view).toBe('car');
+    }
+  });
+
+  describe('making a block', () => {
+    it('makes both sensors on the track and the block from two clicks and a name, as one entry', async () => {
+      const s = await blockTool();
+      expect(await ends(s, { x: 300, y: 210 }, { x: 900, y: 190 })).toMatchObject({ kind: 'name-block', name: null });
+
+      await block(s, { x: 300, y: 210 }, { x: 900, y: 190 }, 'c3');
+
+      expect(sensors(s)).toEqual([
+        { id: 'c3.A', x: 300, y: 200 },
+        { id: 'c3.B', x: 900, y: 200 },
+      ]);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+      expect(s.history.size).toBe(1);
+      expect(s.history.undoEntry!.target).toEqual({ kind: 'layout' });
+    });
+
+    it('is taken back by one undo, and brought back by one redo', async () => {
+      const s = await blockTool();
+      await block(s, { x: 300, y: 210 }, { x: 900, y: 190 }, 'c3');
+
+      await s.undo();
+      expect(sensors(s)).toEqual([]);
+      expect(s.archive.getBlocks()).toEqual([]);
+
+      await s.redo();
+      expect(sensors(s).map(sensor => sensor.id)).toEqual(['c3.A', 'c3.B']);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+    });
+
+    it('makes two existing sensors a block where they are, with their ids set to the pair', async () => {
+      const s = await blockTool();
+      s.archive.setSensors([
+        { id: 'west', x: 300, y: 200, name: 'Yard' },
+        { id: 'east', x: 900, y: 200 },
+      ]);
+
+      await block(s, { x: 905, y: 203 }, { x: 302, y: 198 }, 'c3');
+
+      expect(sensors(s)).toEqual([
+        { id: 'c3.B', x: 300, y: 200, name: 'Yard' },
+        { id: 'c3.A', x: 900, y: 200 },
+      ]);
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
+    });
+
+    it('takes a sensor at one end and a place on the track at the other', async () => {
+      const s = await blockTool();
+      s.archive.setSensors([{ id: 'west', x: 300, y: 200 }]);
+
+      await block(s, { x: 300, y: 200 }, { x: 700, y: 230 }, 'c3');
+
+      expect(sensors(s)).toEqual([
+        { id: 'c3.A', x: 300, y: 200 },
+        { id: 'c3.B', x: 700, y: 200 },
+      ]);
+    });
+
+    it('offers x as the name of two sensors named x.A and x.B', async () => {
+      const s = await blockTool();
+      s.archive.setSensors([
+        { id: 'c3.A', x: 300, y: 200 },
+        { id: 'c3.B', x: 900, y: 200 },
+      ]);
+      expect(await ends(s, { x: 300, y: 200 }, { x: 900, y: 200 })).toMatchObject({ name: 'c3' });
+      expect(await ends(s, { x: 900, y: 200 }, { x: 300, y: 200 })).toMatchObject({ name: null });
+    });
+
+    it('does nothing for a second click on the first end', async () => {
+      const s = await blockTool();
+      expect(await ends(s, { x: 300, y: 200 }, { x: 301, y: 201 })).toEqual({ kind: 'none' });
+      expect(s.blockStart).toEqual({ x: 300, y: 200 });
+    });
+
+    it('holds the first end until the second click, a right-click or another tool', async () => {
+      const s = await blockTool();
+      await s.click({ x: 300, y: 210 }, SCALE);
+      expect(s.blockStart).toEqual({ x: 300, y: 200 });
+      expect(s.rightClick({ x: 500, y: 500 }, SCALE)).toBeNull();
+      expect(s.blockStart).toBeNull();
+
+      await s.click({ x: 300, y: 210 }, SCALE);
+      s.selectTool('sensor');
+      expect(s.blockStart).toBeNull();
+    });
+
+    it('says so for a click near no track or sensor, and keeps the first end', async () => {
+      const s = await blockTool();
+      await s.click({ x: 300, y: 200 }, SCALE);
+      expect(await s.click({ x: 300, y: 1500 }, SCALE)).toEqual({ kind: 'notice', message: NO_TRACK });
+      expect(s.blockStart).toEqual({ x: 300, y: 200 });
+    });
+  });
+
+  describe('refusing a block', () => {
+    /** The archive as a save would write it. */
+    async function written(s: EditSession) {
+      return [structuredClone(s.archive.getManifest()), structuredClone(s.archive.getSensors()), s.archive.getBlocks().length];
+    }
+
+    it('refuses two ends on different tracks, with the reason, and changes nothing', async () => {
+      const s = await blockTool();
+      const before = await written(s);
+
+      expect(await ends(s, { x: 300, y: 200 }, { x: 900, y: 300 })).toEqual({
+        kind: 'notice',
+        message: BLOCK_REFUSALS['not-on-one-track'],
+      });
+
+      expect(await written(s)).toEqual(before);
+      expect(s.history.size).toBe(0);
+      expect(s.blockStart).toBeNull();
+    });
+
+    it('refuses in an archive with no calibration, with the reason, and changes nothing', async () => {
+      const s = await blockTool({ calibrated: false });
+      expect(s.tool).toBe('block');
+      const before = await written(s);
+
+      expect(await s.click({ x: 300, y: 200 }, SCALE)).toEqual({
+        kind: 'notice',
+        message: BLOCK_REFUSALS['not-calibrated'],
+      });
+
+      expect(await written(s)).toEqual(before);
+      expect(s.history.size).toBe(0);
+      expect(s.blockStart).toBeNull();
+    });
+
+    it('makes nothing when the ends no longer lie on one track', async () => {
+      const s = await blockTool();
+      const asked = await ends(s, { x: 300, y: 200 }, { x: 900, y: 200 });
+      if (asked.kind !== 'name-block') throw new Error('no name asked');
+      s.archive.getManifest().layout.tracks = [];
+
+      await s.makeBlock(asked.ends, 'c3');
+
+      expect(sensors(s)).toEqual([]);
+      expect(s.history.size).toBe(0);
+    });
+
+    it('makes nothing for a name the rule refuses: blank, a bad character, or an id another sensor has', async () => {
+      const s = await blockTool();
+      s.archive.setSensors([{ id: 'c3.B', x: 2000, y: 800 }]);
+      const asked = await ends(s, { x: 300, y: 200 }, { x: 900, y: 200 });
+      if (asked.kind !== 'name-block') throw new Error('no name asked');
+
+      for (const name of ['', '  ', 'c/3', 'c+3', 'c#3', 'c3']) {
+        await s.makeBlock(asked.ends, name);
+        expect(sensors(s), name).toEqual([{ id: 'c3.B', x: 2000, y: 800 }]);
+        expect(s.history.size, name).toBe(0);
+      }
+    });
+
+    it('trims the name it writes', async () => {
+      const s = await blockTool();
+      await block(s, { x: 300, y: 200 }, { x: 900, y: 200 }, '  c3  ');
+      expect(s.archive.getBlocks()).toEqual([{ name: 'c3' }]);
     });
   });
 });

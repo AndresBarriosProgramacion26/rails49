@@ -1,5 +1,6 @@
-import { distanceAlong, getDPT, make_id, nearestOnTrack as placeOnTrack } from '@rails49/r49';
+import { blockLength, distanceAlong, getDPT, make_id, nearestOnTrack as placeOnTrack } from '@rails49/r49';
 import type {
+  Block,
   ReferencePoint,
   CarLabel,
   CheckedPoint,
@@ -59,6 +60,8 @@ import { sensorId, sensorIdRefusal } from './sensorId.js';
 import type { SensorFields } from './sensorId.js';
 import { ZoneChain, withPointAt, writeZone, zoneAt, zonePointAt, zoneTool, zones } from './zoneChain.js';
 import type { ZonePointHit } from './zoneChain.js';
+import { BLOCK_REFUSALS, blockName, blockNameRefusal, blockSensorIds, pairName } from './block.js';
+import type { BlockEnd } from './block.js';
 
 export type { ChainView, ClickResult } from './chain.js';
 export type { SensorFields } from './sensorId.js';
@@ -235,6 +238,8 @@ export class EditSession {
   private _marks: Mark[] = [];
   /** The height the ruler measures at, in mm: the reference height until one is typed. */
   private _rulerHeight: number;
+  /** The block tool's first end, until its second click, or null. */
+  private _blockStart: BlockEnd | null = null;
   private readonly _listeners = new Set<SessionListener>();
   private readonly _noticeListeners = new Set<(message: string) => void>();
   private readonly _context: ChainContext = {
@@ -363,10 +368,10 @@ export class EditSession {
     return this._view;
   }
 
-  /** The tools the view offers: on a corpus archive, no sensor tool. */
+  /** The tools the view offers: on a corpus archive, no sensor tool and no block tool. */
   get tools(): readonly ToolSpec[] {
     const tools = toolsFor(this._view);
-    return this._corpus ? tools.filter(spec => spec.tool !== 'sensor') : tools;
+    return this._corpus ? tools.filter(spec => spec.tool !== 'sensor' && spec.tool !== 'block') : tools;
   }
 
   /**
@@ -541,10 +546,15 @@ export class EditSession {
     return true;
   }
 
-  /** Ends a live chain, and the last refusal with it. What it wrote stays; a chain still at its first click wrote nothing. */
+  /**
+   * Ends a live chain, and the last refusal with it. What it wrote stays; a
+   * chain still at its first click wrote nothing. Drops the block tool's
+   * first end the same way.
+   */
   endChain() {
-    if (!this._chain) return;
+    if (!this._chain && !this._blockStart) return;
     this._chain = null;
+    this._blockStart = null;
     this._refusal = null;
     this._changed();
   }
@@ -573,6 +583,7 @@ export class EditSession {
       this._changed();
       return NONE;
     }
+    if (this._tool === 'block') return this._blockClick(at, scale);
 
     const chainTool = CHAIN_TOOLS[this._tool];
     const chainHit = chainTool && !this._gated(this._tool) ? chainTool(this._context, at, scale) : null;
@@ -603,6 +614,75 @@ export class EditSession {
       case 'zone':
         return NONE;
     }
+  }
+
+  /**
+   * A click under the block tool. It lands on the sensor under the pointer,
+   * or on the nearest track as a sensor does. The first click holds end
+   * `A` and writes nothing; the second asks for the block's name.
+   */
+  private async _blockClick(at: Point, scale: number): Promise<ClickResult> {
+    const manifest = this.archive.getManifest();
+    if (getDPT(manifest) === null) {
+      this._blockStart = null;
+      this._changed();
+      return { kind: 'notice', message: BLOCK_REFUSALS['not-calibrated'] };
+    }
+    const end = this._blockEnd(at, scale);
+    if (!end) return NO_TRACK_NOTICE;
+    const start = this._blockStart;
+    if (!start) {
+      this._blockStart = end;
+      this._changed();
+      return NONE;
+    }
+    if (Math.hypot(end.at.x - start.at.x, end.at.y - start.at.y) <= grabRadius(scale)) return NONE;
+    this._blockStart = null;
+    this._changed();
+    const length = blockLength(manifest, start.at, end.at);
+    if (typeof length === 'string') return { kind: 'notice', message: BLOCK_REFUSALS[length] };
+    return { kind: 'name-block', ends: [start, end], name: pairName(start.sensor, end.sensor) };
+  }
+
+  /** The block tool's first end, until its second click, or null. */
+  get blockStart(): Point | null {
+    return this._blockStart?.at ?? null;
+  }
+
+  /** Where a block tool's click at `at` lands, or null where it lands on nothing. */
+  private _blockEnd(at: Point, scale: number): BlockEnd | null {
+    const hit = hitTest(this._scene(), at, grab(scale), ['sensor']);
+    const sensor = hit?.kind === 'sensor' ? this.sensor(hit.id) : undefined;
+    if (sensor) return { at: { x: sensor.x, y: sensor.y }, sensor: sensor.id };
+    const on = this._snap(at);
+    return on && { at: on, sensor: null };
+  }
+
+  /**
+   * Makes the block from `ends`, as the block tool asked, named `name`, as
+   * one entry: each end that is a sensor is renamed, and each other end
+   * gets a new sensor, `<name>.A` for the first and `<name>.B` for the
+   * second. The block joins the archive's list. Writes nothing where an end's
+   * sensor is gone, the ends no longer lie on one track, or the name is
+   * refused (`blockNameRefusal`).
+   */
+  async makeBlock(ends: readonly [BlockEnd, BlockEnd], text: string) {
+    const own = ends.map(end => end.sensor);
+    if (own.some(id => id !== null && !this.sensor(id))) return;
+    if (typeof blockLength(this.archive.getManifest(), ends[0].at, ends[1].at) === 'string') return;
+    const taken = this._sensors().map(sensor => sensor.id).filter(id => !own.includes(id));
+    if (blockNameRefusal(text, taken) !== null) return;
+    const name = blockName(text);
+    const ids = blockSensorIds(name);
+    const renamed = this._sensors().map(sensor => {
+      const end = ends.findIndex(e => e.sensor === sensor.id);
+      return end < 0 ? sensor : { ...sensor, id: ids[end] };
+    });
+    const made = ends.flatMap((end, i) => (end.sensor === null ? [{ id: ids[i], x: end.at.x, y: end.at.y }] : []));
+    const blocks = [...this.archive.getBlocks().filter(block => block.name !== name), { name }];
+    await this._record('make block', { kind: 'layout' }, () => {
+      this._writeLayout({ sensors: [...renamed, ...made], blocks });
+    });
   }
 
   /**
@@ -837,7 +917,8 @@ export class EditSession {
   /**
    * A right-click. On a click of the line a live track chain traces, other
    * than the last, it returns that click and the chain goes on; anywhere else
-   * a live chain ends and nothing else happens. Otherwise returns what a menu
+   * a live chain ends and nothing else happens. The block tool's first end
+   * is dropped the same way. Otherwise returns what a menu
    * would act on: under the track tool a line's click, else the line and the
    * gap under the pointer; under the zone tool the zone under it; then a
    * sensor or reference point under `at`, else the car whose body is under
@@ -849,6 +930,10 @@ export class EditSession {
       const traced = this._chain instanceof TrackChain ? this._tracedClick(this._chain, at, scale) : null;
       const subject = traced && this._clickSubject(traced);
       if (subject && !samePoint(subject.px, this._chain.view().end)) return subject;
+      this.endChain();
+      return null;
+    }
+    if (this._blockStart) {
       this.endChain();
       return null;
     }
@@ -1397,14 +1482,26 @@ export class EditSession {
     this._changed();
   }
 
-  /** Replaces the parts of `layout` and the sensors given, by value. No zones removes the key. */
+  /**
+   * Replaces the parts of `layout`, the sensors and the blocks given, by
+   * value. No zones removes the key. A block whose two sensors are not both
+   * among the sensors leaves the list.
+   */
   private _writeLayout(changes: {
     calibrationPoints?: readonly ReferencePoint[];
     sensors?: readonly Sensor[];
+    blocks?: readonly Block[];
     tracks?: readonly Track[];
     zones?: readonly ExclusionZone[];
   }) {
-    if (changes.sensors) this.archive.setSensors([...changes.sensors]);
+    if (changes.sensors || changes.blocks) {
+      const sensors = [...(changes.sensors ?? this._sensors())];
+      const ids = new Set(sensors.map(sensor => sensor.id));
+      const blocks = (changes.blocks ?? this.archive.getBlocks()).filter(block =>
+        blockSensorIds(block.name).every(id => ids.has(id))
+      );
+      this.archive.setSensors(sensors, blocks);
+    }
     if (!changes.calibrationPoints && !changes.tracks && !changes.zones) return;
     const manifest = this.archive.getManifest();
     manifest.layout = {
@@ -1470,10 +1567,11 @@ export class EditSession {
     if (this._chain && !this._chain.settle()) this._chain = null;
   }
 
-  /** Ends a live chain and clears the ruler's marks: what a change of tool drops. */
+  /** Ends a live chain, clears the ruler's marks and the block tool's first end: what a change of tool drops. */
   private _endChainAndMarks() {
     this._chain = null;
     this._marks = [];
+    this._blockStart = null;
   }
 
   private _changed(reveal: Reveal | null = null) {
