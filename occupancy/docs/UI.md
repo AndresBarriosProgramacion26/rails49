@@ -783,6 +783,9 @@ to a different frame than the picture under it. The rules it keeps:
   `unknown` with the reason the service sent for it. `LIVE.md` has the service wait about a second
   before answering so, and has `after` wait up to about a second for a new frame, so the service
   paces the loop and this object adds no pause of its own.
+* **A frame the service did not score is drawn as any frame** (#1877). While track power is off or
+  the classifier is paused, the service answers each new frame with no scores, and each sensor reads
+  `unknown` with the reason the service sent. The picture keeps moving, with no notice.
 * **A frame is new when its id *differs* from the last, not when it is greater.** The id is the
   service's token, sent back as `after` unchanged, never parsed or ordered — so a service that
   restarted and numbered from scratch recovers on its next answer rather than being ignored for the

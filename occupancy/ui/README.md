@@ -1818,7 +1818,9 @@ under it. `rr-app` hands it to `rr-live-view` as both.
 each becomes one answer in which every sensor reads `unknown` (`no-service`) under the notice "Cannot
 reach the occupancy service", the picture on screen stays (`fresh: false`), and it asks again after
 about a second. An answer with no frame keeps the picture too, under the notice "No picture from the
-camera", with each sensor `unknown` and the service's reason as its `serviceReason`. A source that rejected would leave the last good answers frozen under a live-looking
+camera", with each sensor `unknown` and the service's reason as its `serviceReason`. A frame the
+service did not score, as while track power is off or the classifier is paused, is drawn as any
+frame, with each sensor `unknown` and the service's reason (#1877). A source that rejected would leave the last good answers frozen under a live-looking
 screen, which is what [#341] named.
 
 **A frame is new when its id *differs* from the last, not when it is greater.** The id is the
