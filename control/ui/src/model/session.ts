@@ -1014,13 +1014,6 @@ export class Session {
     return this.panel?.placed() ?? [];
   }
 
-  /** Each train's last refused placement in words (model/panel.ts, #1011):
-   *  nothing with no session joined, as `standing` has nothing. */
-  get refused(): ReadonlyMap<string, string> {
-    if (this.session === null) return new Map();
-    return this.panel?.refused() ?? new Map();
-  }
-
   /** What the run view draws (`model/run.ts`): worked out afresh on each
    *  read, a new object every time. */
   get run(): RunView {

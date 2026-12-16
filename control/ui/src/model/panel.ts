@@ -575,12 +575,6 @@ export class Panel {
    *  the row (#1192). Read and never derived: the allowance is `layout`'s to
    *  time. */
   private overdueRows: Overdue[] = [];
-  /** What `state/moving` last said about any train crossing
-   *  (ADR-0078), `null` where it said nothing — before the
-   *  dispatcher has spoken, and for a row whose `moving` is not a boolean.
-   *  The three are kept apart rather than collapsed here, because what a
-   *  silence means is the reader's to decide (#408). */
-  private movingWord: boolean | null = null;
   /** The railroad's driving mode, as `layout` last said on `state/driving`,
    *  `null` before it has said anything
    *  ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)). */
@@ -711,7 +705,6 @@ export class Panel {
     this.brokenRules = [];
     this.unknownRows = [];
     this.overdueRows = [];
-    this.movingWord = null;
     this.drivingWord = null;
     this.powerWord = null;
     this.faultWord = null;
@@ -867,15 +860,6 @@ export class Panel {
           ]),
         ]);
         this.started = true;
-        return;
-      }
-      case "moving": {
-        // Whether any train is crossing, whole from the
-        // dispatcher's own topic (ADR-0078). A row whose `moving` is not a
-        // boolean says nothing rather than saying false, and what a reader
-        // makes of that silence is the reader's (#408).
-        const { moving } = event as unknown as { moving?: unknown };
-        this.movingWord = typeof moving === "boolean" ? moving : null;
         return;
       }
       case "driving": {
@@ -1175,15 +1159,6 @@ export class Panel {
     }
   }
 
-  /** Whether any train is crossing, so a power cut now would
-   *  strand it (GLOSSARY.md, **Moving**), as `state/moving` last said, `null`
-   *  where it has said nothing readable. Read and never derived: the picture
-   *  a page draws says where trains stand, not what the dispatcher has
-   *  granted. */
-  get moving(): boolean | null {
-    return this.movingWord;
-  }
-
   /** The railroad's driving mode, as `layout` last said, `null` before it has
    *  said anything (ADR-0079). What the rail's driving control draws. */
   get driving(): DrivingMode | null {
@@ -1204,28 +1179,24 @@ export class Panel {
    *  districts still powered reads `on`, and the sentence is the whole of
    *  what says so (ADR-0050, #602). Nothing branches on it — it is read by a
    *  person and never by this model. */
-  get fault(): string | null {
+  private get fault(): string | null {
     return this.faultWord;
   }
 
   /** The lock table's rules the dispatcher last said it found broken, in
    *  its own words (ADR-0076, #1118). A broken rule is a bug, and the reason
    *  a drain nobody pressed for happened; the band shows each as a fault. */
-  broken(): string[] {
+  private broken(): string[] {
     return [...this.brokenRules];
   }
 
-  /** What the detectors dispute, as the dispatcher last said (#153): the blocks
-   *  with a sensor reading occupied that no train explains, at every power
-   *  value (#1154, #1164). A block a train occupies can be one (#1492). */
-  disputes(): { blocks: string[] } {
-    return { blocks: [...this.disputed] };
-  }
-
-  /** The same set in words for the band, so a person is told while the others
-   *  run (#1154): one line, naming up to four blocks and counting more, as the
+  /** What the detectors dispute, as the dispatcher last said (#153), in
+   *  words for the band, so a person is told while the others run (#1154):
+   *  the blocks with a sensor reading occupied that no train explains, at
+   *  every power value (#1154, #1164), a block a train occupies among them
+   *  (#1492). One line, naming up to four blocks and counting more, as the
    *  sensors not reporting are (#1583). None while nothing is disputed. */
-  disputeFaults(): string[] {
+  private disputeFaults(): string[] {
     const blocks = [...this.disputed];
     if (blocks.length === 0) return [];
     const named =
@@ -1238,7 +1209,7 @@ export class Panel {
    *  heard are what a railroad with no sensors wired yet looks like, so they
    *  are one line and only while `automatic` depends on them. None while the
    *  railroad runs without sensors. */
-  unknownSensorFaults(): string[] {
+  private unknownSensorFaults(): string[] {
     if (this.withoutSensors) return [];
     const stopped = new Map<string, string[]>();
     for (const { sensor, reason, reported } of this.unknownRows) {
@@ -1265,7 +1236,7 @@ export class Panel {
   /** The trains `layout` stopped for not arriving in words, for the band
    *  (#1192): one line per train in the row's order, each with its reason as
    *  `layout` wrote it. Not grouped, so the band names each train. */
-  overdueFaults(): string[] {
+  private overdueFaults(): string[] {
     return this.overdueRows.map(({ train, reason }) => `${train}: ${reason}`);
   }
 

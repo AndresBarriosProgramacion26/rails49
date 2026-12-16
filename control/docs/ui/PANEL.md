@@ -1554,8 +1554,7 @@ the toggle then shows is `state/power` reading `off`
 ([ADR-0078](../adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 While power reads `draining` the toggle pulses green and the stop sign stays
 live. A drain that never lands leaves the railroad powered and the toggle
-still saying so. The page reads `state/moving` into the panel model
-(`Panel.moving`) and decides nothing on it.
+still saying so. The page does not read `state/moving`.
 
 **This view has no control of its own.** The session select it used to carry
 is gone: the broker says which railroad is on screen and the app loads it

@@ -2067,7 +2067,7 @@ describe("the sensors not reporting", () => {
         stopped("c.B"),
       ),
     );
-    expect(model.unknownSensorFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "a.A, a.B, c.B: no report for 3 s",
       "b.A: camera offline",
     ]);
@@ -2076,7 +2076,7 @@ describe("the sensors not reporting", () => {
   it("takes the fault off once the row no longer lists them", () => {
     const model = panel();
     feed(model, row(stopped("a.A")), row());
-    expect(model.unknownSensorFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 
   it("names four in a group, and counts five", () => {
@@ -2085,11 +2085,11 @@ describe("the sensors not reporting", () => {
       stopped(sensor),
     );
     feed(model, row(...listed.slice(0, 4)));
-    expect(model.unknownSensorFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "a.A, a.B, b.A, b.B: no report for 3 s",
     ]);
     feed(model, row(...listed));
-    expect(model.unknownSensorFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "5 sensors: no report for 3 s",
     ]);
   });
@@ -2097,9 +2097,9 @@ describe("the sensors not reporting", () => {
   it("says nothing of those never heard in manual, or before the mode is said", () => {
     const model = panel();
     feed(model, row(unheard("a.A")));
-    expect(model.unknownSensorFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
     feed(model, { event: "driving", driving: "manual" });
-    expect(model.unknownSensorFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 
   it("says one line of those never heard in automatic, counting blocks", () => {
@@ -2109,7 +2109,7 @@ describe("the sensors not reporting", () => {
       { event: "driving", driving: "automatic" },
       row(unheard("a.A"), unheard("a.B"), unheard("b.A")),
     );
-    expect(model.unknownSensorFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "automatic: 2 of 3 blocks have no sensor report",
     ]);
   });
@@ -2121,7 +2121,7 @@ describe("the sensors not reporting", () => {
       { event: "driving", driving: "automatic" },
       row(unheard("a.A"), stopped("b.A")),
     );
-    expect(model.unknownSensorFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "b.A: no report for 3 s",
       "automatic: 1 of 3 blocks have no sensor report",
     ]);
@@ -2187,7 +2187,7 @@ describe("the sensors not reporting", () => {
   ])("ignores an unreadable row: %s", (_, unreadable) => {
     const model = panel();
     feed(model, row(stopped("a.B")), unreadable);
-    expect(model.unknownSensorFaults()).toEqual(["a.B: no report for 3 s"]);
+    expect(model.faults()).toEqual(["a.B: no report for 3 s"]);
     expect(model.blocks().get("b")?.unknownSensor).toBeUndefined();
   });
 
@@ -2195,14 +2195,14 @@ describe("the sensors not reporting", () => {
     const model = panel();
     feed(model, row(stopped("a.A")));
     model.reset();
-    expect(model.unknownSensorFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
     expect(model.blocks().get("a")?.unknownSensor).toBeUndefined();
   });
 
   it("keeps the later of two rows delivered backwards", () => {
     const model = panel();
     feed(model, { ...row(), at: 2 }, { ...row(stopped("a.A")), at: 1 });
-    expect(model.unknownSensorFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 
   /** Running without sensors (#1322), the sensors not reporting are faults
@@ -2230,7 +2230,6 @@ describe("the sensors not reporting", () => {
     it("says none of them, and says trains are driven by throttle", () => {
       const model = unreported();
       model.withoutSensors = true;
-      expect(model.unknownSensorFaults()).toEqual([]);
       expect(model.faults()).toEqual(["without sensors: trains are driven by throttle"]);
     });
 
@@ -2276,12 +2275,12 @@ describe("the trains overdue", () => {
   it("says each train listed, one line each, with its own reason", () => {
     const model = panel();
     feed(model, row(late("IC 2"), late("RE 4")));
-    expect(model.overdueFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "IC 2: no arrival for 60 s",
       "RE 4: no arrival for 60 s",
     ]);
     feed(model, row(late("IC 2"), late("RE 4", "no arrival for 90 s")));
-    expect(model.overdueFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "IC 2: no arrival for 60 s",
       "RE 4: no arrival for 90 s",
     ]);
@@ -2290,7 +2289,7 @@ describe("the trains overdue", () => {
   it("takes the fault off once the row no longer lists the train", () => {
     const model = panel();
     feed(model, row(late("IC 2")), row());
-    expect(model.overdueFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 
   it("marks the block that names a listed train, and no other", () => {
@@ -2360,7 +2359,7 @@ describe("the trains overdue", () => {
   ])("ignores an unreadable row: %s", (_, unreadable) => {
     const model = standing();
     feed(model, row(late("t1")), unreadable);
-    expect(model.overdueFaults()).toEqual(["t1: no arrival for 60 s"]);
+    expect(model.faults()).toEqual(["t1: no arrival for 60 s"]);
     expect(overdue(model)).toEqual(["a"]);
   });
 
@@ -2368,13 +2367,13 @@ describe("the trains overdue", () => {
     const model = panel();
     feed(model, row(late("t1")));
     model.reset();
-    expect(model.overdueFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 
   it("keeps the later of two rows delivered backwards", () => {
     const model = panel();
     feed(model, { ...row(), at: 2 }, { ...row(late("t1")), at: 1 });
-    expect(model.overdueFaults()).toEqual([]);
+    expect(model.faults()).toEqual([]);
   });
 });
 
@@ -2771,7 +2770,7 @@ describe("the detectors' dispute", () => {
   it("names the blocks in one line for the band", () => {
     const model = panel();
     feed(model, STANDING, { event: "disputed", blocks: ["b", "c"] });
-    expect(model.disputeFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "b, c: a sensor reads occupied and no train explains it",
     ]);
   });
@@ -2780,23 +2779,13 @@ describe("the detectors' dispute", () => {
     const model = panel();
     const blocks = ["a", "b", "c", "d", "e"];
     feed(model, STANDING, { event: "disputed", blocks: blocks.slice(0, 4) });
-    expect(model.disputeFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "a, b, c, d: a sensor reads occupied and no train explains it",
     ]);
     feed(model, { event: "disputed", blocks });
-    expect(model.disputeFaults()).toEqual([
+    expect(model.faults()).toEqual([
       "5 blocks: a sensor reads occupied and no train explains it",
     ]);
-  });
-
-  it("hands back what is outstanding", () => {
-    const model = panel();
-    feed(model, STANDING, { event: "disputed", blocks: ["b"] });
-    expect(model.disputes()).toEqual({ blocks: ["b"] });
-  });
-
-  it("is outstanding in nothing where the two agree", () => {
-    expect(panel().disputes()).toEqual({ blocks: [] });
   });
 });
 
@@ -2851,7 +2840,7 @@ describe("whether the rails have power", () => {
  */
 describe("what the hardware says about the supply", () => {
   it("says nothing before the hardware has", () => {
-    expect(panel().fault).toBeNull();
+    expect(panel().faults()).toEqual([]);
   });
 
   /** Whichever way `power` stands. A trip while the other districts are
@@ -2863,13 +2852,13 @@ describe("what the hardware says about the supply", () => {
       power: "on",
       reason: "district B tripped",
     });
-    expect(model.fault).toBe("district B tripped");
+    expect(model.faults()).toEqual(["district B tripped"]);
     feed(model, {
       event: "device/track",
       power: "off",
       reason: "no station on /dev/ttyACM0",
     });
-    expect(model.fault).toBe("no station on /dev/ttyACM0");
+    expect(model.faults()).toEqual(["no station on /dev/ttyACM0"]);
   });
 
   /** A row without one is a supply with nothing wrong with it: the trip is a
@@ -2883,7 +2872,7 @@ describe("what the hardware says about the supply", () => {
       reason: "district B tripped",
     });
     feed(model, { event: "device/track", power: "on" });
-    expect(model.fault).toBeNull();
+    expect(model.faults()).toEqual([]);
   });
 
   /** Free text, so anything that is not a sentence says nothing: an empty
@@ -2897,14 +2886,14 @@ describe("what the hardware says about the supply", () => {
       reason: "district B tripped",
     });
     feed(model, { event: "device/track", power: "on", reason: "" });
-    expect(model.fault).toBeNull();
+    expect(model.faults()).toEqual([]);
     feed(model, {
       event: "device/track",
       power: "on",
       reason: "district B tripped",
     });
     feed(model, { event: "device/track", power: "on", reason: 7 });
-    expect(model.fault).toBeNull();
+    expect(model.faults()).toEqual([]);
   });
 
   /** The desired supply is a different row under the same leaf, and it
@@ -2918,7 +2907,7 @@ describe("what the hardware says about the supply", () => {
       reason: "district B tripped",
     });
     feed(model, { event: "wanted/track", power: "off" });
-    expect(model.fault).toBe("district B tripped");
+    expect(model.faults()).toEqual(["district B tripped"]);
   });
 
   it("is forgotten when the model starts over", () => {
@@ -2929,7 +2918,7 @@ describe("what the hardware says about the supply", () => {
       reason: "district B tripped",
     });
     model.reset();
-    expect(model.fault).toBeNull();
+    expect(model.faults()).toEqual([]);
   });
 });
 
@@ -3055,45 +3044,6 @@ describe("what the detectors read", () => {
     feed(model, { event: "sensor", addr: "a.A", occupancy: "occupied" });
     model.reset();
     expect(model.detected().size).toBe(0);
-  });
-});
-
-/** Whether any train is crossing (ADR-0078): the dispatcher's own
- *  value on `state/moving`, read and never derived. A row that carries no
- *  boolean says nothing rather than saying false (#408). */
-describe("whether anything is moving", () => {
-  it("says nothing at all before the dispatcher has said", () => {
-    expect(panel().moving).toBe(null);
-  });
-
-  it("takes the boolean the row carries", () => {
-    const model = panel();
-    feed(model, { event: "moving", moving: true });
-    expect(model.moving).toBe(true);
-    feed(model, { event: "moving", moving: false });
-    expect(model.moving).toBe(false);
-  });
-
-  it("reads a row without a boolean as nothing said", () => {
-    const model = panel();
-    feed(model, { event: "moving", moving: true });
-    feed(model, { event: "moving" });
-    expect(model.moving).toBe(null);
-  });
-
-  /** `state/run` carries `moving` until #834 retires it, and it is no longer
-   *  what this reads. */
-  it("reads nothing off state/run", () => {
-    const model = panel();
-    feed(model, { event: "run", run: "held", moving: false });
-    expect(model.moving).toBe(null);
-  });
-
-  it("is forgotten when the model starts over", () => {
-    const model = panel();
-    feed(model, { event: "moving", moving: true });
-    model.reset();
-    expect(model.moving).toBe(null);
   });
 });
 
