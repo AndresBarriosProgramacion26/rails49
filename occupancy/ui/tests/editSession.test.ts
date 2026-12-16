@@ -5467,6 +5467,16 @@ describe('EditSession block tool (#1897)', () => {
         expect(heard).toEqual([LEFT_C3]);
       });
 
+      it('says so once for each block, in list order, when a new block takes a sensor of each of two', async () => {
+        const [s, heard] = await listened();
+        await block(s, { x: 1200, y: 200 }, { x: 1800, y: 200 }, 'c5');
+
+        await block(s, { x: 300, y: 200 }, { x: 1800, y: 200 }, 'c4');
+
+        expect(s.archive.getBlocks()).toEqual([{ name: 'c4' }]);
+        expect(heard).toEqual([LEFT_C3, 'Block c5 is off the list: a block needs both its sensors, c5.A and c5.B.']);
+      });
+
       it('says nothing for Remove block, Rename block, a new sensor name, or their undo and redo', async () => {
         const [s, heard] = await listened();
 
