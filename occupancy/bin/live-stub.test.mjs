@@ -162,6 +162,61 @@ describe('the classifier switch', () => {
   });
 });
 
+describe('the detector', () => {
+  let stub;
+  before(async () => (stub = await start()));
+  after(() => stub.child.kill());
+
+  const put = (path, body) =>
+    fetch(`${stub.base}/${path}`, { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const latest = async () => JSON.parse((await (await fetch(`${stub.base}/latest`)).formData()).get('json'));
+
+  test('is sent as an ok detector with its interval, running', async () => {
+    assert.deepEqual((await latest()).detector, {
+      state: 'ok',
+      engine: 'stub',
+      device: 'CPU',
+      every_s: 10,
+      paused: false,
+    });
+  });
+
+  test('pauses with no L0, and runs again with it', async () => {
+    assert.equal((await put('detect-paused', { paused: true })).status, 204);
+    const paused = await latest();
+    assert.equal(paused.detector.paused, true);
+    assert.equal(paused.l0, undefined);
+    assert.equal((await put('detect-paused', { paused: false })).status, 204);
+    const running = await latest();
+    assert.equal(running.detector.paused, false);
+    assert.ok(running.l0);
+  });
+
+  test('takes a new interval', async () => {
+    assert.equal((await put('detect-every', { seconds: 2.5 })).status, 204);
+    assert.equal((await latest()).detector.every_s, 2.5);
+  });
+
+  test('refuses a body that is not a JSON object, a paused that is not a boolean and seconds not above 0', async () => {
+    for (const path of ['detect-paused', 'detect-every']) {
+      const answer = await put(path, '[]');
+      assert.equal(answer.status, 422);
+      assert.deepEqual(await answer.json(), { error: 'body/json' });
+    }
+    const paused = await put('detect-paused', { paused: 'yes' });
+    assert.equal(paused.status, 422);
+    assert.deepEqual(await paused.json(), { error: 'paused/boolean' });
+    for (const body of ['{"seconds": 0}', '{"seconds": "5"}', '{"seconds": 1e999}', '{}']) {
+      const answer = await put('detect-every', body);
+      assert.equal(answer.status, 422, body);
+      assert.deepEqual(await answer.json(), { error: 'seconds/number' });
+    }
+    const detector = (await latest()).detector;
+    assert.equal(detector.paused, false);
+    assert.equal(detector.every_s, 2.5);
+  });
+});
+
 describe('an --archive folder', () => {
   let stub;
   let folder;

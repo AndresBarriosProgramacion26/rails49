@@ -209,6 +209,10 @@ const CAR_LENGTH = 90;
 let frameNumber = 0;
 /** `PUT /live/classify-paused`: while set, every sensor reads `unknown`. Not stored. */
 let classifierPaused = false;
+/** `PUT /live/detect-paused`: while set, `latest` has no `l0`. Not stored. */
+let detectorPaused = false;
+/** `PUT /live/detect-every`: the detector's interval that `detector` reports. Not stored. */
+let detectorEvery = 10;
 /** Where the car's centre is, which advances with each frame. */
 let carX = 0;
 
@@ -348,10 +352,11 @@ function scores() {
  *                 empty unless `?patches=1` was asked.
  */
 function payload(patchIds) {
-  // What an answer with no frame still carries. `LIVE.md`: `last_messages`
-  // and `drift` do not come from the served frame; `camera` reports the
-  // camera, which is what says it is lost.
+  // What an answer with no frame still carries. `LIVE.md`: `detector`,
+  // `last_messages` and `drift` do not come from the served frame; `camera`
+  // reports the camera, which is what says it is lost.
   const optional = {
+    detector: { state: 'ok', engine: 'stub', device: 'CPU', every_s: detectorEvery, paused: detectorPaused },
     last_messages: lastMessages,
     camera: NO_FRAMES ? { state: 'lost' } : { state: 'ok', rate_fps: FPS, frame_age_ms: 12 },
     drift: NO_FRAMES
@@ -367,12 +372,17 @@ function payload(patchIds) {
     frame_id: frameId(),
     captured_at: new Date(now).toISOString(),
     l1: l1(),
-    l0: {
-      // The previous frame, so the page's L0 age readout has something to show.
-      frame_id: `stub-${frameNumber - 1}`,
-      captured_at: new Date(now - Math.round(1000 / FPS)).toISOString(),
-      detections: [car()],
-    },
+    // A paused detector has no L0.
+    ...(detectorPaused
+      ? {}
+      : {
+          l0: {
+            // The previous frame, so the page's L0 age readout has something to show.
+            frame_id: `stub-${frameNumber - 1}`,
+            captured_at: new Date(now - Math.round(1000 / FPS)).toISOString(),
+            detections: [car()],
+          },
+        }),
     // `LIVE.md` § A frame that was not scored: while paused, the frame comes
     // with no scores, patches or stage times.
     ...(classifierPaused ? {} : { scores: scores() }),
@@ -700,11 +710,15 @@ async function archiveRequest(req, res, pathname) {
   res.end();
 }
 
-/** `PUT /live/classify-paused`: `{"paused": <boolean>}`, answered as `LIVE.md` says. */
-async function classifyPaused(req, res) {
+/**
+ * The JSON object a `PUT` body holds, or null once the request is refused as
+ * `LIVE.md` says: 411 with no `Content-Length`, 422 `body/json` for anything
+ * but a JSON object.
+ */
+async function objectIn(req, res) {
   if (req.headers['content-length'] === undefined) {
     writeJson(res, { error: 'a body needs a Content-Length' }, 411);
-    return;
+    return null;
   }
   let sent;
   try {
@@ -714,14 +728,54 @@ async function classifyPaused(req, res) {
   }
   if (sent === null || typeof sent !== 'object' || Array.isArray(sent)) {
     writeJson(res, { error: 'body/json' }, 422);
-  } else if (typeof sent.paused !== 'boolean') {
-    writeJson(res, { error: 'paused/boolean' }, 422);
-  } else {
-    classifierPaused = sent.paused;
-    published = l1();
-    res.writeHead(204, { 'content-length': '0' });
-    res.end();
+    return null;
   }
+  return sent;
+}
+
+/** The boolean of a `{"paused": <boolean>}` body, or null once the request is refused. */
+async function pausedIn(req, res) {
+  const sent = await objectIn(req, res);
+  if (sent === null) return null;
+  if (typeof sent.paused !== 'boolean') {
+    writeJson(res, { error: 'paused/boolean' }, 422);
+    return null;
+  }
+  return sent.paused;
+}
+
+function noContent(res) {
+  res.writeHead(204, { 'content-length': '0' });
+  res.end();
+}
+
+/** `PUT /live/classify-paused`: `{"paused": <boolean>}`, answered as `LIVE.md` says. */
+async function classifyPaused(req, res) {
+  const paused = await pausedIn(req, res);
+  if (paused === null) return;
+  classifierPaused = paused;
+  published = l1();
+  noContent(res);
+}
+
+/** `PUT /live/detect-paused`: `{"paused": <boolean>}`, answered as `LIVE.md` says. */
+async function detectPaused(req, res) {
+  const paused = await pausedIn(req, res);
+  if (paused === null) return;
+  detectorPaused = paused;
+  noContent(res);
+}
+
+/** `PUT /live/detect-every`: `{"seconds": <number above 0>}`, answered as `LIVE.md` says. */
+async function detectEvery(req, res) {
+  const sent = await objectIn(req, res);
+  if (sent === null) return;
+  if (typeof sent.seconds !== 'number' || !Number.isFinite(sent.seconds) || sent.seconds <= 0) {
+    writeJson(res, { error: 'seconds/number' }, 422);
+    return;
+  }
+  detectorEvery = sent.seconds;
+  noContent(res);
 }
 
 /**
@@ -763,28 +817,38 @@ const server = createServer((req, res) => {
       events(res);
       return;
     case '/live/classify-paused':
+    case '/live/detect-paused':
+    case '/live/detect-every':
       if (req.method === 'PUT') {
-        classifyPaused(req, res).catch(err => {
-          console.error('live-stub: PUT /live/classify-paused failed', err);
-          if (!res.headersSent) writeJson(res, { error: String(err) }, 500);
-          else res.end();
-        });
+        answer(req, res, url.pathname, WRITES[url.pathname]);
         return;
       }
       break;
     case '/live/align':
       if (req.method === 'POST') {
-        align(req, res).catch(err => {
-          console.error('live-stub: POST /live/align failed', err);
-          if (!res.headersSent) writeJson(res, { error: String(err) }, 500);
-          else res.end();
-        });
+        answer(req, res, url.pathname, align);
         return;
       }
       break;
   }
   void serveStatic(req, res, url.pathname);
 });
+
+/** The handler of each `PUT` path that sets a switch or a value while the stand-in runs. */
+const WRITES = {
+  '/live/classify-paused': classifyPaused,
+  '/live/detect-paused': detectPaused,
+  '/live/detect-every': detectEvery,
+};
+
+/** Run `handler`, answering 500 where it fails. */
+function answer(req, res, pathname, handler) {
+  handler(req, res).catch(err => {
+    console.error(`live-stub: ${req.method} ${pathname} failed`, err);
+    if (!res.headersSent) writeJson(res, { error: String(err) }, 500);
+    else res.end();
+  });
+}
 
 server.listen(PORT, '0.0.0.0', () => {
   // `--port 0` takes a free port; this is the one it got.
