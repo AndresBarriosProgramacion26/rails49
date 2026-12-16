@@ -1256,7 +1256,8 @@ export class TcStock extends LitElement {
    * A locomotive's maximum speed on one row, and its acceleration,
    * deceleration and full power on the next (#1632): each its own value or
    * empty, with what empty reads as for its placeholder, and waiting for
-   * power off as a length does (#1567).
+   * power off as a length does (#1567). Under them is what a deceleration is
+   * (#1916).
    */
   private motion(
     owner: string,
@@ -1317,6 +1318,10 @@ export class TcStock extends LitElement {
             </div>
           `,
         )}
+        <p class="hint">
+          Deceleration is the rate a train slows at while its brake is held, and
+          the ceiling of the slowing control drives.
+        </p>
         ${why(held)}
       </div>
     `;

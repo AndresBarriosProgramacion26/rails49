@@ -253,6 +253,17 @@ function motionRows(shell: TcApp, editor: string): string[][] {
   );
 }
 
+/** What both editors say a deceleration is. */
+const DECELERATION_WORDS =
+  "Deceleration is the rate a train slows at while its brake is held, and the ceiling of the slowing control drives.";
+
+/** The words under an editor's motion rows. */
+function motionWords(shell: TcApp, editor: string): string {
+  return parts(shell, `${editor} .motion > .hint`)
+    .map((one) => one.textContent!.replace(/\s+/g, " ").trim())
+    .join();
+}
+
 /** The roster the screen last wrote, as the store was given it. */
 function written(): RosterDoc | undefined {
   const put = store.saved
@@ -562,6 +573,13 @@ describe("the model editor", () => {
         ["max-speed"],
         ["acceleration", "deceleration", "full-power"],
       ]);
+    });
+
+    it("says under the rows what a deceleration is (#1916)", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      expect(motionWords(shell, ".model-editor")).toBe(DECELERATION_WORDS);
     });
 
     it("writes each typed under its key, 500 among them, and takes it off when emptied", async () => {
@@ -1020,6 +1038,13 @@ describe("the car editor", () => {
       ["max-speed"],
       ["acceleration", "deceleration", "full-power"],
     ]);
+  });
+
+  it("says under the rows what a deceleration is (#1916)", async () => {
+    owned();
+    const shell = await opened();
+    await tab(shell, "cars");
+    expect(motionWords(shell, ".car-editor")).toBe(DECELERATION_WORDS);
   });
 
   it("shows the model's full power as a car's placeholder, and writes the car's own", async () => {
