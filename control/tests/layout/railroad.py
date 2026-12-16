@@ -277,6 +277,7 @@ def wired(
     confirm_time_s: float = CONFIRM_TIME_S,
     clear_hold_s: float = CLEAR_HOLD_S,
     scale: str = SCALE,
+    layout: Layout | None = None,
 ) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """A fresh app on a fresh bus with the clock the two of them share, its
     startup cascade delivered: the railroad is up, dark, and has heard nothing
@@ -305,6 +306,8 @@ def wired(
     `scale`: the installation's scale, which turns scale km/h into mm/s on
     the track (rails49/.github#90).
 
+    `layout`: the railroad, the bench (`railroad`) where not given.
+
     `reporting`: every sensor having reported `clear` and that level having
     stood, so a train this app drives is not stopped for a sensor nobody has
     heard (#1151). False for a suite asking what an app that has heard nothing
@@ -324,7 +327,7 @@ def wired(
         bus.publish(ALLOCATION, {"trains": allocated, "crossing": {}, "occupied": {}})
     app = LayoutInterface(
         bus,
-        railroad(),
+        layout or railroad(),
         stock(),
         clock,
         throttle_silence_s,
@@ -349,7 +352,7 @@ def wired(
 
 
 def unhurried(
-    driving: str = AUTOMATIC,
+    driving: str = AUTOMATIC, layout: Layout | None = None
 ) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """`wired`, with no sensor and no throttle ever silent: for a test whose
     speeds take longer to reach under momentum than the installation's
@@ -358,6 +361,7 @@ def unhurried(
         driving=driving,
         throttle_silence_s=NEVER_SILENT_S,
         sensor_silence_s=NEVER_SILENT_S,
+        layout=layout,
     )
 
 

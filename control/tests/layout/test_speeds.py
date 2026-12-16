@@ -221,18 +221,20 @@ def test_a_passing_speed_above_the_maximum_speed_is_held_to_it(held: bool) -> No
 
 
 @pytest.mark.parametrize("held", [False, True])
-def test_past_the_far_sensor_it_is_the_maximum_speed_until_the_entry_sensor(
+def test_past_the_far_sensor_and_in_a_block_at_stop_it_is_the_maximum_speed(
     held: bool,
 ) -> None:
-    """`b` gives no stopping speed, and `b.B` shows `stop`."""
-    rig = on_a_move(held, a={"passing_speed": 40})
+    """`b` gives no passing speed and a stopping speed of 25, and `b.B`
+    shows `stop`: the stopping speed does not limit a train that enters `b`
+    (#1885)."""
+    rig = on_a_move(held, a={"passing_speed": 40}, b={"stopping_speed": 25})
     rig.shows(a="clear")
 
     rig.reads("a.B")
     assert limit(rig) == 80.0
 
     rig.reads("b.A")
-    assert limit(rig) == 30.0
+    assert limit(rig) == 80.0
 
 
 def test_a_passing_speed_is_said_rounded_to_a_tenth() -> None:

@@ -661,7 +661,9 @@ def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
     commands(bus, "on")()
     runs(bus, app, clock, 1.0)
 
-    assert speeds(written)[-3:] == [("3", 0.12), ("3", 0.0), ("3", 0.0)]
+    said = speeds(written)
+    assert said[-2:] == [("3", 0.0), ("3", 0.0)]
+    assert 0.04 < said[-3][1] < 0.12
 
 
 def test_on_leaves_a_train_a_throttle_holds_to_the_person() -> None:

@@ -178,7 +178,9 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
 
-    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
+    said = speeds(written)
+    assert said[-1] == ("3", 0.0)
+    assert 0.04 < said[-2][1] < 0.12
 
 
 def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_its_limit() -> None:
@@ -323,7 +325,9 @@ def test_a_train_a_cut_left_between_blocks_finishes_its_move_in_manual() -> None
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
 
-    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
+    said = speeds(written)
+    assert said[-1] == ("3", 0.0)
+    assert 0.04 < said[-2][1] < 0.12
 
 
 def test_a_train_nobody_drove_before_the_cut_is_not_driven_at_on() -> None:

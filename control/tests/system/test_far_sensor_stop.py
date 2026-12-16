@@ -248,6 +248,12 @@ km/h."""
 TO_GRANTED_S = 3.0
 """How long the speed limit takes to reach from rest, at 10 km/h per
 second."""
+CREEP = 0.04
+"""What creep speed writes: 10 km/h. A train that enters `b`, whose far
+signal shows `stop`, slows to it at the creep point (#1885)."""
+TO_CREEP_S = 30.0
+"""How long a train that comes into `b` from rest takes to reach creep
+speed: about 3 s up to its speed limit, then 24 s down to creep speed."""
 STOPPED = ("3", 0.0)
 
 
@@ -262,17 +268,18 @@ def steps(railroad: Railroad, seconds: float) -> None:
 
 
 def running_into_b() -> Railroad:
-    """The train granted into `b` and running at its speed limit, its head
-    in the block and its tail still on the entry sensor, so only the far
-    sensor ends its move. The steps up to that speed are taken out of
-    `written`, which reads the speed reached and what follows."""
+    """The train granted into `b` and running at creep speed short of
+    `b.B`, its head in the block and its tail still on the entry sensor, so
+    only the far sensor ends its move. The steps up to its speed limit and
+    down to creep speed are taken out of `written`, which reads the speed
+    reached and what follows."""
     railroad = Railroad()
     railroad.requests("b.A")
     railroad.read("b.A")
     railroad.read("a.B", "clear")
-    steps(railroad, TO_GRANTED_S)
+    steps(railroad, TO_CREEP_S)
     del railroad.written[:-1]
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     assert railroad.moving() is True
     return railroad
 
@@ -300,7 +307,7 @@ def test_the_far_sensors_first_occupied_report_writes_nothing() -> None:
 
     reads(railroad.bus, "b.B", "occupied")
 
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     assert railroad.completed == []
     assert railroad.moving() is True
 
@@ -320,10 +327,10 @@ def test_the_move_ends_and_the_train_stops_at_the_confirm_time() -> None:
     assert settled == [("b.B", "occupied")]
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
     steps(railroad, 1.0)
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
 
 def test_a_clear_before_the_confirm_time_leaves_the_train_running() -> None:
@@ -334,7 +341,7 @@ def test_a_clear_before_the_confirm_time_leaves_the_train_running() -> None:
     reads(railroad.bus, "b.B", "clear")
     steps(railroad, 1.5)
 
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     assert railroad.completed == []
     assert railroad.moving() is True
 
@@ -351,7 +358,7 @@ def test_an_occupied_report_inside_the_clear_hold_starts_both_counts_again() -> 
     passes(railroad, 0.2)
     reads(railroad.bus, "b.B", "clear")
     passes(railroad, 0.95)
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     assert railroad.completed == []
 
     # And so does the confirm time: 0.2 s of the first `occupied` count and
@@ -359,10 +366,10 @@ def test_an_occupied_report_inside_the_clear_hold_starts_both_counts_again() -> 
     reads(railroad.bus, "b.B", "occupied")
     passes(railroad, 0.25)
     assert railroad.completed == []
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     passes(railroad, 0.05)
     assert len(railroad.completed) == 1
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
 
 def test_unknown_after_the_first_report_does_not_change_the_count() -> None:
@@ -372,7 +379,7 @@ def test_unknown_after_the_first_report_does_not_change_the_count() -> None:
 
     reads(railroad.bus, "b.B", "unknown", "a test")
     passes(railroad, 0.15)
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
     assert railroad.completed == []
 
     # The count ran on from the first report: 0.3 s after it, not after the
@@ -380,7 +387,7 @@ def test_unknown_after_the_first_report_does_not_change_the_count() -> None:
     passes(railroad, 0.05)
     assert len(railroad.completed) == 1
     steps(railroad, 1.0)
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
 
 def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
@@ -416,7 +423,8 @@ def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
 def test_the_speed_given_back_is_the_blocks_where_the_head_is_in() -> None:
     """The entry sensor has reported, so the front is in `b`, short of
     `b.B`, whose signal shows `stop`: the train is given back the 20 km/h
-    stopping speed of `b`, not its maximum speed."""
+    stopping speed of `b`, not its maximum speed. Running steady at it, it
+    slows toward creep speed (#1885)."""
     railroad = standing_in_b(fields={"b": {"stopping_speed": 20}})
 
     reads(railroad.bus, "b.B", "clear")
@@ -425,7 +433,7 @@ def test_the_speed_given_back_is_the_blocks_where_the_head_is_in() -> None:
 
     given_back = speeds(railroad.written)
     assert max(given_back) == ("3", 0.08)
-    assert given_back[-1] == ("3", 0.08)
+    assert CREEP < given_back[-1][1] < 0.08
 
 
 def test_the_speed_given_back_is_the_maximum_where_the_head_is_not_known_in() -> None:
@@ -466,7 +474,8 @@ def test_a_far_occupied_just_before_the_head_comes_in_stops_it_and_the_move_ends
     0.1 s later, and `b.B`'s `occupied` stands first. That is no arrival for
     either app, so the train is stopped in that turn and stands. The clear
     hold gives it its speed back, and the move completes when the train's
-    own `occupied` at `b.B` stands."""
+    own `occupied` at `b.B` stands. The entry report starts the slowing
+    toward creep speed (#1885)."""
     railroad = Railroad()
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
@@ -475,18 +484,22 @@ def test_a_far_occupied_just_before_the_head_comes_in_stops_it_and_the_move_ends
     reads(railroad.bus, "b.B", "occupied")
     passes(railroad, 0.1)
     reads(railroad.bus, "b.A", "occupied")
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    slowing = speeds(railroad.written)
+    assert slowing[0] == ("3", GRANTED)
+    assert all(CREEP < speed < GRANTED for _addr, speed in slowing[1:])
     passes(railroad, 0.2)
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written)[-1] == STOPPED
+    assert railroad.stops() == 1
     assert railroad.completed == []
     assert railroad.moving() is True
 
+    stood = len(railroad.written)
     reads(railroad.bus, "b.B", "clear")
     railroad.settle()
     railroad.read("a.B", "clear")
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[2] == ("3", FIRST_STEP)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert speeds(railroad.written)[stood] == ("3", FIRST_STEP)
+    assert max(speeds(railroad.written)[stood:]) == ("3", GRANTED)
     assert railroad.completed == []
 
     railroad.read("b.B")
@@ -508,7 +521,7 @@ def test_an_occupied_that_did_not_stand_publishes_no_row_and_ends_no_move() -> N
     assert settled == []
     assert railroad.completed == []
     assert railroad.moving() is True
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
 
     # The move is still outstanding: the far sensor ends it later.
     railroad.read("b.B")
@@ -516,7 +529,7 @@ def test_an_occupied_that_did_not_stand_publishes_no_row_and_ends_no_move() -> N
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
     railroad.arrives()
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
 
 def test_a_standing_train_stands_through_a_take_and_a_release() -> None:
@@ -645,14 +658,14 @@ def test_a_move_back_out_granted_while_the_train_stands_is_acted_on_at_once() ->
     assert len(railroad.completed) == 1
     reads(railroad.bus, "b.B", "occupied")
     railroad.arrives()
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
     sent_back(railroad)
 
     # The scheduler turned its facing and its leading end, so the way back is
     # nose-first led by the rear: the reverse speed (#1515).
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED, ("3", -FIRST_STEP)]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED, ("3", -FIRST_STEP)]
     # The far sensor it stood for stops nothing more.
     passes(railroad, 0.3)
     steps(railroad, TO_GRANTED_S)
@@ -666,8 +679,9 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_runs_on
     """A person drove the train into `b` at its limit, 30 km/h, and let it
     go running, so it keeps that speed. Its next move is acted on while
     `c.B`, the far sensor of that move, has an `occupied` count running: the
-    train keeps its speed, and that count standing ends nothing, its head not
-    being in `c`."""
+    train runs on, and that count standing ends nothing, its head not being
+    in `c`. The entry report starts its slowing toward creep speed, `b.B`
+    showing `stop` (#1885)."""
     railroad = Railroad()
     railroad.requests("c.A")
     takes(railroad.bus, TRAIN)
@@ -686,7 +700,9 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_runs_on
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
     steps(railroad, 1.1)
 
-    assert speeds(railroad.written)[ran:] == []
+    assert all(
+        CREEP < speed < GRANTED for _addr, speed in speeds(railroad.written)[ran:]
+    )
     assert railroad.stops() == 0
 
 
@@ -711,9 +727,8 @@ def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> 
     reads(railroad.bus, "b.B", "clear")
     steps(railroad, 1.2)
     assert railroad.app.position[TRAIN] == "b"
-    assert speeds(railroad.written)[-1] == ("3", 0.24)
+    assert CREEP < speeds(railroad.written)[-1][1] < 0.24
     assert railroad.stops() == 0
-    ran = len(railroad.written)
 
     # The way back is led by the rear: the reverse speed (#1515).
     reads(railroad.bus, "b.B", "occupied")
@@ -721,7 +736,9 @@ def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> 
     assert railroad.app.position[TRAIN] == "b"
     railroad.arrives()
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written)[ran : ran + 2] == [STOPPED, ("3", -FIRST_STEP)]
+    said = speeds(railroad.written)
+    stood = said.index(STOPPED)
+    assert said[stood : stood + 2] == [STOPPED, ("3", -FIRST_STEP)]
     steps(railroad, 6.0)
     assert speeds(railroad.written)[-1] == ("3", -0.24)
 
@@ -764,10 +781,10 @@ def test_a_train_taken_and_released_as_the_far_count_runs_stops_at_the_arrival()
     steps(railroad, 0.1)
 
     gives(railroad.bus, TRAIN)
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
 
     railroad.arrives()
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
     assert len(railroad.completed) == 1
 
 
@@ -783,7 +800,7 @@ def test_a_move_back_out_granted_as_the_far_count_runs_waits_for_the_arrival() -
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "a"]
     steps(railroad, 0.2)
     assert railroad.app.position[TRAIN] == "b"
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert speeds(railroad.written) == [("3", CREEP)]
 
     # The `0.0` and, in the same turn, the first step of the way back, which
     # is nose-first led by the rear since the scheduler turned the train's
@@ -797,8 +814,8 @@ def test_a_move_back_out_granted_as_the_far_count_runs_waits_for_the_arrival() -
 
 
 def test_a_move_onward_granted_as_the_far_count_runs_is_acted_on_at_once() -> None:
-    """Out through the end the train runs to: it keeps its speed, and the far
-    sensor of `b` stops nothing."""
+    """Out through the end the train runs to: it speeds up from creep speed
+    toward its limit, and the far sensor of `b` stops nothing."""
     railroad = running_into_b()
     railroad.read("b.A", "clear")
     reads(railroad.bus, "b.B", "occupied")
@@ -808,7 +825,10 @@ def test_a_move_onward_granted_as_the_far_count_runs_is_acted_on_at_once() -> No
     assert railroad.app.position[TRAIN] == "c"
     steps(railroad, 2.0)
 
-    assert speeds(railroad.written) == [("3", GRANTED)]
+    onward = [speed for _addr, speed in speeds(railroad.written)]
+    assert onward[0] == CREEP
+    assert onward == sorted(onward)
+    assert onward[-1] > CREEP
     assert railroad.stops() == 0
 
 
@@ -819,7 +839,7 @@ def test_a_train_stops_the_same_at_either_end_of_a_block() -> None:
     railroad.read("b.A", "clear")
     reads(railroad.bus, "b.B", "occupied")
     railroad.arrives()
-    assert speeds(railroad.written) == [("3", GRANTED), STOPPED]
+    assert speeds(railroad.written) == [("3", CREEP), STOPPED]
 
     sent_back(railroad)
     assert railroad.app.position[TRAIN] == "a"
@@ -827,11 +847,14 @@ def test_a_train_stops_the_same_at_either_end_of_a_block() -> None:
     assert speeds(railroad.written)[-1] == ("3", -GRANTED)
     ran = len(railroad.written)
     reads(railroad.bus, "a.B", "occupied")
-    assert len(railroad.written) == ran
+    # The entry report starts the slowing toward creep speed (#1885).
+    assert all(
+        -GRANTED < speed < 0.0 for _addr, speed in speeds(railroad.written)[ran:]
+    )
 
     reads(railroad.bus, "a.A", "occupied")
-    assert len(railroad.written) == ran
+    assert railroad.stops() == 1
     railroad.arrives()
 
-    assert speeds(railroad.written)[ran:] == [STOPPED]
+    assert speeds(railroad.written)[-1] == STOPPED
     assert railroad.stops() == 2

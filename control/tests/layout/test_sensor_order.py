@@ -20,9 +20,8 @@ from tests.layout.test_arrival import (
     CLEAR,
     ENTRY,
     FAR,
-    LOWERING,
+    SLOWING,
     STARTED,
-    STOPPING,
     Rig,
     crossing,
     given,
@@ -54,7 +53,7 @@ def timed(seen: list[tuple[str, Payload]], block: str) -> list[Payload]:
 
 
 def test_the_entry_report_with_the_head_short_writes_nothing() -> None:
-    """The stopping speed `y.B` at `stop` would ask is not asked."""
+    """The far stop `y.B` at `stop` would start is not started."""
     rig = through_x()
 
     reads(rig.bus, "y.A", "occupied")
@@ -80,16 +79,15 @@ def test_the_pass_is_timed_from_the_entry_report_after_x_far_read() -> None:
 
 
 def test_after_x_far_has_reported_the_entry_report_counts() -> None:
-    """Past `x.B` the train gains speed toward its maximum. The entry report
-    counts, so it is brought to the 30 km/h of `y`, whose far end shows
-    `stop`."""
+    """Past `x.B` the limit is the 60 km/h of `y`. The entry report counts,
+    so it starts the far stop in `y`, whose far end shows `stop`: the first
+    step of the slowing toward creep speed."""
     rig = through_x()
     reads(rig.bus, FAR, "occupied")
 
     reads(rig.bus, "y.A", "occupied")
-    rig.runs(6.0)
 
-    assert rig.takes_out()[-1:] == given(STOPPING)
+    assert rig.wrote() == given(SLOWING)
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
@@ -98,7 +96,7 @@ def test_with_x_far_unknown_the_entry_report_counts() -> None:
 
     reads(rig.bus, "y.A", "occupied")
 
-    assert rig.wrote() == given(LOWERING)
+    assert rig.wrote() == given(SLOWING)
 
 
 def test_a_train_placed_in_x_counts_the_entry_report() -> None:
@@ -112,7 +110,7 @@ def test_a_train_placed_in_x_counts_the_entry_report() -> None:
 
     reads(rig.bus, "y.A", "occupied")
 
-    assert rig.wrote() == given(LOWERING)
+    assert rig.wrote() == given(SLOWING)
 
 
 def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
@@ -126,8 +124,7 @@ def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
 
     reads(rig.bus, "y.A", "occupied")
 
-    rig.runs(6.0)
-    assert rig.takes_out()[-1:] == given(STOPPING)
+    assert rig.wrote() == given(SLOWING)
 
 
 def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
@@ -143,8 +140,7 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
 
     reads(rig.bus, "y.A", "occupied")
 
-    rig.runs(6.0)
-    assert rig.takes_out()[-1:] == given(STOPPING)
+    assert rig.wrote() == given(SLOWING)
 
 
 # -- Y's far sensor before the head is in Y -----------------------------------

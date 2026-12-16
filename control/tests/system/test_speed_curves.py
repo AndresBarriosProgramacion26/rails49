@@ -60,7 +60,7 @@ def test_a_train_run_the_other_way_starts_at_the_same_fraction_negative() -> Non
 
 
 def test_a_curve_row_that_comes_while_the_train_runs_moves_no_fraction() -> None:
-    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
+    railroad = Railroad()
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
     del railroad.written[:-1]
@@ -71,13 +71,15 @@ def test_a_curve_row_that_comes_while_the_train_runs_moves_no_fraction() -> None
     steps(railroad, 1.0)
     assert speeds(railroad.written) == [("3", 0.12)]
 
-    # The entry report asks the 20 km/h stopping speed of `b`. The train
-    # slows on the assumed curve it started with: 29.25 km/h, then down to
-    # 20.
+    # The entry report starts the slowing toward creep speed, `b.B` showing
+    # `stop` (#1885). The train slows on the assumed curve it started with:
+    # each step under 30 km/h is under 0.12, where the new curve would write
+    # 0.24.
     reads(railroad.bus, "b.A", "occupied")
-    assert speeds(railroad.written) == [("3", 0.12), ("3", 0.117)]
     steps(railroad, 1.0)
-    assert speeds(railroad.written)[-1] == ("3", 0.08)
+    slowing = [speed for _addr, speed in speeds(railroad.written)[1:]]
+    assert slowing == sorted(slowing, reverse=True)
+    assert 0.11 < slowing[-1] < 0.12
 
 
 def test_a_curve_row_that_comes_at_the_far_report_holds_from_the_next_start() -> None:

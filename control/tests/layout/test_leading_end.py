@@ -146,16 +146,18 @@ def test_every_later_step_keeps_the_sign_of_the_first(
 
 
 @pytest.mark.parametrize("facing", TURNED)
-def test_a_fall_to_the_stopping_speed_after_a_new_row_keeps_the_sign(
+def test_a_far_stop_after_a_new_row_keeps_the_sign(
     facing: dict[str, str],
 ) -> None:
+    """`x.B` reads `stop`: the entry report starts the far stop, and the
+    train slows from 60 km/h toward creep speed."""
     rig = slowed()
     leads(rig.bus, facing, {"single": "rear"})
     reads(rig.bus, ENTRY, "occupied")
     rig.runs(5.0)
 
     written = kmh(rig)
-    assert written[-1] == 30.0
+    assert 10.0 < written[-1] < 60.0
     assert all(speed > 0.0 for speed in written)
 
 

@@ -12,10 +12,11 @@ at 80, its front past `a.B`, or at `b`'s passing speed where a test gives
 one, and `b.B` shows `stop` unless a test says otherwise.
 
 In N 1 km/h is 1.7361 mm/s. A 200 mm train in a 1000 mm block stops with
-its front (1000 + 200) ÷ 2 = 600 mm past `b.A`. From the stopping speed, 30
-km/h, 52.083 mm/s, it needs 52.083² ÷ (2 × 26.042) = 52.1 mm at its
-deceleration, so it is asked 0 at about 548 mm, up to a step's run early,
-and rests near 600 mm.
+its front (1000 + 200) ÷ 2 = 600 mm past `b.A`. Until the whole train is in
+it runs as in a far stop, slowing at one rate from the speed it has toward
+creep speed at the creep point, 920 mm past `b.A` (#1885). From the speed it
+then has it brakes for its target at its deceleration, asked 0 up to a step's
+run early, and rests near 600 mm.
 """
 
 from itertools import pairwise
@@ -27,6 +28,7 @@ from bus.inventory import AUTOMATIC
 
 from tc49.layout import LayoutInterface
 from tc49.lib.layout import Layout
+from tc49.lib.settings import mm_per_s
 from tests.layout.momentum_rig import centered_roster
 from tests.layout.railroad import (
     ASPECTS,
@@ -205,6 +207,14 @@ def steps(kmh: list[float]) -> list[float]:
     return [round(before - after, 6) for before, after in pairwise(kmh)]
 
 
+def braking(kmh: list[float]) -> list[float]:
+    """The steps of the braking for the target: from the first that takes
+    1.5 km/h off, a step at the deceleration, 15 km/h per second. The speed
+    is changing when the braking begins, so its first step is a whole one."""
+    taken = steps(kmh)
+    return taken[taken.index(1.5) :]
+
+
 def stopping(train: int = 200) -> Rig:
     """`express`, `train` mm long, in a 1000 mm `b` whose stopping speed is
     30, run until it stands."""
@@ -219,14 +229,15 @@ def stopping(train: int = 200) -> Rig:
 
 
 def test_with_the_whole_train_in_it_is_not_overdue_as_it_brakes_or_stands() -> None:
-    """The allowance, 20 s from the move, passes 20.5 s in, while the train
-    brakes: it started to stop about 8 s after the entry report, 12 s in."""
-    rig = Rig(stopping_speed=30, allowance=20.0)
+    """The allowance, 17 s from the move, passes 17.5 s in, while the train
+    brakes: it started to stop from about 62 km/h 3 s after the entry
+    report, 15 s in, and stands about 4 s later."""
+    rig = Rig(stopping_speed=30, allowance=17.0)
     rig.at_maximum()
     rig.enters()
     rig.whole_in()
-    rig.runs(20.5 - rig.clock.now)
-    assert 0.0 < rig.speed < 30.0
+    rig.runs(17.5 - rig.clock.now)
+    assert 0.0 < rig.speed < 60.0
     assert rig.overdue() == []
 
     rig.runs(20.0)
@@ -253,14 +264,15 @@ def test_a_move_back_out_published_as_it_brakes_waits_for_the_0() -> None:
 
 
 def test_a_move_back_out_published_before_it_brakes_waits_for_the_0() -> None:
-    """The whole train is in and the move over, the train still running at
-    the stopping speed towards its target."""
-    rig = Rig(stopping_speed=30)
-    rig.at_maximum()
+    """The whole train is in and the move over, the train still slowing
+    from the 30 km/h of `b` towards creep speed, short of the point where
+    it brakes for its target."""
+    rig = Rig(passing_speed=30, stopping_speed=30)
+    rig.at_passing_speed(30)
     rig.enters()
     rig.whole_in()
     rig.runs(4.0)
-    assert rig.speed == 30.0
+    assert 10.0 < rig.speed < 30.0
     rig.backs()
     assert rig.app.position[TRAIN] == "b"
 
@@ -297,20 +309,22 @@ def test_a_move_back_asked_back_is_answered_at_the_0_and_stops_nothing_sooner() 
 
 
 def test_the_far_sensor_stops_it_as_it_runs_and_ends_the_move() -> None:
-    """At 30 km/h, before the whole train is in: the report writes nothing,
-    and the `occupied` that stands writes `0.0` and ends the move, so a move
-    back out is acted on then."""
+    """Slowing toward creep speed, before the whole train is in: the report
+    writes nothing, and the `occupied` that stands writes `0.0` and ends the
+    move, so a move back out is acted on then."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
     rig.runs(5.0)
-    assert rig.speed == 30.0
+    assert rig.speed > 10.0
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
     assert rig.written == []
     rig.runs(0.3)
-    assert rig.written == [(rig.clock.now, 0.0)]
+    kmh = [speed for _at, speed in rig.written]
+    assert rig.written[-1] == (rig.clock.now, 0.0)
+    assert kmh.count(0.0) == 1
 
     rig.backs()
     assert rig.app.position[TRAIN] == "a"
@@ -480,28 +494,29 @@ def test_a_train_stops_with_its_middle_at_the_blocks_middle_whatever_the_roster_
 ) -> None:
     """The roster says `roster` mm and `b.A` reports `clear` where the writes
     add up to `clear`: the train stops with its front (1000 + `clear`) ÷ 2
-    past `b.A`, from the stopping speed at its deceleration, as in
-    `stopping`."""
-    rig = Rig(train=roster, stopping_speed=30)
-    rig.at_maximum()
+    past `b.A`, from the speed it has at its deceleration. It enters at the
+    30 km/h of `b`."""
+    rig = Rig(train=roster, passing_speed=30, stopping_speed=30)
+    rig.at_passing_speed(30)
     rig.enters()
     rig.clears(clear)
     rig.stands()
     rig.runs(30.0)
     kmh = rig.kmh()
-    stop = steps(kmh[kmh.index(30.0) :])
+    stop = braking(kmh)
 
     assert kmh[-1] == 0.0
     assert rig.stopped_at() == pytest.approx(target, abs=5.2)
-    assert stop[0] == 0.75
-    assert stop[1:-1] == pytest.approx([1.5] * len(stop[1:-1]))
+    assert stop[:-1] == pytest.approx([1.5] * len(stop[:-1]))
     assert 0.0 < stop[-1] <= 1.5
 
 
 def test_the_measured_length_is_the_count_through_a_change_of_speed() -> None:
-    """From 80 km/h the train slows to 30 in about 318 mm, so between the
-    entry report and a `clear` at 400 mm its speed changes: the target is
-    (1000 + 400) ÷ 2 = 700 mm."""
+    """From 80 km/h the train slows toward creep speed from the entry
+    report, so between that report and a `clear` at 400 mm its speed
+    changes: the target is (1000 + 400) ÷ 2 = 700 mm. It brakes from about
+    60 km/h, so it is asked 0 up to two steps' run at that speed, 20.8 mm,
+    early."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
     rig.enters()
@@ -512,24 +527,26 @@ def test_the_measured_length_is_the_count_through_a_change_of_speed() -> None:
     rig.stands()
     rig.runs(30.0)
 
-    assert rig.stopped_at() == pytest.approx(700.0, abs=5.2)
+    assert 679.2 <= rig.stopped_at() <= 700.0
 
 
 def test_the_target_moves_back_by_the_run_over_the_report_delay() -> None:
-    """A report delay of 0.5 s at 30 km/h, 52.083 mm/s: 26.0 mm short of
-    the 700 mm of no delay, within a step's run, 5.2 mm."""
+    """A report delay of 0.5 s at `v`, the speed held at the `clear`'s
+    first report, a little below the 30 km/h of `b`: `v` × 0.5 s short of
+    the 700 mm of no delay, within a step's run at 30, 5.2 mm."""
     stopped: list[float] = []
     for delay in (0.0, 0.5):
-        rig = Rig(stopping_speed=30, report_delay=delay)
-        rig.at_maximum()
+        rig = Rig(passing_speed=30, stopping_speed=30, report_delay=delay)
+        rig.at_passing_speed(30)
         rig.enters()
         rig.clears(400.0)
-        assert rig.speed == 30.0
+        held = rig.speed
+        assert 20.0 < held < 30.0
         rig.stands()
         rig.runs(30.0)
         stopped.append(rig.stopped_at())
 
-    assert stopped[0] - stopped[1] == pytest.approx(26.0, abs=5.2)
+    assert stopped[0] - stopped[1] == pytest.approx(mm_per_s(held, "N") * 0.5, abs=5.2)
 
 
 def test_a_target_the_braking_cannot_reach_is_passed_at_the_final_braking_rate() -> (
@@ -609,19 +626,17 @@ def test_the_entry_sensors_clear_leaves_the_creep_point_of_a_move_that_goes_on()
     None
 ):
     """`last` false: the far stop, whose count the `clear` at 300 mm does not
-    touch. The creep point is 970 mm in, and slowing from 30 to 10 km/h at
-    15 km/h per second takes 46.3 mm, so it is asked creep speed at 923.7
-    mm, up to a step's run, 5.2 mm, early."""
+    touch. The train reaches creep speed at the creep point, 920 mm in,
+    within a step's run at 30 km/h, 5.2 mm."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum(last=False)
     rig.enters()
     rig.clears(300.0)
     rig.stands()
     rig.runs(30.0)
-    at_thirty = rig.kmh().index(30.0)
-    slows = next(at for at, speed in rig.written[at_thirty + 1 :] if speed < 30.0)
+    creeps = next(at for at, speed in rig.written if speed == 10.0)
 
-    assert 918.0 <= covered(rig.written, slows) <= 924.0
+    assert covered(rig.written, creeps) == pytest.approx(920.0, abs=5.2)
 
 
 def test_a_held_train_is_written_nothing_at_the_clear() -> None:

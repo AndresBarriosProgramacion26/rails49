@@ -385,14 +385,15 @@ def test_a_move_acted_on_with_both_sensors_unknown_writes_no_speed() -> None:
 
 
 def test_with_the_far_sensor_unknown_the_entry_sensor_stops_the_train() -> None:
-    """Occupied writes no stop, only the stopping speed its far signal asks,
-    and then clear does (#1169)."""
+    """Occupied writes no stop: it starts the far stop its far signal asks,
+    a slowing toward creep speed, and then clear does (#1169, #1885)."""
     bus, app, clock, written = crossing()
     goes_unknown(bus, app, clock, FAR)
     assert speeds(written) == [("3", GRANTED)]
     comes_back(bus, app, clock, ENTRY, "occupied")
     runs(bus, app, clock, 7.0)
-    assert speeds(written)[-1] == ("3", GRANTED)
+    assert 0.04 < speeds(written)[-1][1] < GRANTED
+    assert ("3", 0.0) not in speeds(written)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert speeds(written) == [("3", 0.0)]

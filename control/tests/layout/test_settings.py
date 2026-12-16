@@ -487,13 +487,14 @@ def test_a_scale_not_one_of_the_eight_changes_nothing(value: object) -> None:
 def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
     """A speed is written as the same fraction in every scale: a layout in G
     drives a move as one in N does (rails49/.github#90). How far the train
-    has run into its block is on the track at the scale, so the run in
-    `dn_e` is read a second after its entry report, short of where a train
-    in G starts to slow to creep speed (#1662)."""
+    has run into its block is on the track at the scale, so the far stop in
+    `dn_e` slows it at a rate of its own in each scale (#1662, #1885): the
+    speed it reached before the entry report and the stop at the arrival
+    are the same."""
 
     def driven(scale: str) -> list[tuple[str, float]]:
-        """The speeds the train reached, each after its steps, and its stop
-        at the arrival."""
+        """The speed the train reached, after its steps, and its stop at the
+        arrival."""
         bus, app, clock = wired(scale=scale, sensor_silence_s=NEVER_SILENT_S)
         energised(bus)
         stand(bus, "topped", "up_w")
@@ -505,20 +506,12 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
         reached = speeds(written)[-2:]
         reads(bus, "dn_e.A", "occupied")
         runs(bus, app, clock, 1.0)
-        reached += speeds(written)[-2:]
         reads(bus, "dn_e.B", "occupied")
         arrives(bus, app, clock)
         return reached + speeds(written)[-2:]
 
     in_n = driven("N")
-    assert in_n == [
-        ("8", 0.12),
-        ("4", -0.12),
-        ("8", 0.12),
-        ("4", -0.12),
-        ("8", 0.0),
-        ("4", 0.0),
-    ]
+    assert in_n == [("8", 0.12), ("4", -0.12), ("8", 0.0), ("4", 0.0)]
     assert driven("G") == in_n
 
 

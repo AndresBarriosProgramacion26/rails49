@@ -10,10 +10,9 @@ on the assumed curve, 250 km/h at full. It runs into `b` at 80, its front
 past `a.B`, or at `b`'s passing speed where a test gives one, and `b.B` shows
 `stop` unless a test says otherwise.
 
-In N 1 km/h is 1.7361 mm/s. Slowing from 30 to 10 km/h at 15 km/h per second
-takes (52.083² − 17.361²) ÷ (2 × 26.042) = 46.3 mm, so in a 1000 mm block,
-whose creep point is 970 mm past `b.A`, the train starts to slow at about
-924 mm.
+In N 1 km/h is 1.7361 mm/s. The creep point of a 1000 mm block is 30 mm and
+5 % of 1000 mm before the far sensor, 920 mm past `b.A`. From the entry
+report a train slows at one rate from the speed it has to 10 km/h there.
 """
 
 import pytest
@@ -187,34 +186,49 @@ def crept() -> Rig:
     return rig
 
 
-def test_a_steady_train_short_of_the_creep_point_is_due_a_check_each_step() -> None:
+def test_a_train_reaching_a_steady_speed_short_of_the_creep_point_is_due_a_check() -> (
+    None
+):
+    """Stopped at `b.A` for `b.B`, whose `occupied` has stood, and given its
+    speed back when that sensor's `clear` has stood: it starts from
+    standstill in `b` and rises to the stopping speed, 30 km/h. The step
+    that reaches it leaves the train due a check a step later, which slows
+    it toward creep speed."""
     rig = Rig(stopping_speed=30)
     rig.at_maximum()
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.4)
+    reads(rig.bus, "b.B", "clear")
     rig.enters()
-    rig.runs(8.0)
+    rig.runs(1.1)
+    for _step in range(40):
+        if rig.speed == 30.0:
+            break
+        rig.runs(STEP_S)
     assert rig.speed == 30.0
 
     due = rig.app.due()
-
     assert due is not None
-    assert due <= rig.clock.now + STEP_S
+    assert due <= round(rig.clock.now + STEP_S, 6)
+
+    rig.runs(STEP_S)
+    assert rig.speed < 30.0
 
 
 def test_the_count_adds_the_run_over_the_report_delay_at_the_entry_speed() -> None:
     """A report delay of 0.5 s at 80 km/h, the speed held at `b.A`'s report,
-    138.889 mm/s: the train starts to slow to creep speed 69.4 mm sooner
-    past `b.A` than with no delay, within a step's run at 30, 5.2 mm."""
-    slows: list[float] = []
+    138.889 mm/s: the train reaches creep speed 69.4 mm sooner past `b.A`
+    than with no delay, within a step's run at 30, 5.2 mm."""
+    reached: list[float] = []
     for delay in (0.0, 0.5):
         rig = Rig(stopping_speed=30, report_delay=delay)
         rig.at_maximum()
         rig.enters()
         rig.runs(30.0)
-        at_thirty = rig.kmh().index(30.0)
-        at = next(at for at, speed in rig.written[at_thirty + 2 :] if speed < 30.0)
-        slows.append(covered(rig.written, at))
+        at = next(at for at, speed in rig.written if speed == 10.0)
+        reached.append(covered(rig.written, at))
 
-    assert slows[0] - slows[1] == pytest.approx(69.4, abs=5.2)
+    assert reached[0] - reached[1] == pytest.approx(69.4, abs=5.2)
 
 
 # -- the far sensor's report ---------------------------------------------------
@@ -283,10 +297,12 @@ def test_a_far_report_that_stands_stops_a_creeping_train_at_once() -> None:
 
 
 def test_a_far_report_that_stands_stops_a_train_at_30_at_once() -> None:
-    """No braking: `0.0` in the turn the confirm time ends, with no step
-    between."""
-    rig = Rig(stopping_speed=30)
-    rig.at_maximum()
+    """`b.B` shows `clear`, so the train runs at the 30 km/h of `b`, and the
+    move ends in `b`. No braking: `0.0` in the turn the confirm time ends,
+    with no step between."""
+    rig = Rig(passing_speed=30)
+    rig.shows(b="clear")
+    rig.at_passing_speed(30)
     rig.enters()
     rig.runs(8.0)
     assert rig.speed == 30.0

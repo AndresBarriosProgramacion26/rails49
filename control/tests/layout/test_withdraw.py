@@ -34,10 +34,9 @@ from tests.layout.railroad import (
     wired,
 )
 from tests.layout.test_arrival import (
+    CLEAR,
     ENTRY,
     FAR,
-    LOWERING,
-    STOPPING,
     Rig,
     crossing,
     given,
@@ -423,17 +422,21 @@ def test_a_move_taken_back_stops_the_train_at_its_far_sensor() -> None:
     assert rig.wrote() == stopped()
 
 
-def test_a_move_taken_back_slows_to_the_stopping_speed_at_a_stop() -> None:
-    """The head is in `x`, so a `stop` at `x.B` brings the train down to the
-    stopping speed of `x`, as it does a train with no further grant."""
+def test_a_move_taken_back_slows_toward_creep_speed_at_a_stop() -> None:
+    """The head is in `x`, so a `stop` at `x.B` starts its far stop, as for a
+    train with no further grant: it slows from the 60 km/h it has at one
+    rate, gentler than its deceleration, whose first step would write
+    59.25 km/h."""
     rig = crossing()
     carried_through(rig)
     takes_back(rig)
 
     rig.shows({"x.B": "stop"})
 
-    assert rig.wrote() == given(LOWERING)
-    assert rig.reaches(5.0) == given(STOPPING)
+    [(addr, first)] = rig.wrote()
+    assert addr == "3"
+    assert 0.237 < first < CLEAR
+    assert 0.04 < rig.reaches(5.0)[-1][1] < first
 
 
 def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> None:

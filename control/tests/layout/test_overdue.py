@@ -70,14 +70,16 @@ NEVER_SILENT_S = 1e9
 """No throttle here goes silent: a release is a test's own gesture."""
 
 
-def line() -> Layout:
+def line(x_passing: float = GRANTED_KMH) -> Layout:
+    """Every block giving `GRANTED_KMH` as its passing speed, bar `x`,
+    which gives `x_passing`."""
     return Layout.from_document(
         {
             "layout": "line",
             "blocks": {
                 block: {
                     "length": 1000,
-                    "passing_speed": GRANTED_KMH,
+                    "passing_speed": x_passing if block == "x" else GRANTED_KMH,
                     "stopping_speed": STOPPING_KMH,
                 }
                 for block in BLOCKS
@@ -105,12 +107,13 @@ class Rig:
         train: str = "single",
         driving: str = AUTOMATIC,
         allowance: float = ALLOWANCE,
+        x_passing: float = GRANTED_KMH,
     ) -> None:
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
         self.app = LayoutInterface(
             self.bus,
-            line(),
+            line(x_passing),
             stock(),
             self.clock,
             NEVER_SILENT_S,
@@ -304,10 +307,10 @@ def test_the_far_sensor_standing_at_the_deadline_is_the_arrival() -> None:
 
 
 def test_the_limit_asked_at_the_entry_sensor_does_not_restart_the_clock() -> None:
-    """The far end of `x` reads `stop`, so its entry sensor's report asks the
-    stopping speed."""
-    rig = Rig()
-    rig.shows({"w.B": "clear"})
+    """`x` gives `STOPPING_KMH` as its passing speed and `w.B` gives no
+    report, so the front is in `w` until `x.A` reports, and that report asks
+    the lower limit of `x`."""
+    rig = Rig(x_passing=STOPPING_KMH)
     rig.crosses()
     rig.to(10.0)
     rig.read(ENTRY)

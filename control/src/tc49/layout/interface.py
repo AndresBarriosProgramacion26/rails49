@@ -269,10 +269,11 @@ block it enters are unknown, and writes them `0.0` at the arrival.
 In block Y, from Y's entry sensor's first `occupied` report in order
 since the move into Y was acted on, or from that level having stood, until
 Y's far sensor's first `occupied` report in order, the front is short of the
-far sensor, and the limit is Y's passing speed where the signal at Y's far
-end shows `caution` or `clear`, and Y's stopping speed where it shows `stop`
-(`STOPPING_SPEED_KMH` where Y gives none). Y's far end is the end the train
-leaves Y by. A block that gives no passing speed sets no limit. Past the far
+far sensor, and the limit is Y's passing speed whatever the signal at Y's
+far end shows. Where it shows `stop`, Y's stopping speed
+(`STOPPING_SPEED_KMH` where Y gives none) takes its place for a train this
+app started from standstill in Y and for one with no count in Y (#1885). Y's
+far end is the end the train leaves Y by. A block that gives no passing speed sets no limit. Past the far
 sensor, until the next block's entry sensor reports, the limit is the next
 block's passing speed, and the train's maximum speed where that block gives
 none (`_entering`, #1884). With no move out of Y the far sensor's report changes
@@ -294,7 +295,7 @@ gives it a speed (`_give`); at the entry sensor's first `occupied` report in
 order, up or down (`_entered`); at the far sensor's first `occupied` report
 in order where a further move carries the train on (`_left`); and at each
 `state/aspects` that changes the limit of a train running short of its far
-sensor (`_on_aspects`). A train that stands is started by a move, never by an
+sensor, or takes its far signal to or from `stop` (`_on_aspects`). A train that stands is started by a move, never by an
 aspect, and one braking for its target is asked its limit only once a move
 onward is acted on or the far signal leaves `stop` (`_to_limit`). A held
 train is written nothing by any of this. A
@@ -325,16 +326,21 @@ mm/s on the track at the installation's scale, times how long it stood, on
 the run clock, less that total at the report (`_Crossing.ran_at_entry`). No
 sensor adds to it. A train this app drives whose front is short of
 the far sensor of the block its move enters, that sensor's signal showing
-`stop`, is in a far stop (GLOSSARY.md, **Far stop**). With `C` the creep speed, `CREEP_SPEED_KMH`
-(10), and the creep point `CREEP_DISTANCE_MM` (30 mm) before the far sensor,
-it runs at the stopping speed until the distance it needs to slow from the
-speed last written to `C` at its deceleration reaches the distance left to
-the creep point, less one step's run, and is then asked `C`
-(`momentum.slowing`, `Momentum.step`, `Momentum.to_limit`). It slows at its deceleration, or at the rate
-that just reaches `C` at the creep point where that is higher
-(`momentum.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
-the creep point. It runs at `C` to the far sensor, and is written `0.0` at
-the arrival, as above. A train asked `C` or less is not raised to it, and one with no
+`stop`, is in a far stop (GLOSSARY.md, **Far stop**). With `C` the creep
+speed, `CREEP_SPEED_KMH` (10), and the creep point `CREEP_DISTANCE_MM`
+(30 mm) and `CREEP_PART` (5 %) of the block's length before the far sensor
+(`momentum.creep_point`), it slows at one rate from the speed it has at the
+entry report, or where the count puts it when the signal goes to `stop`, to
+`C` at the creep point: the lowest rate that reaches `C` there
+(`momentum.meeting`, `Momentum.to_limit`, `Momentum.step`, #1885). Where
+that rate is above its deceleration, the block is too short: it runs at its
+limit until the distance it needs to slow from the speed last written to
+`C` at its deceleration reaches the distance left to the creep point, less
+one step's run, and is then asked `C` (`momentum.slowing`). It slows at its
+deceleration, or at the rate that just reaches `C` at the creep point where
+that is higher, never above `FINAL_BRAKING_KMH_S`, and at that rate past the
+creep point. It runs at `C` to the far sensor, and is written `0.0` at the
+arrival, as above. A train asked `C` or less is not raised to it, and one with no
 entry report has no count and no creep. The far signal leaving `stop` and a
 move onward end a far stop, and a train a throttle holds is written nothing.
 **A centered stop** puts a train whose request ends in a `centered` block,
@@ -344,8 +350,9 @@ whose `last` is true (`_Crossing.centered`); every other move takes the far
 stop, above. Past that choice nothing in it reads the roster's train length
 (#1847).
 Until the entry sensor's `clear` that stands with the head in, the arrival
-of the move, the train runs as in a far stop: at the stopping speed, with
-no target, creeping to the far sensor where it gets that far (`_ahead`).
+of the move, the train runs as in a far stop, slowing toward creep speed,
+with no target, and creeping to the far sensor where it gets that far
+(`_ahead`).
 The count at the first report of that `clear` is the train's measured
 length, and the count is not reset. The target is the front (block length +
 measured length) ÷ 2 − `v` × report delay past the entry sensor, by the
@@ -355,7 +362,7 @@ not stand measures nothing, and nor does one whose sensor did not read
 `occupied` until its first report, as on a return from `unknown`: the train
 goes on as in a far stop. From the arrival the train is looked at for its
 target at once and at each step (`Momentum.to_target`, `Momentum.step`): it
-runs at the stopping speed until the distance it needs to stop from the
+runs at the speed it has until the distance it needs to stop from the
 speed last written at its deceleration reaches the distance left to the
 target, less one step's run, and is then asked 0. It slows at its
 deceleration, or at the rate that just stops it at the target where that is
@@ -1009,6 +1016,11 @@ class LayoutInterface:
         # What each signalled end last showed, read for the speed limit: an
         # end it does not name reads `stop` (#1169).
         self._aspects: Mapping[str, str] = {}
+        # The far sensor each train's front was short of when this app last
+        # started it from standstill (`_give`), until its front comes into
+        # another block: its limit is the stopping speed while that sensor's
+        # signal shows `stop` (`_limit`, #1885).
+        self._started: dict[str, str] = {}
         # What a `withdraw_wanted` is judged on (#1068): the trains driven
         # since their last move was acted on — running when it was acted on,
         # or given a non-zero speed after (#1076) — and the move each train is
@@ -1968,6 +1980,9 @@ class LayoutInterface:
         if not crossing.gives_speed:
             return
         self._driven.add(crossing.train)
+        far = self._short_of(crossing.train)
+        if far is not None and not self._momentum.running(crossing.train):
+            self._started[crossing.train] = far
         limit = self._limit(crossing.train)
         self._momentum.ask(crossing.train, limit if crossing.head_first else -limit)
 
@@ -2053,10 +2068,14 @@ class LayoutInterface:
         (GLOSSARY.md, **Speed limit**, #1659).
 
         Short of the far sensor of the block its front is in (`_short_of`):
-        that block's passing speed where the signal at that sensor shows
-        `caution` or `clear`, and the block's stopping speed where it shows
-        `stop`, `STOPPING_SPEED_KMH` where the block gives none. A block that
-        gives no passing speed sets no limit. An end `state/aspects` does not
+        that block's passing speed, whatever the signal at that sensor shows.
+        Where it shows `stop`, the block's stopping speed in place of it,
+        `STOPPING_SPEED_KMH` where the block gives none, for a train this app
+        started from standstill short of that sensor (`_started`, #1885) and
+        for one with no count in the block (`_Crossing.ran_at_entry`): the
+        block it stands in, a move out of it included, and one whose entry
+        sensor gave no report in order. A block that gives no passing speed
+        sets no limit. An end `state/aspects` does not
         name reads `stop`, which covers an end with no signal and the time
         before the first value (#1169). Past that sensor and short of the
         next block's entry sensor (`_entering`): the next block's passing
@@ -2072,15 +2091,21 @@ class LayoutInterface:
         entering = self._entering(train)
         if far is not None:
             block, aspect = block_of(far), self._aspects.get(far, Aspect.STOP)
+            entered, _onward = self._front(train)
+            stopping = (
+                self._started.get(train) == far
+                or entered is None
+                or entered.ran_at_entry is None
+            )
         elif entering is not None:
             return min(self._layout.passing_speed.get(entering, maximum), maximum)
         elif standing in self._layout.blocks and not any(
             crossing.train == train for crossing in self._crossing.values()
         ):
-            block, aspect = standing, Aspect.STOP
+            block, aspect, stopping = standing, Aspect.STOP, True
         else:
             return maximum
-        if aspect == Aspect.STOP:
+        if aspect == Aspect.STOP and stopping:
             limit = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
         else:
             limit = self._layout.passing_speed.get(block, maximum)
@@ -2375,7 +2400,9 @@ class LayoutInterface:
         keeps the speed the person left where that is at or below its speed
         limit, and nothing is written: a train a person was running slowly
         does not lurch to the limit (ADR-0081, decision 6). Above the limit
-        it is brought down to it (`_to_limit`, #1659). The crossing becomes
+        it is brought down to it (`_limit`, #1659). In a far stop it slows
+        from the speed it has to creep speed at the creep point, at or below
+        that speed and the limit (`Momentum.to_limit`, #1885). The crossing becomes
         this app's, so the next limit asked of it is asked (`_to_limit`), its
         far sensor stops it, a switch to `manual` lets it finish, and an
         `on` after a cut gives it its limit (`_resume`). Bar a train
@@ -2421,8 +2448,8 @@ class LayoutInterface:
             self._crossing[block] = replace(
                 crossing, driving=True, standing=False, timed=self._clock.now
             )
-            if abs(self._momentum.asked(train)) > self._limit(train):
-                self._to_limit(train)
+            limit = min(abs(self._momentum.asked(train)), self._limit(train))
+            self._momentum.to_limit(train, limit)
             return
         self._take_up(train)
 
@@ -3035,10 +3062,11 @@ class LayoutInterface:
         The value is kept for the speed limit (`_limit`, #1169). A train
         running short of its far sensor whose limit the value changes, or
         whose far signal the value takes to or from `stop`, is asked its
-        limit from the speed it has: the passing speed where its far signal
-        has left `stop`, the stopping speed where it has gone to `stop`
-        (`_to_limit`, #1659). So a train creeping or braking for its target
-        leaves that for a passing speed equal to the stopping speed.
+        limit from the speed it has where its far signal has left `stop`, and
+        starts a far stop from where the count puts it where that signal has
+        gone to `stop` (`_to_limit`, #1659, #1885). So a train creeping or
+        braking for its target leaves that when its far signal leaves
+        `stop`.
         """
         if not self._ordering.accepts(topic, payload):
             return
@@ -3561,6 +3589,7 @@ class LayoutInterface:
         self._crossing[block] = replace(crossing, entry_said=True)
         self._blocked(block)
         if first:
+            self._started.pop(crossing.train, None)
             self._to_limit(crossing.train)
 
     def _far_reported(self, end: str) -> None:
@@ -3897,6 +3926,7 @@ class LayoutInterface:
         elif end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
             self._blocked(block)
             if facts.head_in and not crossing.entry_said:
+                self._started.pop(crossing.train, None)
                 self._to_limit(crossing.train)
         elif facts.whole_in and crossing.outstanding and crossing.centered:
             self._arrived_centered(block, crossing)

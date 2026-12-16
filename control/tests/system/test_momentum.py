@@ -9,6 +9,8 @@ step of a change half a step. No curve row is published, so each row is the
 km/h over the 250 km/h assumed at full.
 """
 
+from itertools import pairwise
+
 from tests.layout.railroad import (
     POWER_WANTED,
     alive,
@@ -76,23 +78,25 @@ def test_a_grants_start_goes_up_from_rest_to_the_limit() -> None:
     assert kmh(railroad) == UP_TO_30
 
 
-def test_a_lower_limit_at_the_entry_sensor_goes_down_at_15_kmh_a_second() -> None:
-    """`b` gives a stopping speed of 20 km/h and its far signal shows `stop`.
-    The train runs at 30 until the entry sensor's first `occupied` report
-    takes it down to that (#1659)."""
-    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
+def test_the_entry_report_under_stop_slows_it_at_one_rate_below_15_kmh_a_second() -> (
+    None
+):
+    """`b`'s far signal shows `stop`. The train runs at 30 until the entry
+    sensor's first `occupied` report, which starts its slowing toward creep
+    speed at the creep point: at one rate, below its deceleration (#1885)."""
+    railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 3.0)
     assert kmh(railroad) == UP_TO_30
 
     reads(railroad.bus, "b.A", "occupied")
-    assert kmh(railroad) == [*UP_TO_30, 29.25]
-    passes(railroad, 0.6)
-    assert kmh(railroad)[31:] == [29.25, 27.75, 26.25, 24.75, 23.25, 21.75, 20.25]
-    passes(railroad, 0.1)
-    assert kmh(railroad)[38:] == [20.0]
     passes(railroad, 1.0)
-    assert kmh(railroad)[38:] == [20.0]
+    slowing = kmh(railroad)[31:]
+    assert len(slowing) == 11
+    assert 29.25 < slowing[0] < 30.0
+    downs = [before - after for before, after in pairwise(slowing)]
+    assert all(0.0 < down < 1.5 for down in downs)
+    assert max(downs) - min(downs) < 0.001
 
 
 def test_a_power_off_while_the_speed_changes_stops_the_train_at_once() -> None:
@@ -124,25 +128,29 @@ def test_a_lever_of_the_other_sign_while_the_speed_goes_up_stops_at_once() -> No
 def test_the_far_sensor_while_the_speed_goes_up_leaves_it_going_up_to_the_arrival() -> (
     None
 ):
-    """At 10.5 km/h the far sensor's first report writes nothing, and the
-    speed goes on up a step each 0.1 s until that report has stood: the
-    arrival writes `0.0` (#1687)."""
+    """At 10.5 km/h the entry report starts the slowing toward creep speed:
+    its far signal shows `stop` (#1885). The far sensor's first report
+    writes nothing, and the speed goes on down a step each 0.1 s until that
+    report has stood: the arrival writes `0.0` (#1687)."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 1.0)
     assert kmh(railroad) == UP_TO_30[:11]
     reads(railroad.bus, "b.A", "occupied")
+    entered = len(kmh(railroad))
 
     reads(railroad.bus, "b.B", "occupied")
-    assert kmh(railroad) == UP_TO_30[:11]
+    assert len(kmh(railroad)) == entered
     passes(railroad, 0.2)
-    assert kmh(railroad) == UP_TO_30[:13]
     assert railroad.completed == []
     passes(railroad, 0.2)
     assert len(railroad.completed) == 1
     written = kmh(railroad)
+    assert written[:11] == UP_TO_30[:11]
     assert written[-1] == 0.0
-    assert written[:-1] == UP_TO_30[: len(written) - 1]
+    slowing = written[11:-1]
+    assert slowing == sorted(slowing, reverse=True)
+    assert all(10.0 < speed < 10.5 for speed in slowing)
     passes(railroad, 1.0)
     assert kmh(railroad) == written
 
@@ -152,7 +160,9 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back_from_rest()
 ):
     """The far sensor's `occupied` stood before the head came in, so the
     entry report stops the train from 30 km/h at once. The `clear` that
-    stands gives it its speed back from rest."""
+    stands gives it its speed back from rest, up to the stopping speed of
+    `b`, which gives none: its maximum speed. Running steady there, it slows
+    toward creep speed (#1885)."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 3.0)
@@ -170,4 +180,6 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back_from_rest()
     passes(railroad, 3.0)
     assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]
+    slowing = kmh(railroad)[2 * len(UP_TO_30) + 1 :]
+    assert slowing == sorted(slowing, reverse=True)
+    assert 10.0 < slowing[-1] < 30.0

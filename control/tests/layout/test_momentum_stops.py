@@ -5,13 +5,15 @@ Run in N. `express` is `test_block_speeds.py`'s locomotive at address `3`:
 maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,
 full-power speed 40 km/h, on the assumed curve, 250 km/h at full.
 
-In N 1 km/h is 1.7361 mm/s. Slowing from 30 to 10 km/h at 15 km/h per second
-takes (52.083² − 17.361²) ÷ (2 × 26.042) = 46.3 mm, so in a 1000 mm block,
-whose creep point is 970 mm past the entry sensor, the train starts to slow at
-about 924 mm. From 80 km/h, 138.889 mm/s, a train needs 364.6 mm to reach 10
-at its deceleration: in a 200 mm block, 170 mm to the creep point, the rate
-that just reaches 10 there is 18989.0 ÷ 340 = 55.85 mm/s², 32.2 km/h per
-second, and in a 100 mm block it would be 78.1 km/h per second, held to 45.
+In N 1 km/h is 1.7361 mm/s. The creep point of a 1000 mm block is 30 mm and
+5 % of 1000 mm before the far sensor, 920 mm past the entry sensor. A train
+in a far stop slows at one rate from the speed it has to 10 km/h there:
+from 30 km/h, 52.083 mm/s, at the entry sensor that is (52.083² − 17.361²) ÷
+(2 × 920) = 1.311 mm/s², 0.755 km/h per second. From 80 km/h, 138.889 mm/s,
+a train needs 364.6 mm to reach 10 at its deceleration: in a 200 mm block,
+160 mm to the creep point, the rate that just reaches 10 there is 18989.0 ÷
+320 = 59.34 mm/s², 34.2 km/h per second, above its deceleration, and in a
+100 mm block it would be 84.1 km/h per second, held to 45.
 
 A 200 mm train in a 1000 mm block stops in a centered stop with its front
 (1000 + 200) ÷ 2 = 600 mm past the entry sensor. From 30 km/h, 52.083 mm/s,
@@ -22,6 +24,7 @@ deceleration, so it slows from the entry report at 138.889² ÷ 400 = 48.23
 mm/s², 27.8 km/h per second.
 """
 
+from dataclasses import replace
 from itertools import pairwise
 from typing import Literal
 
@@ -39,6 +42,11 @@ def one_step(kmh: float) -> float:
     return mm_per_s(kmh, "N") * STEP_S
 
 
+def steps(kmh: list[float]) -> list[float]:
+    """How much each write took off the one before, in km/h."""
+    return [round(before - after, 6) for before, after in pairwise(kmh)]
+
+
 class Stopping(Rig):
     """`express` running steady at 30 km/h, then entering a 1000 mm block
     whose far sensor `b.B` shows `stop`, in the stop `stop`: `written` starts
@@ -51,6 +59,7 @@ class Stopping(Rig):
         train: Roster | None = None,
         target: float | None = None,
         delayed: float = 0.0,
+        length: float = 1000.0,
     ):
         super().__init__(train)
         self.run: list[float] = []
@@ -58,7 +67,7 @@ class Stopping(Rig):
         self.runs(4.0)
         assert self.kmh()[-1] == 30.0
         entry = self.momentum.ran(TRAIN)
-        self.ahead = Ahead(stop, "b.B", 1000.0, True, entry, target, delayed)
+        self.ahead = Ahead(stop, "b.B", length, True, entry, target, delayed)
         self.written.clear()
         self.after_write = self._note_run
 
@@ -67,44 +76,53 @@ class Stopping(Rig):
             self.run.append(self.momentum.ran(TRAIN) - self.ahead.entry)
 
 
-def test_a_far_stop_slows_to_creep_speed_by_the_creep_point() -> None:
-    """From 30 km/h at 15 km/h per second a
-    train needs 46.3 mm to reach 10, so it starts to slow at about 924 mm
-    and reaches 10 at about 970 mm, the creep point, each within the run of
-    one step at 30 km/h."""
+def test_a_steady_train_in_a_far_stop_slows_at_one_rate_to_the_creep_point() -> None:
+    """It slows from its first look, a step's run in, at the same rate each
+    step, and reaches 10 km/h at about 920 mm, the creep point, within the
+    run of one step at 30 km/h."""
     rig = Stopping("far")
 
     rig.runs(30.0)
 
     kmh = rig.kmh()
-    assert kmh[-1] == 10.0
-    assert min(kmh) == 10.0
-    assert rig.run[0] == pytest.approx(924.0, abs=one_step(30.0))
-    assert rig.run[kmh.index(10.0)] == pytest.approx(970.0, abs=one_step(30.0))
+    reached = kmh.index(10.0)
+    assert kmh[reached:] == [10.0]
+    assert rig.run[0] == pytest.approx(one_step(30.0), abs=0.01)
+    falling = steps(kmh[: reached + 1])[1:-1]
+    assert falling == pytest.approx([falling[0]] * len(falling), abs=0.001)
+    assert rig.run[reached] == pytest.approx(920.0, abs=one_step(30.0))
 
 
 def test_a_far_stop_reaches_creep_speed_earlier_by_the_run_over_the_report_delay() -> (
     None
 ):
     """A report delay of 0.5 s at 30 km/h, 52.083 mm/s, is a run of 26.0 mm:
-    the train starts to slow at about 898 mm and reaches 10 at about 944 mm,
-    each within the run of one step at 30 km/h."""
+    the train reaches 10 at about 894 mm, within the run of one step at
+    30 km/h."""
     rig = Stopping("far", delayed=mm_per_s(30.0, "N") * 0.5)
 
     rig.runs(30.0)
 
     kmh = rig.kmh()
     assert kmh[-1] == 10.0
-    assert rig.run[0] == pytest.approx(898.0, abs=one_step(30.0))
-    assert rig.run[kmh.index(10.0)] == pytest.approx(944.0, abs=one_step(30.0))
+    assert rig.run[kmh.index(10.0)] == pytest.approx(894.0, abs=one_step(30.0))
 
 
-def test_a_steady_train_in_a_far_stop_is_due_a_look_each_step() -> None:
+def test_the_creep_point_of_a_2_m_block_lies_130_mm_before_the_far_sensor() -> None:
+    """30 mm and 5 % of 2000 mm: the train reaches 10 km/h at about
+    1870 mm, within the run of one step at 30 km/h."""
+    rig = Stopping("far", length=2000.0)
+
+    rig.runs(60.0)
+
+    kmh = rig.kmh()
+    assert kmh[-1] == 10.0
+    assert rig.run[kmh.index(10.0)] == pytest.approx(1870.0, abs=one_step(30.0))
+
+
+def test_a_steady_train_in_a_far_stop_is_due_a_look_within_a_step() -> None:
     rig = Stopping("far")
 
-    rig.runs(1.0)
-
-    assert rig.written == []
     due = rig.momentum.due()
     assert due is not None
     assert due <= round(rig.clock.now + STEP_S, 6)
@@ -152,21 +170,17 @@ def test_a_centered_stop_with_no_target_has_none() -> None:
 # `stop`, and the train runs into the block at 80 km/h.
 
 
-def steps(kmh: list[float]) -> list[float]:
-    """How much each write took off the one before, in km/h."""
-    return [round(before - after, 6) for before, after in pairwise(kmh)]
-
-
 class Entering(Rig):
-    """`express`, `train` its roster where given, running at 80 km/h, its
-    front past the far sensor of the block before (`enters`)."""
+    """`express`, `train` its roster where given, running at `speed`, 80 km/h
+    where not given, its front past the far sensor of the block before
+    (`enters`)."""
 
-    def __init__(self, train: Roster | None = None) -> None:
+    def __init__(self, train: Roster | None = None, speed: float = 80.0) -> None:
         super().__init__(train)
-        self.momentum.ask(TRAIN, 80.0)
+        self.momentum.ask(TRAIN, speed)
         self.runs(12.0)
-        assert self.kmh()[-1] == 80.0
-        self.entered = (0.0, 80.0)
+        assert self.kmh()[-1] == speed
+        self.entered = (0.0, speed)
 
     def enters(
         self,
@@ -211,44 +225,134 @@ class Entering(Rig):
         return self.run_at(0.0)
 
 
-# -- a far stop in a 1000 mm block ---------------------------------------------
+# -- one rate from the entry sensor to the creep point -------------------------
+#
+# In N, 60 km/h is 104.167 mm/s. The creep point of a 600 mm block is 30 mm and
+# 5 % of 600 mm before the far sensor, 540 mm past the entry sensor. The rate
+# that slows the train from 60 to 10 km/h in 540 mm is (104.167² − 17.361²) ÷
+# (2 × 540) = 9.768 mm/s², 5.626 km/h per second, below its 15.
+
+
+def test_entering_at_60_it_slows_at_one_rate_to_creep_speed_at_the_creep_point() -> (
+    None
+):
+    """0.281 km/h in the turn of the entry report, which is half a step, then
+    0.563 km/h each step, 0.1 s apart, with no steady speed between, to 10
+    km/h at about 540 mm."""
+    rig = Entering(speed=60.0)
+    rig.enters("far", 600.0, 80.0)
+    rig.runs(15.0)
+
+    kmh = rig.kmh()
+    reached = kmh.index(10.0)
+    assert kmh[0] == pytest.approx(60.0 - 0.2813, abs=0.001)
+    falling = steps(kmh[: reached + 1])[:-1]
+    assert falling == pytest.approx([0.5626] * len(falling), abs=0.001)
+    times = [at for at, _addr, _speed in rig.written[: reached + 1]]
+    assert steps(times) == pytest.approx([-STEP_S] * reached)
+    assert rig.run_at(10.0) == pytest.approx(540.0, abs=one_step(10.6))
+    assert kmh[reached:] == [10.0]
+
+
+def test_where_the_far_signal_clears_on_the_way_it_speeds_up_from_the_speed_it_has() -> (
+    None
+):
+    """3 s into the slowing from 60 km/h it runs at about 43. From there it
+    rises at 10 × 40 ÷ `v` km/h per second, its rate above its full-power
+    speed of 40, to 80: its speed was changing, so the first step comes when
+    it was due."""
+    rig = Entering(speed=60.0)
+    rig.enters("far", 600.0, 80.0)
+    rig.runs(3.0)
+    rig.written.clear()
+    before = rig.kmh_now()
+    assert 40.0 < before < 45.0
+
+    assert rig.ahead is not None
+    rig.ahead = replace(rig.ahead, stop=None)
+    rig.momentum.to_limit(TRAIN, 80.0)
+    rig.runs(20.0)
+
+    kmh = rig.kmh()
+    assert kmh[0] == pytest.approx(before + 400.0 / before * STEP_S, abs=0.001)
+    assert steps(kmh) == pytest.approx([-abs(step) for step in steps(kmh)])
+    assert kmh[-1] == 80.0
+
+
+def test_where_the_far_signal_goes_to_stop_it_slows_at_one_rate_from_where_it_is() -> (
+    None
+):
+    """The block's limit is 60. 2 s past the entry sensor at 60 km/h the
+    count puts the front at 208.3 mm, 331.7 mm short of the creep point:
+    (104.167² − 17.361²) ÷ (2 × 331.7) = 15.90 mm/s², 9.160 km/h per second,
+    0.458 km/h in the turn of the change, which is half a step, then 0.916
+    km/h a step."""
+    rig = Entering(speed=60.0)
+    rig.written.clear()
+    rig.entered = (rig.clock.now, 60.0)
+    rig.ahead = Ahead(None, "b.B", 600.0, True, rig.momentum.ran(TRAIN))
+    rig.momentum.to_limit(TRAIN, 60.0)
+    rig.runs(2.0)
+    assert rig.written == []
+
+    rig.ahead = replace(rig.ahead, stop="far")
+    rig.momentum.to_limit(TRAIN, 60.0)
+    rig.runs(10.0)
+
+    kmh = rig.kmh()
+    reached = kmh.index(10.0)
+    assert kmh[0] == pytest.approx(60.0 - 0.458, abs=0.001)
+    falling = steps(kmh[: reached + 1])[:-1]
+    assert falling == pytest.approx([0.916] * len(falling), abs=0.001)
+    assert rig.run_at(10.0) == pytest.approx(540.0, abs=one_step(10.9))
+
+
+# -- a far stop in a 1000 mm block, entered above the limit --------------------
+#
+# From 80 to 30 km/h at 15 km/h per second takes (138.889² − 52.083²) ÷
+# (2 × 26.042) = 318.3 mm.
 
 
 def creeping() -> Entering:
-    """`express` in a 1000 mm block whose stopping speed is 30, run until it
-    creeps."""
+    """`express` into a 1000 mm block whose limit is 30 at 80 km/h, run until
+    it creeps."""
     rig = Entering()
     rig.enters("far", 1000.0, 30.0)
     rig.runs(30.0)
     return rig
 
 
-def test_it_starts_to_slow_to_creep_speed_at_about_924_mm() -> None:
-    """970 − 46.3 = 923.7 mm, looked at once a step: within the 5.2 mm a
-    step runs at 30 km/h."""
-    rig = creeping()
-
-    assert rig.started_to_creep_at(30.0) == pytest.approx(924.0, abs=one_step(30.0))
-
-
-def test_it_slows_to_creep_speed_at_its_deceleration() -> None:
-    """15 km/h per second: 0.75 km/h in the first step, which is half, then
-    1.5 km/h a step, the last taking what is left above 10."""
+def test_entering_above_its_limit_it_is_brought_to_it_at_its_deceleration() -> None:
+    """0.75 km/h in the turn of the entry report, which is half a step, then
+    1.5 km/h a step, the last taking what is left above 30."""
     rig = creeping()
     kmh = rig.kmh()
-    creep = steps(kmh[kmh.index(30.0) :])
+    down = steps([80.0, *kmh[: kmh.index(30.0) + 1]])
 
-    assert creep[0] == 0.75
-    assert creep[1:-1] == pytest.approx([1.5] * len(creep[1:-1]))
-    assert 0.0 < creep[-1] <= 1.5
+    assert down[0] == 0.75
+    assert down[1:-1] == pytest.approx([1.5] * len(down[1:-1]))
+    assert 0.0 < down[-1] <= 1.5
 
 
-def test_it_reaches_creep_speed_within_one_steps_run_of_970_mm() -> None:
-    """It starts to slow up to a step's run early, at 30 km/h, and slows at
-    15 km/h per second from there."""
+def test_from_its_limit_it_slows_at_one_rate_from_about_318_mm() -> None:
+    """It is looked at once a step, so it starts within the 5.2 mm a step
+    runs at 30 km/h: half a step first, then the same each step, the last
+    taking what is left above 10."""
+    rig = creeping()
+    kmh = rig.kmh()
+    creep = steps(kmh[kmh.index(30.0) : kmh.index(10.0) + 1])
+
+    assert rig.started_to_creep_at(30.0) == pytest.approx(318.3, abs=one_step(30.0))
+    assert creep[0] == pytest.approx(creep[1] / 2, abs=0.001)
+    assert creep[1:-1] == pytest.approx([creep[1]] * len(creep[1:-1]), abs=0.001)
+    assert creep[1] < 1.5
+
+
+def test_it_reaches_creep_speed_within_one_steps_run_of_920_mm() -> None:
+    """The rate is the one that reaches 10 km/h at the creep point."""
     rig = creeping()
 
-    assert rig.run_at(10.0) == pytest.approx(970.0, abs=one_step(30.0))
+    assert rig.run_at(10.0) == pytest.approx(920.0, abs=one_step(30.0))
 
 
 def test_it_runs_at_creep_speed_until_the_far_sensors_report() -> None:
@@ -261,20 +365,20 @@ def test_it_runs_at_creep_speed_until_the_far_sensors_report() -> None:
 # -- a far stop in a short block -----------------------------------------------
 
 
-def test_in_a_200_mm_block_it_slows_at_the_rate_that_reaches_creep_speed_at_170_mm() -> (
+def test_in_a_200_mm_block_it_slows_at_the_rate_that_reaches_creep_speed_at_160_mm() -> (
     None
 ):
-    """32.17 km/h per second from the entry report, 3.217 km/h a step after
+    """34.18 km/h per second from the entry report, 3.418 km/h a step after
     the first, which is half."""
     rig = Entering()
     rig.enters("far", 200.0, 80.0)
     rig.runs(5.0)
 
     kmh = rig.kmh()
-    assert kmh[0] == pytest.approx(80.0 - 1.6085, abs=0.001)
+    assert kmh[0] == pytest.approx(80.0 - 1.709, abs=0.001)
     falling = steps(kmh[: kmh.index(10.0) + 1])[:-1]
-    assert falling == pytest.approx([3.217] * len(falling), abs=0.001)
-    assert rig.run_at(10.0) == pytest.approx(170.0, abs=one_step(13.217))
+    assert falling == pytest.approx([3.418] * len(falling), abs=0.001)
+    assert rig.run_at(10.0) == pytest.approx(160.0, abs=one_step(13.418))
 
 
 def test_in_a_100_mm_block_it_slows_at_the_final_braking_rate_until_the_far_sensor_stops_it() -> (

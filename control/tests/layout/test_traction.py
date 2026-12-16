@@ -217,9 +217,9 @@ def test_the_arrival_writes_zero_to_exactly_the_addresses_commanded() -> None:
 def test_the_entry_sensor_stops_nothing_and_the_far_sensor_stops_each_car_once() -> (
     None
 ):
-    """The train runs past its entry sensor, at the stopping speed it started
-    at and `dn_e` asks too, and the far sensor stops it, once however often
-    it reads (#1169)."""
+    """The train runs past its entry sensor, which starts its far stop: it
+    slows from the stopping speed it started at, and the far sensor stops
+    it, once however often it reads (#1169, #1885)."""
     bus, app, clock = quiet()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -233,7 +233,7 @@ def test_the_entry_sensor_stops_nothing_and_the_far_sensor_stops_each_car_once()
 
     reads(bus, "dn_e.A", "occupied")
     settle(bus, app, clock)
-    assert speeds(written) == []
+    assert all(0.0 < speed < 0.12 for _addr, speed in speeds(written))
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
@@ -241,7 +241,9 @@ def test_the_entry_sensor_stops_nothing_and_the_far_sensor_stops_each_car_once()
     settle(bus, app, clock)
 
     arrives(bus, app, clock)
-    assert speeds(written) == [("3", 0.0)]
+    said = [speed for _addr, speed in speeds(written)]
+    assert said[-1] == 0.0
+    assert said.count(0.0) == 1
 
 
 def test_a_move_for_a_train_with_no_published_facing_waits_for_one() -> None:

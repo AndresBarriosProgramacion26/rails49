@@ -65,9 +65,6 @@ full (rails49/.github#90)."""
 STARTED = 0.002
 """What the first step of a start writes, in the turn the speed is given: 0.5
 km/h."""
-LOWERING = 0.237
-"""What the first step down from 60 km/h writes, in the turn it is asked:
-59.25 km/h."""
 BLOCKS = ("w", "x", "y", "z")
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
@@ -326,7 +323,8 @@ def test_a_move_that_was_not_acted_on_leaves_no_crossing_behind() -> None:
 
 def test_a_train_entering_by_b_is_stopped_the_same_by_the_occupied_of_a() -> None:
     """From `y` back into `x`, in at `x.B`: `x.A` is its far sensor, and
-    its report writes nothing until it has stood."""
+    its report writes nothing until it has stood. The entry report starts
+    the far stop, so steps are written while that report stands."""
     rig = Rig(far_clear=False)
     stand(rig.bus, rig.train, "y")
     faces(rig.bus, **{rig.train: "y.B-to-A"})
@@ -335,11 +333,12 @@ def test_a_train_entering_by_b_is_stopped_the_same_by_the_occupied_of_a() -> Non
     rig.takes_out()
 
     reads(rig.bus, "x.B", "occupied")
+    rig.takes_out()
     reads(rig.bus, "x.A", "occupied")
     assert rig.wrote() == []
     rig.arrives()
 
-    assert rig.wrote() == stopped()
+    assert rig.wrote()[-1:] == stopped()
 
 
 def test_a_held_train_at_0_at_the_far_sensors_report_is_written_0_at_once() -> None:
@@ -1164,7 +1163,23 @@ def test_a_placement_and_a_removal_drop_the_move_held(
     assert rig.app.position.get("single") == where
 
 
-# -- the stopping speed, toward a far signal at stop ---------------------------
+# -- toward a far signal at stop -----------------------------------------------
+#
+# A train entering `x` at 60 km/h with `x.B` at `stop` slows at one rate to
+# creep speed at the creep point, 920 mm past `x.A`: (104.167² − 17.361²) ÷
+# (2 × 920) = 5.733 mm/s², 3.30 km/h per second, well below its deceleration.
+
+SLOWING = 0.23934
+"""What the first step of that slowing writes, in the turn it begins: half a
+step, 59.83 km/h."""
+
+
+def slows(written: list[tuple[str, float]]) -> None:
+    """The last speed written to each car, 2 s into that slowing, is between
+    50 and 60 km/h: the train slows toward creep speed, and not to the
+    stopping speed."""
+    assert written
+    assert all(0.2 < abs(speed) < CLEAR for _addr, speed in written)
 
 
 def slowed(train: str = "single") -> Rig:
@@ -1186,12 +1201,15 @@ def aspects(rig: Rig, far: str) -> None:
     rig.shows({**{f"{block}.B": "clear" for block in BLOCKS}, FAR: far})
 
 
-def test_the_head_in_with_the_far_end_at_stop_slows_each_car_to_the_stopping_speed() -> (
+def test_the_head_in_with_the_far_end_at_stop_slows_each_car_toward_creep_speed() -> (
     None
 ):
     rig = slowed("topped")
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == [("8", STOPPING), ("4", -STOPPING)]
+    reached = rig.reaches(2.0)
+    slows(reached)
+    assert [addr for addr, _speed in reached] == ["8", "4"]
+    assert reached[0][1] == -reached[1][1]
 
 
 def test_the_entry_sensors_first_occupied_report_slows_it_in_the_same_turn() -> None:
@@ -1199,8 +1217,8 @@ def test_the_entry_sensors_first_occupied_report_slows_it_in_the_same_turn() -> 
     for it (rails49/.github#88)."""
     rig = slowed("topped")
     reads(rig.bus, ENTRY, "occupied")
-    assert rig.wrote() == [("8", LOWERING), ("4", -LOWERING)]
-    assert rig.reaches(2.0) == [("8", STOPPING), ("4", -STOPPING)]
+    assert rig.wrote() == [("8", SLOWING), ("4", -SLOWING)]
+    slows(rig.reaches(2.0))
 
 
 def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_limit() -> None:
@@ -1212,7 +1230,7 @@ def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_limit() 
     settle(rig.bus, rig.app, rig.clock, after=0.2)
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
     assert settled == []
 
 
@@ -1236,8 +1254,8 @@ def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
     reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote() == []
     aspects(rig, "stop")
-    assert rig.wrote() == given(LOWERING)
-    assert rig.reaches(2.0) == given(STOPPING)
+    assert rig.wrote() == given(SLOWING)
+    slows(rig.reaches(2.0))
 
 
 def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it() -> (
@@ -1248,7 +1266,7 @@ def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it()
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
 
 
 def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
@@ -1272,16 +1290,16 @@ def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
         assert rig.reaches(3.0) == given()
 
 
-def test_the_first_report_writes_nothing_to_a_train_at_the_stopping_speed_already() -> (
-    None
-):
-    """No aspect names `w.B` either, so the train left `w` at 30 km/h."""
+def test_the_first_report_slows_a_train_at_the_stopping_speed_from_that_speed() -> None:
+    """No aspect names `w.B` either, so the train left `w` at 30 km/h, the
+    stopping speed of the block it started in. In `x` it slows from 30 at
+    one rate, (52.083² − 17.361²) ÷ (2 × 920) = 1.310 mm/s², 0.755 km/h per
+    second: half a step, 29.96 km/h, in the turn of the report."""
     rig = Rig(far_clear=False)
     rig.crosses()
     assert rig.reaches(3.0) == given(STOPPING)
     reads(rig.bus, ENTRY, "occupied")
-    rig.settle()
-    assert rig.wrote() == []
+    assert rig.wrote() == given(0.119849)
 
 
 def test_the_first_report_writes_nothing_to_a_train_a_throttle_holds() -> None:
@@ -1319,7 +1337,7 @@ def test_the_far_end_going_to_stop_after_the_head_is_in_writes_it() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
 
 
 def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
@@ -1327,7 +1345,7 @@ def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
     rig.read(ENTRY)
     rig.read(ENTRY, "clear")
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
 
 
 def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> None:
@@ -1335,7 +1353,7 @@ def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> Non
     aspects(rig, "stop")
     assert rig.wrote() == []
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
 
 
 def test_a_far_end_with_no_signal_counts_as_stop() -> None:
@@ -1345,7 +1363,7 @@ def test_a_far_end_with_no_signal_counts_as_stop() -> None:
     rig.crosses()
     assert rig.reaches() == given()
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
 
 
 def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
@@ -1371,13 +1389,15 @@ def test_on_after_a_cut_gives_the_stopping_speed() -> None:
     assert rig.reaches(3.0) == given(STOPPING)
 
 
-def test_a_release_running_above_the_limit_falls_to_the_stopping_speed() -> None:
+def test_a_release_in_a_far_stop_slows_it_toward_creep_speed() -> None:
+    """Released at the 60 km/h a person left it at, the limit of `x`, it
+    slows from there at one rate."""
     rig = slowed()
     takes(rig.bus, "single")
     rig.read(ENTRY)
     assert rig.wrote() == []
     gives(rig.bus, "single")
-    assert rig.reaches(2.0) == given(STOPPING)
+    slows(rig.reaches(2.0))
     rig.read(FAR)
     rig.arrives()
     assert rig.wrote() == stopped()

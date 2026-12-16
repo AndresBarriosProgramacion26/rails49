@@ -42,8 +42,19 @@ at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
 `Momentum._creeping`, #1662)."""
 
 CREEP_DISTANCE_MM = 30.0
-"""How far before the far sensor the creep point is, in mm on the track
-(`Momentum._creeping`, #1662)."""
+"""How far before the far sensor the creep point is, in mm on the track,
+beside `CREEP_PART` of the block's length (`creep_point`, #1662, #1885)."""
+
+CREEP_PART = 0.05
+"""The part of the block's length the creep point lies before the far sensor,
+beside `CREEP_DISTANCE_MM` (`creep_point`, #1885)."""
+
+
+def creep_point(length: float) -> float:
+    """How far past the entry sensor the creep point of a block `length` mm
+    long is, in mm on the track: `CREEP_DISTANCE_MM` and `CREEP_PART` of
+    `length` before the far sensor (GLOSSARY.md, **Creep point**)."""
+    return length - CREEP_DISTANCE_MM - CREEP_PART * length
 
 
 def slowing(speed: float, to: float, rate: float) -> float:
@@ -716,10 +727,9 @@ class Momentum:
     def _to_creep_point(self, train: str) -> float | None:
         """How far the train's front has left to run to the creep point, in
         mm on the track, where it is in a far stop, and None where it is not
-        (#1662). The creep point is `CREEP_DISTANCE_MM` before the far
-        sensor: the block's length less that past the entry sensor, by the
-        count since the entry sensor (`Ahead.entry`, `ran`) and the run during
-        the report delay (`Ahead.delayed`, #1883).
+        (#1662). The creep point is `creep_point` past the entry sensor, by
+        the count since the entry sensor (`Ahead.entry`, `ran`) and the run
+        during the report delay (`Ahead.delayed`, #1883).
 
         A far stop is a train `ahead` says is in one, whose momentum asks a
         speed other than 0 the way the move takes it, not braking."""
@@ -735,7 +745,7 @@ class Momentum:
         ):
             return None
         run = self.ran(train) - ahead.entry + ahead.delayed
-        return ahead.length - CREEP_DISTANCE_MM - run
+        return creep_point(ahead.length) - run
 
     def _watched(self, train: str) -> bool:
         """Whether the train is in a far stop asked a speed above creep
@@ -752,18 +762,41 @@ class Momentum:
             and self._to_creep_point(train) is not None
         )
 
-    def _creeping(self, train: str, speed: float) -> tuple[float, float | None]:
+    def _creeping(
+        self, train: str, speed: float, *, rising: bool = True
+    ) -> tuple[float, float | None]:
         """What the train is asked in place of `speed`, a magnitude, and the
         rate it slows at, in scale km/h per second, None for its deceleration
         (#1662). `speed` and None, bar a train in a far stop
-        (`_to_creep_point`) that has reached the point where it slows to
-        creep speed, `C`, `CREEP_SPEED_KMH`, by the creep point (`_slows`).
-        There the train is asked the lower of `speed` and `C`, so the creep
-        never raises a speed asked, and above `C` it slows at the rate
-        `_slows` gives."""
+        (`_to_creep_point`).
+
+        There a train above creep speed, `C`, `CREEP_SPEED_KMH`, and not
+        above `speed`, is asked `C` at the one rate that slows it from the
+        speed last written to `C` at the creep point (`meeting`), where that
+        rate is not above its deceleration (#1885). With `rising` false, one
+        whose speed is rising is not. Otherwise, where the train has reached
+        the point where it slows to `C` by the creep point (`_slows`), it is
+        asked the lower of `speed` and `C`, so the creep never raises a speed
+        asked, and above `C` it slows at the rate `_slows` gives."""
         to_go = self._to_creep_point(train)
         if to_go is None:
             return speed, None
+        held = self._held[train]
+        running = abs(held.speed)
+        if (
+            CREEP_SPEED_KMH < running <= speed
+            and (rising or running >= abs(held.asked))
+            and to_go > 0.0
+        ):
+            scale = self._scale()
+            gentle = kmh(
+                meeting(
+                    mm_per_s(running, scale), mm_per_s(CREEP_SPEED_KMH, scale), to_go
+                ),
+                scale,
+            )
+            if gentle <= self.rates(train).deceleration:
+                return CREEP_SPEED_KMH, gentle
         down = self._slows(train, to_go, CREEP_SPEED_KMH)
         if down is None:
             return speed, None
@@ -773,18 +806,20 @@ class Momentum:
 
     def _creep(self, train: str) -> None:
         """A train in a far stop looked at once a step (`step`): asked creep
-        speed where it has reached the point to slow to it (`_creeping`,
-        #1662). The rate it slows at is set once, where it is asked creep
-        speed or, asked less already, where it reaches that point; past the
-        creep point a train above creep speed slows at the final braking
-        rate. A train running steady short of that point is looked at again
-        a step later (`_Held.at`)."""
+        speed at one rate once it runs steady above it, or where it has
+        reached the point to slow to it in a block too short for that
+        (`_creeping`, #1662, #1885). A train whose speed is rising is not
+        given the one rate. The rate it slows at is set once, where it is
+        asked creep speed or, asked less already, where it reaches that
+        point; past the creep point a train above creep speed slows at the
+        final braking rate. A train running steady short of that point is
+        looked at again a step later (`_Held.at`)."""
         to_go = self._to_creep_point(train)
         if to_go is None:
             return
         held = self._held[train]
         asked = abs(held.asked)
-        speed, down = self._creeping(train, asked)
+        speed, down = self._creeping(train, asked, rising=False)
         if speed != asked:
             self.ask(train, speed if held.asked > 0.0 else -speed, down=down)
         elif down is not None and (held.down is None or to_go <= 0.0):
