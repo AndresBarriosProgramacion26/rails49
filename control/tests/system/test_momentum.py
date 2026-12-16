@@ -148,7 +148,7 @@ def test_the_far_sensor_while_the_speed_goes_up_leaves_it_going_up_to_the_arriva
     assert len(railroad.completed) == 1
     written = kmh(railroad)
     assert written[:-1] == UP_TO_30[: len(written) - 1]
-    assert len(written) > 12
+    assert written[-2] > 10.5
     assert written[-1] == 0.0
     passes(railroad, 1.0)
     assert kmh(railroad) == written
