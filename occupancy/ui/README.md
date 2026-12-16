@@ -370,8 +370,8 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   "DPT 18.4", in every view with an archive loaded ([#1857]). Once the fit is over-determined (more
   than two coplanar points) the fit residual is its tooltip. Below that the fit reproduces its input
   exactly, so a zero would claim an agreement nothing checked. With no pair that resolves a scale
-  it says "Not calibrated", and its tooltip says how to calibrate. The fit is worked out again only after
-  an edit of the layout, so an answer in Live redraws the band without fitting again ([#1911]).
+  it says "Not calibrated", and its tooltip says how to calibrate. The fit is worked out again only
+  when the layout changes, so an answer in Live redraws the band without fitting again ([#1911]).
 * Loading is a toast, not band text.
 * **Saving does not validate calibration.** The v3 check read `{p0, p1, size_mm}` structurally, which
   v4 has not — calibration is a list of points that legitimately starts empty, so "uncalibrated" is a

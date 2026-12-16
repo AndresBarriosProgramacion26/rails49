@@ -436,6 +436,8 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
   lands in another view or on another image ("Undo delete car — img_3.jpg", "Undo delete car —
   Label, img_3.jpg", "Undo make block — Setup"). `rr-app` composes the phrase from `revealView` and
   the session's view and image on screen.
+* **A write to the layout replaces `manifest.layout`**, and never edits it in place. `rr-app` keeps
+  the calibration fit, and the metadata the layout still owes, for each layout object (#1911).
 
 `SPEC.md` § Undo and redo carries the reasoning.
 
