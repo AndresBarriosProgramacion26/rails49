@@ -6,7 +6,7 @@
 #
 # A download that fails is tried 4 times in all, FETCH_MODEL_RETRY_DELAY seconds apart (5 when
 # unset). A 4xx answer other than 408 and 429 is not tried again. A try ends when it has no
-# connection after 10 s, or gets less than 1000 bytes/s for 30 s.
+# connection after 10 s, gets less than 1000 bytes/s for 30 s, or has taken 120 s (--max-time).
 set -eu
 
 pin=$1
@@ -27,7 +27,7 @@ tries=4
 while :; do
     code=0
     status=$(curl -fsSL --connect-timeout 10 --speed-limit 1000 --speed-time 30 \
-        -w '%{http_code}' -o "$file.part" "$url") || code=$?
+        --max-time 120 -w '%{http_code}' -o "$file.part" "$url") || code=$?
     [ "$code" -ne 0 ] || break
     case $status in
     408 | 429) ;;

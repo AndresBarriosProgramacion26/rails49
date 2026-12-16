@@ -95,7 +95,9 @@ def test_a_file_that_is_not_there_fails_at_once_and_leaves_no_file(tmp_path: Pat
 
 
 @pytest.mark.parametrize("failure", [504, 429, DROPPED])
-def test_a_fetch_that_fails_in_passing_is_tried_again(failure: int, tmp_path: Path) -> None:
+def test_a_fetch_that_fails_is_tried_again_except_after_most_4xx_answers(
+    failure: int, tmp_path: Path
+) -> None:
     with answering(failure, 200) as (url, asked):
         done = fetch(f"{url}/model.onnx#sha256={SHA256}", tmp_path / "models")
     assert done.returncode == 0, done.stderr
