@@ -7,6 +7,7 @@ import { press } from '@rails49/look/testing';
 import '../src/rr-app.js';
 import { RRApp, type ViewMode } from '../src/rr-app.js';
 import type { EditHistory } from '../src/history.js';
+import type { EditSession } from '../src/editSession.js';
 import { GATE_REASON } from '../src/tools.js';
 import { LIVE_BASE } from '../src/liveContract.js';
 import { ServiceFiles } from '../src/serviceArchive.js';
@@ -223,11 +224,11 @@ describe('History', () => {
     const tools = (el: RRApp) => [...el.renderRoot.querySelectorAll('look-command[id^="tool-"]')].map(c => c.id);
     const editor = (el: RRApp) => el.renderRoot.querySelector('rr-editor-view')!;
 
-    /** An app whose newest step is the block c3, made in Setup as one layout entry. */
-    async function mountWithBlock(view: ViewMode) {
+    /** An app in `view` whose newest step is the block c3, made in Setup as one layout entry, then `edit` in Setup. */
+    async function mountWithBlock(view: ViewMode, edit: (session: EditSession) => Promise<unknown> = async () => {}) {
       const el = await mount(archive, 'setup');
-      const history = (el as any)._session.history as EditHistory;
-      await history.record('make block', { kind: 'layout' }, () => {
+      const session = (el as any)._session as EditSession;
+      await session.history.record('make block', { kind: 'layout' }, () => {
         archive.setSensors(
           [
             { id: 'c3.A', x: 300, y: 200 },
@@ -236,9 +237,16 @@ describe('History', () => {
           [{ name: 'c3' }]
         );
       });
+      await edit(session);
       await switchTo(el, view);
       return el;
     }
+
+    const blockSteps: [string, (session: EditSession) => Promise<unknown>, string[], string[]][] = [
+      ['made', async () => {}, [], ['c3']],
+      ['renamed', session => session.renameBlock('c3', 'c4'), ['c3'], ['c4']],
+      ['removed', session => session.removeBlock('c3'), ['c3'], []],
+    ];
 
     it('moves to Label on the car\'s image for an undo and a redo in Setup of a car edit made in Label', async () => {
       const { el } = await mountWithEdit();
@@ -262,25 +270,46 @@ describe('History', () => {
       expect(editor(el).shadowRoot!.querySelector('rr-viewer')!.highlight!.cars).toEqual(['car-a']);
     });
 
-    for (const view of ['label', 'review'] as const) {
-      it(`moves from ${view} to Setup for an undo and a redo of a block made in Setup`, async () => {
-        const el = await mountWithBlock(view);
+    const blockNames = () => archive.getBlocks().map(block => block.name);
 
-        press(command(el, 'edit-undo'));
-        await settle(el);
+    for (const [step, edit, undone, done] of blockSteps) {
+      for (const view of ['label', 'review'] as const) {
+        it(`moves from ${view} to Setup for an undo and a redo of a block ${step} in Setup`, async () => {
+          const el = await mountWithBlock(view, edit);
 
-        expect(current(el)).toBe('Setup');
-        expect(tools(el)).toContain('tool-block');
-        expect(archive.getBlocks()).toEqual([]);
+          press(command(el, 'edit-undo'));
+          await settle(el);
 
-        await switchTo(el, view);
-        press(command(el, 'edit-redo'));
-        await settle(el);
+          expect(current(el)).toBe('Setup');
+          expect(tools(el)).toContain('tool-block');
+          expect(blockNames()).toEqual(undone);
 
-        expect(current(el)).toBe('Setup');
-        expect(archive.getBlocks()).toEqual([{ name: 'c3' }]);
-      });
+          await switchTo(el, view);
+          press(command(el, 'edit-redo'));
+          await settle(el);
+
+          expect(current(el)).toBe('Setup');
+          expect(blockNames()).toEqual(done);
+        });
+      }
     }
+
+    it('changes no view for a step the view on screen draws: a sensor moved in Setup, undone in Label', async () => {
+      const el = await mount(archive, 'setup');
+      const history = (el as any)._session.history as EditHistory;
+      await history.record('move sensor', { kind: 'layout' }, () => {
+        archive.setSensors([{ id: 'S1abcdefghi', x: 300, y: 200 }]);
+      });
+      await switchTo(el, 'label');
+
+      press(command(el, 'edit-undo'));
+      await settle(el);
+
+      expect(current(el)).toBe('Label');
+      expect(tools(el)).toEqual(['tool-car']);
+      expect(archive.getSensors()).toEqual([]);
+      expect(command(el, 'edit-redo').label).toBe('Redo move sensor');
+    });
 
     it('moves to Label on a corpus archive, which offers no Live (#463)', async () => {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
