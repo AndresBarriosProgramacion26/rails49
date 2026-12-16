@@ -57,6 +57,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   ├── carMarker.ts        ← module: the authored chord + rectangle, and the L0 box
 │   │   ├── trackMarker.ts      ← module: a track's centerline and its two rails
 │   │   ├── rulerMarker.ts      ← module: the ruler's marks, legs and total
+│   │   ├── zoneMarker.ts       ← module: an exclusion zone's polygon and points
 │   │   └── checkedMarker.ts    ← module: a checked point's tick (#441)
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
@@ -208,6 +209,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1873]: https://github.com/rails49/rails49/issues/1873
 > [#1878]: https://github.com/rails49/rails49/issues/1878
 > [#1879]: https://github.com/rails49/rails49/issues/1879
+> [#1889]: https://github.com/rails49/rails49/issues/1889
 
 ## State and data flow
 
@@ -390,7 +392,7 @@ command groups (`docs/UI.md` § The four views):
 | Group | Commands | |
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
-| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
+| Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-ruler`, `#tool-zone` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
 | Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image ([#461], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
 | Corpus | `#corpus-main`, `#corpus-back` | `#corpus-main` in Review: saves the archive open and asks the service to bring its copy of the corpus to `main`, off while that runs. `#corpus-back` while a corpus archive is open: saves it and opens the box's own archive again ([#463]) |
 
@@ -528,6 +530,9 @@ coordinates.
 | `stretch` | `Stretch \| null` | A classifier finding's stretch of track ([#440]): `{ points, ink }`, drawn over the tracks and under the cars as a line a gauge wide. The editor passes the current finding's; `null` otherwise |
 | `checkedPoints` | `readonly Point[]` | The current image's checked points ([#441]), each a tick in a disc over the sensors. The editor passes them while a findings file is open, and none otherwise |
 | `ruler` | `RulerDrawing \| null` | The ruler's marks, its legs and the label of its total ([#415], [#416]). `null` under another tool and in the live view |
+| `zones` | `readonly ExclusionZone[]` | The layout's exclusion zones ([#1889]), each a closed polygon with a dark wash, drawn under the tracks. Per layout, so the same on every image. Empty in the live view |
+| `pendingZone` | `readonly Point[] \| null` | The points of the zone being drawn, blue, with a dot at each. The editor leaves that zone out of `zones` |
+| `zonePoints` | `boolean` | Whether zones show a dot at each point. The editor sets it while the zone tool is chosen |
 | `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks }`, ids for the first two, **indices** for the third and pixels for the fourth. Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
 | `zoom` | `Rect \| null` | The region of the **authored frame** on screen ([#44]). `null` is fit — the absence of a zoom, which is exactly what this element drew before the property existed. View state the editor owns; never in the manifest and never in the history. `null` in the live view |
 | `zoomPreview` | `Rect \| null` | The rect being dragged out — zoom's counterpart to `pendingCar`. Drawn in the overlay with a screen-constant stroke, never as an HTML box on the glass |
@@ -863,18 +868,19 @@ flip.
 
 ---
 
-### `chain.ts`, `carChain.ts`, `trackChain.ts`
+### `chain.ts`, `carChain.ts`, `trackChain.ts`, `zoneChain.ts`
 
-A chain is what the car tool and the track tool share ([#33], [#284]): each click adds one segment —
-a car on the image on screen, or a gap of one track — as one history entry. `EditSession`
-holds at most one live `Chain` and runs click, undo, redo, right-click and drags the same way for
-both; each tool module supplies what differs.
+A chain is what the car tool, the track tool and the zone tool share ([#33], [#284], [#1889]): each
+click adds one segment — a car on the image on screen, a gap of one track, or a point of an
+exclusion zone — as one history entry. `EditSession` holds at most one live `Chain` and runs
+click, undo, redo, right-click and drags the same way for all three; each tool module supplies what
+differs.
 
 | Export | Description |
 |---|---|
 | `Chain` | A live chain: `view()`, `atStart()`, `extend(px, scale)`, `settle()`. It keeps where it started and what it wrote, and reads the dot it goes on from out of the manifest |
 | `ChainTool` | A tool's half of a click with no chain live: a `ChainHit` (a chain to start or continue, or an edit to run) or null, when the session asks the other objects |
-| `ChainView`, `ChainContext`, `ClickResult` | What the editor draws of a chain; what a tool reads and writes through the session, including `snap`, `refuse` and `notify`; what a click asks the editor for |
+| `ChainView`, `ChainContext`, `ClickResult` | What the editor draws of a chain; what a tool reads and writes through the session, including `snap`, `refuse`, `notify` and `changed`; what a click asks the editor for |
 | `NO_TRACK`, `NO_TRACK_NOTICE` | Why a sensor or car end was refused: no track within `SNAP_TRACK_WIDTHS` |
 | `carTool`, `ALREADY_LABELED` | A free car end continues a chain, a coupling is refused with `ALREADY_LABELED`, a click on a car's body splits it, and empty image starts a chain |
 | `edited` | A car after a person's edit: a `proposed` label becomes `corrected` and keeps `proposed_by` ([#419]) |
@@ -884,6 +890,8 @@ both; each tool module supplies what differs.
 | `trackHitAt`, `clickHitAt` | The line or the click under the track tool's pointer, within the grab radius |
 | `lineOf`, `refitLine`, `recordLine`, `writeTrack` | Clicks with the nodes of their line (`buildLine`, `fitNodes`), or the rule's refusal; the same for an edit with no chain live, which refuses through the session; that edit written as one entry; and a line written at its index |
 | `markedClick`, `withClickAt`, `withClickIn`, `withoutClick`, `insertAt` | The click edits, which keep the marks: a click inserted into a gap takes the mark of the click before it, and a deleted click's two gaps become one, straight only if both were. `insertAt` is the line within the start distance of the pointer and the gap a click there goes in ([#321]) |
+| `zoneTool`, `ZoneChain` | A click with no chain live starts a zone, even on a sensor. The first two points are the chain's alone; the third writes the zone and each click after it adds a point, one entry each. A click within the grab radius of the last point adds nothing. An undo that removes the zone takes the chain back to its first two points, where `atStart()` is true ([#1889]) |
+| `zones`, `writeZone`, `withPointAt`, `zonePointAt`, `zoneAt`, `zoneHint` | The layout's zones; a zone written at its index; a point moved; the zone point within the grab radius; the zone under the pointer, by a point or by `inExclusionZone`, the last drawn first; and the zone tool's hint |
 
 ---
 
@@ -910,6 +918,17 @@ The ruler's SVG ([#415]). The exports must be used together.
 | `RulerDrawing` | `{ marks, legs, label }` | The marks in image pixels, each leg as the points it runs through ([#416]), and the total's label or `null` when none is shown |
 | `RulerSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
 | `rulerMarkerStyles` | `CSSResult` | The violet ink |
+
+### `zoneMarker.ts`
+
+An exclusion zone's SVG ([#1889]). The exports must be used together.
+
+| Export | Type | Description |
+|---|---|---|
+| `renderZone(points, size, dots)` | `(Point[], ZoneSymbolSize, boolean) => SVGTemplateResult` | The closed polygon, and with `dots` a dot at each point |
+| `renderPendingZone(points, size)` | `(Point[], ZoneSymbolSize) => SVGTemplateResult` | The zone being drawn, blue, with a dot at each point |
+| `ZoneSymbolSize` | `{ strokePx, dotPx }` | Screen-constant sizes, in image pixels |
+| `zoneMarkerStyles` | `CSSResult` | The slate ink over a dark wash, blue for the zone being drawn |
 
 ### `checkedMarker.ts`
 
@@ -1250,6 +1269,8 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Track hint** (`.track-hint`, [#298], [#313]). Above the image while the track tool is selected and DPT
   resolves: `trackHint`'s sentence for the line being traced, or the session's `refusal`. While the
   preview follows the pointer, the reason the rule refuses a click there, or none ([#324]).
+* **Zone hint** (`.zone-hint`, [#1889]). Above the image while the zone tool is selected:
+  `zoneHint`'s sentence, for a zone being drawn or not.
 * **Ruler bar** (`.ruler-bar`, [#415]). Above the image while the ruler is selected: the height the
   ruler measures at, as typed, and the session's `heightRefusal` beside it. Text that is not a number
   changes nothing. Under the ruler Backspace removes the last mark and Escape clears the marks,
@@ -1347,21 +1368,22 @@ it gets the objects the entry changed.
 | Member | Description |
 |---|---|
 | `archive`, `history` | The archive and its undo stack |
-| `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, and a track chain's line and trace |
+| `image`, `imageIndex`, `tool`, `calibrated`, `chain` | What is on screen, the tool, whether DPT resolves, and the chain in progress as a `ChainView`: the dot its next segment starts from, a track chain's line and trace, and a zone chain's zone and points |
 | `car(id)`, `sensor(id)` | The car on the image on screen, or the sensor, with this id; undefined once it is gone |
 | `selectTool`, `selectImage`, `endChain` | Changes to the editing state, none of them recorded. A tool change clears the ruler's marks |
 | `ruler` | The ruler's `RulerView` ([#415], [#416]): its `marks`, the `legs` between them as the points each runs through, `heightMm`, `heightRefusal`, and `totalMm` or null. What each holds: `SPEC.md` § The ruler. Each read measures every leg again |
 | `markCount` | How many marks the ruler holds, without measuring them |
 | `setRulerHeight(mm)`, `removeLastMark`, `clearMarks` | The height field, Backspace and Escape (`SPEC.md` § The ruler). The last two act only while the ruler is the tool. None is recorded |
 | `tracks` | The layout's tracks ([#284]) |
+| `zones` | The layout's exclusion zones ([#1889]) |
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |
 | `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing, or null ([#324]) |
 | `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
-| `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]) |
-| `rightClick(point, scale, checkedPointsDrawn?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checkedPointsDrawn`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]) |
+| `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]). Under the zone tool a zone's point is grabbed and moved as one entry; while a zone chain is live nothing is ([#1889]) |
+| `rightClick(point, scale, checkedPointsDrawn?)` | Ends a live chain, or returns the `MenuSubject` a menu acts on. With `checkedPointsDrawn`, a checked point of the image within the grab radius comes first, as `checked` ([#441]). Under the track tool a click is `track-click` (Delete click, Delete line) and the rest of a line `track`, with the gap under the pointer and whether it is straight when the line has clicks. While a track chain is live a click of its line other than the one it goes on from is `track-click` and the chain goes on ([#303]). Under the zone tool the zone under the pointer is `zone` (Delete zone), its index and the pixel of its first point ([#1889]) |
 | `placeReferencePoint`, `editReferencePoint`, `editSensor`, `delete`, `deleteLine`, `markGap`, `reclassifyCar`, `setComplete` | The answers to a dialog, a menu row or the checkbox. `editSensor(id, { id, name })` writes a sensor's **both** fields as one entry, and writes nothing when `sensorId.ts` refuses the new id ([#335]). `deleteLine` takes a `track-click` subject and deletes its line; `markGap(subject, straight)` makes a `track` subject's gap straight or free. A `delete` or `markGap` the rule refuses writes nothing and sets `refusal` |
 | `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, moved inside the image, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
 | `editLayout`, `setCameraHeight` | The settings dialog's edits, one `layout` entry each |
@@ -1922,7 +1944,7 @@ The editor's tools, in one list that drives both the rail's buttons and the sess
 
 | Export | Description |
 |---|---|
-| `EditorTool` | `'calibration' \| 'sensor' \| 'car' \| 'track' \| 'ruler'` |
+| `EditorTool` | `'calibration' \| 'sensor' \| 'car' \| 'track' \| 'ruler' \| 'zone'` |
 | `TOOLS` | Each tool's icon, label and `needsDpt` |
 | `GATE_REASON` | The disabled tools' tooltip while DPT is unresolved |
 

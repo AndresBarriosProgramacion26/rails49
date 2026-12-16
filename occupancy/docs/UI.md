@@ -146,6 +146,31 @@ marks. The view passes the click's `altKey` to `click`.
 Backspace and Escape to the session unless they are typed into a field or a dialog, and hands the
 viewer the marks, the legs and the total's label, which `rulerMarker.ts` draws.
 
+The **zone tool** (#1889) draws [exclusion zones](../GLOSSARY.md#exclusion-zone), the layout's
+`exclusion_zones` in r49's format. It comes after the ruler in Setup and in no other view, and
+needs no DPT. Under it a click with no chain live starts a zone (`zoneTool`, `zoneChain.ts`), even
+on a sensor or inside another zone. A zone is a chain like a track's: each click adds a point, and
+right-click or Escape ends it. The first two points are the chain's alone and write nothing,
+because a zone has at least three. The third click writes the zone as `place zone`, and each click
+after it adds a point as `extend zone`, one `layout` entry each. Ending the chain closes the zone
+as it stands; a chain ended before its third point writes nothing. A live chain takes every undo:
+an undo removes its last point, the undo of `place zone` takes it back to its first two points,
+and the next undo ends it. With no chain live a drag of a zone's point moves it as one entry,
+`move zone point`, and a right-click on a point or inside a zone opens Delete zone, `delete zone`,
+the last zone drawn first where zones overlap. While a zone chain is live nothing is grabbed. A
+zone has no id, so the menu carries the zone's index and its first point's pixel and checks the
+point is still there. Under any other tool a zone grabs nothing, so a sensor or a track in a zone is
+placed, moved and edited as anywhere else, and a zone drawn over a track leaves the track as it is.
+The last zone deleted takes the `exclusion_zones` key with it. A zone is not part of the layout an
+archive id names (§ Saving goes to the occupancy service), so a save after a zone edit keeps the
+id. Setup shows no warning for a sensor in a zone.
+
+`rr-editor-view` hands the viewer the stored zones, less the one a chain is drawing, which it
+passes as `pendingZone`, and sets `zonePoints` while the zone tool is selected. `zoneMarker.ts`
+draws each zone as a closed polygon with a dark wash under the tracks, a dot at each point under
+the zone tool, and the zone being drawn in blue. Setup, Label and Review all draw the zones; the
+editor shows `zoneHint`'s sentence above the image while the zone tool is selected.
+
 The picker takes **several files in one pick** (#262), and the pick — not the file — is the unit:
 `addPickedFiles` prepares and judges each file in filename order, hands what survives to
 `EditSession.addImages` as **one** history entry, and returns one notice naming everything it
@@ -167,7 +192,7 @@ offered it stays on Setup.
 
 | View | Image | Tools | What else it holds |
 | :--- | :--- | :--- | :--- |
-| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler | the rail's Reference group, with New Reference Image (#461) |
+| Setup | the reference image alone, with no thumbnail bar | calibration point, track, sensor, ruler, zone | the rail's Reference group, with New Reference Image (#461) |
 | Label | every image, in the thumbnail bar | car | capture, adding images from files, the completeness control; no capture on a corpus archive |
 | Review | every image, in the thumbnail bar, with no add | car | the findings queue, and the list of the box's copy of the corpus beside the editor |
 | Live | the camera's frames | none | the rail's Live group, with the Details, Classifier and Detector switches, the detector interval and Reset delays (#1878); § Frames and results come from sources |
@@ -179,11 +204,11 @@ Setup, Label and Review show `rr-editor-view` on one `EditSession`. The view is 
 view's list from `tools.ts` (`toolsFor`), `selectTool` takes only one of them, and `setView` starts
 the view on its first tool and ends a chain and the ruler's marks. In Setup the image on screen is
 the reference image and `selectImage` does nothing; leaving Setup shows again the image shown
-before. The session hit-tests only what the view edits: in Setup the reference points and the
-sensors, in Label and Review the cars. A sensor or a reference point is still drawn in Label, but
-a click, a drag or a right-click does not reach it. Setup draws the reference image with its
-tracks, sensors, reference points and ruler, and no cars, couplings or pending car: the editor
-gives the viewer no cars there. A gated tool drops back to the view's first tool, so in Label
+before. The session hit-tests only what the view edits: in Setup the reference points, the
+sensors and, under the zone tool, the exclusion zones, in Label and Review the cars. A sensor, a
+reference point or a zone is still drawn in Label, but a click, a drag or a right-click does not
+reach it. Setup draws the reference image with its zones, tracks, sensors, reference points and
+ruler, and no cars, couplings or pending car: the editor gives the viewer no cars there. A gated tool drops back to the view's first tool, so in Label
 without DPT the car tool stays chosen, disabled, and a click does nothing.
 
 `rr-app` holds the view mode and hands each change of view to the session; an archive it opens
@@ -614,8 +639,9 @@ that happens to need it first. Rules it encodes, each wrong somewhere if reimple
 ## Markers are modules, not elements
 
 Custom elements break the SVG namespace when nested in `<svg>`, so `calibrationMarker.ts`,
-`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts`, `rulerMarker.ts` and `checkedMarker.ts` are
-plain-export modules whose exports (renderer, defs where needed, styles) **must be used together** —
+`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts`, `rulerMarker.ts`, `zoneMarker.ts` and
+`checkedMarker.ts` are plain-export modules whose exports (renderer, defs where needed, styles)
+**must be used together** —
 the module boundary is the encapsulation. Each object type is unmistakable in both shape and colour,
 a requirement rather than taste (`SPEC.md` § Reference points: authored by different tools, meaning
 different things); README carries the exact exports and glyphs. Two rules that don't show in the
