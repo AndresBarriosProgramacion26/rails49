@@ -700,7 +700,7 @@ def test_a_held_brake_slows_the_train_to_a_stand_whatever_speed_is_asked(
     rig = levered(80.0)
     pressed = rig.clock.now
 
-    rig.momentum.lever(TRAIN, asked, braking=True)
+    rig.momentum.lever(TRAIN, asked, brake=True)
     assert rig.momentum.asked(TRAIN) == asked
     rig.runs(20.0)
 
@@ -712,7 +712,7 @@ def test_a_train_braked_to_a_stand_is_asked_0_and_may_go_the_other_way() -> None
     rig = levered(80.0)
     assert rig.momentum.reverses(TRAIN, -40.0)
 
-    rig.momentum.lever(TRAIN, 80.0, braking=True)
+    rig.momentum.lever(TRAIN, 80.0, brake=True)
     rig.runs(6.0)
 
     assert rig.momentum.asked(TRAIN) == 0.0
@@ -725,7 +725,7 @@ def test_a_train_braked_to_a_stand_is_asked_0_and_may_go_the_other_way() -> None
 def test_a_held_brake_writes_nothing_to_a_train_that_stands(asked: float) -> None:
     rig = Rig()
 
-    rig.momentum.lever(TRAIN, asked, braking=True)
+    rig.momentum.lever(TRAIN, asked, brake=True)
     rig.runs(2.0)
 
     assert rig.kmh() == []
@@ -739,7 +739,7 @@ def test_a_lever_raised_under_the_brake_of_a_standing_train_is_the_speed_asked()
     (#1913)."""
     rig = Rig()
 
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     rig.runs(2.0)
     assert rig.momentum.asked(TRAIN) == 40.0
     assert rig.kmh() == []
@@ -752,7 +752,7 @@ def test_a_lever_raised_under_the_brake_of_a_standing_train_is_the_speed_asked()
 
 
 ENDS: dict[str, Callable[[Momentum], object]] = {
-    "the lever at 0": lambda momentum: momentum.lever(TRAIN, 0.0, braking=True),
+    "the lever at 0": lambda momentum: momentum.lever(TRAIN, 0.0, brake=True),
     "a stop": lambda momentum: momentum.stop(TRAIN),
     "a refused lever": lambda momentum: momentum.refuse(TRAIN),
     "the railroad at rest": lambda momentum: momentum.rest([]),
@@ -763,7 +763,7 @@ ENDS: dict[str, Callable[[Momentum], object]] = {
 @pytest.mark.parametrize("end", ENDS)
 def test_a_speed_asked_under_the_brake_of_a_standing_train_ends(end: str) -> None:
     rig = Rig()
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
 
     ENDS[end](rig.momentum)
 
@@ -771,13 +771,13 @@ def test_a_speed_asked_under_the_brake_of_a_standing_train_ends(end: str) -> Non
 
 
 def test_a_lever_raised_while_the_brake_is_held_raises_nothing() -> None:
-    """Both frames say `braking`: the second moves no step of the slowing."""
+    """The brake is held at both: the second moves no step of the slowing."""
     rig = levered(40.0)
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     rig.runs(0.2)
     assert rig.kmh() == [39.25, 37.75, 36.25]
 
-    rig.momentum.lever(TRAIN, 80.0, braking=True)
+    rig.momentum.lever(TRAIN, 80.0, brake=True)
     rig.runs(0.2)
 
     assert rig.kmh() == [39.25, 37.75, 36.25, 34.75, 33.25]
@@ -792,7 +792,7 @@ def test_a_brake_pressed_while_the_train_gains_speed_slows_it_at_the_next_step()
     assert rig.kmh()[-1] == 10.5
     rig.written.clear()
 
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     assert rig.kmh() == []
     rig.runs(0.2)
 
@@ -803,7 +803,7 @@ def test_a_brake_released_below_the_speed_asked_gains_speed_at_the_acceleration(
     None
 ):
     rig = levered(40.0)
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     rig.runs(1.0)
     assert rig.kmh()[-1] == 24.25
     rig.written.clear()
@@ -816,7 +816,7 @@ def test_a_brake_released_below_the_speed_asked_gains_speed_at_the_acceleration(
 
 def test_a_brake_released_above_the_speed_asked_coasts_the_train_to_it() -> None:
     rig = levered(80.0)
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     rig.runs(1.0)
     assert rig.kmh()[-1] == 64.25
     rig.written.clear()
@@ -829,7 +829,7 @@ def test_a_brake_released_above_the_speed_asked_coasts_the_train_to_it() -> None
 
 def test_a_speed_written_at_once_ends_the_brake() -> None:
     rig = levered(80.0)
-    rig.momentum.lever(TRAIN, 80.0, braking=True)
+    rig.momentum.lever(TRAIN, 80.0, brake=True)
     rig.runs(1.0)
     rig.written.clear()
 
@@ -843,7 +843,7 @@ def test_a_limit_asked_of_a_braked_train_ends_the_brake() -> None:
     """The train's throttle released it with its brake held, and
     `LayoutInterface` drives it on."""
     rig = levered(40.0)
-    rig.momentum.lever(TRAIN, 40.0, braking=True)
+    rig.momentum.lever(TRAIN, 40.0, brake=True)
     rig.runs(1.0)
     assert rig.kmh()[-1] == 24.25
     rig.written.clear()
@@ -891,26 +891,26 @@ def shunting(kmh: float) -> Rig:
     return rig
 
 
-@pytest.mark.parametrize("braking", [False, True])
+@pytest.mark.parametrize("brake", [False, True])
 def test_a_shunting_train_whose_lever_is_lowered_slows_at_shuntings_deceleration(
-    braking: bool,
+    brake: bool,
 ) -> None:
     rig = shunting(30.0)
 
-    rig.momentum.lever(TRAIN, 0.0, braking=braking)
+    rig.momentum.lever(TRAIN, 0.0, brake=brake)
     rig.runs(2.0)
 
     assert rig.kmh() == near([*(27.75 - 4.5 * step for step in range(7)), 0.0])
     assert not rig.momentum.running(TRAIN)
 
 
-@pytest.mark.parametrize("braking", [False, True])
+@pytest.mark.parametrize("brake", [False, True])
 def test_a_shunting_train_slows_to_a_lower_speed_asked_and_runs_there(
-    braking: bool,
+    brake: bool,
 ) -> None:
     rig = shunting(30.0)
 
-    rig.momentum.lever(TRAIN, 20.0, braking=braking)
+    rig.momentum.lever(TRAIN, 20.0, brake=brake)
     rig.runs(2.0)
 
     assert rig.kmh() == [27.75, 23.25, 20.0]
@@ -920,7 +920,7 @@ def test_a_held_brake_holds_no_standing_train_in_shunting() -> None:
     rig = Rig()
 
     rig.momentum.shunt(TRAIN, True)
-    rig.momentum.lever(TRAIN, 80.0, braking=True)
+    rig.momentum.lever(TRAIN, 80.0, brake=True)
     rig.runs(3.0)
 
     assert rig.kmh() == near(UP_TO_SHUNTING_SPEED)
@@ -990,7 +990,7 @@ def test_a_train_out_of_shunting_coasts_and_brakes_again() -> None:
     rig.runs(0.2)
     assert rig.kmh() == [29.75, 29.25, 28.75]
 
-    rig.momentum.lever(TRAIN, 0.0, braking=True)
+    rig.momentum.lever(TRAIN, 0.0, brake=True)
     rig.runs(0.2)
     assert rig.kmh()[3:] == [27.25, 25.75]
 

@@ -342,13 +342,13 @@ class Momentum:
         if not changing:
             self._take_step(train, self._clock.now, 0.5)
 
-    def lever(self, train: str, speed: float, *, braking: bool = False) -> None:
+    def lever(self, train: str, speed: float, *, brake: bool = False) -> None:
         """The speed a throttle's lever asks of the train, reached as any
         other is (`ask`), bar one lower than the train's, `0` included: the
         train coasts to it, at `COASTING_RATE_KMH_S` whatever its
         deceleration (GLOSSARY.md, **Coasting**, #1912).
 
-        `braking` is whether the throttle's brake is held (GLOSSARY.md,
+        `brake` is whether the throttle's brake is held (GLOSSARY.md,
         **Brake**, #1913). While it is, the train slows at its deceleration
         towards 0 and never gains speed, and `speed` is held as the speed
         asked. A lever without it releases the brake, and the train goes on
@@ -356,19 +356,19 @@ class Momentum:
         nothing: it is asked `speed` (`asked`), and stands (`running`) until
         the brake is released.
 
-        A train in shunting does not coast, and `braking` has no effect on
+        A train in shunting does not coast, and `brake` has no effect on
         it: it slows to a lower speed at shunting's deceleration (`shunt`,
         #1914)."""
         if train in self._shunting:
             self.ask(train, speed)
             return
-        if braking and speed != 0.0 and train not in self._held:
+        if brake and speed != 0.0 and train not in self._held:
             wheels = addressed(self._roster(), train)
             if wheels:
                 curves = self._curves_of(None, wheels)
                 self._raised[train] = self._hold(train, speed, curves)
             return
-        self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=braking)
+        self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=brake)
 
     def shunt(self, train: str, wanted: bool) -> None:
         """Whether a throttle asks shunting of the train it holds

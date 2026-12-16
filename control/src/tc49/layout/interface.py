@@ -2725,7 +2725,7 @@ class LayoutInterface:
         if turned.at_once:
             self._momentum.at_once(train, speed)
         else:
-            self._momentum.lever(train, speed, braking=turned.braking)
+            self._momentum.lever(train, speed, brake=turned.braking)
         if speed != 0.0 and self._momentum.under_way(train):
             self._driven.add(train)
 
