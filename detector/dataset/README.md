@@ -42,8 +42,8 @@ yolo/
   images/<archive>__<image>__<x>_<y>.jpg   one canvas tile
   labels/<archive>__<image>__<x>_<y>.txt   class + 8 normalized corners
   tiles.json                               the archives directory read; per image its archive id,
-                                           its path in the archive, frame, cars outside every
-                                           exclusion zone and each tile's place in the frame
+                                           its path in the archive, frame, cars and each tile's
+                                           place in the frame
   r49-commit                               the r49 commit read; absent with --in
 ```
 
@@ -81,8 +81,13 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   its span, is in a zone is left out of the image's labels and of `tiles.json`,
   whatever its class. The run reports how many cars it left out.
   `inExclusionZone` from `@rails49/r49` decides both.
-* A car outside the image is in no tile. A box that reaches past the image's
-  edge is clipped at the edge.
+* A car whose box does not overlap the image is in no tile and not in
+  `tiles.json`. A box that only touches the image's edge does not overlap it.
+  Its class is still checked first. The run reports how many cars it left out.
+  A box that reaches past the image's edge is kept, clipped at the edge.
+* An image's cars in `tiles.json` are its labels less those left out for a
+  zone or for being outside the image, as spans in the resampled frame,
+  unclamped. Each is in at least one tile.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
@@ -92,7 +97,8 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
 manifest, the archive's images with their labels and an image decoder in, and
 per image the resampled size, the exclusion zones at that size, the cars left
-out for a zone, the tiles with their label lines, and warnings, or the reasons
+out for a zone and for being outside the image, the tiles with their label
+lines, and warnings, or the reasons
 it is fatal. Nothing in it touches the filesystem or `sharp`,
 and it is where the tests point; `src/yolo_export.ts` only walks directories,
 decodes, writes what it is handed and reports, and names every fatal image of
