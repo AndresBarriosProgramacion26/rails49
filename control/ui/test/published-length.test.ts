@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 
 /**
- * A block's length that occupancy measures, from `state/block_lengths` off
- * the bus to the Length field of the block's properties (#1900). The dialog
- * alone is `properties.test.ts` and the row alone `session.test.ts`; this is
- * the path between them, which is why it is a DOM suite.
+ * A `state/block_lengths` row said on the bus, and the Length field of a
+ * block's properties in the Edit view (#1900): a block the row names, one it
+ * does not name, and a block a new row leaves out.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,12 +21,16 @@ beforeEach(brokering);
 
 afterEach(unbrokered);
 
-/** The Length field of block `a`'s properties, opened the way the
- *  `Properties…` command opens them. */
-async function length(shell: TcApp): Promise<SlInput> {
+/** Block `a`'s properties, opened the way the `Properties…` command opens
+ *  them. */
+async function open(shell: TcApp): Promise<void> {
   session(shell).select(["a"]);
   editing(shell).editSelected();
   await settled(shell);
+}
+
+/** The Length field of the open properties dialog. */
+function length(shell: TcApp): SlInput {
   const dialog = inside(shell, "tc-properties") as TcProperties;
   return [...dialog.renderRoot.querySelectorAll<SlInput>("sl-input")].find(
     (input) => input.label === "Length",
@@ -46,7 +49,8 @@ describe("a published block length", () => {
     const shell = await editor();
     await said(shell, BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
 
-    const field = await length(shell);
+    await open(shell);
+    const field = length(shell);
 
     expect(field.value).toBe("1240");
     expect(field.readonly).toBe(true);
@@ -57,7 +61,8 @@ describe("a published block length", () => {
     const shell = await editor();
     await said(shell, BLOCK_LENGTHS, { at: 1, lengths: { b: 2380 } });
 
-    const field = await length(shell);
+    await open(shell);
+    const field = length(shell);
 
     expect(field.readonly).toBe(false);
     expect(field.value).toBe("0");
@@ -66,14 +71,11 @@ describe("a published block length", () => {
   it("goes when a new row leaves the block out, and the field is typed again", async () => {
     const shell = await editor();
     await said(shell, BLOCK_LENGTHS, { at: 1, lengths: { a: 1240 } });
-    await length(shell);
+    await open(shell);
 
     await said(shell, BLOCK_LENGTHS, { at: 2, lengths: {} });
 
-    const dialog = inside(shell, "tc-properties") as TcProperties;
-    const field = [...dialog.renderRoot.querySelectorAll<SlInput>("sl-input")].find(
-      (input) => input.label === "Length",
-    )!;
+    const field = length(shell);
     expect(field.readonly).toBe(false);
     expect(field.value).toBe("0");
   });
