@@ -2606,7 +2606,7 @@ class LayoutInterface:
         and held (`Momentum.at_once`), after the same refusals as a speed
         under momentum. Its `braking` is not read.
 
-        **A frame with `shunting` asks shunting** (#1914, GLOSSARY.md,
+        **A frame with `shunting` asks for shunting** (#1914, GLOSSARY.md,
         **Shunting**): it puts the train in shunting where the speed last
         written is at or below the shunting speed, and is ignored above it,
         the rest of the frame acted on (`Momentum.shunt`). Each frame states

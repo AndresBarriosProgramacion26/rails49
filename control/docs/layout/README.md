@@ -1122,7 +1122,7 @@ one without it has no brake held. A frame with `at_once` is written without
 momentum whatever `braking` says. A reversing lever is refused, and a train
 braking for its target or waiting for a `0` is handled, as without `braking`.
 
-**`shunting` asks shunting** (GLOSSARY.md, **Shunting**,
+**`shunting` asks for shunting** (GLOSSARY.md, **Shunting**,
 [#1914](https://github.com/rails49/rails49/issues/1914)). This app holds, for
 each train a throttle holds, whether it is shunting. A take starts with it off,
 and a release ends it, whoever or whatever releases the train. Each frame

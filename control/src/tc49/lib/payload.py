@@ -802,8 +802,8 @@ class Throttle:
     """Whether the throttle's brake is held (GLOSSARY.md, **Brake**); `False`
     where the frame says nothing (#1913)."""
     shunting: bool = False
-    """Whether the throttle asks shunting (GLOSSARY.md, **Shunting**); `False`
-    where the frame says nothing (#1914)."""
+    """Whether the throttle asks for shunting (GLOSSARY.md, **Shunting**);
+    `False` where the frame says nothing (#1914)."""
 
 
 def wanted_throttle(payload: object) -> Throttle | None:

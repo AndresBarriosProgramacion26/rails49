@@ -371,7 +371,7 @@ class Momentum:
         self.ask(train, speed, down=COASTING_RATE_KMH_S, brake=brake)
 
     def shunt(self, train: str, wanted: bool) -> None:
-        """Whether a throttle asks shunting of the train it holds
+        """Whether a throttle asks for shunting for the train it holds
         (GLOSSARY.md, **Shunting**, #1914). True puts the train in shunting
         where the magnitude of the speed last written is at or below
         `SHUNTING_SPEED_KMH`, and changes nothing elsewhere. False takes it

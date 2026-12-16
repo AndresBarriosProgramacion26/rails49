@@ -163,7 +163,8 @@ TOPICS: dict[str, Topic] = {
     # A person's lever: `at_once`, optional, `true` where the speed is
     # written without momentum, the throttle's stop button (#1851).
     # `braking`, optional, `true` while the throttle's brake is held (#1913).
-    # `shunting`, optional, `true` where the throttle asks shunting (#1914).
+    # `shunting`, optional, `true` where the throttle asks for shunting
+    # (#1914).
     "tc49/layout/throttle_wanted": Topic(
         ("train", "speed", "throttle", "at_once", "braking", "shunting"), browser=True
     ),
