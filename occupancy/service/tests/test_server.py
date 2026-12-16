@@ -703,7 +703,8 @@ def test_a_put_detect_every_answers_204_and_the_next_run_waits_the_new_interval(
         wait_until_served(service, service.source.show())
         assert detector.started.acquire(timeout=5)
         before = read_latest(service).fields
-        service.source.show()  # The next run takes it when the wait ends.
+        # The next run takes it when the wait ends. It is scored before the PUT starts a period.
+        wait_until_served(service, service.source.show())
         answer = service.put(
             "/live/detect-every", {"seconds": 0.1}, **named, Origin="http://layout.example:8000"
         )
