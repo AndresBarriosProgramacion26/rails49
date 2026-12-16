@@ -530,8 +530,10 @@ explains, a block a train occupies included
 ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164),
 [#1492](https://github.com/rails49/control/issues/1492)). What explains a
 reading is in [GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told). Each wears an amber
-outline over whatever state it already has, and the reading that contradicts
-the picture is written under the block in words: *sensor occupied*. The outline rides over the state rather than replacing it, because
+outline over whatever state it already has. The outline says which block, and
+the band's line says what is wrong
+([#1955](https://github.com/rails49/rails49/issues/1955)). The outline rides
+over the state rather than replacing it, because
 the dispute is that the block is other than the picture says and the picture
 is the half a person is checking. Amber, not the red a rejection wears:
 nothing is broken, and the railroad is as likely to be right as the software.
@@ -557,12 +559,10 @@ knows those sensors do not report. The sensor squares at each block end are
 drawn either way, so sensors can be checked as they are installed.
 
 **A block naming a train overdue says so.** Each block that names a train
-`tc49/layout/state/overdue` lists says `no arrival` under it in amber, where a
-dispute's note goes ([#1192](https://github.com/rails49/control/issues/1192)).
+`tc49/layout/state/overdue` lists says `no arrival` under it in amber
+([#1192](https://github.com/rails49/control/issues/1192)).
 A train passing from one block to the next says it in both, and one crossing a
-transit in the block its name is in. A block naming a train can be disputed
-too ([#1492](https://github.com/rails49/control/issues/1492)), and the two
-notes are then drawn in the same place.
+transit in the block its name is in.
 
 **A block's colour comes from the picture**, `tc49/dispatch/state/allocation`,
 so a page opened at any moment draws what every other page draws. `occupied`

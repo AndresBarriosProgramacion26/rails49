@@ -461,12 +461,8 @@ const running = css`
     stroke-width: ${2 * W};
   }
 
-  .note.disputed {
-    fill: var(--amber);
-  }
-
-  /* A train layout stopped for not arriving (#1192): amber, as a dispute's
-     note is, for the same reason. */
+  /* A train layout stopped for not arriving (#1192): amber, as a disputed
+     block's outline is, for the same reason. */
   .note.overdue {
     fill: var(--amber);
   }

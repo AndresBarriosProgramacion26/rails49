@@ -644,7 +644,7 @@ describe("the mark on a block with a sensor not reporting", () => {
 
 /**
  * The note under a block naming a train `layout` stopped for not arriving
- * (#1192): amber, as a dispute's note is, off the palette in both themes.
+ * (#1192): amber, as a disputed block's outline is, off the palette in both themes.
  */
 describe("the note on a block naming a train overdue", () => {
   const note = rule(canvasStyles.cssText, ".note.overdue");

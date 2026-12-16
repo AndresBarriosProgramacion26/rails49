@@ -247,7 +247,7 @@ export class TcCanvas extends LitElement {
         <rect class="sheet" x=${x} y=${y} width=${w} height=${h} />
         ${this.faces()} ${this.wires(strokes, lighting.refused)} ${this.symbols(lighting, cuts)}
         ${this.widgets()} ${this.pins()} ${this.stacked()} ${this.arrows()} ${this.heads()}
-        ${this.disputes()} ${this.overdue()} ${this.stuck()} ${this.markers()} ${this.wireline()} ${this.reach()}
+        ${this.overdue()} ${this.stuck()} ${this.markers()} ${this.wireline()} ${this.reach()}
         ${this.rubberBand()} ${this.ghost()}
       </svg>
     `;
@@ -885,25 +885,8 @@ export class TcCanvas extends LitElement {
     });
   }
 
-  /** What the detectors dispute, in words under the block it is about: the
-   *  reading that contradicts the picture, since the picture itself is already
-   *  on screen (#153). These are where a person is sent first, so they say
-   *  what the reading is rather than only that something is wrong. */
-  private disputes(): unknown {
-    return [...(this.running?.blocks ?? [])].map(([name, view]) => {
-      const spec = this.document.symbols[name];
-      if (spec === undefined || view.dispute === undefined) return nothing;
-      const { x, y } = centreOf(spec);
-      return svg`<text class="note disputed" x=${x} y=${y + 1}>
-        sensor ${view.dispute}
-      </text>`;
-    });
-  }
-
   /** Each train `layout` stopped for not arriving, in words under each block
-   *  that names it (#1192), where a dispute's note goes. A block naming a
-   *  train can be disputed too (#1492), and the two notes are then drawn in
-   *  the same place. */
+   *  that names it (#1192). */
   private overdue(): unknown {
     return [...(this.running?.blocks ?? [])].map(([name, view]) => {
       const spec = this.document.symbols[name];
