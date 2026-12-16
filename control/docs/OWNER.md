@@ -100,7 +100,9 @@ uv run python -m tc49.recorder.jumps bus.jsonl
 
 A jump is a change of a train's speed on `tc49/layout/state/speeds`, from one
 row to the next, by more than one step of 0.1 s at the rates that row gives,
-and 0.1 km/h for the rounding. A stop to 0 from creep speed or less is no
+and 0.1 km/h for the rounding. A fall is judged by the higher of the row's
+deceleration and the coasting rate ([GLOSSARY.md](../GLOSSARY.md), **Coasting
+rate**). A stop to 0 from creep speed or less is no
 jump. Consecutive jumps of one train are listed as one: a row where its
 speed stays the same does not part them, and a change within its rates
 does. For each the command prints the time of the first, the train, the

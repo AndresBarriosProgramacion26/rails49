@@ -98,9 +98,32 @@ def test_a_recording_with_no_jump_says_it_found_none(tmp_path: Path) -> None:
     assert jumps(str(recording)) == "no jump\n"
 
 
+def test_a_coast_of_a_train_with_a_low_deceleration_is_no_jump(
+    tmp_path: Path,
+) -> None:
+    """The train loses 0.5 km/h a step, 5 km/h per second, with a deceleration
+    of 3 (#1909)."""
+    recording = tmp_path / "bus.jsonl"
+    rates = b'"acceleration":20,"deceleration":3'
+    recording.write_text(
+        "".join(
+            line(
+                f"2026-12-16T10:00:00.{tenth}00+00:00",
+                "tc49/layout/state/speeds",
+                False,
+                b'{"speeds":{"freight":{"speed":%s,%s}}}' % (speed, rates),
+            )
+            for tenth, speed in enumerate((b"40.0", b"39.5", b"39.0"))
+        )
+    )
+
+    assert jumps(str(recording)) == "no jump\n"
+
+
 def test_the_help_says_what_a_jump_is() -> None:
     said = " ".join(jumps("--help").split())
 
     assert "A jump is a change of a train's speed" in said
+    assert "the higher of its deceleration and the coasting rate" in said
     assert "creep speed, 10 km/h, or less is no jump" in said
     assert "Consecutive jumps of one train are listed as one" in said

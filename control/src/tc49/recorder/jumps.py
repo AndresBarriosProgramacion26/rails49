@@ -38,7 +38,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from tc49.lib.layout import CREEP_SPEED_KMH
+from tc49.lib.layout import COASTING_RATE_KMH_S, CREEP_SPEED_KMH
 from tc49.lib.roster import STEP_S
 from tc49.recorder.trip import (
     ALLOCATION,
@@ -67,8 +67,9 @@ ROUNDING_KMH = 0.1
 JUMP = (
     "A jump is a change of a train's speed on tc49/layout/state/speeds, from"
     " one row to the next, by more than one step: 0.1 s at the acceleration"
-    " the new row gives where the speed grows, at its deceleration where it"
-    " shrinks or changes sign, and 0.1 km/h for the rounding. A stop to 0"
+    " the new row gives where the speed grows, at the higher of its deceleration"
+    " and the coasting rate where it shrinks or changes sign, and 0.1 km/h for"
+    " the rounding. A stop to 0"
     " from creep speed, 10 km/h, or less is no jump. A row the broker handed"
     " the recorder as it connected is compared with nothing. Consecutive"
     " jumps of one train are listed as one: a row where the train's speed"
@@ -151,13 +152,17 @@ def block_of(end: str) -> str:
 
 def jumped(before: float, after: float, row: dict[str, Any]) -> float | None:
     """The most one step may change the speed by, where the change from
-    `before` to `after` is a jump at the rates `row` gives, else None."""
+    `before` to `after` is a jump (`JUMP`) at the rates `row` gives, else
+    None. A row does not say whether the train coasts, so a fall is judged by
+    the higher of its deceleration and the coasting rate."""
     if after == 0.0 and abs(before) <= CREEP_SPEED_KMH:
         return None
     grows = abs(after) > abs(before) and before * after >= 0.0
     rate = row.get("acceleration" if grows else "deceleration")
     if not isinstance(rate, int | float):
         return None
+    if not grows:
+        rate = max(rate, COASTING_RATE_KMH_S)
     step = rate * STEP_S
     if round(abs(after - before) - step, 6) <= ROUNDING_KMH:
         return None
