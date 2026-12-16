@@ -1064,9 +1064,13 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   the editor shows the sentence for it.
 * Each request to open an archive has a number. A load that ends after a later request has opened an
   archive opens nothing, so the archive asked for last stays. A later request whose load fails
-  stops no earlier one. A corpus archive whose load ends in Live opens nothing. The corpus archive
-  read again after `main` keeps the number it was opened under, and a new reference image's archive
-  opens only over the archive it was taken for.
+  stops no earlier one. A corpus archive whose load ends in Live opens nothing. A statistics
+  row whose archive is open already is such a request too, and stops an earlier one. The corpus
+  archive read again after `main` takes no number, and opens only where it is still the one open. A
+  new reference image's archive opens only over the archive it was taken for.
+* The archive open can be edited while another loads, so it is saved again after the load. Where
+  that save fails it stays open, and the page says so. A corpus archive edited while it is read
+  again is read once more.
 * In Review the rail's Corpus group has `#corpus-main`, which asks the service to bring the copy to
   `main` (`POST <base>/corpus/main`), once the archive open is saved. It is off while that runs. On success the list shows the new commit, a corpus archive open is
   opened again, and the counts are made again. On a 409 the list names the files the service gives

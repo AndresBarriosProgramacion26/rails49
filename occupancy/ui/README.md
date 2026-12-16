@@ -2008,7 +2008,7 @@ Saves one session's archive to the occupancy service it was opened from ([#333],
 
 | Export | Description |
 |---|---|
-| `ServiceSave` | `new ServiceSave(session, files, listener, settingsOpen)`. `saveNow()` saves where there is something to save, and resolves when the save is done, or at once while a save runs; `leave()` saves, and resolves to whether the archive may be left; `stop()` ends saving and clears the autosave |
+| `ServiceSave` | `new ServiceSave(session, files, listener, settingsOpen)`. `saveNow()` saves where there is something to save, and resolves when the save is done, or at once while a save runs; `leave()` waits for a save that runs, saves, and resolves to whether the archive may be left; `stop()` ends saving and clears the autosave |
 | `SaveOutcome` | What `listener` is called with: `{ kind: 'saved' }`, `{ kind: 'stale', creating }` on a 412, `{ kind: 'refused', message }` or `{ kind: 'failed', error }` |
 | `AUTOSAVE_MS` | 10 s: how long after the last edit it saves |
 
@@ -2017,7 +2017,7 @@ Saves one session's archive to the occupancy service it was opened from ([#333],
   An edit is a change of the history's position, so an undo or a redo counts and a selection or a
   tool change does not.
 * **One save runs at a time.** A `saveNow()` while one runs makes it run once more when it ends,
-  and resolves at once.
+  and resolves at once. A `leave()` while one runs waits for it.
 * **A save is five calls in one order**: the history position, `EditSession.prepareSave`, which
   gives the archive a new id where the layout changed ([#460]), `saveToService`, then
   `history.markSaved` with that position and `EditSession.layoutSaved` with what was sent. An edit

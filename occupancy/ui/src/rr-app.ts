@@ -204,7 +204,7 @@ export class RRApp extends LitElement {
   @state() private _files: ServiceFiles | null = null;
   /** The number of the last request to open an archive, counted from 1 (#1946). */
   private _asked = 0;
-  /** The number of the request that opened the archive open, or closed the one before. */
+  /** The number of the request the page shows: no earlier one opens or closes an archive. */
   private _shown = 0;
 
   /** What saves the archive open to the service, or `null` with none open (#333, #381). */
@@ -349,15 +349,17 @@ export class RRApp extends LitElement {
   /**
    * The box's own archive, as `found` says the service has it, for request
    * `asked`: opened, or a fresh one, or no archive and the sentence that says
-   * why. What is open stays where the load fails, where a later request has
-   * opened another archive, and where the box's archive is open already
-   * (#1946).
+   * why. What is open is saved again first, since it can be edited while the
+   * box's loads. It stays where that save or the load fails, where a later
+   * request has opened another archive, and where the box's archive is open
+   * already (#1946).
    */
   private async _openBox(found: FoundService, asked: number) {
     this._boxArchive = found.kind === 'archive';
     const box = await this._loadBox(found);
-    if (box === null || !this._takes(asked)) return;
-    if (this._session !== null && this._corpusOpen === null) return;
+    if (box === null || asked < this._shown) return;
+    if (!this._boxOpen && !(await this._leave())) return;
+    if (!this._claim(asked) || this._boxOpen) return;
     if (typeof box === 'string') {
       this._close(box);
       return;
@@ -375,17 +377,22 @@ export class RRApp extends LitElement {
     found: FoundService
   ): Promise<{ archive: R49Archive; files: ServiceFiles; saved: boolean } | string | null> {
     if (found.kind === 'no-railroad') return NO_RAILROAD_MESSAGE;
-    if (found.kind === 'no-archive') return await this._startFresh(found.railroad ?? '');
+    if (found.kind === 'no-archive') return await this._loadFresh(found.railroad ?? '');
     const files = new ServiceFiles(LIVE_BASE, readEtag(found.manifest));
     const archive = await this._loadServiceArchive(files);
     return archive && { archive, files, saved: true };
   }
 
+  /** Whether the box's own archive is open. */
+  private get _boxOpen(): boolean {
+    return this._session !== null && this._corpusOpen === null;
+  }
+
   /**
-   * Whether request `asked` may change the archive open, which no later
-   * request has (#1946). It is then the one shown.
+   * Makes request `asked` the one shown, and answers true, unless a later
+   * request is (#1946).
    */
-  private _takes(asked: number): boolean {
+  private _claim(asked: number): boolean {
     if (asked < this._shown) return false;
     this._shown = asked;
     return true;
@@ -425,7 +432,8 @@ export class RRApp extends LitElement {
   /**
    * Picks a row of the statistics table (#465): the queue holds its findings,
    * the list each archive's count of them, and the archive with the most
-   * opens where another is open. The row picked again clears the pick.
+   * opens where another is open. Where it is open already, the pick still
+   * counts as the last request (#1946). The row picked again clears the pick.
    */
   private async _pickRow(row: CountRow) {
     if (this._picked?.key === row.key) {
@@ -436,7 +444,11 @@ export class RRApp extends LitElement {
     const asked = ++this._asked;
     const rows = await this._countPicked(row);
     const most = rows?.[0];
-    if (this._picked !== row || !most?.findings || most.path === this._corpusOpen) return;
+    if (this._picked !== row || !most?.findings) return;
+    if (most.path === this._corpusOpen) {
+      this._claim(asked);
+      return;
+    }
     await this._openCorpus(most.path, asked);
   }
 
@@ -459,27 +471,43 @@ export class RRApp extends LitElement {
   /**
    * Saves the archive open, and answers whether it may be left: false, with a
    * toast, where an edit did not reach the service, and false while the page
-   * is about to reload.
+   * is about to reload. Where another archive opens during the save, the
+   * answer is for that one.
    */
   private async _leave(): Promise<boolean> {
     if (this._reloading) return false;
-    if (!this._serviceSave || (await this._serviceSave.leave())) return true;
+    const save = this._serviceSave;
+    if (!save) return true;
+    const left = await save.leave();
+    if (save !== this._serviceSave) return await this._leave();
+    if (left) return true;
     if (!this._reloading) this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
     return false;
   }
 
   /**
    * Opens the corpus archive at `path` (#463), once the archive open is
-   * saved. Its saves go to its own face, and keep its id. Request `asked`
+   * saved, and saved again after the load, since it can be edited meanwhile
+   * (#1946). Its saves go to its own face, and keep its id. Request `asked`
    * opens nothing where a later one has opened an archive, or where the page
-   * has gone to Live, which shows the box's (#1946).
+   * has gone to Live, which shows the box's. With `asked` null the archive
+   * open is read again, and opens nothing where it is no longer open. An
+   * archive edited while it is read again is read once more.
    */
-  private async _openCorpus(path: string, asked = ++this._asked) {
+  private async _openCorpus(path: string, asked: number | null = ++this._asked) {
+    const dropped = () =>
+      this._viewMode === 'live' || (asked === null ? this._corpusOpen !== path : asked < this._shown);
     if (!(await this._leave())) return;
     try {
-      const { archive, files } = await openCorpusArchive(LIVE_BASE, path);
-      if (this._viewMode === 'live' || !this._takes(asked)) return;
-      this._open(archive, { files, corpus: path });
+      let edit: HistoryEntry | null | undefined;
+      let loaded;
+      do {
+        edit = this._session?.history.undoEntry;
+        loaded = await openCorpusArchive(LIVE_BASE, path);
+        if (dropped() || !(await this._leave()) || dropped()) return;
+      } while (this._corpusOpen === path && this._session?.history.undoEntry !== edit);
+      if (asked !== null) this._claim(asked);
+      this._open(loaded.archive, { files: loaded.files, corpus: path });
     } catch (err) {
       console.error(`Failed to open ${path} from the copy of the corpus`, err);
       this._notify(`Load failed: ${String(err)}`, 'danger', 'exclamation-octagon');
@@ -505,8 +533,7 @@ export class RRApp extends LitElement {
    * Asks the service to bring its copy of the corpus to `main` (#463), once
    * the archive open is saved. Review then shows the new commit, or lists the
    * files the service names as not yet sent. A corpus archive open is read
-   * again, since `main` may have changed its files, under the number of the
-   * request that opened it.
+   * again, since `main` may have changed its files.
    */
   private async _bringToMain() {
     if (this._bringing) return;
@@ -524,7 +551,7 @@ export class RRApp extends LitElement {
       }
       this._unsent = null;
       if (this._corpus) this._corpus = { ...this._corpus, commit: outcome.commit };
-      if (this._corpusOpen) await this._openCorpus(this._corpusOpen, this._shown);
+      if (this._corpusOpen) await this._openCorpus(this._corpusOpen, null);
       await this._refreshCorpus();
     } finally {
       this._bringing = false;
@@ -553,7 +580,7 @@ export class RRApp extends LitElement {
    * first save creates the archive on the service. {@link NO_FRAME_MESSAGE}
    * where the camera sends no picture.
    */
-  private async _startFresh(name: string) {
+  private async _loadFresh(name: string) {
     const frame = await this._camera!.next();
     // The watch reports only a change, and this read already set `ready`.
     this._cameraReady = this._camera!.ready;

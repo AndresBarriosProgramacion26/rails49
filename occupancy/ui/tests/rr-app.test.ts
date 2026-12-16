@@ -1332,7 +1332,7 @@ describe('rr-app', () => {
         expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
       });
 
-      describe('a 412 while a corpus archive opens', () => {
+      describe('a 412 while another corpus archive opens', () => {
         afterEach(() => vi.useRealTimers());
 
         /** Lets the page run what it has queued: the stand-in answers in macrotasks. */
@@ -1341,26 +1341,26 @@ describe('rr-app', () => {
         }
 
         /**
-         * In Review on the box's archive, a pick of `bob/shed.r49` held at its
-         * manifest while a save of the box's archive gets a 412, then let
-         * through: the page counts down to its reload with the corpus archive
-         * open.
+         * In Review on `bob/shed.r49`, a pick of `alice/yard.r49` held at its
+         * manifest while a save of the shed gets a 412, then let through: the
+         * page counts down to its reload with the shed still open.
          */
-        async function openedWhileReloading() {
+        async function pickedWhileReloading() {
           let holding = false;
           let release!: () => void;
           const held = new Promise<void>(resolve => (release = resolve));
           const { el, notify } = await inReview(() =>
             standInFor(servedFiles(), async key => {
-              if (key === 'PUT /live/archive/manifest.json') return new Response(null, { status: 412 });
-              if (holding && key === 'GET /live/corpus/bob/shed.r49/manifest.json') await held;
+              if (key === 'PUT /live/corpus/bob/shed.r49/manifest.json') return new Response(null, { status: 412 });
+              if (holding && key === 'GET /live/corpus/alice/yard.r49/manifest.json') await held;
               return undefined;
             })
           );
+          await pick(el, 'bob/shed.r49');
           vi.stubGlobal('location', { href: location.href, origin: location.origin, reload: vi.fn() });
           vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
           holding = true;
-          [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(r => r.title === 'bob/shed.r49')!.click();
+          [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(r => r.title === 'alice/yard.r49')!.click();
           await settle();
           await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
           saveKey();
@@ -1373,13 +1373,14 @@ describe('rr-app', () => {
             )
           );
           release();
-          await vi.waitFor(() => expect(session(el)!.archive.getManifest().id).toBe('shed'));
+          await settle();
           await el.updateComplete;
+          expect(session(el)!.archive.getManifest().id).toBe('shed');
           return { el, notify };
         }
 
         it('saves nothing while the page counts down to its reload', async () => {
-          const { el } = await openedWhileReloading();
+          const { el } = await pickedWhileReloading();
           const s = session(el)!;
           await s.history.record('delete track', { kind: 'layout' }, () => {
             s.archive.getManifest().layout.tracks = [];
@@ -1393,7 +1394,7 @@ describe('rr-app', () => {
         });
 
         it('leaves no archive while the page counts down to its reload', async () => {
-          const { el, notify } = await openedWhileReloading();
+          const { el, notify } = await pickedWhileReloading();
           const before = seen.length;
 
           pressCommand(command(el, 'corpus-back')!);
@@ -1529,6 +1530,220 @@ describe('rr-app', () => {
           await vi.waitFor(() => expect(s.history.isDirty).toBe(false));
           expect(corpusManifestOf('bob/shed.r49').layout.tracks).toEqual([]);
           expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
+        });
+
+        /** Takes the track out of the corpus archive open, as an edit does. */
+        async function deleteTrack(el: RRApp) {
+          const s = session(el)!;
+          await s.history.record('delete track', { kind: 'layout' }, () => {
+            s.archive.getManifest().layout.tracks = [];
+          });
+        }
+        const tracksOnService = (path: string) => corpusManifestOf(path).layout.tracks;
+        const UNSAVED = [expect.stringContaining('not saved yet'), 'warning', 'exclamation-triangle', Infinity];
+
+        it('saves an edit made while the box\'s archive loads, then opens it', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold('GET /live/archive/');
+          back(el);
+          await settle(el);
+          await deleteTrack(el);
+
+          release();
+          await settle(el);
+
+          expectBox(el);
+          expect(tracksOnService('bob/shed.r49')).toEqual([]);
+        });
+
+        it('saves an edit made while the page waits for a camera picture, then has no archive open', async () => {
+          const { start, answers } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          answers.set(
+            'GET /live/archive/manifest.json',
+            () =>
+              new Response(JSON.stringify({ error: 'archive/none', railroad: 'Riverton' }), {
+                status: 404,
+                headers: { 'content-type': 'application/json' },
+              })
+          );
+          let noPicture!: (frame: null) => void;
+          const picture = new Promise<null>(resolve => (noPicture = resolve));
+          (el as unknown as { _camera: { next(): Promise<null> } })._camera.next = () => picture;
+          back(el);
+          await settle(el);
+          await deleteTrack(el);
+
+          noPicture(null);
+          await settle(el);
+
+          expect(session(el)).toBeNull();
+          expect(tracksOnService('bob/shed.r49')).toEqual([]);
+        });
+
+        it('saves an edit made while a corpus archive loads, then opens it', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold(CORPUS_MANIFEST('alice/yard.r49'));
+          click(el, 'alice/yard.r49');
+          await settle(el);
+          await deleteTrack(el);
+
+          release();
+          await settle(el);
+
+          expectCorpus(el, 'alice/yard.r49');
+          expect(tracksOnService('bob/shed.r49')).toEqual([]);
+        });
+
+        for (const { to, key, go } of [
+          { to: "the box's archive", key: 'GET /live/archive/', go: back },
+          {
+            to: 'a corpus archive',
+            key: CORPUS_MANIFEST('alice/yard.r49'),
+            go: (el: RRApp) => click(el, 'alice/yard.r49'),
+          },
+        ]) {
+          it(`keeps the archive open where an edit made while ${to} loads does not save`, async () => {
+            const { start, hold, answers } = steered();
+            const { el, notify } = await inReview(start);
+            await pick(el, 'bob/shed.r49');
+            const release = hold(key);
+            go(el);
+            await settle(el);
+            await deleteTrack(el);
+            answers.set('PUT /live/corpus/bob/shed.r49/manifest.json', () => new Response(null, { status: 403 }));
+
+            release();
+            await settle(el);
+
+            expectCorpus(el, 'bob/shed.r49');
+            expect(session(el)!.history.isDirty).toBe(true);
+            expect(notify).toHaveBeenCalledWith(...UNSAVED);
+          });
+        }
+
+        it('goes back to the box\'s archive where the command is pressed while a picked archive waits for a save', async () => {
+          const { start, hold } = steered();
+          const { el, notify } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold(CORPUS_MANIFEST('alice/yard.r49'));
+          click(el, 'alice/yard.r49');
+          await settle(el);
+          await deleteTrack(el);
+          const save = hold('PUT /live/corpus/bob/shed.r49/manifest.json');
+          release();
+          await settle(el);
+          back(el);
+          await settle(el);
+
+          save();
+          await settle(el);
+
+          expectBox(el);
+          expect(tracksOnService('bob/shed.r49')).toEqual([]);
+          expect(notify).not.toHaveBeenCalledWith(...UNSAVED);
+        });
+
+        it('opens no archive that a later request overtakes while it waits for a save', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const yard = hold(CORPUS_MANIFEST('alice/yard.r49'));
+          const box = hold('GET /live/archive/');
+          click(el, 'alice/yard.r49');
+          await settle(el);
+          back(el);
+          await settle(el);
+          await deleteTrack(el);
+          const save = hold('PUT /live/corpus/bob/shed.r49/manifest.json');
+          box();
+          await settle(el);
+          yard();
+          await settle(el);
+
+          save();
+          await settle(el);
+
+          expectBox(el);
+          expect(tracksOnService('bob/shed.r49')).toEqual([]);
+        });
+
+        it('keeps an edit made while the archive open is read again', async () => {
+          const { start, hold } = steered();
+          const { el, notify } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold('GET /live/corpus/bob/shed.r49/');
+          click(el, 'bob/shed.r49');
+          await settle(el);
+          await deleteTrack(el);
+
+          release();
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+          expect(session(el)!.archive.getManifest().layout.tracks).toEqual([]);
+          await session(el)!.editLayout({ name: 'Renamed', scale: 'N' });
+          saveKey();
+          await vi.waitFor(() => expect(corpusManifestOf('bob/shed.r49').layout.name).toBe('Renamed'));
+          expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('changed on another page'), 'danger', 'exclamation-diamond', Infinity);
+        });
+
+        describe('a statistics row whose top archive is open', () => {
+          beforeEach(() => {
+            corpus = corpusOptions({ shed: [{ track: 0, carClass: 'stock.loco' }] });
+          });
+
+          /** Picks the row of the car class `stock.loco`, whose top archive is the shed. */
+          async function pickLoco(el: RRApp) {
+            const table = el.renderRoot.querySelector<RRStatisticsTable>('rr-statistics-table')!;
+            await vi.waitFor(() => expect(table.table).not.toBeNull());
+            await table.updateComplete;
+            [...table.shadowRoot!.querySelectorAll<HTMLElement>('button.pick')]
+              .find(button => button.textContent!.trim() === 'stock.loco')!
+              .click();
+            await settle(el);
+          }
+
+          it('stays open where the row is picked while the box\'s archive loads', async () => {
+            const { start, hold } = steered();
+            const { el } = await inReview(start);
+            await pick(el, 'bob/shed.r49');
+            const release = hold('GET /live/archive/');
+            back(el);
+            await settle(el);
+            await pickLoco(el);
+
+            release();
+            await settle(el);
+
+            expectCorpus(el, 'bob/shed.r49');
+          });
+
+          it('is still read again after main where the row is picked meanwhile', async () => {
+            const { start, hold } = steered();
+            const { el } = await inReview(start);
+            await pick(el, 'bob/shed.r49');
+            const before = session(el);
+            const release = hold('GET /live/corpus/bob/shed.r49/');
+            pressCommand(command(el, 'corpus-main')!);
+            await settle(el);
+            // The count reads the same list, so the pick is told of the count directly.
+            (el as unknown as { _countPicked(): Promise<unknown> })._countPicked = async () => [
+              { path: 'bob/shed.r49', findings: 1 },
+            ];
+            await pickLoco(el);
+
+            release();
+            await settle(el);
+
+            expect(session(el)).not.toBe(before);
+            expectCorpus(el, 'bob/shed.r49');
+          });
         });
 
         it('names the corpus archive until the box\'s has loaded', async () => {

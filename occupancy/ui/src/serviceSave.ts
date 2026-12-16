@@ -52,8 +52,8 @@ export class ServiceSave {
   private _seenPosition: number;
   /** The autosave waiting for its 10 s, or `null`. */
   private _autosave: ReturnType<typeof setTimeout> | null = null;
-  /** Whether a save is running. */
-  private _saving = false;
+  /** The save running, or `null`. */
+  private _running: Promise<void> | null = null;
   /** Whether a save was asked for while one ran, so it runs again after. */
   private _saveAgain = false;
   /** Whether saving has ended: on {@link stop}, or after a 412. */
@@ -107,21 +107,23 @@ export class ServiceSave {
     ) {
       return;
     }
-    if (this._saving) {
+    if (this._running) {
       this._saveAgain = true;
       return;
     }
-    await this._save();
+    this._running = this._save();
+    await this._running;
     if (!this._saveAgain) return;
     this._saveAgain = false;
     await this.saveNow();
   }
 
   /**
-   * Saves, and resolves to whether the archive may be left: false after a 412,
-   * or where an edit did not reach the service.
+   * Saves, once a save running has ended, and resolves to whether the archive
+   * may be left: false after a 412, or where an edit did not reach the service.
    */
   async leave(): Promise<boolean> {
+    while (this._running) await this._running;
     await this.saveNow();
     return !this._stopped && !this._session.history.isDirty;
   }
@@ -140,7 +142,6 @@ export class ServiceSave {
   /** One save, told to the listener. */
   private async _save() {
     const session = this._session;
-    this._saving = true;
     const position = session.history.position;
     const creating = this._files.creating;
     try {
@@ -165,7 +166,7 @@ export class ServiceSave {
     } catch (error) {
       this._listener({ kind: 'failed', error });
     } finally {
-      this._saving = false;
+      this._running = null;
     }
   }
 }

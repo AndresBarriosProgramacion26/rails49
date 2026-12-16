@@ -536,17 +536,19 @@ describe('leave', () => {
     expect(await save.leave()).toBe(false);
   });
 
-  it('may not leave while a save runs, and the save runs once more after', async () => {
+  it('waits for a save that runs, then saves an edit made meanwhile (#1946)', async () => {
     const service = serve();
     const { session, save } = await opened(service);
     await session.editLayout({ name: 'One', scale: 'N' });
     const release = holdWrites();
 
     const saving = save.saveNow();
-    expect(await save.leave()).toBe(false);
+    const leaving = save.leave();
     await session.editLayout({ name: 'Two', scale: 'N' });
     release();
     await saving;
+
+    expect(await leaving).toBe(true);
 
     expect(manifestPuts(service)).toHaveLength(2);
     expect(session.history.isDirty).toBe(false);
