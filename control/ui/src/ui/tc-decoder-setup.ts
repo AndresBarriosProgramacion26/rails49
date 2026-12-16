@@ -6,8 +6,8 @@
  *
  * It reads no document and no bus: `tc-decoder` hands it the record, and
  * from the decoder's status the curve row's highest speed measured and
- * estimate, the setup row and the makes. A press goes up as a `decoder-wanted` event, which the
- * app hands to `Session.pressDecoder`.
+ * estimate, the setup row and the makes. A press goes up as a
+ * `decoder-wanted` event, which the app hands to `Session.pressDecoder`.
  */
 
 import "@shoelace-style/shoelace/dist/components/button/button.js";

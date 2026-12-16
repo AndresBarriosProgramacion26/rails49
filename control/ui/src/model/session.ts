@@ -1165,17 +1165,16 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     same(was.faults, now.faults) &&
     same(was.placed, now.placed) &&
     was.decoders === now.decoders &&
-    sameByAddress(was.blockLengths, now.blockLengths)
+    sameLengths(was.blockLengths, now.blockLengths)
   );
 }
 
-/** Whether two maps of block lengths say the same thing, entry by entry with
- *  `===`. */
-function sameByAddress<Value>(
-  was: ReadonlyMap<string, Value>,
-  now: ReadonlyMap<string, Value>,
+/** Whether two maps of block lengths say the same thing, block by block. */
+function sameLengths(
+  was: ReadonlyMap<string, number>,
+  now: ReadonlyMap<string, number>,
 ): boolean {
-  return was.size === now.size && [...was].every(([addr, value]) => now.get(addr) === value);
+  return was.size === now.size && [...was].every(([block, length]) => now.get(block) === length);
 }
 
 /** Whether two settings rows say the same thing, field by field. */
