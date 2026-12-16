@@ -313,8 +313,7 @@ describe('History', () => {
 
     it('moves to Label on a corpus archive, which offers no Live (#463)', async () => {
       const el = await fixture<RRApp>(html`<rr-app></rr-app>`);
-      (el as any)._corpusOpen = 'corpus/a.r49';
-      (el as any)._open(archive, { corpus: true });
+      (el as any)._open(archive, { corpus: 'corpus/a.r49' });
       await settle(el);
       await (el as any)._session.history.record('place car', { kind: 'image', filename: 'images/img2.jpg' }, () => {
         archive.getImages()[1].labels = [

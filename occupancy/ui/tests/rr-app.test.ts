@@ -1446,6 +1446,276 @@ describe('rr-app', () => {
         expect(readings(el)).toContain('occupancy service');
       });
 
+      describe('paths between the archives (#1946)', () => {
+        const id = (el: RRApp) => session(el)!.archive.getManifest().id;
+        const back = (el: RRApp) => pressCommand(command(el, 'corpus-back')!);
+        const placeholder = (el: RRApp) =>
+          editor(el).shadowRoot!.querySelector('.placeholder')?.textContent!.trim();
+        /** Clicks the corpus archive at `path` in the list. */
+        const click = (el: RRApp, path: string) =>
+          [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(r => r.title === path)!.click();
+        const CORPUS_MANIFEST = (path: string) => `GET /live/corpus/${path}/manifest.json`;
+
+        /** Lets the page run what it has queued: the stand-in answers in macrotasks. */
+        async function settle(el: RRApp) {
+          for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+          await el.updateComplete;
+        }
+
+        /**
+         * A service whose answers a test changes while the page is open: `hold`
+         * keeps each request of a key waiting until the function it returns is
+         * called, and `answers` answers a key itself.
+         */
+        function steered() {
+          const held = new Map<string, Promise<void>>();
+          const answers = new Map<string, () => Response | Error>();
+          const start = () =>
+            standInFor(servedFiles(), async key => {
+              await held.get(key);
+              const canned = answers.get(key)?.();
+              if (canned instanceof Error) throw canned;
+              return canned;
+            });
+          const hold = (key: string) => {
+            let release!: () => void;
+            held.set(key, new Promise<void>(resolve => (release = resolve)));
+            return () => {
+              held.delete(key);
+              release();
+            };
+          };
+          return { start, hold, answers };
+        }
+
+        /** The band, the list, the rail and the files all say `path` is the archive open. */
+        function expectCorpus(el: RRApp, path: string) {
+          expect(id(el)).toBe(path.split('/')[1].replace('.r49', ''));
+          expect(files(el)!.folder).toBe(`corpus/${path}`);
+          expect(readings(el)).toContain(`corpus ${path}`);
+          expect(readings(el)).not.toContain('occupancy service');
+          expect(views(el)).not.toContain('Live');
+          expect(command(el, 'corpus-back')).not.toBeNull();
+        }
+
+        /** The band, the rail and the files all say the box's archive is open. */
+        function expectBox(el: RRApp) {
+          expect(id(el)).toBe('archive');
+          expect(files(el)!.folder).toBe('archive');
+          expect(readings(el)).toContain('occupancy service');
+          expect(views(el)).toContain('Live');
+          expect(command(el, 'corpus-back')).toBeNull();
+        }
+
+        it('leaves the corpus archive open, saving to its own face, where the load of the box\'s fails', async () => {
+          const { start, answers } = steered();
+          const { el, notify } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          answers.set('GET /live/archive/', () => new Error('offline'));
+
+          back(el);
+          await vi.waitFor(() =>
+            expect(notify).toHaveBeenCalledWith(expect.stringContaining('Load failed'), 'danger', 'exclamation-octagon')
+          );
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+          const s = session(el)!;
+          await s.history.record('delete track', { kind: 'layout' }, () => {
+            s.archive.getManifest().layout.tracks = [];
+          });
+          saveKey();
+          await vi.waitFor(() => expect(s.history.isDirty).toBe(false));
+          expect(corpusManifestOf('bob/shed.r49').layout.tracks).toEqual([]);
+          expect(standIn.writes().some(write => write.includes('/archive'))).toBe(false);
+        });
+
+        it('names the corpus archive until the box\'s has loaded', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold('GET /live/archive/');
+
+          back(el);
+          await settle(el);
+          expectCorpus(el, 'bob/shed.r49');
+
+          release();
+          await settle(el);
+          expectBox(el);
+        });
+
+        for (const { what, railroad, message } of [
+          { what: 'no archive and no camera picture', railroad: 'Riverton', message: NO_FRAME_MESSAGE },
+          { what: 'no railroad loaded', railroad: null, message: NO_RAILROAD_MESSAGE },
+        ]) {
+          it(`has no archive open after going back to a service with ${what}`, async () => {
+            const { start, answers } = steered();
+            const { el } = await inReview(start);
+            await pick(el, 'bob/shed.r49');
+            answers.set(
+              'GET /live/archive/manifest.json',
+              () =>
+                new Response(JSON.stringify({ error: 'archive/none', railroad }), {
+                  status: 404,
+                  headers: { 'content-type': 'application/json' },
+                })
+            );
+            (el as unknown as { _camera: { next(): Promise<null> } })._camera.next = async () => null;
+
+            back(el);
+            await vi.waitFor(() => expect(session(el)).toBeNull());
+            await settle(el);
+
+            expect(files(el)).toBeNull();
+            expect(placeholder(el)).toBe(message);
+            expect(list(el)!.open).toBeNull();
+            expect(command(el, 'corpus-back')).toBeNull();
+            expect(views(el)).not.toContain('Live');
+          });
+        }
+
+        it('keeps a corpus archive opened before the first load of the box\'s ends, and goes back to the box\'s after', async () => {
+          const { start, hold } = steered();
+          const release = hold('GET /live/archive/');
+          const { el } = await inReview(start);
+          expect(session(el)).toBeNull();
+          await pick(el, 'bob/shed.r49');
+
+          release();
+          await settle(el);
+          expectCorpus(el, 'bob/shed.r49');
+
+          back(el);
+          await settle(el);
+          expectBox(el);
+        });
+
+        it('opens the box\'s archive where a corpus archive picked during its first load fails', async () => {
+          const { start, hold, answers } = steered();
+          const release = hold('GET /live/archive/');
+          answers.set(CORPUS_MANIFEST('bob/shed.r49'), () => new Response(null, { status: 500 }));
+          const { el } = await inReview(start);
+          click(el, 'bob/shed.r49');
+          await settle(el);
+
+          release();
+          await settle(el);
+
+          expectBox(el);
+        });
+
+        it('keeps the corpus archive picked last where the one picked before it loads later', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          const release = hold(CORPUS_MANIFEST('alice/yard.r49'));
+          click(el, 'alice/yard.r49');
+          await settle(el);
+          await pick(el, 'bob/shed.r49');
+
+          release();
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+        });
+
+        it('goes back to the box\'s archive where a corpus archive picked before it loads later', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold(CORPUS_MANIFEST('alice/yard.r49'));
+          click(el, 'alice/yard.r49');
+          await settle(el);
+          back(el);
+          await settle(el);
+
+          release();
+          await settle(el);
+
+          expectBox(el);
+        });
+
+        it('opens the box\'s archive once where the command is pressed twice', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const release = hold('GET /live/archive/');
+          back(el);
+          back(el);
+          await settle(el);
+          const opened = vi.spyOn(el as unknown as { _open: () => void }, '_open');
+
+          release();
+          await settle(el);
+
+          expectBox(el);
+          expect(opened).toHaveBeenCalledTimes(1);
+        });
+
+        it('opens no corpus archive whose load ends after a switch to Live', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          const release = hold(CORPUS_MANIFEST('bob/shed.r49'));
+          click(el, 'bob/shed.r49');
+          await settle(el);
+          await switchTo(el, 'live');
+
+          release();
+          await settle(el);
+
+          expectLive(el);
+        });
+
+        /** The page is in Live with the box's archive open. */
+        function expectLive(el: RRApp) {
+          expect(el.renderRoot.querySelector('rr-live-view')).not.toBeNull();
+          expect(id(el)).toBe('archive');
+          expect(readings(el)).toContain('occupancy service');
+          expect(views(el)).toContain('Live');
+        }
+
+        it('keeps a corpus archive opened while the box\'s new reference image is read', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
+          const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
+          app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
+          const release = hold('GET /live/archive/');
+          const taken = app._takeReference();
+          await vi.waitFor(() => expect(seen).toContain('POST /live/reference'));
+          await settle(el);
+          await pick(el, 'bob/shed.r49');
+
+          release();
+          await taken;
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+        });
+
+        it('goes back to the box\'s archive where the copy is brought to main meanwhile', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          await pick(el, 'bob/shed.r49');
+          const main = hold('POST /live/corpus/main');
+          const corpusAgain = hold(CORPUS_MANIFEST('bob/shed.r49'));
+          const box = hold('GET /live/archive/');
+          pressCommand(command(el, 'corpus-main')!);
+          await settle(el);
+          back(el);
+          await settle(el);
+          main();
+          await settle(el);
+
+          box();
+          await settle(el);
+          corpusAgain();
+          await settle(el);
+
+          expectBox(el);
+        });
+      });
+
       it('shows the commit the copy is at, and the new one once it is brought to main', async () => {
         const { el } = await inReview();
         expect(list(el)!.commit).toBe(COMMIT);

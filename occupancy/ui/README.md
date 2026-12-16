@@ -218,6 +218,7 @@ rr-app                          ← shell: owns the editing session and the view
 > [#1905]: https://github.com/rails49/rails49/issues/1905
 > [#1911]: https://github.com/rails49/rails49/issues/1911
 > [#1930]: https://github.com/rails49/rails49/issues/1930
+> [#1946]: https://github.com/rails49/rails49/issues/1946
 
 ## State and data flow
 
@@ -284,7 +285,8 @@ Application shell. Owns the editing session and routes between the views.
 `_files` (the archive's `ServiceFiles`), `_serviceSave` (its `ServiceSave`), `_service`, `_noService`, `_liveDetails`, `_liveDetailsOpen`,
 `_liveRefusal` (what the live view and its rail share, cleared each time the view changes), `_camera`, `_cameraReady`, `_findings`
 (the findings files the service serves, `ServedFindings`), `_corpus`, `_corpusRows`, `_corpusOpen` (the
-path of the corpus archive open, or `null`), `_unsent`, `_bringing`. Starts with no session and no files; both arrive from the occupancy service
+path of the corpus archive open, or `null`), `_asked` and `_shown` (the numbers of the last request to
+open an archive and of the one shown, [#1946]), `_unsent`, `_bringing`. Starts with no session and no files; both arrive from the occupancy service
 this origin serves ([#333], [#381]). Where it serves none, `_noService` is set and the page renders
 the band alone and `NO_SERVICE_MESSAGE`: no rail, no gear, no editor.
 
