@@ -798,24 +798,40 @@ function parseDelays(value: unknown): LiveDelays | undefined {
 }
 
 /**
- * Only `state`, `every_s` and `paused` are read. `every_s` is a number above
- * 0, and comes with `paused`, a boolean.
+ * Only `state`, `every_s` and `paused` are read. A failed detector has a
+ * reason, and an `ok` one what {@link isEngine} checks and any `model` non-empty.
+ * `every_s` is a number above 0, and comes with `paused`, a boolean.
  */
 function parseDetector(value: unknown): LiveDetector | undefined {
   if (!isRecord(value)) return undefined;
-  if (value.state === 'failed') return { state: 'failed' };
-  if (value.state !== 'ok') return undefined;
+  if (value.state === 'failed') return isText(value.reason) ? { state: 'failed' } : undefined;
+  if (value.state !== 'ok' || !isEngine(value)) return undefined;
+  if ('model' in value && !isText(value.model)) return undefined;
   const { every_s: every, paused } = value;
-  if (every === undefined) return { state: 'ok' };
+  if (!('every_s' in value)) return typeof paused === 'boolean' ? undefined : { state: 'ok' };
   return positive(every) && typeof paused === 'boolean' ? { state: 'ok', every_s: every, paused } : undefined;
 }
 
-/** Only `paused` is read. */
+/** Only `paused` is read, of a classifier that has what {@link isEngine} checks. */
 function parseClassifier(value: unknown): LiveClassifier | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isRecord(value) || !isEngine(value)) return undefined;
   const { paused } = value;
   if (paused === undefined) return {};
   return typeof paused === 'boolean' ? { paused } : undefined;
+}
+
+/**
+ * Non-empty `engine` and `device`, any `version` non-empty and any `dpt` a
+ * number above 0, as `classifier` and an `ok` detector give them.
+ */
+function isEngine(value: Record<string, unknown>): boolean {
+  if (!isText(value.engine) || !isText(value.device)) return false;
+  return (!('version' in value) || isText(value.version)) && (!('dpt' in value) || positive(value.dpt));
+}
+
+/** A non-empty string. */
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
 }
 
 const SLOW_FRAME_TIMES = ['service_delay_ms', 'capture_ms', 'decode_ms', 'cut_ms', 'classify_ms'] as const;
