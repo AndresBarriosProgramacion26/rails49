@@ -1857,7 +1857,9 @@ a field, a method or a header of it.
 | `LiveClassifier` | `classifier`: its `paused` where the service sent it. Nothing else of it is read. A `paused` that is not a boolean, no `engine` or `device`, an empty `version` or a `dpt` that is not above 0 drops `classifier` ([#1858], #1871, #1776) |
 
 **`details` holds each optional field the answer sent in the right shape.** A field of the wrong
-shape is left out and logged with `console.warn`; L1 and the frame stand. `details.patches` maps a
+shape is left out and logged with `console.warn`; L1 and the frame stand. `scores` or `patches`
+naming a sensor that reads `unknown` with `track power off` or `classifier paused`, and `timings`
+with a frame while a sensor does, are of the wrong shape. `details.patches` maps a
 sensor id to the part `patches` names for it, because a part name cannot carry any sensor id. A
 sensor with no entry, or whose entry names a missing part, has no patch. `latestUrl(base, after,
 patches)` adds `patches=1`.

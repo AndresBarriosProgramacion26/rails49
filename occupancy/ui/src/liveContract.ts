@@ -653,7 +653,7 @@ export async function readLatest(response: Response): Promise<LiveAnswer> {
   if (frame === null && Object.values(payload.l1).some(entry => entry.state !== 'unknown')) {
     throw new LiveError('an answer with no frame has a sensor that is not `unknown`');
   }
-  return { payload, frame, details: parseDetails(data as Record<string, unknown>, form) };
+  return { payload, frame, details: parseDetails(data as Record<string, unknown>, form, payload, frame !== null) };
 }
 
 /**
@@ -694,16 +694,32 @@ const OPTIONAL_FIELDS: {
   classifier: parseClassifier,
 };
 
+/** The reasons of a sensor that reads `unknown` because nothing was scored (`LIVE.md` § A frame that was not scored). */
+const UNSCORED = ['track power off', 'classifier paused'];
+
 /**
- * The optional fields of a JSON part `parsePayload` accepted. Each field of
- * the wrong shape is left out and logged; the rest of the answer stands.
+ * The optional fields of a JSON part `parsePayload` accepted as `payload`.
+ * Each field of the wrong shape is left out and logged; the rest of the answer
+ * stands. `scores` or `patches` naming a sensor that was not scored is of the
+ * wrong shape, and so is `timings` with a frame while a sensor was not scored.
  * `patches` names parts of `form`, and each sensor gets the part named.
  */
-function parseDetails(data: Record<string, unknown>, form: FormData): LiveDetails {
+function parseDetails(data: Record<string, unknown>, form: FormData, payload: LivePayload, framed: boolean): LiveDetails {
+  const unscored = new Set(
+    Object.entries(payload.l1)
+      .filter(([, entry]) => entry.state === 'unknown' && UNSCORED.includes(entry.reason))
+      .map(([id]) => id)
+  );
+  /** Whether `field` names a sensor that was not scored, or is `timings` with a frame while one was not. */
+  const notScored = (field: string) => {
+    if (field === 'timings') return framed && unscored.size > 0;
+    const value = data[field];
+    return ['scores', 'patches'].includes(field) && isRecord(value) && Object.keys(value).some(id => unscored.has(id));
+  };
   const details: Record<string, unknown> = {};
   const take = (field: string, parse: (value: unknown) => unknown) => {
     if (data[field] === undefined) return;
-    const parsed = parse(data[field]);
+    const parsed = notScored(field) ? undefined : parse(data[field]);
     if (parsed === undefined) {
       console.warn(`The occupancy service sent \`${field}\` in the wrong shape; it is ignored.`);
       return;
